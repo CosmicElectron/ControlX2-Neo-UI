@@ -1,0 +1,62 @@
+package com.jwoglom.controlx2.pump
+
+import android.app.Application
+import android.app.Notification
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.jwoglom.controlx2.Prefs
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.Instant
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class PumpNotificationTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val heard: Instant = Instant.parse("2026-12-22T06:32:00Z")
+    private fun notice(connected: Boolean, numbers: PumpNumbers = PumpNumbers(1.25, 142, 85), lastHeard: Instant? = heard) =
+        pumpNotice(connected, numbers, lastHeard) { "2:32 pm" }
+
+    @After
+    fun cleanUp() {
+        app.getSharedPreferences("WearX2", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test
+    fun connectedItShowsTheNumbers() {
+        assertEquals(PumpNotice("1.25 u of insulin on board", "142 u left in the pump, battery 85 %"), notice(true))
+        assertEquals(PumpNotice("Connected to the pump", "Battery 85 %"), notice(true, PumpNumbers(battery = 85)))
+        assertEquals(PumpNotice("Connected to the pump", null), notice(true, PumpNumbers()))
+    }
+
+    @Test
+    fun outOfReachItShowsNoOldNumbers() {
+        assertEquals(PumpNotice("The pump is out of reach", "Last heard from it at 2:32 pm"), notice(false))
+        assertEquals(PumpNotice("Looking for the pump", null), notice(false, PumpNumbers(), lastHeard = null))
+    }
+
+    @Test
+    fun aButtonThatWouldLeadNowhereIsLeftOut() {
+        fun buttons() = pumpNotification(app, true, PumpNumbers(1.25, 142, 85), heard).actions?.map { it.title.toString() }
+        assertEquals(listOf("Bolus", "Temp rate"), buttons())
+        Prefs(app).setPumpModelName("t:slim X2")
+        assertEquals("a t:slim X2 takes no temporary rate from an app", listOf("Bolus"), buttons())
+        Prefs(app).setPumpModelName("Tandem Mobi")
+        Prefs(app).setShowBolusNotificationButton(false)
+        assertEquals(listOf("Temp rate"), buttons())
+        Prefs(app).setShowTempRateNotificationButton(false)
+        assertNull(buttons())
+    }
+
+    @Test
+    fun itSaysHowOldTheNumbersAre() {
+        val n = pumpNotification(app, true, PumpNumbers(1.25), heard)
+        assertEquals(heard.toEpochMilli(), n.`when`)
+        assertEquals(true, n.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
+    }
+}

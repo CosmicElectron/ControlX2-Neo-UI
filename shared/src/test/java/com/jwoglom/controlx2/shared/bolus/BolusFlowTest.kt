@@ -28,6 +28,7 @@ import org.junit.Test
 class BolusFlowTest {
     private class Port : BolusPort {
         val log = mutableListOf<String>()
+        val forgotten = mutableListOf<Int>()
         var connected = true
         var approval = true
         var waiting: Boolean? = true
@@ -37,7 +38,7 @@ class BolusFlowTest {
         override fun releasePermission(bolusId: Int) { log += "release $bolusId" }
         override fun request(order: BolusOrder, bolusId: Int) { log += "request $bolusId ${order.units}" }
         override fun cancel(bolusId: Int) { log += "cancel $bolusId" }
-        override fun forgetRequest() { log += "forget" }
+        override fun forgetRequest(bolusId: Int) { log += "forget"; forgotten += bolusId }
         override fun askCurrent() { log += "current?" }
         override fun askLast() { log += "last?" }
         override fun needsApproval(units: Double) = approval
@@ -559,5 +560,96 @@ class BolusFlowTest {
         assertTrue(flow.stage is BolusStage.Running)
         flow.done(); flow.backToEditing(); flow.deliver(order("1"))
         assertEquals("a running bolus cannot be pushed aside", 77, (flow.stage as BolusStage.Running).bolusId)
+    }
+
+    // --- Begun elsewhere --------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun aBolusFromTheWatchIsFollowed() = test {
+        flow.follow(2.5, 90)
+        assertEquals(90, flow.bolusId)
+        assertEquals(2.5, flow.stage.order()!!.units, 0.0)
+        assertFalse("it has been approved", (flow.stage as BolusStage.Sending).isWaitingForApproval)
+        assertFalse("and sent", port.log.any { it.startsWith("request") })
+        flow.onInitiated(taken(90))
+        flow.onCurrent(running(90))
+        flow.follow(2.5, 90)
+        assertEquals("told again about the same one", BolusPhase.DELIVERING, (flow.stage as BolusStage.Running).phase)
+        flow.follow(1.0, 91)
+        assertEquals("a running one is not pushed aside", 90, flow.bolusId)
+        flow.stop()
+        assertEquals("cancel 90", port.log.last())
+        assertEquals(listOf(90), port.forgotten)
+    }
+
+    @Test
+    fun aNewerRequestTakesThePlaceOfOneNobodyHasApproved() = test {
+        toSending(approval = true)
+        flow.follow(1.0, 78)
+        assertEquals(78, flow.bolusId)
+        flow.follow(1.0, 0)
+        assertEquals("no bolus has the number 0", 78, flow.bolusId)
+    }
+
+    @Test
+    fun followingGivesBackAPermissionThatIsNotUsed() = test {
+        flow.deliver(order())
+        flow.onPermission(granted(77))
+        flow.follow(1.0, 78)
+        assertTrue("release 77" in port.log)
+        assertEquals(78, flow.bolusId)
+    }
+
+    @Test
+    fun afterARestartThePumpSaysHowItWent() = test {
+        flow.follow(4.1, 77, resumed = true)
+        wait(3)
+        assertTrue(port.count("last?") > 0 && port.count("current?") > 0)
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(given = 1200, status = BolusStatus.STOPPED_ALARM))
+        assertEquals(BolusOutcome.StoppedEarly(1.2, BolusStatus.STOPPED_ALARM), outcome)
+    }
+
+    @Test
+    fun afterARestartItCanBeStoppedAsSoonAsThePumpIsBack() = test {
+        port.connected = false
+        flow.follow(4.1, 77, resumed = true)
+        flow.stop()
+        wait(10)
+        assertEquals("tried at once and every five seconds", 3, port.count("cancel 77"))
+        port.connected = true
+        flow.onCancelled(cancelled())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(given = 2000, status = BolusStatus.STOPPED_WIRELESS))
+        assertEquals(BolusOutcome.StoppedEarly(2.0, BolusStatus.STOPPED_WIRELESS), outcome)
+    }
+
+    @Test
+    fun oneThatWasNeverSentSaysWhy() = test {
+        toSending(approval = true)
+        flow.rejected(NotGivenReason.OUT_OF_REACH)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.OUT_OF_REACH), outcome)
+        flow.done()
+        toSending(approval = true, id = 78)
+        flow.approved()
+        flow.rejected(NotGivenReason.OUT_OF_REACH)
+        assertTrue("after the yes it may be on its way, so no one can say that any more", flow.stage is BolusStage.Sending)
+    }
+
+    @Test
+    fun everyChangeIsTold() = test {
+        val told = mutableListOf<String>()
+        flow.onStage = {
+            assertEquals("told after it has happened", flow.stage, it)
+            told += it::class.simpleName + ((it as? BolusStage.Running)?.phase ?: "")
+        }
+        toRunning()
+        flow.onCurrent(running(status = 2))
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last())
+        flow.done()
+        assertEquals(listOf("Confirming", "Confirming", "Sending", "RunningPREPARING", "RunningDELIVERING"), told.take(5))
+        assertEquals(listOf("Finished", "Editing"), told.takeLast(2))
+        assertEquals("nothing twice in a row", told.drop(2), told.drop(2).zipWithNext().filter { it.first != it.second }.map { it.first } + told.last())
     }
 }

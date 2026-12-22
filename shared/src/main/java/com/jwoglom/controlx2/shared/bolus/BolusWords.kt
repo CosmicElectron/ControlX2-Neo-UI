@@ -6,6 +6,8 @@ import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse.NackReason
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
+import java.time.Duration
+import java.time.Instant
 import java.util.Locale
 import kotlin.math.abs
 
@@ -94,6 +96,51 @@ fun CorrectionKind.title(): String = when (this) {
     CorrectionKind.NONE_AT_ALL -> "Take none, below target"
 }
 
+/** What a bolus is doing at this moment. */
+data class StageWords(val title: String, val text: String?)
+
+/** Null while nothing has been sent. */
+fun BolusStage.words(clock: (Instant) -> String): StageWords? = when (this) {
+    BolusStage.Editing, is BolusStage.Confirming -> null
+    is BolusStage.Sending -> when {
+        isWaitingForApproval -> StageWords("Waiting for your approval", "Approve it here or in the notification. No insulin is given before that.")
+        resumed -> StageWords("Asking the pump", "The app was restarted. The bolus may still be running.")
+        else -> StageWords("Sending to the pump", "The pump has not confirmed it yet.")
+    }
+    is BolusStage.Running -> when (phase) {
+        BolusPhase.PREPARING -> StageWords("The pump is getting ready", "It has taken the bolus.")
+        BolusPhase.DELIVERING -> StageWords("Delivering", "Since ${clock(since)}")
+        BolusPhase.CHECKING -> StageWords("Checking how much was given", "The bolus is no longer running.")
+    }
+    is BolusStage.Stopping -> when (answered) {
+        null -> StageWords("Stopping", "This repeats until the pump answers.")
+        true -> StageWords("Stopped", "Asking the pump how much it gave.")
+        false -> StageWords("Not stopped", "The pump did not stop it. Asking what is going on.")
+    }
+    is BolusStage.Finished -> StageWords(outcome.title(), outcome.text(order.units))
+}
+
+/** What the user may have to do themselves, because the app cannot. [isSerious]: now. */
+data class BolusAdvice(val title: String, val text: String, val isSerious: Boolean)
+
+/** How long a request to stop may go without an answer before the user is sent to the pump. */
+const val STOP_ANSWER_SECONDS = 8
+
+fun BolusStage.advice(connected: Boolean, now: Instant): BolusAdvice? = when {
+    this is BolusStage.Running && stopRefused ->
+        BolusAdvice("The pump did not stop it", "Stop it on the pump's own screen. You can also try again here.", isSerious = true)
+    this is BolusStage.Stopping && answered == null && (!connected || Duration.between(since, now).seconds >= STOP_ANSWER_SECONDS) ->
+        BolusAdvice("No answer from the pump", "Stop the bolus on the pump's own screen if you can. The app keeps trying.", isSerious = true)
+    connected -> null
+    this is BolusStage.Running ->
+        BolusAdvice("The pump is out of reach", "The bolus goes on in the pump. To stop it now, use the pump's own screen.", isSerious = false)
+    this is BolusStage.Sending && isWaitingForApproval ->
+        BolusAdvice("The pump is out of reach", "The bolus cannot start before it is back.", isSerious = false)
+    this is BolusStage.Sending ->
+        BolusAdvice("The pump is out of reach", "It is not known yet whether the pump has taken the bolus.", isSerious = false)
+    else -> null
+}
+
 fun BolusOutcome.title(): String = when (this) {
     is BolusOutcome.Delivered -> "${unitsWords(units)} delivered"
     is BolusOutcome.StoppedEarly -> if (units > 0) "Stopped at ${unitsWords(units)}" else "Stopped, nothing delivered"
@@ -101,6 +148,7 @@ fun BolusOutcome.title(): String = when (this) {
         NotGivenReason.REFUSED_BY_PUMP -> "The pump refused the bolus"
         NotGivenReason.NOT_APPROVED -> "Not approved"
         NotGivenReason.NOT_APPROVED_IN_TIME -> "Not approved in time"
+        NotGivenReason.OUT_OF_REACH -> "Nothing was sent"
         NotGivenReason.CANCELLED -> "Cancelled"
     }
     is BolusOutcome.Unknown -> "Look at the pump"
@@ -109,7 +157,11 @@ fun BolusOutcome.title(): String = when (this) {
 fun BolusOutcome.text(asked: Double): String? = when (this) {
     is BolusOutcome.Delivered -> null
     is BolusOutcome.StoppedEarly -> listOfNotNull("${unitsWords(asked)} were asked for.", status?.stopWords()).joinToString(" ")
-    is BolusOutcome.NotGiven -> if (reason == NotGivenReason.CANCELLED) "It had not started. No insulin was delivered." else "No insulin was delivered."
+    is BolusOutcome.NotGiven -> when (reason) {
+        NotGivenReason.CANCELLED -> "It had not started. No insulin was delivered."
+        NotGivenReason.OUT_OF_REACH -> "The pump is out of reach. No insulin was delivered."
+        else -> "No insulin was delivered."
+    }
     is BolusOutcome.Unknown ->
         if (stopped) "The pump says it stopped the bolus of ${unitsWords(asked)}, but not how much it gave. Check its history before you give another one."
         else "The pump has not said what came of the bolus of ${unitsWords(asked)}. Check its screen or history before you give another one."

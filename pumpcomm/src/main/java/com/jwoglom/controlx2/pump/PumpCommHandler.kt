@@ -539,7 +539,6 @@ class PumpCommHandler(
             )
             callbacks.markConnectionTime()
             callbacks.updateNotification("Disconnected from pump")
-            callbacks.showToast("Pump disconnected: $status", Toast.LENGTH_SHORT)
             shutdownLatch?.countDown()
             return super.onPumpDisconnected(peripheral, status)
         }

@@ -65,7 +65,15 @@ enum class BolusPhase {
 }
 
 /** Why a bolus was certainly not given. */
-enum class NotGivenReason { REFUSED_BY_PUMP, NOT_APPROVED, NOT_APPROVED_IN_TIME, CANCELLED }
+enum class NotGivenReason {
+    REFUSED_BY_PUMP,
+    NOT_APPROVED,
+    NOT_APPROVED_IN_TIME,
+    CANCELLED,
+
+    /** Approved while the pump was out of reach, so it was not even sent. */
+    OUT_OF_REACH,
+}
 
 sealed interface BolusOutcome {
     data class Delivered(val units: Double) : BolusOutcome
@@ -82,8 +90,15 @@ sealed interface BolusStage {
     data object Editing : BolusStage
     data class Confirming(val order: BolusOrder, val permission: BolusPermission) : BolusStage
 
-    /** Handed over. As far as is known the pump has not taken it yet. */
-    data class Sending(val order: BolusOrder, val bolusId: Int, val needsApproval: Boolean, val approved: Boolean, val since: Instant) : BolusStage
+    /**
+     * Handed over. As far as is known the pump has not taken it yet. [resumed]: the app was restarted in the middle of
+     * it, so the pump may have taken it long ago.
+     */
+    data class Sending(
+        val order: BolusOrder, val bolusId: Int, val needsApproval: Boolean, val approved: Boolean, val since: Instant, val resumed: Boolean = false,
+    ) : BolusStage {
+        val isWaitingForApproval: Boolean get() = needsApproval && !approved
+    }
 
     /** [stopRefused]: the pump was asked to stop it and did not. */
     data class Running(val order: BolusOrder, val bolusId: Int, val phase: BolusPhase, val since: Instant, val stopRefused: Boolean = false) : BolusStage
@@ -107,7 +122,7 @@ interface BolusPort {
     fun cancel(bolusId: Int)
 
     /** Throws away the request that waits for approval, so that a late "yes" can no longer start it. */
-    fun forgetRequest()
+    fun forgetRequest(bolusId: Int)
     fun askCurrent()
     fun askLast()
     fun needsApproval(units: Double): Boolean
@@ -132,6 +147,12 @@ class BolusFlow(
 ) {
     var stage by mutableStateOf<BolusStage>(BolusStage.Editing)
         private set
+
+    /** Told about every change of [stage], also while no screen is looking. */
+    var onStage: (BolusStage) -> Unit = {}
+
+    /** The bolus that is under way. */
+    val bolusId: Int? get() = stage.id()
 
     private var ticker: Job? = null
 
@@ -171,6 +192,7 @@ class BolusFlow(
                 }
             }
         }
+        onStage(next)
     }
 
     // --- What the user does ---------------------------------------------------------------------------------------------------
@@ -204,23 +226,42 @@ class BolusFlow(
     fun confirm() {
         val s = stage as? BolusStage.Confirming ?: return
         val granted = s.permission as? BolusPermission.Granted ?: return
-        started = false
-        isRunningNow = false
-        requestGoneFor = 0
-        expired = false
+        forgetTheLastOne()
         enter(BolusStage.Sending(s.order, granted.bolusId, port.needsApproval(s.order.units), approved = false, since = now()))
         port.request(s.order, granted.bolusId)
     }
 
-    /** Approved in the app. A "yes" in the notification is only seen by what the pump does next. */
-    fun approved() {
-        val s = stage as? BolusStage.Sending ?: return
-        if (s.needsApproval && !s.approved) enter(s.copy(approved = true))
+    private fun forgetTheLastOne() {
+        started = false
+        isRunningNow = false
+        requestGoneFor = 0
+        expired = false
     }
 
-    fun rejected() {
+    /**
+     * A bolus that was approved and sent, though it was not begun here: one from the watch, or one from before the app
+     * was restarted. From here on it is followed, and can be stopped, like any other.
+     */
+    fun follow(units: Double, bolusId: Int, resumed: Boolean = false) {
+        val s = stage
+        if (bolusId <= 0 || s.id() == bolusId) return
+        // The newer request has taken the place of one that nobody has approved yet.
+        if (s.isUnderWay && (s as? BolusStage.Sending)?.isWaitingForApproval != true) return
+        backToEditing()
+        forgetTheLastOne()
+        enter(BolusStage.Sending(BolusOrder.found(units), bolusId, needsApproval = false, approved = true, since = now(), resumed = resumed))
+    }
+
+    /** Approved. Where that is not heard of, it is seen by what the pump does next. */
+    fun approved() {
         val s = stage as? BolusStage.Sending ?: return
-        if (s.needsApproval && !s.approved) finish(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED))
+        if (s.isWaitingForApproval) enter(s.copy(approved = true))
+    }
+
+    /** Turned down, or not sent for another reason. Only while it certainly has not been sent. */
+    fun rejected(reason: NotGivenReason = NotGivenReason.NOT_APPROVED) {
+        val s = stage as? BolusStage.Sending ?: return
+        if (s.isWaitingForApproval) finish(BolusOutcome.NotGiven(reason))
     }
 
     fun stop() {
@@ -230,7 +271,7 @@ class BolusFlow(
             else -> return
         }
         enter(BolusStage.Stopping(order, id, now()))
-        port.forgetRequest()
+        port.forgetRequest(id)
         port.cancel(id)
     }
 
@@ -319,7 +360,10 @@ class BolusFlow(
             val phase = if (r.status == CurrentBolusStatus.DELIVERING) BolusPhase.DELIVERING else BolusPhase.PREPARING
             when (s) {
                 is BolusStage.Sending -> enter(BolusStage.Running(s.order, id, phase, now()))
-                is BolusStage.Running -> if (s.phase != phase) stage = s.copy(phase = phase, since = if (s.phase == BolusPhase.CHECKING) s.since else now())
+                is BolusStage.Running -> if (s.phase != phase) {
+                    stage = s.copy(phase = phase, since = if (s.phase == BolusPhase.CHECKING) s.since else now())
+                    onStage(stage)
+                }
                 is BolusStage.Stopping -> if (s.answered == false) enter(BolusStage.Running(s.order, id, phase, now(), stopRefused = true))
                 else -> {}
             }
@@ -360,7 +404,7 @@ class BolusFlow(
                 }
                 // Another bolus came after this one and covers its result. What came of this one cannot be told from here,
                 // except while nobody has approved it yet.
-                s is BolusStage.Sending && s.needsApproval && !s.approved && !expired -> {}
+                s is BolusStage.Sending && s.isWaitingForApproval && !expired -> {}
                 currentDenies || (s is BolusStage.Running && s.phase == BolusPhase.CHECKING) ->
                     finish(BolusOutcome.Unknown(stopped = (s as? BolusStage.Stopping)?.answered == true))
             }
@@ -390,7 +434,7 @@ class BolusFlow(
                 ticks >= CONFIRM_SECONDS -> backToEditing()
             }
 
-            is BolusStage.Sending -> if (s.needsApproval && !s.approved) waitForApproval() else waitForPump()
+            is BolusStage.Sending -> if (s.isWaitingForApproval) waitForApproval(s.bolusId) else waitForPump()
 
             is BolusStage.Running -> {
                 val often = ticks <= 10
@@ -414,7 +458,7 @@ class BolusFlow(
         }
     }
 
-    private fun waitForApproval() {
+    private fun waitForApproval(bolusId: Int) {
         // Gone while nobody here answered: turned down in the notification, or no longer valid. The pump may have
         // refused it in the same moment, so its answer gets a chance to come first.
         requestGoneFor = if (port.isRequestWaiting() == false) requestGoneFor + 1 else 0
@@ -422,7 +466,7 @@ class BolusFlow(
             requestGoneFor >= 3 -> finish(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED))
             !expired && ticks > port.approvalSeconds -> {
                 expired = true
-                port.forgetRequest()
+                port.forgetRequest(bolusId)
                 currentDenies = false
                 lastDenies = false
                 port.askCurrent()
@@ -462,7 +506,7 @@ class BolusFlow(
     private fun finish(outcome: BolusOutcome) {
         val order = stage.order() ?: return
         val id = stage.id() ?: return
-        if (outcome is BolusOutcome.NotGiven || outcome is BolusOutcome.Unknown) port.forgetRequest()
+        if (outcome is BolusOutcome.NotGiven || outcome is BolusOutcome.Unknown) port.forgetRequest(id)
         enter(BolusStage.Finished(order, id, outcome))
     }
 

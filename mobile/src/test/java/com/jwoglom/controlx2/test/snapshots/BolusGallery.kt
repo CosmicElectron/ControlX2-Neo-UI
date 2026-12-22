@@ -39,7 +39,7 @@ class BolusGallery : GalleryTest() {
         override fun releasePermission(bolusId: Int) {}
         override fun request(order: BolusOrder, bolusId: Int) {}
         override fun cancel(bolusId: Int) {}
-        override fun forgetRequest() {}
+        override fun forgetRequest(bolusId: Int) {}
         override fun askCurrent() {}
         override fun askLast() {}
         override fun needsApproval(units: Double) = approval
@@ -127,6 +127,11 @@ class BolusGallery : GalleryTest() {
     // --- Under way ----------------------------------------------------------------------------------------------------------------
 
     @Test fun waitingForApproval() = page("waiting-approval") { session(meal, approval = true) { deliver(); granted(); flow.confirm() } }
+    @Test fun resumed() = page("resumed") { session(meal) { close(); flow.follow(4.1, 77, resumed = true) } }
+    @Test fun runningLargeFont() {
+        RuntimeEnvironment.setFontScale(1.6f)
+        page("running-large-font", open.copy(connected = false)) { session(meal) { toRunning(); flow.stop() } }
+    }
     @Test fun delivering() = page("delivering") { session(meal) { toRunning() } }
     @Test fun deliveringOutOfReach() = page("delivering-out-of-reach", open.copy(connected = false)) { session(meal) { toRunning() } }
     @Test fun stopRefused() = page("stop-refused") {

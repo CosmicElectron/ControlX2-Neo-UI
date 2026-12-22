@@ -74,14 +74,10 @@ import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.bluetooth.PumpStateSupplier
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.models.StatusMessage
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.RemoteCarbEntryRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.EnterChangeCartridgeModeResponse
@@ -95,7 +91,6 @@ import com.jwoglom.pumpx2.pump.messages.response.controlStream.ExitFillTubingMod
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.FillCannulaStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.FillTubingStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.PumpingStateStreamResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BasalLimitSettingsResponse
@@ -116,7 +111,6 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusRespons
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import timber.log.Timber
@@ -129,9 +123,6 @@ import kotlin.system.exitProcess
 
 var dataStore = DataStore()
 val LocalDataStore = compositionLocalOf { dataStore }
-
-/** Exactly the shown amount: 2.01 u is 2010, where cutting off would give 2009. */
-private fun milliunits(units: Double): Long = Math.round(units * 1000)
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -183,12 +174,7 @@ class MainActivity : ComponentActivity() {
             sheetLaunchRequestState.value = parseSheetLaunchRequest(intent, "onCreate")
         }
 
-        PhoneBolus.connect(
-            context = this,
-            sendPumpCommands = ::sendPumpCommands,
-            sendServiceBolusRequest = ::sendServiceBolusRequest,
-            sendServiceBolusCancel = { sendMessage(MessagePaths.TO_SERVER_BOLUS_CANCEL, "".toByteArray()) },
-        )
+        PhoneBolus.connect(this, bolusLine)
 
         setContent {
             MobileApp(
@@ -272,6 +258,7 @@ class MainActivity : ComponentActivity() {
         if (::messageBus.isInitialized && ::messageListener.isInitialized) {
             messageBus.removeMessageListener(messageListener)
         }
+        PhoneBolus.disconnect(bolusLine)
         super.onDestroy()
     }
 
@@ -411,75 +398,13 @@ class MainActivity : ComponentActivity() {
         sendMessage("${MessagePaths.PREFIX_TO_PUMP}${type.slug}", PumpMessageSerializer.toBulkBytes(msgs))
     }
 
-    private fun sendServiceBolusRequest(bolusId: Int, params: BolusParameters, unitBreakdown: BolusCalcUnits, dataSnapshot: BolusCalcDataSnapshotResponse, timeSinceReset: TimeSinceResetResponse) {
-        val numUnits = milliunits(params.units)
-        val numCarbs = params.carbsGrams
-        val bgValue = params.glucoseMgdl
-
-        val bolusTypes = mutableListOf(BolusDeliveryHistoryLog.BolusType.FOOD2)
-
-        val foodVolume = milliunits(unitBreakdown.fromCarbs)
-        if (foodVolume > 0) {
-            bolusTypes.add(BolusDeliveryHistoryLog.BolusType.FOOD1)
-        }
-
-        var corrVolume = milliunits(unitBreakdown.fromBG) + milliunits(unitBreakdown.fromIOB)
-        val correctionUsed = numUnits > foodVolume
-        if (corrVolume > 0 && correctionUsed) {
-            bolusTypes.add(BolusDeliveryHistoryLog.BolusType.CORRECTION)
-        } else {
-            corrVolume = 0 // a negative correction is not passed through, nor one the user has left out
-        }
-
-        val preCommands: MutableList<Message> = mutableListOf()
-        if (bgValue > 0 && timeSinceReset.pumpTimeSecondsSinceReset > 0) {
-            val autopopBg = when {
-                !dataSnapshot.isAutopopAllowed -> false
-                dataSnapshot.correctionFactor == 0 -> false
-                bgValue != dataSnapshot.correctionFactor -> false
-                else -> true
-            }
-            val remoteBgRequest = RemoteBgEntryRequest(
-                bgValue,
-                false, // useForCgmCalibration
-                autopopBg,
-                timeSinceReset.pumpTimeSecondsSinceReset,
-                bolusId
-            )
-            Timber.i("sendServiceBolusRequest: sending remoteBgRequest=$remoteBgRequest")
-            preCommands.add(remoteBgRequest)
-        }
-
-        if (numCarbs > 0 && timeSinceReset.pumpTimeSecondsSinceReset > 0) {
-            val remoteCarbRequest = RemoteCarbEntryRequest(
-                numCarbs,
-                timeSinceReset.pumpTimeSecondsSinceReset,
-                bolusId
-            )
-            Timber.i("sendServiceBolusRequest: sending remoteCarbRequest=$remoteCarbRequest")
-            preCommands.add(remoteCarbRequest)
-        }
-
-        if (preCommands.isNotEmpty()) {
-            this.sendPumpCommands(SendType.STANDARD, preCommands)
-        }
-
-        val iobUnits = dataSnapshot.iob
-        val bolusRequest = InitiateBolusRequest(
-            numUnits,
-            bolusId,
-            BolusDeliveryHistoryLog.BolusType.toBitmask(*bolusTypes.toTypedArray()),
-            foodVolume,
-            corrVolume,
-            numCarbs,
-            bgValue,
-            iobUnits
-        )
-
-        Timber.i("sendServiceBolusRequest: numUnits=$numUnits numCarbs=$numCarbs bgValue=$bgValue foodVolume=$foodVolume corrVolume=$corrVolume iobUnits=$iobUnits: bolusRequest=$bolusRequest preCommands=$preCommands")
-        this.sendMessage(MessagePaths.TO_SERVER_BOLUS_REQUEST_PHONE, PumpMessageSerializer.toBytes(bolusRequest))
+    /** The way to the pump for a bolus while the watch holds the connection, and no service of this phone does. */
+    private val bolusLine = object : PhoneBolus.Line {
+        override fun isConnected() = dataStore.pumpConnected.value == true
+        override fun send(type: SendType, messages: List<Message>) = sendPumpCommands(type, messages)
+        override fun requestBolus(request: InitiateBolusRequest) = sendMessage(MessagePaths.TO_SERVER_BOLUS_REQUEST_PHONE, PumpMessageSerializer.toBytes(request))
+        override fun forgetRequest(bolusId: Int) = sendMessage(MessagePaths.TO_SERVER_BOLUS_CANCEL, "$bolusId".toByteArray())
     }
-
 
     // Message received from Wear or CommService via MessageBus
     private fun handleMessageReceived(path: String, data: ByteArray, sourceNodeId: String) {
@@ -792,7 +717,7 @@ class MainActivity : ComponentActivity() {
         }
 
         // A page that is waiting for this answer shows what came of it, so there is no alert on top of that.
-        val shownByPage = !cached && (PhoneBolus.session.onPumpMessage(message) or PumpAnswers.deliver(message))
+        val shownByPage = !cached && (PhoneBolus.onPumpMessage(message) or PumpAnswers.deliver(message))
 
         // Always process error handlers first
         when (message) {

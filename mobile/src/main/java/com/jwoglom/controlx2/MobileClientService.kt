@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
-import androidx.core.graphics.drawable.IconCompat
 import com.jwoglom.controlx2.clientcomm.ClientConnectionState
 import com.jwoglom.controlx2.clientcomm.ClientMessageHandler
 import com.jwoglom.controlx2.clientcomm.ClientSideEffects
@@ -88,11 +87,11 @@ class MobileClientService : Service() {
                 }
                 override fun onBolusBlockedSignature() {
                     Timber.w("MobileClientService: blocked bolus signature")
-                    Toast.makeText(applicationContext, "Bolus blocked: invalid signature", Toast.LENGTH_LONG).show()
+                    Toast.makeText(applicationContext, "The bolus was not sent. Start again if you still need it.", Toast.LENGTH_LONG).show()
                 }
                 override fun onBolusNotEnabled() {
                     Timber.w("MobileClientService: bolus not enabled")
-                    Toast.makeText(applicationContext, "Bolus not enabled on pump-host", Toast.LENGTH_LONG).show()
+                    Toast.makeText(applicationContext, "Boluses are switched off on the watch", Toast.LENGTH_LONG).show()
                 }
             },
             scope = serviceScope,
@@ -132,12 +131,8 @@ class MobileClientService : Service() {
         val channelId = "ControlX2 Client Service"
 
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(
-            channelId,
-            "Client Service notifications",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "ControlX2 client service channel"
+        val channel = NotificationChannel(channelId, "Pump connection of the watch", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Shows that this phone gets the numbers of your pump from the watch"
             setShowBadge(false)
         }
         notificationManager.createNotificationChannel(channel)
@@ -147,17 +142,17 @@ class MobileClientService : Service() {
         }
 
         val stateText = when (connectionState) {
-            ClientConnectionState.HOST_CONNECTED_PUMP_CONNECTED -> "Watch connected to pump"
-            ClientConnectionState.HOST_CONNECTED_PUMP_DISCONNECTED -> "Watch connected, pump disconnected"
-            ClientConnectionState.HOST_DISCONNECTED -> "Watch disconnected"
-            ClientConnectionState.UNKNOWN -> "Connecting to watch..."
+            ClientConnectionState.HOST_CONNECTED_PUMP_CONNECTED -> "Connected through the watch"
+            ClientConnectionState.HOST_CONNECTED_PUMP_DISCONNECTED -> "The watch cannot reach the pump"
+            ClientConnectionState.HOST_DISCONNECTED -> "The watch is out of reach"
+            ClientConnectionState.UNKNOWN -> "Looking for the watch"
         }
 
         return NotificationCompat.Builder(this, channelId)
-            .setContentTitle("ControlX2 Client: $stateText")
-            .setContentText("Watch is managing the pump connection")
+            .setContentTitle(stateText)
+            .setContentText("The watch looks after the pump and passes its numbers on")
             .setContentIntent(pendingIntent)
-            .setSmallIcon(IconCompat.createWithResource(this, R.drawable.pump))
+            .setSmallIcon(R.drawable.pump_notif_1d)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .build()

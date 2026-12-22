@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
@@ -32,6 +36,15 @@ class HomeGallery : GalleryTest() {
     }
 
     @Test fun inRange() = home("in-range")
+
+    /** What scrolls up goes under the top bar, and not through it. */
+    @Test fun scrolled() = shoot("home-scrolled", act = {
+        onNode(hasScrollAction() and hasScrollToIndexAction()).performTouchInput { swipeUp(startY = centerY, endY = centerY - 190.dp.toPx(), durationMillis = 900) }
+    }) {
+        setUpPreviewState(dataStore)
+        dataStore.basalStatus.value = BasalStatus.PUMP_SUSPENDED
+        return@shoot { LandingForPreview(chart = previewDay()) }
+    }
 
     @Test fun high() = home("high") {
         dataStore.cgmReading.value = 238

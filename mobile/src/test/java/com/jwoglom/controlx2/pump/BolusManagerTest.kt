@@ -8,66 +8,448 @@ import android.content.Intent
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.messaging.MessageBusFactory
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
+import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
+import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
+import com.jwoglom.controlx2.shared.bolus.BolusOrder
+import com.jwoglom.controlx2.shared.bolus.BolusOutcome
+import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.bolus.NotGivenReason
+import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.controlx2.testutil.RecordingMessageBus
+import com.jwoglom.pumpx2.pump.PumpState
+import com.jwoglom.pumpx2.pump.messages.Message
+import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
+import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
+import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
+import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
+import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
+import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.time.Duration
+import java.time.Instant
 
-/** The approval buttons. Each one must act on the bolus it stands under, and on no other. */
+/**
+ * From the request to the pump's last word, with no screen open: the question, its answers, and the notification that
+ * follows the bolus. Only the pump itself is made up.
+ */
 @RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
 class BolusManagerTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val prefs = app.getSharedPreferences("WearX2", Context.MODE_PRIVATE)
     private val manager = BolusManager(app) { _, _ -> }
-    private fun request(milliunits: Long, id: Int) = InitiateBolusRequest(milliunits, id, 0, 0, 0, 0, 0, 0)
+    private val bus = RecordingMessageBus()
+
+    private inner class Line : PhoneBolus.Line {
+        var connected = true
+        val sent = mutableListOf<Message>()
+        override fun isConnected() = connected
+        override fun send(type: SendType, messages: List<Message>) { sent += messages }
+        override fun requestBolus(request: InitiateBolusRequest) = manager.confirmBolusRequest(request, BolusManager.BolusRequestSource.PHONE)
+        override fun forgetRequest(bolusId: Int) = manager.forget(bolusId)
+        val cancels get() = sent.filterIsInstance<CancelBolusRequest>().size
+    }
+
+    private val line = Line()
+    private lateinit var notifier: BolusNotifier
+
+    @Before
+    fun setUp() {
+        prefs.edit().clear().commit()
+        MessageBusFactory.setInstanceForTesting(bus)
+        PumpState.enableActionsAffectingInsulinDelivery()
+        notifier = newNotifier()
+        PhoneBolus.serve(app, line, notifier::onStage)
+    }
 
     @After
     fun cleanUp() {
+        // The bolus of one test must not run on into the next.
+        PhoneBolus.session.flow.bolusId?.let { id ->
+            PhoneBolus.session.flow.stop()
+            PhoneBolus.fromService(CancelBolusResponse(0, id, 0))
+            nothingRunning()
+            last(id, 0, BolusStatus.STOPPED_WIRELESS)
+        }
+        PhoneBolus.session.flow.done()
+        assertEquals(BolusStage.Editing, PhoneBolus.session.flow.stage)
+        PhoneBolus.approval = null
+        PhoneBolus.stopServing(line)
         BolusManager.cancelAutoApproveStatic(app)
-        app.getSharedPreferences("WearX2", Context.MODE_PRIVATE).edit().clear().commit()
+        MessageBusFactory.setInstanceForTesting(null)
+        prefs.edit().clear().commit()
     }
 
-    private fun notifications(): List<Notification> =
-        shadowOf(app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
+    private fun request(milliunits: Long, id: Int) = InitiateBolusRequest(milliunits, id, 0, 0, 0, 0, 0, 0)
+    private fun fromPhone(milliunits: Long, id: Int) = manager.confirmBolusRequest(request(milliunits, id), BolusManager.BolusRequestSource.PHONE)
+    private fun fromWatch(milliunits: Long, id: Int) = manager.confirmBolusRequest(request(milliunits, id), BolusManager.BolusRequestSource.WEAR)
 
-    private fun Notification.button(title: String): Intent =
-        shadowOf(actions.first { it.title.startsWith(title) }.actionIntent).savedIntent
+    private fun all(): List<Notification> = shadowOf(app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
+    private val shown: Notification? get() = all().singleOrNull()
+    private val title get() = shown?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+    private val text get() = shown?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+    private val buttons get() = shown?.actions?.map { it.title.toString() } ?: emptyList()
+
+    private fun intent(button: String): Intent = shadowOf(shown!!.actions.first { it.title.startsWith(button) }.actionIntent).savedIntent
+
+    /** What Android does with a tap. */
+    private fun answer(intent: Intent) {
+        BolusNotificationBroadcastReceiver().onReceive(app, intent)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun tap(button: String) = answer(intent(button))
+
+    /** Android's clock only moves on when it is told to, so this one is moved along with it. */
+    private var passed = 0L
+    private fun newNotifier() = BolusNotifier(app, now = { Instant.now().plusSeconds(passed) }, isConnected = line::isConnected)
+    private fun later(seconds: Long) {
+        passed += seconds
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+    }
+
+    private fun taken(id: Int) = PhoneBolus.fromService(InitiateBolusResponse(0, id, 0))
+    private fun running(id: Int) = PhoneBolus.fromService(CurrentBolusStatusResponse(1, id, 100, 4100, 8, 0))
+    private fun nothingRunning() = PhoneBolus.fromService(CurrentBolusStatusResponse(0, 0, 0, 0, 0, 0))
+    private fun last(id: Int, given: Long, status: BolusStatus) = PhoneBolus.fromService(LastBolusStatusResponse(1, id, 100, given, status.id(), 0, 0, 0, byteArrayOf(0, 0)))
+
+    private val sentToService get() = bus.messagesForPath(MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS)
+    private val sentToWatch get() = bus.messagesForPath(MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS)
+
+    // --- The question -----------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theQuestionNamesTheDoseAndWhereItComesFrom() {
+        fromPhone(4100, 11)
+        assertEquals("Approve 4.10 units?", title)
+        assertEquals(listOf("Reject", "Approve 4.10 u"), buttons)
+        assertEquals("a yes after a minute would come too late, so the question is gone by then", 60_000, shown!!.timeoutAfter)
+        assertEquals(BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
+        fromWatch(1000, 12)
+        assertEquals("Approve 1.00 unit from your watch?", title)
+    }
 
     @Test
     fun theButtonOfTheSecondRequestIsNotTheFirstOnes() {
         // BOL-D28: Android gave the second notification the button of the first one
-        manager.confirmBolusRequest(request(2000, 11), BolusManager.BolusRequestSource.PHONE)
-        manager.confirmBolusRequest(request(4000, 12), BolusManager.BolusRequestSource.PHONE)
-        val (first, second) = notifications().sortedBy { it.actions[1].title.toString() }
-        assertEquals("Confirm 2.00u", first.actions[1].title)
-        assertArrayEquals(PumpMessageSerializer.toBytes(request(2000, 11)), first.button("Confirm").getByteArrayExtra("request"))
-        assertEquals("Confirm 4.00u", second.actions[1].title)
-        assertArrayEquals(PumpMessageSerializer.toBytes(request(4000, 12)), second.button("Confirm").getByteArrayExtra("request"))
+        fromPhone(2000, 11)
+        val first = intent("Approve")
+        fromPhone(4000, 12)
+        assertEquals("Approve 4.00 units?", title)
+        assertArrayEquals(PumpMessageSerializer.toBytes(request(4000, 12)), intent("Approve").getByteArrayExtra("request"))
+        assertArrayEquals(PumpMessageSerializer.toBytes(request(2000, 11)), first.getByteArrayExtra("request"))
+    }
+
+    @Test
+    fun aSmallBolusIsNotAskedAbout() {
+        Prefs(app).setBolusConfirmationInsulinThreshold(2.0)
+        fromPhone(1500, 11)
+        assertNull("no question", shown)
+        val answers = shadowOf(app).broadcastIntents.filter { it.getStringExtra("action") == "INITIATE" }
+        assertEquals(1, answers.size)
+        fromPhone(2000, 12)
+        assertEquals("Approve 2.00 units?", title)
     }
 
     @Test
     fun onlyTheStoredRequestIsStillWanted() {
-        manager.confirmBolusRequest(request(2000, 11), BolusManager.BolusRequestSource.PHONE)
+        fromPhone(2000, 11)
         assertTrue(manager.isStillWanted(request(2000, 11)))
         assertFalse(manager.isStillWanted(request(4000, 12)))
-        manager.resetBolusPrefs()
+        manager.forget(12)
+        assertTrue("another one was withdrawn", manager.isStillWanted(request(2000, 11)))
+        manager.forget(11)
         assertFalse(manager.isStillWanted(request(2000, 11)))
+        fromPhone(2000, 13)
+        manager.forget(null)
+        assertFalse("an older app version does not say which", manager.isStillWanted(request(2000, 13)))
+    }
+
+    // --- The answer -------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun aYesSendsTheBolusSignedAndOnce() {
+        fromWatch(2000, 11)
+        val yes = intent("Approve")
+        answer(yes)
+        assertEquals("a bolus of the watch is checked there first", 1, sentToWatch.size)
+        assertTrue(sentToService.isEmpty())
+        val signed = InitiateConfirmedBolusSerializer.fromBytes(prefs.getString("initiateBolusSecret", "")!!, sentToWatch.single().data)
+        assertTrue(signed.left)
+        assertArrayEquals(request(2000, 11).cargo, signed.right.cargo)
+        answer(yes)
+        assertEquals("the question stood in the app too, and was answered there as well", 1, sentToWatch.size)
+        assertEquals("Bolus of 2.00 units", title)
+        assertEquals(listOf("Cancel"), buttons)
+    }
+
+    @Test
+    fun aNoSendsNothingAndLeavesNothing() {
+        fromPhone(2000, 11)
+        tap("Reject")
+        assertNull(shown)
+        assertFalse(manager.isStillWanted(request(2000, 11)))
+        assertTrue(sentToService.isEmpty())
+        assertTrue("the watch is told", bus.hasMessage(MessagePaths.TO_CLIENT_BOLUS_REJECTED))
+    }
+
+    @Test
+    fun aYesThatComesTooLateSendsNothing() {
+        fromPhone(2000, 11)
+        prefs.edit().putLong("initiateBolusTime", System.currentTimeMillis() - 61_000).commit()
+        tap("Approve")
+        assertEquals("Too late to approve", title)
+        assertTrue(sentToService.isEmpty())
+        assertFalse(manager.isStillWanted(request(2000, 11)))
+    }
+
+    @Test
+    fun aYesToAnEarlierRequestSendsNothing() {
+        fromPhone(2000, 11)
+        val old = intent("Approve")
+        fromPhone(4000, 12)
+        answer(old)
+        assertEquals("Nothing was sent", title)
+        assertTrue(sentToService.isEmpty())
+        assertTrue("the later one is not touched", manager.isStillWanted(request(4000, 12)))
+    }
+
+    @Test
+    fun outOfReachTheYesSaysSoInsteadOfSending() {
+        // It was dropped without a word, and the notification said that the bolus "will be delivered".
+        fromWatch(2000, 11)
+        line.connected = false
+        tap("Approve")
+        assertEquals("Nothing was sent", title)
+        assertEquals("The pump is out of reach. No insulin was delivered.", text)
+        assertTrue(sentToWatch.isEmpty() && sentToService.isEmpty())
+        assertTrue(bus.hasMessage(MessagePaths.TO_CLIENT_BOLUS_REJECTED))
     }
 
     @Test
     fun aTimerOfTheWatchNeverApprovesALaterBolus() {
         Prefs(app).setWearBolusAutoApproveTimeoutSeconds(30)
-        manager.confirmBolusRequest(request(2000, 11), BolusManager.BolusRequestSource.WEAR)
-        manager.confirmBolusRequest(request(4000, 12), BolusManager.BolusRequestSource.PHONE)
+        fromWatch(2000, 11)
+        assertTrue(text!!, text!!.contains("by itself in 30 s"))
+        fromPhone(4000, 12)
         shadowOf(app).clearBroadcastIntents()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(60))
+        later(60)
         assertEquals("nothing is approved by itself", 0, shadowOf(app).broadcastIntents.size)
+    }
+
+    // --- The bolus --------------------------------------------------------------------------------------------------------------
+
+    private fun approved(id: Int = 11) {
+        fromWatch(4100, id)
+        tap("Approve")
+    }
+
+    @Test
+    fun theNotificationFollowsTheBolusToItsEnd() {
+        approved()
+        assertEquals("Sending to the pump. The pump has not confirmed it yet.", text)
+        assertEquals("quiet from here on", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+        taken(11)
+        assertEquals("The pump is getting ready. It has taken the bolus.", text)
+        running(11)
+        assertTrue(text!!, text!!.startsWith("Delivering since "))
+        assertEquals(listOf("Stop"), buttons)
+        assertTrue("it cannot be swiped away by accident", shown!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        nothingRunning()
+        assertEquals("Checking how much was given. The bolus is no longer running.", text)
+        assertTrue(buttons.isEmpty())
+        last(11, 4100, BolusStatus.COMPLETE)
+        assertEquals("4.10 units delivered", title)
+        assertEquals("nothing more to say", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+        PhoneBolus.session.flow.done()
+        assertNull("read in the app", shown)
+    }
+
+    @Test
+    fun aBolusStoppedEarlyIsNotCalledCompleted() {
+        approved()
+        taken(11)
+        running(11)
+        tap("Stop")
+        assertEquals("Stopping. This repeats until the pump answers.", text)
+        assertEquals(1, line.cancels)
+        later(6)
+        assertEquals("the pump has not answered", 2, line.cancels)
+        later(4)
+        assertTrue(text!!, text!!.startsWith("No answer from the pump. Stop the bolus on the pump's own screen"))
+        assertEquals("and that has to be heard", BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
+        PhoneBolus.fromService(CancelBolusResponse(0, 11, 0))
+        assertEquals("Stopped. Asking the pump how much it gave.", text)
+        nothingRunning()
+        last(11, 1200, BolusStatus.STOPPED_WIRELESS)
+        assertEquals("Stopped at 1.20 units", title)
+        assertEquals("4.10 units were asked for. It was stopped from the app.", text)
+        assertEquals("the user has asked for it, so there is no alarm", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+    }
+
+    @Test
+    fun anAlarmThatStopsItIsHeard() {
+        approved()
+        taken(11)
+        running(11)
+        nothingRunning()
+        last(11, 1200, BolusStatus.STOPPED_ALARM)
+        assertEquals("Stopped at 1.20 units", title)
+        assertEquals(BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
+    }
+
+    @Test
+    fun aRefusalByThePumpIsHeard() {
+        approved()
+        PhoneBolus.fromService(InitiateBolusResponse(1, 11, 2))
+        assertEquals("The pump refused the bolus", title)
+        assertEquals("No insulin was delivered.", text)
+        assertEquals(BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
+    }
+
+    @Test
+    fun withThePumpOutOfReachItSaysWhatIsKnown() {
+        approved()
+        taken(11)
+        running(11)
+        line.connected = false
+        notifier.refresh()
+        assertTrue(text!!, text!!.startsWith("The pump is out of reach. The bolus goes on in the pump."))
+        assertEquals(listOf("Stop"), buttons)
+    }
+
+    @Test
+    fun aRestartOfTheAppLosesNothing() {
+        approved()
+        taken(11)
+        running(11)
+        // The process ends here. The notification stays, and a new service finds it.
+        PhoneBolus.session.flow.onStage = {}
+        nothingRunning()
+        last(11, 4100, BolusStatus.COMPLETE)
+        PhoneBolus.session.flow.done()
+        assertTrue("from before", text!!.startsWith("Delivering since "))
+
+        val next = newNotifier()
+        PhoneBolus.serve(app, line, next::onStage)
+        next.pickUp()
+        assertEquals(11, PhoneBolus.session.flow.bolusId)
+        assertEquals("Asking the pump. The app was restarted. The bolus may still be running.", text)
+        assertEquals(listOf("Stop"), buttons)
+        nothingRunning()
+        last(11, 4100, BolusStatus.COMPLETE)
+        assertEquals("4.10 units delivered", title)
+    }
+
+    @Test
+    fun afterHoursThereIsNothingLeftToPickUp() {
+        approved()
+        PhoneBolus.session.flow.onStage = {}
+        PhoneBolus.fromService(InitiateBolusResponse(1, 11, 2))
+        PhoneBolus.session.flow.done()
+        assertEquals("Bolus of 4.10 units", title)
+        passed += 2 * 3600
+        newNotifier().pickUp()
+        assertEquals(BolusStage.Editing, PhoneBolus.session.flow.stage)
+        assertNull(shown)
+    }
+
+    @Test
+    fun aResultIsNotPickedUpAgain() {
+        approved()
+        taken(11)
+        running(11)
+        nothingRunning()
+        last(11, 4100, BolusStatus.COMPLETE)
+        PhoneBolus.session.flow.onStage = {}
+        PhoneBolus.session.flow.done()
+        newNotifier().pickUp()
+        assertEquals(BolusStage.Editing, PhoneBolus.session.flow.stage)
+        assertEquals("4.10 units delivered", title)
+    }
+
+    @Test
+    fun anOldStopButtonStillStopsItsBolus() {
+        // From a notification that outlived the process: nothing is known of this bolus any more.
+        answer(BolusNotificationBroadcastReceiver.stop(app, 11, 4.1))
+        assertTrue(PhoneBolus.session.flow.stage is BolusStage.Stopping)
+        assertEquals(1, line.cancels)
+        PhoneBolus.fromService(CancelBolusResponse(0, 11, 0))
+        nothingRunning()
+        last(11, 500, BolusStatus.STOPPED_WIRELESS)
+        assertEquals(BolusOutcome.StoppedEarly(0.5, BolusStatus.STOPPED_WIRELESS), (PhoneBolus.session.flow.stage as BolusStage.Finished).outcome)
+    }
+
+    // --- From the bolus page ----------------------------------------------------------------------------------------------------
+
+    /** Up to the question, the way the page does it. */
+    private fun deliveredOnThePage(units: Double, id: Int) {
+        val flow = PhoneBolus.session.flow
+        flow.deliver(BolusOrder(BolusParameters(units, 0, 0), BolusCalcUnits.fromUser(units), null, BolusCalcDataSnapshotResponse(), TimeSinceResetResponse()))
+        PhoneBolus.fromService(BolusPermissionResponse(0, id, 0))
+        flow.confirm()
+    }
+
+    @Test
+    fun aYesInTheNotificationReachesThePage() {
+        deliveredOnThePage(4.1, 11)
+        assertEquals("Approve 4.10 units?", title)
+        assertEquals("the app asks as well", 11, PhoneBolus.approval?.request?.bolusID)
+        tap("Approve")
+        assertFalse((PhoneBolus.session.flow.stage as BolusStage.Sending).isWaitingForApproval)
+        assertNull("and does not go on asking", PhoneBolus.approval)
+        assertEquals(1, sentToService.size)
+        assertTrue(sentToWatch.isEmpty())
+    }
+
+    @Test
+    fun aNoInTheNotificationReachesThePage() {
+        deliveredOnThePage(4.1, 11)
+        tap("Reject")
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), (PhoneBolus.session.flow.stage as BolusStage.Finished).outcome)
+        assertNull("the user knows what they have just said", shown)
+    }
+
+    @Test
+    fun withoutAnAnswerItSaysThatNothingWasGiven() {
+        deliveredOnThePage(4.1, 11)
+        later(61)
+        assertFalse("a late yes can no longer start it", manager.isStillWanted(request(4100, 11)))
+        nothingRunning()
+        last(10, 1000, BolusStatus.COMPLETE)
+        assertEquals("Not approved in time", title)
+        assertEquals("No insulin was delivered.", text)
+        assertEquals(BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+    }
+
+    @Test
+    fun aBolusOfTheWatchIsNotForgottenWithAnOlderOneOfThePage() {
+        // Both were in the same place, so the end of the first threw the second away.
+        deliveredOnThePage(4.1, 11)
+        later(50)
+        fromWatch(2000, 12)
+        later(12)
+        assertTrue(manager.isStillWanted(request(2000, 12)))
     }
 }

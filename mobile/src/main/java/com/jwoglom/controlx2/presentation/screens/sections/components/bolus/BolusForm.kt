@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -154,7 +155,7 @@ internal fun BolusForm(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(CxSpace.Cards)) {
+            val carbs: @Composable (Modifier) -> Unit = { m ->
                 CxNumberField(
                     label = "Carbs",
                     value = input.carbs,
@@ -165,10 +166,24 @@ internal fun BolusForm(
                     valueColor = Cx.colors.carbs,
                     imeAction = ImeAction.Next,
                     keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }),
-                    modifier = Modifier.weight(1f).focusRequester(carbsFocus),
+                    modifier = m.focusRequester(carbsFocus),
                 )
-                GlucoseField(plan, glucose, input.glucose, problem == BolusProblem.GLUCOSE_UNREADABLE, Modifier.weight(1f)) { text ->
+            }
+            val sugar: @Composable (Modifier) -> Unit = { m ->
+                GlucoseField(plan, glucose, input.glucose, problem == BolusProblem.GLUCOSE_UNREADABLE, m) { text ->
                     session.type { it.copy(glucose = text) }
+                }
+            }
+            // With large text each of them needs the whole width.
+            if (LocalDensity.current.fontScale > 1.25f) {
+                Column(verticalArrangement = Arrangement.spacedBy(CxSpace.Cards)) {
+                    carbs(Modifier.fillMaxWidth())
+                    sugar(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(CxSpace.Cards)) {
+                    carbs(Modifier.weight(1f))
+                    sugar(Modifier.weight(1f))
                 }
             }
         }

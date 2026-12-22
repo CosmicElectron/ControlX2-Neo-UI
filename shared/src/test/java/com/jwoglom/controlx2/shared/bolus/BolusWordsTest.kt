@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class BolusWordsTest {
     private fun snapshot(cgm: Int = 126, iob: Long = 0) = BolusCalcDataSnapshotResponse(false, cgm, iob, 180, 110, 36, true, 10_000, 10_000, 0, false, false, true)
@@ -91,5 +92,47 @@ class BolusWordsTest {
         assertEquals("Stopped, nothing delivered", BolusOutcome.StoppedEarly(0.0, null).title())
         assertEquals("No insulin was delivered.", BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED).text(4.1))
         assertFalse("never claims to know", BolusOutcome.Unknown(stopped = false).text(4.1)!!.contains("No insulin"))
+    }
+
+    private val order = BolusOrder.found(4.1)
+    private val t0: Instant = Instant.parse("2026-12-22T06:32:00Z")
+    private val clock: (Instant) -> String = { "14:32" }
+
+    /** One of every kind, as they come one after the other. */
+    private val stages = listOf(
+        BolusStage.Sending(order, 77, needsApproval = true, approved = false, since = t0),
+        BolusStage.Sending(order, 77, needsApproval = true, approved = true, since = t0),
+        BolusStage.Sending(order, 77, needsApproval = false, approved = true, since = t0, resumed = true),
+        BolusStage.Running(order, 77, BolusPhase.PREPARING, t0),
+        BolusStage.Running(order, 77, BolusPhase.DELIVERING, t0),
+        BolusStage.Running(order, 77, BolusPhase.CHECKING, t0),
+        BolusStage.Running(order, 77, BolusPhase.DELIVERING, t0, stopRefused = true),
+        BolusStage.Stopping(order, 77, t0),
+        BolusStage.Stopping(order, 77, t0, answered = true),
+        BolusStage.Stopping(order, 77, t0, answered = false),
+    )
+
+    @Test
+    fun everyStageHasWords() {
+        assertNull(BolusStage.Editing.words(clock))
+        assertNull(BolusStage.Confirming(order, BolusPermission.Asking).words(clock))
+        for (stage in stages) assertTrue("$stage", stage.words(clock)!!.title.isNotBlank())
+        assertEquals("the title alone tells them apart", stages.size - 1, stages.map { it.words(clock)!!.title }.toSet().size)
+        assertEquals("Since 14:32", stages[4].words(clock)!!.text)
+        assertEquals("4.10 units delivered", BolusStage.Finished(order, 77, BolusOutcome.Delivered(4.1)).words(clock)!!.title)
+    }
+
+    @Test
+    fun adviceComesWhenTheAppCannotDoIt() {
+        for (stage in stages - stages[6]) assertNull("$stage", stage.advice(connected = true, now = t0))
+        assertTrue("the pump did not stop it", stages[6].advice(connected = true, now = t0)!!.isSerious)
+        val stopping = stages[7]
+        assertNull(stopping.advice(true, t0.plusSeconds(STOP_ANSWER_SECONDS - 1L)))
+        assertTrue("no answer", stopping.advice(true, t0.plusSeconds(STOP_ANSWER_SECONDS.toLong()))!!.isSerious)
+        assertTrue("no way to ask", stopping.advice(false, t0)!!.isSerious)
+        assertNull("it has stopped", stages[8].advice(false, t0))
+        assertTrue("it runs on without us", stages[4].advice(false, t0)!!.text.contains("goes on"))
+        assertTrue("nothing has been sent", stages[0].advice(false, t0)!!.text.contains("cannot start"))
+        assertTrue("it may have been taken", stages[1].advice(false, t0)!!.text.contains("not known"))
     }
 }

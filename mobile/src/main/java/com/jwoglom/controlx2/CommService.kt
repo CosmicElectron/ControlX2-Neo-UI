@@ -1,9 +1,6 @@
 package com.jwoglom.controlx2
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -16,23 +13,26 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
 import android.widget.Toast
-import androidx.core.app.NotificationCompat
-import androidx.core.graphics.drawable.IconCompat
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.messaging.MessageBusFactory
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.util.ShouldLogToFile
 import com.jwoglom.controlx2.pump.BleChangeReceiver
 import com.jwoglom.controlx2.pump.BolusManager
+import com.jwoglom.controlx2.pump.BolusNotifier
 import com.jwoglom.controlx2.pump.CommServiceCallbacks
 import com.jwoglom.controlx2.pump.PumpCommHandler
 import com.jwoglom.controlx2.pump.PumpCommState
+import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.pump.PumpFinderCommHandler
 import com.jwoglom.controlx2.pump.PumpHistoryLogFetcher
 import com.jwoglom.controlx2.pump.PumpHistoryLogSyncWorker
+import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.PumpSession
+import com.jwoglom.controlx2.pump.pumpNotification
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncWorker
@@ -52,7 +52,6 @@ import com.jwoglom.controlx2.shared.messaging.MessageListener
 import com.jwoglom.controlx2.shared.util.registerAppReloadShutdownHook
 import com.jwoglom.controlx2.shared.util.setupTimber
 import com.jwoglom.controlx2.shared.util.triggerAppReload
-import com.jwoglom.controlx2.shared.util.shortTime
 import com.jwoglom.controlx2.shared.util.unregisterAppReloadShutdownHook
 import com.jwoglom.controlx2.util.AppVersionCheck
 import com.jwoglom.pumpx2.pump.PumpState
@@ -69,6 +68,7 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusReque
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogStreamResponse
 import com.welie.blessed.BluetoothPeripheral
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -247,6 +247,8 @@ class CommService : Service(), CommServiceCallbacks {
         })
 
         bolusManager = BolusManager(applicationContext, ::sendWearCommMessage)
+        PhoneBolus.serve(applicationContext, bolusLine, bolusNotifier::onStage)
+        bolusNotifier.pickUp()
 
         // Initialize and start HTTP Debug API service
         httpDebugApiService = HttpDebugApiService(applicationContext)
@@ -403,7 +405,7 @@ class CommService : Service(), CommServiceCallbacks {
             }
             MessagePaths.TO_SERVER_BOLUS_CANCEL -> {
                 Timber.i("bolus state cancelled")
-                bolusManager.resetBolusPrefs()
+                bolusManager.forget(String(data).toIntOrNull())
             }
             MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS -> {
                 // removed: initialized check
@@ -418,10 +420,6 @@ class CommService : Service(), CommServiceCallbacks {
                     sendWearCommMessage(MessagePaths.TO_CLIENT_BLOCKED_BOLUS_SIGNATURE,
                         "CommService".toByteArray()
                     )
-                    NotificationCompat.Builder(this)
-                        .setContentTitle("Bolus Blocked")
-                        .setContentText("Bolus message was blocked due to an invalid signature.")
-                        .build()
                     return
                 }
 
@@ -505,29 +503,35 @@ class CommService : Service(), CommServiceCallbacks {
 
     // --- Debug API callbacks ---
     override fun onPumpMessageReceived(message: com.jwoglom.pumpx2.pump.messages.Message, source: SendType) {
+        // The history comes in by the thousand and says nothing about the bolus of this moment.
+        if (message !is HistoryLogStreamResponse) mainHandler.post { PhoneBolus.fromService(message) }
         httpDebugApiService?.onPumpMessageReceived(message, source = source)
     }
 
     override fun onPumpCriticalError(error: TandemError, source: SendType) {
+        val presentation = PumpCriticalErrorClassifier.classify(error)
+        mainHandler.post { PhoneBolus.fromService(presentation) }
         httpDebugApiService?.onPumpCriticalError(error, source = source)
     }
 
-    // --- Bolus response broadcasting ---
-    override fun broadcastBolusInitiateResponse(responseBytes: ByteArray) {
-        val intent = android.content.Intent(applicationContext, BolusNotificationBroadcastReceiver::class.java).apply {
-            putExtra("action", "INITIATE_RESPONSE")
-            putExtra("response", responseBytes)
-        }
-        applicationContext.sendBroadcast(intent)
-    }
+    // --- The bolus ---
+    private val mainHandler = Handler(Looper.getMainLooper())
 
-    override fun broadcastBolusStatusUpdate(statusBytes: ByteArray) {
-        val intent = android.content.Intent(applicationContext, BolusNotificationBroadcastReceiver::class.java).apply {
-            putExtra("action", "STATUS_UPDATE")
-            putExtra("status", statusBytes)
+    /** The way to the pump for the phone's bolus. It is there for as long as the service, with the app open or not. */
+    private val bolusLine = object : PhoneBolus.Line {
+        override fun isConnected() = pumpCommHandler?.currentSession != null
+        override fun send(type: SendType, messages: List<com.jwoglom.pumpx2.pump.messages.Message>) {
+            val bytes = PumpMessageSerializer.toBulkBytes(messages)
+            if (type == SendType.BUST_CACHE) sendPumpCommMessagesBustCache(bytes) else sendPumpCommMessages(bytes)
         }
-        applicationContext.sendBroadcast(intent)
+        override fun requestBolus(request: InitiateBolusRequest) = bolusManager.confirmBolusRequest(request, BolusManager.BolusRequestSource.PHONE)
+        override fun forgetRequest(bolusId: Int) = bolusManager.forget(bolusId)
     }
+    private val bolusNotifier by lazy { BolusNotifier(applicationContext, isConnected = bolusLine::isConnected) }
+
+    // Every answer of the pump reaches the bolus through onPumpMessageReceived.
+    override fun broadcastBolusInitiateResponse(responseBytes: ByteArray) {}
+    override fun broadcastBolusStatusUpdate(statusBytes: ByteArray) {}
 
     // --- History log factories ---
     override fun createHistoryLogFetcher(
@@ -570,7 +574,6 @@ class CommService : Service(), CommServiceCallbacks {
         }
 
         started = true
-        Toast.makeText(this, "ControlX2 service starting", Toast.LENGTH_SHORT).show()
 
         updateNotification("Initializing...")
 
@@ -621,16 +624,23 @@ class CommService : Service(), CommServiceCallbacks {
     override fun updateNotification(statusText: String?) {
         if (statusText != null) {
             currentPumpData.statusText = statusText
+            mainHandler.post {
+                bolusNotifier.refresh()
+                if (bolusLine.isConnected()) PhoneBolus.lookForRunning()
+            }
         }
-        var notification = createNotification()
-        startForegroundWrapped(1, notification)
+        startForegroundWrapped(1, createNotification())
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         Timber.w("CommService onTaskRemoved")
+        // The app was swiped away. A restart would drop the connection, and with it the way to stop a running bolus.
+        if (PhoneBolus.session.flow.stage.isUnderWay) {
+            Timber.w("a bolus is under way: the service goes on without a restart")
+            return
+        }
         triggerAppReload(applicationContext)
-        Toast.makeText(this, "ControlX2 service removed", Toast.LENGTH_SHORT).show()
         stopSelf()
     }
 
@@ -666,9 +676,12 @@ class CommService : Service(), CommServiceCallbacks {
             }
         }
 
-        if (changed) {
-            currentPumpData.lastMessageTime = Instant.now()
-            updateNotification()
+        if (message is CurrentBatteryAbstractResponse || message is ControlIQIOBResponse || message is InsulinStatusResponse) {
+            // The notification says how old its numbers are, so it also moves on when they stay the same.
+            val now = Instant.now()
+            val isOld = currentPumpData.lastMessageTime?.isBefore(now.minusSeconds(60)) ?: true
+            currentPumpData.lastMessageTime = now
+            if (changed || isOld) updateNotification()
         }
     }
 
@@ -820,109 +833,20 @@ class CommService : Service(), CommServiceCallbacks {
 
     override fun onDestroy() {
         super.onDestroy()
+        PhoneBolus.stopServing(bolusLine)
         unregisterAppReloadShutdownHook(appReloadShutdownHook)
         pumpCommHandler?.stopHistoryLogSyncWorker()
         scope.cancel()
         messageBus.close()
         httpDebugApiService?.stop()
-        Toast.makeText(this, "ControlX2 service destroyed", Toast.LENGTH_SHORT).show()
     }
 
-    private fun createNotification(): Notification {
-        val notificationChannelId = "ControlX2 Background Notification"
-
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager;
-        val channel = NotificationChannel(
-            notificationChannelId,
-            "Endless Service notifications channel",
-            NotificationManager.IMPORTANCE_NONE
-        ).let {
-            it.description = "Endless Service channel"
-            it.setShowBadge(false)
-            it.lockscreenVisibility = 0
-
-            it
-        }
-        notificationManager.createNotificationChannel(channel)
-
-        val pendingIntent: PendingIntent =
-            Intent(this, MainActivity::class.java).let { notificationIntent ->
-                PendingIntent.getActivity(this, 0, notificationIntent,
-                    PendingIntent.FLAG_IMMUTABLE)
-            }
-
-        val builder: NotificationCompat.Builder = NotificationCompat.Builder(
-            this,
-            notificationChannelId
-        )
-
-        var title = "${currentPumpData.statusText}"
-        var atTime = currentPumpData.lastMessageTime
-        currentPumpData.connectionTime?.let {
-            if (atTime == null || it.isAfter(atTime)) atTime = it
-        }
-        atTime?.let {
-            title += " at ${shortTime(it)}"
-        }
-
-        var contentText = ""
-        if (currentPumpData.batteryPercent != null) {
-            contentText += "Battery: ${currentPumpData.batteryPercent}%\u00A0\u00A0\u00A0"
-        }
-        if (currentPumpData.iobUnits != null) {
-            contentText += "IOB: ${currentPumpData.iobUnits}u\u00A0\u00A0\u00A0"
-        }
-        if (currentPumpData.cartridgeRemainingUnits != null) {
-            contentText += "Cartridge: ${currentPumpData.cartridgeRemainingUnits}u"
-        }
-        currentPumpData.connectionTime?.let {
-            contentText += "    \nConnection established at: ${shortTime(it)}"
-        }
-
-        builder
-            .setContentTitle(title)
-            .setContentText(contentText)
-            .setContentIntent(pendingIntent)
-            .setFullScreenIntent(pendingIntent, false)
-            .setSmallIcon(IconCompat.createWithResource(this, R.drawable.pump_notif_1d))
-            .setTicker(currentPumpData.statusText)
-            .setPriority(NotificationCompat.PRIORITY_MAX) // for under android 26 compatibility
-            .setOngoing(true)
-
-        // Optional quick-action buttons that deep-link into the bolus / temp-rate
-        // entry screens (issue #152). Each is gated by its own preference and reuses
-        // MainActivity's exported ACTION_OPEN_* deep links.
-        if (Prefs(applicationContext).showBolusNotificationButton()) {
-            builder.addAction(
-                R.drawable.bolus_icon, "Bolus",
-                openActivityAction(MainActivity.ACTION_OPEN_BOLUS, 2010)
-            )
-        }
-        if (Prefs(applicationContext).showTempRateNotificationButton()) {
-            builder.addAction(
-                R.drawable.bolus_icon_secondary, "Temp Rate",
-                openActivityAction(MainActivity.ACTION_OPEN_TEMP_RATE, 2011)
-            )
-        }
-
-        return builder.build()
-    }
-
-    /**
-     * Builds a PendingIntent that opens MainActivity for the given deep-link action
-     * (e.g. MainActivity.ACTION_OPEN_BOLUS). SINGLE_TOP ensures an already-foreground
-     * activity receives it via onNewIntent() instead of spawning a duplicate.
-     */
-    private fun openActivityAction(action: String, requestCode: Int): PendingIntent {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            this.action = action
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        return PendingIntent.getActivity(
-            this, requestCode, intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-    }
+    private fun createNotification(): Notification = pumpNotification(
+        applicationContext,
+        connected = bolusLine.isConnected(),
+        PumpNumbers(currentPumpData.iobUnits, currentPumpData.cartridgeRemainingUnits, currentPumpData.batteryPercent),
+        lastHeard = listOfNotNull(currentPumpData.lastMessageTime, currentPumpData.connectionTime).maxOrNull(),
+    )
 
     private fun prefs(context: Context): SharedPreferences? {
         return context.getSharedPreferences("WearX2", MODE_PRIVATE)

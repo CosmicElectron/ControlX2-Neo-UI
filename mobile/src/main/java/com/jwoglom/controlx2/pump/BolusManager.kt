@@ -1,25 +1,15 @@
 package com.jwoglom.controlx2.pump
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.PendingIntent.FLAG_IMMUTABLE
-import android.app.PendingIntent.FLAG_ONE_SHOT
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import androidx.core.app.NotificationCompat
 import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
 import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
-import com.jwoglom.controlx2.shared.util.twoDecimalPlaces
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.helpers.Bytes
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
@@ -28,130 +18,54 @@ import com.jwoglom.pumpx2.shared.Hex
 import timber.log.Timber
 import java.time.Instant
 
+/** Keeps a bolus back until it is approved. Only the latest request counts. */
 class BolusManager(
     private val context: Context,
     private val sendWearCommMessage: (String, ByteArray) -> Unit,
 ) {
-    private var bolusNotificationId: Int = 1000
-
     enum class BolusRequestSource(val id: String) {
         PHONE("phone"),
         WEAR("wear")
     }
 
     fun confirmBolusRequest(request: InitiateBolusRequest, source: BolusRequestSource) {
-        val units = twoDecimalPlaces(InsulinUnit.from1000To1(request.totalVolume))
-        Timber.i("confirmBolusRequest $units: $request")
+        val units = InsulinUnit.from1000To1(request.totalVolume)
+        Timber.i("confirmBolusRequest %s u from the %s: %s", units, source.id, request)
         // A timer that approves an earlier request by itself must not outlive that request.
         cancelAutoApproveStatic(context)
-        bolusNotificationId++
-        prefs()?.edit()
-            ?.putString("initiateBolusRequest", Hex.encodeHexString(PumpMessageSerializer.toBytes(request)))
-            ?.putString("initiateBolusSecret", Hex.encodeHexString(Bytes.getSecureRandom10Bytes()))
-            ?.putString("initiateBolusSource", source.id)
-            ?.putLong("initiateBolusTime", Instant.now().toEpochMilli())
-            ?.putInt("initiateBolusNotificationId", bolusNotificationId)
-            ?.commit().let {
-                if (it != true) {
-                    Timber.e("synchronous preference write failed in confirmBolusRequest")
-                }
-            }
+        val stored = prefs(context).edit()
+            .putString("initiateBolusRequest", Hex.encodeHexString(PumpMessageSerializer.toBytes(request)))
+            .putString("initiateBolusSecret", Hex.encodeHexString(Bytes.getSecureRandom10Bytes()))
+            .putString("initiateBolusSource", source.id)
+            .putLong("initiateBolusTime", Instant.now().toEpochMilli())
+            .remove("initiateBolusApproved")
+            .commit()
+        if (!stored) Timber.e("synchronous preference write failed in confirmBolusRequest")
 
-        fun getRejectIntent(): PendingIntent {
-            val rejectIntent =
-                Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
-                    data = bolusIntentData(request.bolusID, "reject")
-                    putExtra("action", "REJECT")
-                }
-            return PendingIntent.getBroadcast(
-                context,
-                2000,
-                rejectIntent,
-                FLAG_IMMUTABLE or FLAG_ONE_SHOT
-            )
+        val threshold = Prefs(context).bolusConfirmationInsulinThreshold()
+        val autoApproveSeconds = if (source == BolusRequestSource.WEAR) Prefs(context).wearBolusAutoApproveTimeoutSeconds() else 0
+        sendWearCommMessage(MessagePaths.TO_CLIENT_BOLUS_MIN_NOTIFY_THRESHOLD, "$threshold".toByteArray())
+        sendWearCommMessage(MessagePaths.TO_CLIENT_WEAR_AUTO_APPROVE_TIMEOUT, "$autoApproveSeconds".toByteArray())
+
+        if (threshold != 0.0 && units < threshold) {
+            Timber.i("no approval needed: %s u is less than %s", units, threshold)
+            approve(request)
+            return
         }
-
-        fun getConfirmIntent(): PendingIntent {
-            val confirmIntent =
-                Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
-                    data = bolusIntentData(request.bolusID, "initiate")
-                    putExtra("action", "INITIATE")
-                    putExtra("request", PumpMessageSerializer.toBytes(request))
-                }
-            return PendingIntent.getBroadcast(
-                context,
-                2001,
-                confirmIntent,
-                FLAG_IMMUTABLE or FLAG_ONE_SHOT
-            )
-        }
-
-        val minNotifyThreshold = Prefs(context).bolusConfirmationInsulinThreshold()
-        val autoApproveTimeout = if (source == BolusRequestSource.WEAR)
-            Prefs(context).wearBolusAutoApproveTimeoutSeconds() else 0
-        sendWearCommMessage(MessagePaths.TO_CLIENT_BOLUS_MIN_NOTIFY_THRESHOLD, "$minNotifyThreshold".toByteArray())
-        sendWearCommMessage(MessagePaths.TO_CLIENT_WEAR_AUTO_APPROVE_TIMEOUT, "$autoApproveTimeout".toByteArray())
-
-        if (InsulinUnit.from1000To1(request.totalVolume) >= minNotifyThreshold || minNotifyThreshold == 0.0) {
-            Timber.i("Requesting permission for bolus because $units >= minNotifyThreshold=$minNotifyThreshold")
-
-            val builder = confirmBolusRequestBaseNotification(
-                context,
-                "Bolus Request",
-                if (autoApproveTimeout > 0) "$units units. Auto-approving in ${autoApproveTimeout}s unless canceled."
-                else "$units units. Press Confirm to deliver."
-            )
-                .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
-                .setVibrate(longArrayOf(500L, 500L, 500L, 500L, 500L, 500L, 500L, 500L, 500L, 500L))
-
-            builder.addAction(R.drawable.decline, "Reject", getRejectIntent())
-
-            builder.addAction(R.drawable.bolus_icon, "Confirm ${units}u", getConfirmIntent())
-
-            val notif = builder.build()
-            Timber.i("bolus notification $bolusNotificationId $builder $notif")
-            makeNotif(bolusNotificationId, notif)
-
-            // Broadcast to phone UI for in-app dialog
-            sendWearCommMessage(MessagePaths.TO_SERVER_BOLUS_CONFIRM_DIALOG,
-                "${Hex.encodeHexString(PumpMessageSerializer.toBytes(request))}|${source.id}|$autoApproveTimeout".toByteArray())
-
-            // Schedule auto-approve if timeout is set
-            if (autoApproveTimeout > 0) {
-                scheduleAutoApprove(autoApproveTimeout, getConfirmIntent())
-            }
-        } else {
-            Timber.i("Sending immediate bolus request because $units is less than minNotifyThreshold=$minNotifyThreshold")
-
-            val confirmIntent =
-                Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
-                    data = bolusIntentData(request.bolusID, "initiate")
-                    putExtra("action", "INITIATE")
-                    putExtra("request", PumpMessageSerializer.toBytes(request))
-                }
-            val confirmPendingIntent = PendingIntent.getBroadcast(
-                context,
-                2001,
-                confirmIntent,
-                FLAG_IMMUTABLE or FLAG_ONE_SHOT
-            )
-            // wait to avoid prefs not being saved
-            Thread.sleep(250)
-            confirmPendingIntent.send()
-        }
+        showBolusQuestion(context, request, fromWatch = source == BolusRequestSource.WEAR, autoApproveSeconds)
+        PhoneBolus.askApproval(request, fromWatch = source == BolusRequestSource.WEAR, autoApproveSeconds)
+        if (autoApproveSeconds > 0) scheduleAutoApprove(autoApproveSeconds, request)
     }
 
-    private fun scheduleAutoApprove(timeoutSeconds: Int, confirmIntent: PendingIntent) {
-        cancelAutoApproveStatic(context)
+    private fun approve(request: InitiateBolusRequest) =
+        context.sendBroadcast(BolusNotificationBroadcastReceiver.answer(context, request, yes = true))
+
+    private fun scheduleAutoApprove(timeoutSeconds: Int, request: InitiateBolusRequest) {
         val handler = Handler(Looper.getMainLooper())
         _autoApproveHandler = handler
         val runnable = Runnable {
             Timber.i("Auto-approving bolus after ${timeoutSeconds}s timeout")
-            try {
-                confirmIntent.send()
-            } catch (e: PendingIntent.CanceledException) {
-                Timber.w("Auto-approve PendingIntent already cancelled (bolus was manually handled)")
-            }
+            approve(request)
             _autoApproveRunnable = null
             _autoApproveHandler = null
         }
@@ -160,26 +74,10 @@ class BolusManager(
     }
 
     /** Whether this is the request that is stored and has not been withdrawn. */
-    fun isStillWanted(message: Message): Boolean {
-        val stored = prefs()?.getString("initiateBolusRequest", null)?.takeIf { it.isNotEmpty() } ?: return false
-        return PumpMessageSerializer.fromBytes(Hex.decodeHex(stored)).cargo.contentEquals(message.cargo)
-    }
+    fun isStillWanted(message: Message): Boolean = isStored(context, message)
 
-    fun resetBolusPrefs() {
-        prefs()?.edit()
-            ?.remove("initiateBolusRequest")
-            ?.remove("initiateBolusTime")
-            ?.apply()
-    }
-
-    private fun prefs(): SharedPreferences? {
-        return context.getSharedPreferences("WearX2", Context.MODE_PRIVATE)
-    }
-
-    private fun makeNotif(id: Int, notif: Notification) {
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(id, notif)
-    }
+    /** Withdraws the request. Without an id: whichever it is. */
+    fun forget(bolusId: Int?) = forget(context, bolusId)
 
     companion object {
         @Volatile
@@ -195,34 +93,28 @@ class BolusManager(
             _autoApproveRunnable = null
             _autoApproveHandler = null
         }
+
+        private fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("WearX2", Context.MODE_PRIVATE)
+
+        private fun stored(context: Context): Message? = try {
+            prefs(context).getString("initiateBolusRequest", null)?.takeIf { it.isNotEmpty() }?.let { PumpMessageSerializer.fromBytes(Hex.decodeHex(it)) }
+        } catch (e: Exception) {
+            Timber.w(e, "the stored bolus request cannot be read")
+            null
+        }
+
+        fun isStored(context: Context, message: Message): Boolean = stored(context)?.cargo?.contentEquals(message.cargo) == true
+
+        fun forget(context: Context, bolusId: Int?) {
+            val waiting = (stored(context) as? InitiateBolusRequest)?.bolusID
+            if (bolusId != null && waiting != null && waiting != bolusId) {
+                Timber.i("bolus %d is not forgotten: another one, %d, is waiting", bolusId, waiting)
+                return
+            }
+            prefs(context).edit().remove("initiateBolusRequest").remove("initiateBolusTime").remove("initiateBolusApproved").apply()
+        }
     }
 }
 
 /** Makes the intents of two boluses different for Android, which does not look at extras. */
 internal fun bolusIntentData(bolusId: Int, what: String): Uri = Uri.fromParts("bolus", "$bolusId", what)
-
-fun confirmBolusRequestBaseNotification(context: Context?, title: String, text: String): NotificationCompat.Builder {
-    val notificationChannelId = "Confirm Bolus"
-
-    val notificationManager = context?.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val channel = NotificationChannel(
-        notificationChannelId,
-        "Confirm Bolus",
-        NotificationManager.IMPORTANCE_HIGH
-    ).let {
-        it.description = "Confirm Bolus"
-        it
-    }
-    notificationManager.createNotificationChannel(channel)
-
-    return NotificationCompat.Builder(
-        context,
-        notificationChannelId
-    )
-        .setContentTitle(title)
-        .setContentText(text)
-        .setSmallIcon(R.drawable.bolus_icon)
-        .setTicker(title)
-        .setPriority(NotificationCompat.PRIORITY_MAX)
-        .setAutoCancel(true)
-}

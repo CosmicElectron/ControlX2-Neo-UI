@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
+import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -73,52 +74,38 @@ import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusPhase
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.bolus.advice
 import com.jwoglom.controlx2.shared.bolus.order
-import com.jwoglom.controlx2.shared.bolus.text
-import com.jwoglom.controlx2.shared.bolus.title
 import com.jwoglom.controlx2.shared.bolus.unitsText
+import com.jwoglom.controlx2.shared.bolus.words
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
-import java.time.Duration
 import java.time.Instant
 import java.util.Date
 import java.util.Locale
 
-/** What the page says at one moment of a bolus. */
-internal data class ProgressWords(val title: String, val text: String?, val tone: CxTone, val isMoving: Boolean)
+internal fun BolusStage.tone(): CxTone = when (this) {
+    is BolusStage.Stopping -> CxTone.DANGER
+    is BolusStage.Finished -> when (outcome) {
+        is BolusOutcome.Delivered -> CxTone.OK
+        is BolusOutcome.StoppedEarly, is BolusOutcome.Unknown -> CxTone.WARNING
+        is BolusOutcome.NotGiven -> CxTone.NEUTRAL
+    }
+    BolusStage.Editing, is BolusStage.Confirming -> CxTone.NEUTRAL
+    else -> CxTone.ACCENT
+}
 
-internal fun progressWords(stage: BolusStage, clock: (Instant) -> String): ProgressWords = when (stage) {
-    is BolusStage.Sending ->
-        if (stage.needsApproval && !stage.approved) ProgressWords("Waiting for your approval", "Approve it here or in the notification. No insulin is given before that.", CxTone.ACCENT, true)
-        else ProgressWords("Sending to the pump", "The pump has not confirmed it yet.", CxTone.ACCENT, true)
-    is BolusStage.Running -> when (stage.phase) {
-        BolusPhase.PREPARING -> ProgressWords("The pump is getting ready", "It has taken the bolus.", CxTone.ACCENT, true)
-        BolusPhase.DELIVERING -> ProgressWords("Delivering", "Since ${clock(stage.since)}", CxTone.ACCENT, true)
-        BolusPhase.CHECKING -> ProgressWords("Checking how much was given", "The bolus is no longer running.", CxTone.ACCENT, true)
-    }
-    is BolusStage.Stopping -> when (stage.answered) {
-        null -> ProgressWords("Stopping", "The pump is told again and again until it answers.", CxTone.DANGER, true)
-        true -> ProgressWords("Stopped", "Asking the pump how much it gave.", CxTone.DANGER, true)
-        false -> ProgressWords("Not stopped", "The pump did not stop it. Asking what is going on.", CxTone.DANGER, true)
-    }
-    is BolusStage.Finished -> ProgressWords(
-        stage.outcome.title(), stage.outcome.text(stage.order.units),
-        when (stage.outcome) {
-            is BolusOutcome.Delivered -> CxTone.OK
-            is BolusOutcome.StoppedEarly, is BolusOutcome.Unknown -> CxTone.WARNING
-            is BolusOutcome.NotGiven -> CxTone.NEUTRAL
-        },
-        isMoving = false,
-    )
-    BolusStage.Editing, is BolusStage.Confirming -> ProgressWords("", null, CxTone.NEUTRAL, false)
+/** "14:32" or "2:32 pm", the way the phone shows its own time. */
+internal fun phoneClock(context: Context): (Instant) -> String {
+    val format = SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", Locale.getDefault())
+    return { format.format(Date(it.toEpochMilli())).lowercase(Locale.getDefault()) }
 }
 
 @Composable
 private fun rememberClock(): (Instant) -> String {
     val context = LocalContext.current
-    val format = remember(context) { SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", Locale.getDefault()) }
-    return { format.format(Date(it.toEpochMilli())).lowercase(Locale.getDefault()) }
+    return remember(context) { phoneClock(context) }
 }
 
 /** Follows a bolus: what the pump is doing, how much, and the way to stop it. */
@@ -126,7 +113,8 @@ private fun rememberClock(): (Instant) -> String {
 internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> Unit, onClose: () -> Unit) {
     val c = Cx.colors
     val order = stage.order() ?: return
-    val words = progressWords(stage, rememberClock())
+    val words = stage.words(rememberClock()) ?: return
+    val tone = stage.tone()
     intervalOf(1)
 
     // A bolus is watched, so the screen stays on for it.
@@ -140,7 +128,7 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
         Modifier
             .fillMaxSize()
             .background(c.background)
-            .background(Brush.verticalGradient(0f to words.tone.strong().copy(alpha = if (c.isDark) 0.14f else 0.10f), 0.5f to Color.Transparent))
+            .background(Brush.verticalGradient(0f to tone.strong().copy(alpha = if (c.isDark) 0.14f else 0.10f), 0.5f to Color.Transparent))
             .safeDrawingPadding()
             .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -151,7 +139,7 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
             verticalArrangement = Arrangement.Center,
         ) {
             Spacer(Modifier.height(24.dp))
-            BolusRing(words)
+            BolusRing(tone, isMoving = stage.isUnderWay)
             Spacer(Modifier.height(30.dp))
             if (stage !is BolusStage.Finished) {
                 DoseFigure(order.units)
@@ -163,13 +151,13 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 340.dp).semantics { liveRegion = LiveRegionMode.Polite },
             )
-            if (words.text != null) {
+            words.text?.let {
                 Spacer(Modifier.height(8.dp))
-                Text(words.text, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 340.dp))
+                Text(it, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 340.dp))
             }
-            progressAdvice(stage, connected, Instant.now())?.let { (title, text, tone) ->
+            stage.advice(connected, Instant.now())?.let {
                 Spacer(Modifier.height(24.dp))
-                CxBanner(title, text = text, tone = tone)
+                CxBanner(it.title, text = it.text, tone = if (it.isSerious) CxTone.DANGER else CxTone.WARNING)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -177,7 +165,9 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val wide = Modifier.fillMaxWidth()
             when (stage) {
-                is BolusStage.Sending -> CxButton("Cancel the bolus", onClick = onStop, style = CxButtonStyle.DANGER_SOFT, icon = Icons.Rounded.Close, modifier = wide)
+                is BolusStage.Sending ->
+                    if (stage.resumed) CxButton("Stop the bolus", onClick = onStop, style = CxButtonStyle.DANGER, icon = Icons.Rounded.Stop, modifier = wide)
+                    else CxButton("Cancel the bolus", onClick = onStop, style = CxButtonStyle.DANGER_SOFT, icon = Icons.Rounded.Close, modifier = wide)
                 is BolusStage.Running -> {
                     if (stage.phase != BolusPhase.CHECKING) CxButton("Stop the bolus", onClick = onStop, style = CxButtonStyle.DANGER, icon = Icons.Rounded.Stop, modifier = wide)
                     CxButton(if (stage.phase == BolusPhase.CHECKING) "Close" else "Close, let it run", onClick = onClose, style = CxButtonStyle.TEXT, modifier = wide)
@@ -190,36 +180,23 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
     }
 }
 
-/** What the user may have to do themselves, because the app cannot. */
-internal fun progressAdvice(stage: BolusStage, connected: Boolean, now: Instant): Triple<String, String, CxTone>? = when {
-    stage is BolusStage.Running && stage.stopRefused ->
-        Triple("The pump did not stop it", "Stop it on the pump's own screen. You can also try again here.", CxTone.DANGER)
-    stage is BolusStage.Stopping && stage.answered == null && (!connected || Duration.between(stage.since, now).seconds >= 8) ->
-        Triple("No answer from the pump", "Stop the bolus on the pump's own screen if you can. The app keeps trying.", CxTone.DANGER)
-    stage is BolusStage.Running && !connected ->
-        Triple("The pump is out of reach", "The bolus goes on in the pump. To stop it now, use the pump's own screen.", CxTone.WARNING)
-    stage is BolusStage.Sending && !connected ->
-        Triple("The pump is out of reach", "It is not known yet whether the pump has taken the bolus.", CxTone.WARNING)
-    else -> null
-}
-
 @Composable
-private fun BolusRing(words: ProgressWords) {
-    val color = words.tone.strong()
+private fun BolusRing(tone: CxTone, isMoving: Boolean) {
+    val color = tone.strong()
     val still = LocalInspectionMode.current
-    val turn = if (words.isMoving && !still) {
+    val turn = if (isMoving && !still) {
         val t = rememberInfiniteTransition(label = "ring")
         t.animateFloat(0f, 360f, infiniteRepeatable(tween(1700, easing = LinearEasing)), label = "ring").value
     } else 40f
     Box(Modifier.size(148.dp), contentAlignment = Alignment.Center) {
-        val soft = words.tone.soft()
+        val soft = tone.soft()
         Canvas(Modifier.fillMaxSize()) {
             val stroke = Stroke(7.dp.toPx(), cap = StrokeCap.Round)
             val inset = stroke.width / 2
             val box = androidx.compose.ui.geometry.Size(size.width - stroke.width, size.height - stroke.width)
             val at = androidx.compose.ui.geometry.Offset(inset, inset)
             drawCircle(soft, radius = size.minDimension / 2 - 16.dp.toPx())
-            if (words.isMoving) {
+            if (isMoving) {
                 drawArc(soft, 0f, 360f, false, at, box, style = stroke)
                 rotate(turn) { drawArc(color, 0f, 96f, false, at, box, style = stroke) }
             } else {
@@ -227,9 +204,9 @@ private fun BolusRing(words: ProgressWords) {
             }
         }
         val icon: ImageVector = when {
-            words.isMoving -> CxIcons.Drop
-            words.tone == CxTone.OK -> Icons.Rounded.Check
-            words.tone == CxTone.NEUTRAL -> Icons.Rounded.Close
+            isMoving -> CxIcons.Drop
+            tone == CxTone.OK -> Icons.Rounded.Check
+            tone == CxTone.NEUTRAL -> Icons.Rounded.Close
             else -> Icons.Rounded.PriorityHigh
         }
         Icon(icon, null, tint = color, modifier = Modifier.size(52.dp))
@@ -250,15 +227,16 @@ fun BolusMiniBar(session: BolusSession, visible: Boolean, onOpen: () -> Unit) {
     }
     AnimatedVisibility(visible && (stage.isUnderWay || finished != null), enter = expandVertically(), exit = shrinkVertically()) {
         val order = stage.order() ?: return@AnimatedVisibility
-        val words = progressWords(stage, rememberClock())
+        val words = stage.words(rememberClock()) ?: return@AnimatedVisibility
+        val tone = stage.tone()
         val c = Cx.colors
         Column(Modifier.fillMaxWidth().background(c.surfaceRaised)) {
-            Box(Modifier.fillMaxWidth().height(2.dp).background(words.tone.strong()))
+            Box(Modifier.fillMaxWidth().height(2.dp).background(tone.strong()))
             Row(
                 Modifier.fillMaxWidth().clickable(onClickLabel = "Open the bolus", onClick = onOpen).heightIn(min = 60.dp).padding(start = 18.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(CxIcons.Drop, null, tint = words.tone.strong(), modifier = Modifier.size(24.dp))
+                Icon(CxIcons.Drop, null, tint = tone.strong(), modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                     Text(words.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

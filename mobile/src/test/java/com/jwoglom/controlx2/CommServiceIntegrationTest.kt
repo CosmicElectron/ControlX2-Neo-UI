@@ -1,11 +1,15 @@
 package com.jwoglom.controlx2
 
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.messaging.MessageBusFactory
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
+import com.jwoglom.controlx2.pump.BOLUS_NOTIFICATION_ID
 import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
@@ -30,15 +34,20 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.bluetooth.TandemBluetoothHandler
 import com.jwoglom.pumpx2.pump.bluetooth.TandemPump
 import com.jwoglom.pumpx2.pump.bluetooth.TandemPumpFinder
 import com.jwoglom.pumpx2.pump.messages.bluetooth.Characteristic
 import com.jwoglom.pumpx2.pump.messages.helpers.Bytes
+import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ApiVersionResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusResponse
 import com.welie.blessed.BluetoothPeripheral
 import java.time.Instant
 
@@ -401,6 +410,48 @@ class CommServiceIntegrationTest {
             "Invalid signature should be blocked",
             messageBus.hasMessage(MessagePaths.TO_CLIENT_BLOCKED_BOLUS_SIGNATURE)
         )
+    }
+
+    /** The whole way through the real service, with no screen anywhere. Only the pump and the watch are made up. */
+    @Test
+    fun bolus_fromTheWatch_isFollowedInTheNotification() {
+        startServiceAndConnectPump()
+        PumpState.enableActionsAffectingInsulinDelivery()
+        fun shown() = shadowOf(context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).getNotification(BOLUS_NOTIFICATION_ID)
+        fun title() = shown()?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        fun text() = shown()?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        fun tap(button: String) {
+            val intent = shadowOf(shown()!!.actions.first { it.title.startsWith(button) }.actionIntent).savedIntent
+            BolusNotificationBroadcastReceiver().onReceive(context, intent)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        fun pumpSays(message: com.jwoglom.pumpx2.pump.messages.Message) {
+            capturedPump!!.onReceiveMessage(mockPeripheral, message)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        sendMessage(MessagePaths.TO_SERVER_BOLUS_REQUEST_WEAR, PumpMessageSerializer.toBytes(InitiateBolusRequest(1500, 5, 0, 0, 0, 0, 0, 0)))
+        assertEquals("Approve 1.50 units from your watch?", title())
+        tap("Approve")
+        val toWatch = messageBus.lastMessage(MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS)
+        assertNotNull("the watch has the last look at it", toWatch)
+        sendMessage(MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS, toWatch!!.data)
+        assertFalse(messageBus.hasMessage(MessagePaths.TO_CLIENT_BLOCKED_BOLUS_SIGNATURE))
+        assertEquals("Bolus of 1.50 units", title())
+
+        pumpSays(InitiateBolusResponse(0, 5, 0))
+        assertEquals("The pump is getting ready. It has taken the bolus.", text())
+        pumpSays(CurrentBolusStatusResponse(1, 5, 100, 1500, 8, 0))
+        assertTrue(text()!!, text()!!.startsWith("Delivering since"))
+        pumpSays(CurrentBolusStatusResponse(0, 0, 0, 0, 0, 0))
+        pumpSays(LastBolusStatusResponse(1, 5, 100, 600, BolusStatus.STOPPED_USER_TERMINATED.id(), 0, 0, 0, byteArrayOf(0, 0)))
+        assertEquals("this was called completed", "Stopped at 0.60 units", title())
+        assertEquals("1.50 units were asked for. It was stopped on the pump.", text())
+
+        PhoneBolus.session.flow.done()
+        assertNull("read in the app, so the notification goes", shown())
+        serviceController.destroy()
+        assertFalse("without the service there is no way to the pump", PhoneBolus.isConnected)
     }
 
     @Test

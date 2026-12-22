@@ -32,8 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -148,25 +151,20 @@ fun Landing(
 
     Box(Modifier.fillMaxSize().background(Cx.colors.background)) {
         Scaffold(
-            modifier = Modifier.drawBehind {
-                // The home page takes a breath of colour from the glucose, so its state is felt before it is read.
-                if (glow != null) {
-                    val height = 330.dp.toPx()
-                    drawRect(
-                        Brush.verticalGradient(listOf(glow.copy(alpha = glowStrength), glow.copy(alpha = 0f)), startY = 0f, endY = height),
-                        size = Size(size.width, height),
-                    )
-                }
-            },
+            // The home page takes a breath of colour from the glucose, so its state is felt before it is read.
+            modifier = Modifier.drawBehind { if (glow != null) drawGlow(glow, glowStrength, GLOW_HEIGHT.toPx()) },
             containerColor = Color.Transparent,
             contentColor = Cx.colors.text,
             topBar = {
+                val cover = Modifier.coversWhatScrollsUnderIt(Cx.colors.background, glow, glowStrength)
                 when {
-                    selectedItem == LandingSection.DASHBOARD -> PumpHeader(onRefresh = {
-                        // The old figures stay up until the pump has answered.
-                        sendPumpCommands(SendType.BUST_CACHE, dashboardCommands)
-                    })
-                    selectedItem.showInNav -> TabHeader(selectedItem.label)
+                    selectedItem == LandingSection.DASHBOARD -> Box(cover) {
+                        PumpHeader(onRefresh = {
+                            // The old figures stay up until the pump has answered.
+                            sendPumpCommands(SendType.BUST_CACHE, dashboardCommands)
+                        })
+                    }
+                    selectedItem.showInNav -> Box(cover) { TabHeader(selectedItem.label) }
                     // Pages inside a tab bring their own title line with a way back.
                     else -> {}
                 }
@@ -449,4 +447,25 @@ enum class BottomScaffoldState {
     NONE,
     BOLUS_WINDOW,
     TEMP_RATE_WINDOW
+}
+
+private val GLOW_HEIGHT = 330.dp
+
+/** Ends at [height] below the top of the screen, however little of it is drawn. */
+private fun DrawScope.drawGlow(color: Color, strength: Float, height: Float) = drawRect(
+    Brush.verticalGradient(listOf(color.copy(alpha = strength), color.copy(alpha = 0f)), startY = 0f, endY = height),
+    size = Size(size.width, minOf(height, size.height)),
+)
+
+/** For the bar at the top: looks like the page behind it, glow and all, and ends in a soft edge. */
+private fun Modifier.coversWhatScrollsUnderIt(page: Color, glow: Color?, strength: Float) = drawBehind {
+    val height = GLOW_HEIGHT.toPx()
+    val edge = 8.dp.toPx()
+    drawRect(page)
+    if (glow != null) drawGlow(glow, strength, height)
+    val last = glow?.copy(alpha = strength * (1 - size.height / height))?.compositeOver(page) ?: page
+    drawRect(
+        Brush.verticalGradient(listOf(last, last.copy(alpha = 0f)), startY = size.height, endY = size.height + edge),
+        topLeft = Offset(0f, size.height), size = Size(size.width, edge),
+    )
 }

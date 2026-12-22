@@ -1,559 +1,119 @@
 package com.jwoglom.controlx2
 
-import android.app.Notification
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
-import android.os.Handler
-import android.os.Looper
-import androidx.core.app.NotificationCompat
-import com.jwoglom.controlx2.pump.bolusIntentData
-import com.jwoglom.controlx2.pump.confirmBolusRequestBaseNotification
 import com.jwoglom.controlx2.messaging.MessageBusFactory
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
+import com.jwoglom.controlx2.pump.BolusManager
+import com.jwoglom.controlx2.pump.bolusIntentData
+import com.jwoglom.controlx2.pump.clearBolusNotification
+import com.jwoglom.controlx2.pump.showBolusProblem
 import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
-import com.jwoglom.controlx2.shared.messaging.MessageBus
-import com.jwoglom.controlx2.shared.messaging.MessageBusSender
-import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.MessagePaths
-import com.jwoglom.controlx2.shared.util.shortTimeAgo
-import com.jwoglom.controlx2.shared.util.twoDecimalPlaces
+import com.jwoglom.controlx2.shared.PumpMessageSerializer
+import com.jwoglom.controlx2.shared.bolus.NotGivenReason
+import com.jwoglom.controlx2.shared.messaging.MessageBusSender
 import com.jwoglom.pumpx2.pump.PumpState
-import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
-import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
-import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBolusStatusRequest
-import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
-import com.jwoglom.pumpx2.shared.Hex
-import com.jwoglom.controlx2.Prefs
 import timber.log.Timber
 import java.time.Instant
 
-
+/**
+ * The answers to the question whether a bolus may be given, and the stop button of its notification.
+ *
+ * The same broadcast comes from the notification, from the question in the app, from the timer that approves a bolus of
+ * the watch by itself, and for a bolus so small that nobody is asked. Whatever the way, the checks here come before
+ * anything is sent. How the bolus goes from then on is the business of [PhoneBolus].
+ */
 class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context?, intent: Intent?) {
-        Timber.i("BolusNotificationBroadcastReceiver $context $intent")
-
-        val messageBus = MessageBusFactory.createMessageBus(context!!)
-
-        val action = intent?.getStringExtra("action")
-        val notifId = getCurrentNotificationId(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.getStringExtra("action")
+        val bolusId = intent.getIntExtra("bolusId", 0)
+        Timber.i("bolus answer: %s for bolus %d", action, bolusId)
         when (action) {
-            "INITIATE" -> {
-                CommService.cancelAutoApproveStatic(context)
-                validateBolusInfo(intent, context)?.let { intentRequest ->
-                    Timber.w("BolusNotificationBroadcastReceiver performing $intentRequest")
-                    val secretKey = prefs(context)?.getString("initiateBolusSecret", "") ?: ""
+            "INITIATE" -> approve(context, intent)
+            "REJECT" -> reject(context, bolusId)
+            "CANCEL" -> PhoneBolus.stop(bolusId, intent.getDoubleExtra("units", 0.0))
+            else -> Timber.w("not an answer to a bolus: %s", action)
+        }
+    }
 
-                    val rawBytes = InitiateConfirmedBolusSerializer.toBytes(
-                        secretKey,
-                        intentRequest
-                    )
+    private fun approve(context: Context, intent: Intent) {
+        BolusManager.cancelAutoApproveStatic(context)
+        val prefs = context.getSharedPreferences("WearX2", Context.MODE_PRIVATE)
+        val request = intent.getByteArrayExtra("request")?.let { PumpMessageSerializer.fromBytes(it) } as? InitiateBolusRequest
+        val source = prefs.getString("initiateBolusSource", null)
+        val secret = prefs.getString("initiateBolusSecret", null)
+        if (request == null || secret.isNullOrEmpty() || !BolusManager.isStored(context, request)) {
+            Timber.w("bolus not sent, it is not the one that is waiting: %s", request)
+            showBolusProblem(context, "Nothing was sent", "This request no longer counts. Start again if you still need the bolus.")
+            request?.let { PhoneBolus.notSent(it.bolusID) }
+            return
+        }
+        // The question stands in the app and in the notification. The second yes to it must not send the bolus again.
+        if (prefs.getBoolean("initiateBolusApproved", false)) {
+            Timber.w("bolus %d has been approved before", request.bolusID)
+            return
+        }
 
-                    Timber.i(
-                        "BolusNotificationBroadcastReceiver initiate-confirmed-bolus bytes: ${
-                            String(
-                                rawBytes
-                            )
-                        }"
-                    )
-
-                    val bolusSource = prefs(context)?.getString("initiateBolusSource", "") ?: ""
-                    if (bolusSource == "wear") {
-                        sendMessageWhenReady(messageBus, MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS, rawBytes, context)
-                    } else if (bolusSource == "phone") {
-                        sendMessageWhenReady(messageBus, MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS, rawBytes, context)
-                    }
-                    if (!PumpState.actionsAffectingInsulinDeliveryEnabled()) {
-                        // The same message will appear on the wearable
-                        reply(
-                            context, notifId, confirmBolusRequestBaseNotification(
-                                context,
-                                "Bolus Not Enabled",
-                                "A bolus was requested, but actions affecting insulin delivery are not enabled in the phone app settings."
-                            )
-                        )
-                        return
-                    }
-
-                    val cancelIntent =
-                        Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
-                            data = bolusIntentData(intentRequest.bolusID, "cancel")
-                            putExtra("action", "CANCEL")
-                            putExtra("bolusId", intentRequest.bolusID)
-                        }
-                    val cancelPendingIntent = PendingIntent.getBroadcast(
-                        context,
-                        2003,
-                        cancelIntent,
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
-                    )
-
-                    reply(
-                        context, notifId, confirmBolusRequestBaseNotification(
-                            context,
-                            "Requesting Bolus",
-                            "${bolusSummaryText(intentRequest)} " +
-                                    "will be delivered"
-                        ).addAction(R.drawable.decline, "Cancel", cancelPendingIntent)
-                    )
-                }
-            }
-            "INITIATE_RESPONSE" -> {
-                getCurrentBolusToConfirm(context)?.let { initiateRequest ->
-                    getInitiateBolusResponse(intent)?.let { initiateResponse ->
-                        if (initiateResponse.status != 0 || initiateResponse.statusType != InitiateBolusResponse.BolusResponseStatus.SUCCESS) {
-                            Timber.e("Bolus was not initiated. $initiateRequest $initiateResponse")
-                            reply(
-                                context,
-                                notifId,
-                                confirmBolusRequestBaseNotification(
-                                    context,
-                                    "Bolus Rejected By Pump",
-                                    "The pump reported that it could not initiate the bolus: ${initiateResponse.statusType}"
-                                )
-                            )
-                            resetBolusPrefs(context)
-                            return
-                        }
-
-                        if (initiateRequest.bolusID != initiateResponse.bolusId) {
-                            Timber.e("Sanity error. bolus id does not match: $initiateRequest $initiateResponse")
-                            reply(
-                                context,
-                                notifId,
-                                confirmBolusRequestBaseNotification(
-                                    context,
-                                    "Sanity Check Error",
-                                    "Please check your pump to see if the bolus was delivered."
-                                )
-                            )
-                            resetBolusPrefs(context)
-                            return
-                        }
-
-                        val cancelIntent =
-                            Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
-                                data = bolusIntentData(initiateResponse.bolusId, "cancel")
-                                putExtra("action", "CANCEL")
-                                putExtra("bolusId", initiateResponse.bolusId)
-                            }
-                        val cancelPendingIntent = PendingIntent.getBroadcast(
-                            context,
-                            2003,
-                            cancelIntent,
-                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
-                        )
-
-                        reply(
-                            context, notifId, confirmBolusRequestBaseNotification(
-                                context,
-                                "Bolus Requested",
-                                "The ${bolusSummaryText(initiateRequest)} is being prepared."
-                            ).addAction(R.drawable.decline, "Cancel", cancelPendingIntent)
-                        )
-                        
-                        // Save initial status and bolusId
-                        prefs(context)?.edit()
-                            ?.putString("lastBolusStatus", CurrentBolusStatusResponse.CurrentBolusStatus.REQUESTING.name)
-                            ?.putInt("lastBolusId", initiateResponse.bolusId)
-                            ?.apply()
-                        
-                        // Start periodic status updates
-                        startBolusStatusUpdates(context, messageBus, initiateResponse.bolusId, initiateRequest)
-                    }
-                }
-            }
-            "STATUS_UPDATE" -> {
-                getCurrentBolusToConfirm(context)?.let { initiateRequest ->
-                    getCurrentBolusStatusResponse(intent)?.let { statusResponse ->
-                        // Only update notification if status has changed
-                        val previousStatus = prefs(context)?.getString("lastBolusStatus", null)
-                        val currentStatus = statusResponse.status.name
-                        val previousBolusId = prefs(context)?.getInt("lastBolusId", -1) ?: -1
-                        val currentBolusId = statusResponse.bolusId
-                        
-                        // Update if status changed OR if bolusId changed (especially when it becomes 0 for completion)
-                        val statusChanged = previousStatus != currentStatus
-                        val bolusIdChanged = previousBolusId != currentBolusId
-                        val bolusCompleted = currentBolusId == 0 && previousBolusId != 0
-                        
-                        if (statusChanged || bolusIdChanged) {
-                            Timber.d("BolusNotificationBroadcastReceiver status changed: $previousStatus -> $currentStatus, bolusId: $previousBolusId -> $currentBolusId")
-                            
-                            // Save the new status and bolusId
-                            prefs(context)?.edit()
-                                ?.putString("lastBolusStatus", currentStatus)
-                                ?.putInt("lastBolusId", currentBolusId)
-                                ?.apply()
-                            
-                            val notifId = getCurrentNotificationId(context)
-                            
-                            // Determine status text - prioritize completion detection
-                            val statusText = when {
-                                bolusCompleted -> "was completed."
-                                currentBolusId == 0 -> "was completed."
-                                statusResponse.status == CurrentBolusStatusResponse.CurrentBolusStatus.REQUESTING -> "is being prepared."
-                                statusResponse.status == CurrentBolusStatusResponse.CurrentBolusStatus.DELIVERING -> "is being delivered."
-                                else -> "was completed."
-                            }
-                            
-                            // Only show cancel button if bolus is still active
-                            val notificationBuilder = confirmBolusRequestBaseNotification(
-                                context,
-                                "Bolus Initiated",
-                                "The ${bolusSummaryText(initiateRequest)} $statusText"
-                            )
-                            
-                            if (bolusCompleted || currentBolusId == 0) {
-                                val dismissIntent =
-                                    Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
-                                        putExtra("action", "DISMISS")
-                                    }
-                                val dismissPendingIntent = PendingIntent.getBroadcast(
-                                    context,
-                                    2004,
-                                    dismissIntent,
-                                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
-                                )
-                                notificationBuilder.addAction(R.drawable.confirm, "Done", dismissPendingIntent)
-                            } else {
-                                val cancelIntent =
-                                    Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
-                                        data = bolusIntentData(currentBolusId, "cancel")
-                                        putExtra("action", "CANCEL")
-                                        putExtra("bolusId", currentBolusId)
-                                    }
-                                val cancelPendingIntent = PendingIntent.getBroadcast(
-                                    context,
-                                    2003,
-                                    cancelIntent,
-                                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
-                                )
-                                notificationBuilder.addAction(R.drawable.decline, "Cancel", cancelPendingIntent)
-                            }
-                            
-                            reply(context, notifId, notificationBuilder)
-                        } else {
-                            Timber.d("BolusNotificationBroadcastReceiver status unchanged: $currentStatus, bolusId: $currentBolusId, skipping notification update")
-                        }
-                        
-                        // Stop updates if bolus is complete (bolusId becomes 0 or status is complete)
-                        if (bolusCompleted || (currentBolusId == 0 && previousBolusId != 0) || 
-                            (statusResponse.status != CurrentBolusStatusResponse.CurrentBolusStatus.REQUESTING && 
-                             statusResponse.status != CurrentBolusStatusResponse.CurrentBolusStatus.DELIVERING && 
-                             currentBolusId == 0)) {
-                            stopBolusStatusUpdates(context)
-                            // Clear the saved status after a delay to allow the completion notification to be shown
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                prefs(context)?.edit()
-                                    ?.remove("lastBolusStatus")
-                                    ?.remove("lastBolusId")
-                                    ?.apply()
-                            }, 1000)
-                        }
-                    }
-                }
-            }
-            "REJECT" -> {
-                CommService.cancelAutoApproveStatic(context)
-                stopBolusStatusUpdates(context)
-                reply(
-                    context, notifId, confirmBolusRequestBaseNotification(
-                        context,
-                        "Bolus Rejected By Phone",
-                        "The bolus will not be completed."
-                    )
-                )
-                resetBolusPrefs(context)
-                sendMessageWhenReady(messageBus, MessagePaths.TO_CLIENT_BOLUS_REJECTED, "from_phone".toByteArray(), context)
-            }
-            "DISMISS" -> {
-                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                notificationManager.cancel(notifId)
-                resetBolusPrefs(context)
-            }
-            "CANCEL" -> {
-                stopBolusStatusUpdates(context)
-                val bolusId = intent.getIntExtra("bolusId", 0)
-
-                // Send cancellation command - retry logic with delays to ensure MessageBus is ready
-                // Note: Multiple sends are intentional to increase delivery probability
-                val cancelBytes = PumpMessageSerializer.toBytes(CancelBolusRequest(bolusId))
-                repeat (5) { attempt ->
-                    sendMessageWhenReady(
-                        messageBus,
-                        MessagePaths.TO_PUMP_COMMAND,
-                        cancelBytes,
-                        context,
-                        delayMs = attempt * 100L // Stagger retries: 0ms, 100ms, 200ms, 300ms, 400ms
-                    )
-                }
-            }
+        val age = Instant.now().toEpochMilli() - prefs.getLong("initiateBolusTime", 0L)
+        when {
+            age > PhoneBolus.approvalSeconds(context) * 1000L ->
+                refuse(context, request, source, "Too late to approve", "The request had run out, so nothing was sent. Start again if you still need the bolus.")
+            !PumpState.actionsAffectingInsulinDeliveryEnabled() ->
+                refuse(context, request, source, "Nothing was sent", "Boluses from this app are switched off. You can switch them on in Settings.", MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED)
+            !PhoneBolus.isConnected ->
+                refuse(context, request, source, "Nothing was sent", "The pump is out of reach. No insulin was delivered.", reason = NotGivenReason.OUT_OF_REACH)
             else -> {
-                Timber.w("BolusNotificationBroadcastReceiver request invalid: $action ${intent?.extras}")
-                reply(
-                    context,
-                    notifId,
-                    confirmBolusRequestBaseNotification(
-                        context,
-                        "Bolus Receiver Request Invalid",
-                        "The bolus will not be delivered."
-                    )
+                prefs.edit().putBoolean("initiateBolusApproved", true).commit()
+                PhoneBolus.approved(request)
+                // A bolus of the watch goes back there first, and the watch checks it against what was asked for on it.
+                send(
+                    context, if (source == "wear") MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS else MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS,
+                    InitiateConfirmedBolusSerializer.toBytes(secret, request),
                 )
-                resetBolusPrefs(context)
             }
         }
     }
 
-    private fun validateBolusInfo(intent: Intent?, context: Context?): InitiateBolusRequest? {
-        val intentRequestBytes = intent?.getByteArrayExtra("request")
-        val notifId = getCurrentNotificationId(context)
-        if (intentRequestBytes == null) {
-            Timber.w("BolusNotificationBroadcastReceiver invalid intent: $intentRequestBytes ${intent?.extras}")
-            reply(
-                context,
-                notifId,
-                confirmBolusRequestBaseNotification(context, "Bolus Error", "Invalid intent.")
-            )
-            resetBolusPrefs(context)
-            return null
-        }
-
-        val currentBolusToConfirm = getCurrentBolusToConfirm(context)
-
-        val intentRequest = PumpMessageSerializer.fromBytes(intentRequestBytes)
-        val expired = checkBolusTimeExpired(context)
-        if (expired != null) {
-            Timber.e("Bolus expired: $intentRequest")
-            reply(
-                context,
-                notifId,
-                confirmBolusRequestBaseNotification(
-                    context,
-                    "Bolus Request Expired",
-                    "The bolus request expired ${shortTimeAgo(Instant.now().plusMillis(expired))}. Boluses time out 1 minute after they are requested."
-                )
-            )
-            resetBolusPrefs(context)
-            return null
-        }
-
-        if (currentBolusToConfirm == null) {
-            Timber.e("No current bolus to confirm, bolus request invalid: $intentRequest")
-            reply(
-                context,
-                notifId,
-                confirmBolusRequestBaseNotification(
-                    context,
-                    "Bolus Request Invalid",
-                    "The bolus request was invalid: $intentRequest"
-                )
-            )
-            resetBolusPrefs(context)
-            return null
-        }
-
-        if (!intentRequest.cargo.contentEquals(currentBolusToConfirm.cargo) || intentRequest !is InitiateBolusRequest) {
-            Timber.e("BolusNotificationBroadcastReceiver mismatched intent intentRequest=$intentRequest currentBolusToConfirm=$currentBolusToConfirm ${intentRequest.cargo} != ${currentBolusToConfirm.cargo}")
-            reply(
-                context,
-                notifId,
-                confirmBolusRequestBaseNotification(context, "Bolus Error", "Mismatched intent.")
-            )
-            resetBolusPrefs(context)
-            return null
-        }
-
-
-        return intentRequest
-    }
-
-    private fun bolusSummaryText(intentRequest: InitiateBolusRequest): String {
-        return "${
-            twoDecimalPlaces(
-                InsulinUnit.from1000To1(intentRequest.totalVolume)
-            )
-        }u bolus"
-    }
-
-    private fun getCurrentBolusToConfirm(context: Context?): InitiateBolusRequest? {
-        val prefBytes = Hex.decodeHex(prefs(context)?.getString("initiateBolusRequest", ""))
-        if (prefBytes == null || prefBytes.isEmpty()) {
-            return null
-        }
-
-        val prefRequest = PumpMessageSerializer.fromBytes(prefBytes)
-        if (prefRequest !is InitiateBolusRequest) {
-            return null
-        }
-
-        return prefRequest
-    }
-
-    private fun checkBolusTimeExpired(context: Context?): Long? {
-        val initiateMillis = prefs(context)?.getLong("initiateBolusTime", 0L) ?: return -1
-
-        val nowMillis = Instant.now().toEpochMilli()
-
-        // Bolus expires after 1 minute, or after auto-approve timeout + 30s buffer
-        val autoApproveTimeout = Prefs(context!!).wearBolusAutoApproveTimeoutSeconds()
-        val expiryMs = if (autoApproveTimeout > 0) {
-            (autoApproveTimeout + 30) * 1000L
-        } else {
-            60 * 1000L
-        }
-        if (nowMillis - initiateMillis > expiryMs) {
-            return nowMillis - initiateMillis
-        }
-
-        return null
-    }
-
-    private fun getInitiateBolusResponse(intent: Intent?): InitiateBolusResponse? {
-        val intentResponseBytes = intent?.getByteArrayExtra("response")
-        if (intentResponseBytes == null) {
-            Timber.w("BolusNotificationBroadcastReceiver invalid response intent")
-            return null
-        }
-
-        return PumpMessageSerializer.fromBytes(intentResponseBytes) as InitiateBolusResponse
-    }
-
-    private fun getCurrentBolusStatusResponse(intent: Intent?): CurrentBolusStatusResponse? {
-        val intentStatusBytes = intent?.getByteArrayExtra("status")
-        if (intentStatusBytes == null) {
-            Timber.w("BolusNotificationBroadcastReceiver invalid status intent")
-            return null
-        }
-
-        return PumpMessageSerializer.fromBytes(intentStatusBytes) as CurrentBolusStatusResponse
-    }
-
-    private fun resetBolusPrefs(context: Context?) {
-        prefs(context)?.edit()
-            ?.remove("initiateBolusRequest")
-            ?.remove("initiateBolusTime")
-            ?.remove("lastBolusStatus")
-            ?.remove("lastBolusId")
-            ?.apply()
-    }
-
-    private fun getCurrentNotificationId(context: Context?): Int {
-        return prefs(context)?.getInt("initiateBolusNotificationId", 100) ?: 0
-    }
-
-    private fun reply(
-        context: Context?,
-        bolusNotificationId: Int,
-        builder: NotificationCompat.Builder
+    private fun refuse(
+        context: Context, request: InitiateBolusRequest, source: String?, title: String, text: String,
+        tellWatch: String = MessagePaths.TO_CLIENT_BOLUS_REJECTED, reason: NotGivenReason = NotGivenReason.NOT_APPROVED,
     ) {
-        cancelNotif(context, bolusNotificationId)
-        makeNotif(context, bolusNotificationId, builder.build())
+        Timber.w("bolus not sent: %s %s", title, request)
+        BolusManager.forget(context, request.bolusID)
+        PhoneBolus.notSent(request.bolusID, reason)
+        // Last, because the end of the bolus clears the notification.
+        showBolusProblem(context, title, text)
+        if (source == "wear") send(context, tellWatch, "from_phone".toByteArray())
     }
 
-    private fun makeNotif(context: Context?, id: Int, notif: Notification) {
-        val notificationManager =
-            context?.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager;
-        notificationManager.notify(id, notif)
+    private fun reject(context: Context, bolusId: Int) {
+        BolusManager.cancelAutoApproveStatic(context)
+        BolusManager.forget(context, bolusId)
+        PhoneBolus.notSent(bolusId)
+        clearBolusNotification(context)
+        send(context, MessagePaths.TO_CLIENT_BOLUS_REJECTED, "from_phone".toByteArray())
     }
 
-    private fun cancelNotif(context: Context?, id: Int) {
-        val notificationManager =
-            context?.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager;
-        notificationManager.cancel(id)
-    }
+    private fun send(context: Context, path: String, data: ByteArray) =
+        MessageBusFactory.createMessageBus(context).sendMessage(path, data, MessageBusSender.MOBILE_UI)
 
-    private fun prefs(context: Context?): SharedPreferences? {
-        return context?.getSharedPreferences("WearX2", Context.MODE_PRIVATE)
-    }
-
-    private var statusUpdateHandler: Handler? = null
-    private var statusUpdateRunnable: Runnable? = null
-
-    /**
-     * Start periodic status updates for an active bolus
-     */
-    private fun startBolusStatusUpdates(
-        context: Context,
-        messageBus: MessageBus,
-        bolusId: Int,
-        initiateRequest: InitiateBolusRequest
-    ) {
-        stopBolusStatusUpdates(context) // Stop any existing updates
-        
-        val handler = Handler(Looper.getMainLooper())
-        statusUpdateHandler = handler
-        
-        var requestCount = 0
-        val maxRequests = 60 // Request for up to 60 seconds (60 requests at 1 second intervals)
-        
-        val runnable = object : Runnable {
-            override fun run() {
-                if (requestCount < maxRequests) {
-                    Timber.d("BolusNotificationBroadcastReceiver requesting bolus status update (request $requestCount)")
-                    sendMessageWhenReady(
-                        messageBus,
-                        MessagePaths.TO_PUMP_COMMANDS_BUST_CACHE,
-                        PumpMessageSerializer.toBulkBytes(listOf(CurrentBolusStatusRequest())),
-                        context,
-                        delayMs = 0
-                    )
-                    requestCount++
-                    handler.postDelayed(this, 1000) // Request every second
-                } else {
-                    Timber.d("BolusNotificationBroadcastReceiver stopping status updates after $maxRequests requests")
-                    stopBolusStatusUpdates(context)
-                }
+    companion object {
+        /** A yes or a no to [request]. */
+        fun answer(context: Context, request: InitiateBolusRequest, yes: Boolean): Intent =
+            intent(context, request.bolusID, if (yes) "INITIATE" else "REJECT").apply {
+                if (yes) putExtra("request", PumpMessageSerializer.toBytes(request))
             }
-        }
-        
-        statusUpdateRunnable = runnable
-        // Start first request after a short delay
-        handler.postDelayed(runnable, 500)
-    }
 
-    /**
-     * Stop periodic status updates
-     */
-    private fun stopBolusStatusUpdates(context: Context) {
-        statusUpdateRunnable?.let { runnable ->
-            statusUpdateHandler?.removeCallbacks(runnable)
-            statusUpdateRunnable = null
-            statusUpdateHandler = null
-            Timber.d("BolusNotificationBroadcastReceiver stopped status updates")
-        }
-    }
+        fun stop(context: Context, bolusId: Int, units: Double): Intent = intent(context, bolusId, "CANCEL").putExtra("units", units)
 
-    /**
-     * Send a message through the MessageBus, ensuring the bus is ready first.
-     * Uses a Handler-based approach with a small delay to allow MessageBus initialization,
-     * similar to the original waitForApiClient() but non-blocking.
-     * 
-     * @param messageBus The MessageBus instance to use
-     * @param path The message path
-     * @param data The message data
-     * @param context Android context
-     * @param delayMs Optional delay before sending (for staggered retries)
-     */
-    private fun sendMessageWhenReady(
-        messageBus: MessageBus,
-        path: String,
-        data: ByteArray,
-        context: Context,
-        delayMs: Long = 0
-    ) {
-        val handler = Handler(Looper.getMainLooper())
-        val totalDelay = delayMs + 100L // Add 100ms base delay to ensure MessageBus is initialized
-        
-        handler.postDelayed({
-            Timber.d("BolusNotificationBroadcastReceiver sending message: $path")
-            messageBus.sendMessage(path, data, MessageBusSender.MOBILE_UI)
-            Timber.d("BolusNotificationBroadcastReceiver message queued: $path")
-        }, totalDelay)
+        private fun intent(context: Context, bolusId: Int, action: String) =
+            Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
+                data = bolusIntentData(bolusId, action)
+                putExtra("action", action)
+                putExtra("bolusId", bolusId)
+            }
     }
-
 }

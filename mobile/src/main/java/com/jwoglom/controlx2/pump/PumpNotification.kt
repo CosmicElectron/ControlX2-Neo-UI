@@ -1,0 +1,79 @@
+package com.jwoglom.controlx2.pump
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.jwoglom.controlx2.MainActivity
+import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.phoneClock
+import com.jwoglom.controlx2.shared.bolus.unitsText
+import java.time.Instant
+
+// The notification that stands for as long as the app looks after the pump. Android asks for one, so it may as well be
+// useful: what is on board, what is left, and whether the pump is there at all.
+
+/** Its name for Android stays as it was, so that what the user has set for it stays too. */
+private const val PUMP_CHANNEL = "ControlX2 Background Notification"
+
+internal data class PumpNumbers(val insulinOnBoard: Double? = null, val insulinLeft: Int? = null, val battery: Int? = null)
+
+internal data class PumpNotice(val title: String, val text: String?)
+
+/** [lastHeard] is null when the pump has not been in reach since the app started. */
+internal fun pumpNotice(connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, clock: (Instant) -> String): PumpNotice {
+    if (!connected) {
+        return if (lastHeard == null) PumpNotice("Looking for the pump", null)
+        else PumpNotice("The pump is out of reach", "Last heard from it at ${clock(lastHeard)}")
+    }
+    val rest = listOfNotNull(
+        numbers.insulinLeft?.let { "$it u left in the pump" },
+        numbers.battery?.let { "battery $it %" },
+    ).joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { null }
+    return if (numbers.insulinOnBoard != null) PumpNotice("${unitsText(numbers.insulinOnBoard)} u of insulin on board", rest)
+    else PumpNotice("Connected to the pump", rest)
+}
+
+internal fun pumpNotification(context: Context, connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?): Notification {
+    val channel = NotificationChannel(PUMP_CHANNEL, "Pump connection", NotificationManager.IMPORTANCE_LOW).apply {
+        description = "Shows that the app is looking after your pump, and its latest numbers"
+        setShowBadge(false)
+        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+    }
+    (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+
+    fun open(action: String, code: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            this.action = action
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    val notice = pumpNotice(connected, numbers, lastHeard, phoneClock(context))
+    val builder = NotificationCompat.Builder(context, channel.id)
+        .setSmallIcon(R.drawable.pump_notif_1d)
+        .setColor(ContextCompat.getColor(context, R.color.accent))
+        .setContentTitle(notice.title)
+        .setContentText(notice.text)
+        .setContentIntent(open(Intent.ACTION_MAIN, 0))
+        .setOngoing(true)
+        .setSilent(true)
+        .setPriority(NotificationCompat.PRIORITY_LOW)
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+    // How old the numbers are
+    if (connected && lastHeard != null) builder.setShowWhen(true).setWhen(lastHeard.toEpochMilli()) else builder.setShowWhen(false)
+
+    val prefs = Prefs(context)
+    if (prefs.showBolusNotificationButton()) builder.addAction(R.drawable.bolus_icon, "Bolus", open(MainActivity.ACTION_OPEN_BOLUS, 2010))
+    // A t:slim X2 takes no temporary rate from an app, so there the button would lead nowhere.
+    if (prefs.showTempRateNotificationButton() && prefs.pumpModelName() != "t:slim X2") {
+        builder.addAction(R.drawable.bolus_icon_secondary, "Temp rate", open(MainActivity.ACTION_OPEN_TEMP_RATE, 2011))
+    }
+    return builder.build()
+}

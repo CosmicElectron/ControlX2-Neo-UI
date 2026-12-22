@@ -101,7 +101,7 @@ fun Dashboard(
     ) {
         LazyColumn(
             contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 4.dp,
+                top = innerPadding.calculateTopPadding() + 8.dp,
                 bottom = innerPadding.calculateBottomPadding() + 20.dp,
             ),
             modifier = Modifier.fillMaxSize(),
