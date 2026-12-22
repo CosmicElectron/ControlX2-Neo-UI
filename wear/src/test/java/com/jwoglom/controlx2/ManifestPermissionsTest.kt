@@ -42,6 +42,7 @@ class ManifestPermissionsTest {
             "android.permission.WAKE_LOCK",
             "android.permission.VIBRATE", // when the phone has approved a bolus, or it went wrong
             "android.permission.FOREGROUND_SERVICE",
+            "android.permission.RECEIVE_BOOT_COMPLETED", // StartReceiver
             "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
             "com.google.android.c2dm.permission.RECEIVE",
             "android.permission.BLUETOOTH_SCAN",

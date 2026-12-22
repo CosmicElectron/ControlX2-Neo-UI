@@ -1,21 +1,14 @@
 package com.jwoglom.controlx2
 
-import android.Manifest
-import android.app.ActivityManager
-import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
-import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
 import android.app.Service
-import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.jwoglom.controlx2.clientcomm.ClientConnectionState
 import com.jwoglom.controlx2.clientcomm.ClientMessageHandler
@@ -23,25 +16,41 @@ import com.jwoglom.controlx2.clientcomm.ClientSideEffects
 import com.jwoglom.controlx2.messaging.WearMessageBus
 import com.jwoglom.controlx2.shared.messaging.MessageBus
 import com.jwoglom.controlx2.shared.messaging.MessageListener
+import com.jwoglom.controlx2.shared.MessagePaths
+import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.enums.DeviceRole
+import com.jwoglom.controlx2.shared.pump.clockWords
 import com.jwoglom.controlx2.shared.util.setupTimber
 import com.jwoglom.controlx2.util.StatePrefs
 import com.jwoglom.controlx2.util.UpdateComplication
 import com.jwoglom.controlx2.util.WearX2Complication
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ApiVersionResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import timber.log.Timber
+import java.time.Instant
 
+
+private val ABOUT_THE_PUMP = listOf(TimeSinceResetResponse().opCode(), ApiVersionResponse().opCode()).map(Byte::toInt).toSet()
+private val OP_CODE = Regex("\"opCode\":(-?\\d+)[,}]")
+
+/** Whether this is what the pump's clock shows, or which version it speaks. Cheap, because the history comes by the thousand. */
+internal fun isAboutThePump(data: ByteArray): Boolean {
+    val text = String(data)
+    return OP_CODE.find(text)?.groupValues?.get(1)?.toIntOrNull() in ABOUT_THE_PUMP && "\"CURRENT_STATUS\"" in text
+}
 
 class PhoneCommService : Service() {
     private var connectionState: ClientConnectionState = ClientConnectionState.UNKNOWN
-    private var notificationId = 0
+
+    /** When the phone last said something about the pump. */
+    private var heardAt: Instant? = null
 
     private lateinit var messageBus: MessageBus
     private lateinit var clientMessageHandler: ClientMessageHandler
-    private val notificationManagerCompat: NotificationManagerCompat by lazy { NotificationManagerCompat.from(this) }
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -49,10 +58,9 @@ class PhoneCommService : Service() {
         setupTimber("WPC", context = this)
         Timber.d("wear service onCreate")
 
-        // Wear data layer auto-starts this service via the manifest intent-filter
-        // whenever a /to-wear message arrives. When the watch is PUMP_HOST, this
-        // CLIENT-mode service has no business running and would conflict with
-        // WearPumpCommService.
+        // When the watch is PUMP_HOST, this CLIENT-mode service has no business
+        // running and would conflict with WearPumpCommService. (It is started by
+        // MainActivity, and by StartReceiver after a restart of the watch.)
         if (StatePrefs(applicationContext).deviceRole() != DeviceRole.CLIENT) {
             Timber.w("PhoneCommService short-circuiting because deviceRole is PUMP_HOST")
             stopSelf()
@@ -66,9 +74,14 @@ class PhoneCommService : Service() {
             sideEffects = object : ClientSideEffects {
                 override fun onConnectionStateChanged(state: ClientConnectionState) {
                     connectionState = state
+                    heardAt = Instant.now()
                     updateNotification()
                 }
                 override fun onPumpDataUpdated(key: String) {
+                    // The pump's own figures only reach the phone while it is connected.
+                    connectionState = ClientConnectionState.HOST_CONNECTED_PUMP_CONNECTED
+                    heardAt = Instant.now()
+                    updateNotification()
                     when (key) {
                         "pumpBattery" -> UpdateComplication(this@PhoneCommService, WearX2Complication.PUMP_BATTERY)
                         "pumpIOB" -> UpdateComplication(this@PhoneCommService, WearX2Complication.PUMP_IOB)
@@ -95,37 +108,43 @@ class PhoneCommService : Service() {
         )
 
         messageBus.addMessageListener(object : MessageListener {
-            override fun onMessageReceived(path: String, data: ByteArray, sourceNodeId: String) {
-                if (path == com.jwoglom.controlx2.shared.MessagePaths.TO_CLIENT_WIZARD_PEER_RESCUED) {
-                    if (!com.jwoglom.controlx2.shared.FeatureFlag.enabled(
-                            applicationContext,
-                            com.jwoglom.controlx2.shared.FeatureFlag.BTHostSwitch,
-                        )) {
-                        Timber.w("PhoneCommService: peer-rescued ignored (BTHostSwitch off)")
-                    } else {
-                        Timber.i("PhoneCommService: peer-rescued received while CLIENT — clearing stale state")
-                        com.jwoglom.controlx2.util.applyPeerRescueFromService(
-                            applicationContext, becomeClient = false,
-                        )
-                    }
-                    return
-                }
-                if (path == com.jwoglom.controlx2.shared.MessagePaths.TO_CLIENT_SERVICE_RECEIVE_MESSAGE) {
-                    // First, so that it is there when clientMessageHandler asks the watch face to draw itself again:
-                    // the handler passes on the number, but not the pump's word on whether it can be used.
-                    try {
-                        StatePrefs(applicationContext).remember(com.jwoglom.controlx2.shared.PumpMessageSerializer.fromBytes(data))
-                    } catch (e: Exception) {
-                        Timber.w(e, "PhoneCommService: could not keep a pump message")
-                    }
-                }
-                clientMessageHandler.handleMessage(path, data)
-            }
+            override fun onMessageReceived(path: String, data: ByteArray, sourceNodeId: String) = onMessage(path, data)
         })
 
         Timber.d("create: messageBus: $messageBus")
 
         updateNotification()
+    }
+
+    /** Everything the phone sends comes through here, whether the app is open or not. */
+    internal fun onMessage(path: String, data: ByteArray) {
+        if (path == MessagePaths.TO_CLIENT_WIZARD_PEER_RESCUED) {
+            if (!com.jwoglom.controlx2.shared.FeatureFlag.enabled(
+                    applicationContext,
+                    com.jwoglom.controlx2.shared.FeatureFlag.BTHostSwitch,
+                )) {
+                Timber.w("PhoneCommService: peer-rescued ignored (BTHostSwitch off)")
+            } else {
+                Timber.i("PhoneCommService: peer-rescued received while CLIENT — clearing stale state")
+                com.jwoglom.controlx2.util.applyPeerRescueFromService(
+                    applicationContext, becomeClient = false,
+                )
+            }
+            return
+        }
+        val kept = StatePrefs(applicationContext)
+        if (path == MessagePaths.FROM_PUMP_PUMP_CONNECTED) kept.pumpIs(String(data))
+        // First, so that it is there when clientMessageHandler asks the watch face to draw itself again:
+        // the handler passes on the number, but not the pump's word on whether it can be used. What the pump's
+        // clock shows comes only on the way that everything takes, which is mostly history.
+        if (path == MessagePaths.TO_CLIENT_SERVICE_RECEIVE_MESSAGE || (path == MessagePaths.FROM_PUMP_RECEIVE_MESSAGE && isAboutThePump(data))) {
+            try {
+                if (kept.remember(PumpMessageSerializer.fromBytes(data))) UpdateComplication(this@PhoneCommService, WearX2Complication.CGM_READING)
+            } catch (e: Exception) {
+                Timber.w(e, "PhoneCommService: could not keep a pump message")
+            }
+        }
+        clientMessageHandler.handleMessage(path, data)
     }
 
     private fun startForegroundWrapped(id: Int, notification: Notification) {
@@ -143,10 +162,10 @@ class PhoneCommService : Service() {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager;
         val channel = NotificationChannel(
             notificationChannelId,
-            "Endless Service notifications channel",
+            "Listening to the phone",
             NotificationManager.IMPORTANCE_NONE
         ).let {
-            it.description = "Endless Service channel"
+            it.description = "Android asks for it while the app listens in the background"
             it.setShowBadge(false)
             it.lockscreenVisibility = 0
 
@@ -173,7 +192,8 @@ class PhoneCommService : Service() {
         }
         return builder
             .setContentTitle(title)
-            .setContentText("This notification can be hidden: open Settings > Apps > Notifications > All > ControlX2 and turn Endless Service Notifications off")
+            // This stands for hours, and nobody says when the phone goes away. So it names the time.
+            .setContentText(heardAt?.let { "Last heard ${clockWords(it)}" })
             .setContentIntent(pendingIntent)
             .setSmallIcon(IconCompat.createWithResource(this, R.drawable.pump))
             .setTicker(title)
@@ -188,48 +208,4 @@ class PhoneCommService : Service() {
     }
 
     override fun onBind(intent: Intent?) = null
-
-    private fun disconnectedNotification(reason: String) {
-        Thread {
-            Thread.sleep(30 * 1000)
-            if (connectionState == ClientConnectionState.HOST_CONNECTED_PUMP_CONNECTED) {
-                return@Thread
-            }
-
-            notificationManagerCompat.createNotificationChannel(
-                NotificationChannel(
-                    "disconnectedChannel",
-                    "Disconnected",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                )
-            )
-            val notif = NotificationCompat.Builder(this)
-                .setSmallIcon(R.drawable.comm_error)
-                .setContentTitle("ControlX2 disconnected")
-                .setContentText(reason)
-                .setChannelId("disconnectedChannel")
-                .build()
-
-            if (ActivityCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationManagerCompat.notify(notificationId, notif)
-            }
-        }.start()
-    }
-
-    private fun sendMessage(path: String, message: ByteArray) {
-        Timber.i("wear sendMessage: $path ${String(message)}")
-        messageBus.sendMessage(path, message)
-    }
-
-    private fun isForegrounded(): Boolean {
-        val appProcessInfo = ActivityManager.RunningAppProcessInfo()
-        ActivityManager.getMyMemoryState(appProcessInfo)
-        val isForeground = appProcessInfo.importance == IMPORTANCE_FOREGROUND || appProcessInfo.importance == IMPORTANCE_VISIBLE
-        Timber.i("isForegrounded: $isForeground")
-        return isForeground
-    }
 }
