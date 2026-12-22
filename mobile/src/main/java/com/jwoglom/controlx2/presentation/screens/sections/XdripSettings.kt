@@ -1,242 +1,224 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.jwoglom.controlx2.presentation.screens.sections
 
-import android.content.Context
-import android.widget.Toast
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Divider
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Switch
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.presentation.design.CxBanner
+import com.jwoglom.controlx2.presentation.design.CxButton
+import com.jwoglom.controlx2.presentation.design.CxButtonStyle
+import com.jwoglom.controlx2.presentation.design.CxCard
+import com.jwoglom.controlx2.presentation.design.CxDialog
+import com.jwoglom.controlx2.presentation.design.CxDivider
+import com.jwoglom.controlx2.presentation.design.CxPage
+import com.jwoglom.controlx2.presentation.design.CxRow
+import com.jwoglom.controlx2.presentation.design.CxRowCard
+import com.jwoglom.controlx2.presentation.design.CxRowTextInset
+import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxSwitchRow
+import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.NumberDialog
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.WaitCheck
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_ACCEPT_LINE
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_DOUBLE_LINE
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_OFF_LINE
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_RESTART_LINE
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_WAIT_MAX
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XdripPresence
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.checkXdripWait
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.rememberXdripPresence
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.waitWords
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.xdripPayloads
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.xdripPresenceWords
+import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.MessagePaths
-import com.jwoglom.controlx2.presentation.components.HeaderLine
-import com.jwoglom.controlx2.sync.xdrip.XdripBroadcastSender
 import com.jwoglom.controlx2.sync.xdrip.XdripPayloadGroup
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
-import java.time.Instant
 
+/** What the page says about the whole link, from the settings and from whether xDrip+ is there. */
+internal fun xdripState(config: XdripSyncConfig, presence: XdripPresence): Triple<CxTone, String, String> = when {
+    !config.enabled -> Triple(CxTone.NEUTRAL, "Off", XDRIP_OFF_LINE)
+    presence == XdripPresence.NOT_INSTALLED -> Triple(CxTone.WARNING, "On, but xDrip+ is not here", "xDrip+ is not installed on this phone, so nothing can arrive. Install it first.")
+    config.enabledPayloads().isEmpty() -> Triple(CxTone.WARNING, "On, but nothing is selected", "Switch on at least one kind of data below.")
+    else -> Triple(CxTone.OK, "On", "Sending ${config.enabledPayloads().size} of 4 kinds to xDrip+ on this phone.")
+}
+
+/**
+ * xDrip+: whether data goes to it, which kinds, and how often. It is off until switched on.
+ * @param presenceOverride for pictures: whether to behave as if xDrip+ were installed
+ */
 @Composable
 fun XdripSettings(
     innerPadding: PaddingValues = PaddingValues(),
-    navController: NavHostController? = null,
+    @Suppress("UNUSED_PARAMETER") navController: NavHostController? = null,
     sendMessage: (String, ByteArray) -> Unit,
-    navigateBack: () -> Unit = {}
+    navigateBack: () -> Unit = {},
+    presenceOverride: XdripPresence? = null,
 ) {
     val context = LocalContext.current
-    val prefs = Prefs(context).prefs()
-    val coroutineScope = rememberCoroutineScope()
-
+    val prefs = remember { Prefs(context).prefs() }
+    val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(XdripSyncConfig.load(prefs)) }
+    val actual = rememberXdripPresence()
+    val presence = presenceOverride ?: actual
+    var askSwitch by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var editWait by rememberSaveable { mutableStateOf<String?>(null) }
 
-    fun saveConfig(newConfig: XdripSyncConfig, showToastText: String? = null) {
-        val oldConfig = config
-        config = newConfig
-        XdripSyncConfig.save(prefs, newConfig)
-
-        if (newConfig.requiresReloadComparedTo(oldConfig)) {
-            coroutineScope.launch {
+    fun saveConfig(new: XdripSyncConfig) {
+        val old = config
+        config = new
+        XdripSyncConfig.save(prefs, new)
+        if (new.requiresReloadComparedTo(old)) {
+            scope.launch {
                 delay(250)
                 sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
                 delay(250)
                 sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
             }
         }
+    }
 
-        if (showToastText != null) {
-            Toast.makeText(context, showToastText, Toast.LENGTH_SHORT).show()
+    fun waitOf(g: XdripPayloadGroup): Int? = when (g) {
+        XdripPayloadGroup.CGM -> config.cgmSgvMinimumIntervalSeconds
+        XdripPayloadGroup.PUMP_DEVICE_STATUS -> config.pumpDeviceStatusMinimumIntervalSeconds
+        XdripPayloadGroup.TREATMENTS -> config.treatmentsMinimumIntervalSeconds
+        XdripPayloadGroup.STATUS_LINE -> config.statusLineMinimumIntervalSeconds
+    }
+
+    fun withWait(g: XdripPayloadGroup, seconds: Int?): XdripSyncConfig = when (g) {
+        XdripPayloadGroup.CGM -> config.copy(cgmSgvMinimumIntervalSeconds = seconds)
+        XdripPayloadGroup.PUMP_DEVICE_STATUS -> config.copy(pumpDeviceStatusMinimumIntervalSeconds = seconds)
+        XdripPayloadGroup.TREATMENTS -> config.copy(treatmentsMinimumIntervalSeconds = seconds)
+        XdripPayloadGroup.STATUS_LINE -> config.copy(statusLineMinimumIntervalSeconds = seconds)
+    }
+
+    val (tone, headline, detail) = xdripState(config, presence)
+    val (presenceLine, presenceNext) = xdripPresenceWords(presence)
+
+    CxPage(title = "xDrip+", onBack = navigateBack, innerPadding = innerPadding, showsLink = false) {
+        item {
+            CxBanner(headline, text = detail, tone = tone, icon = Icons.Rounded.Sync)
         }
-    }
 
-    fun togglePayload(payloadGroup: XdripPayloadGroup) {
-        val payloadEnabled = config.isPayloadEnabled(payloadGroup)
-        saveConfig(config.withPayloadEnabled(payloadGroup, !payloadEnabled))
-    }
-
-    LazyColumn(
-        contentPadding = innerPadding,
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 0.dp),
-        content = {
-            item {
-                HeaderLine("xDrip Settings")
-                Divider()
-            }
-
-            item {
-                ListItem(
-                    headlineContent = {
-                        Text(if (config.enabled) "Disable xDrip Sync" else "Enable xDrip Sync")
-                    },
-                    supportingContent = {
-                        Text(
-                            if (config.enabled) {
-                                "Stops sending pump and CGM updates to xDrip"
-                            } else {
-                                "Enables xDrip broadcasts for selected payload groups"
-                            }
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            if (config.enabled) Icons.Filled.Close else Icons.Filled.Check,
-                            contentDescription = if (config.enabled) "Disable" else "Enable"
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = config.enabled,
-                            onCheckedChange = { saveConfig(config.copy(enabled = it)) }
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        val newEnabled = !config.enabled
-                        saveConfig(
-                            config.copy(enabled = newEnabled),
-                            if (newEnabled) "xDrip sync enabled" else "xDrip sync disabled"
-                        )
-                    }
-                )
-                Divider()
-            }
-
-            item {
-                XdripPayloadToggleItem(
-                    title = "Send SGV",
-                    subtitle = "Broadcast current glucose readings to xDrip",
-                    enabled = config.sendCgmSgv,
-                    onToggle = { togglePayload(XdripPayloadGroup.CGM) }
-                )
-                Divider()
-            }
-
-            item {
-                XdripPayloadToggleItem(
-                    title = "Send Device Status",
-                    subtitle = "Broadcast battery, IOB, cartridge, and basal status",
-                    enabled = config.sendPumpDeviceStatus,
-                    onToggle = { togglePayload(XdripPayloadGroup.PUMP_DEVICE_STATUS) }
-                )
-                Divider()
-            }
-
-            item {
-                XdripPayloadToggleItem(
-                    title = "Send Treatments",
-                    subtitle = "Broadcast bolus treatments to xDrip",
-                    enabled = config.sendTreatments,
-                    onToggle = { togglePayload(XdripPayloadGroup.TREATMENTS) }
-                )
-                Divider()
-            }
-
-            item {
-                XdripPayloadToggleItem(
-                    title = "Send Statusline",
-                    subtitle = "Broadcast one-line pump status text",
-                    enabled = config.sendStatusLine,
-                    onToggle = { togglePayload(XdripPayloadGroup.STATUS_LINE) }
-                )
-                Divider()
-            }
-
-            item {
-                ListItem(
-                    headlineContent = { Text("Send diagnostics test payload") },
-                    supportingContent = {
-                        Text("Sends one-shot test SGV and statusline broadcast intents")
-                    },
-                    leadingContent = {
-                        Icon(
-                            Icons.Filled.BugReport,
-                            contentDescription = "Diagnostics icon"
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        sendDiagnosticsPayload(context)
-                    }
-                )
-                Divider()
-            }
-
-            item {
-                ListItem(
-                    headlineContent = { Text("Back") },
-                    leadingContent = { Icon(Icons.Filled.ArrowBack, contentDescription = null) },
-                    modifier = Modifier.clickable(onClick = navigateBack),
+        item {
+            CxRowCard {
+                CxSwitchRow(
+                    title = "Send data to xDrip+",
+                    subtitle = if (config.enabled) "On. $XDRIP_RESTART_LINE" else "Off. $XDRIP_RESTART_LINE",
+                    checked = config.enabled,
+                    icon = Icons.Rounded.Sync,
+                    tone = if (config.enabled) CxTone.ACCENT else CxTone.NEUTRAL,
+                    onCheckedChange = { askSwitch = it },
                 )
             }
         }
-    )
-}
 
-@Composable
-private fun XdripPayloadToggleItem(
-    title: String,
-    subtitle: String,
-    enabled: Boolean,
-    onToggle: () -> Unit
-) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
-        trailingContent = {
-            Switch(
-                checked = enabled,
-                onCheckedChange = { onToggle() }
+        item {
+            CxSectionTitle("On this phone")
+            CxCard {
+                Text(presenceLine, style = MaterialTheme.typography.titleMedium, color = if (presence == XdripPresence.INSTALLED) Cx.colors.text else Cx.colors.glucoseHigh)
+                if (presenceNext != null) Text(presenceNext, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
+                Spacer(Modifier.height(8.dp))
+                Text(XDRIP_ACCEPT_LINE, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
+            }
+        }
+
+        item {
+            CxSectionTitle("What is sent")
+            CxRowCard {
+                xdripPayloads.forEachIndexed { i, info ->
+                    if (i > 0) CxDivider(inset = 16.dp)
+                    CxSwitchRow(
+                        title = info.title,
+                        subtitle = info.line,
+                        checked = config.isPayloadEnabled(info.group),
+                        onCheckedChange = { on -> saveConfig(config.withPayloadEnabled(info.group, on)) },
+                    )
+                }
+            }
+        }
+
+        if (config.sendCgmSgv) item {
+            CxBanner("Might show readings twice", text = XDRIP_DOUBLE_LINE, tone = CxTone.WARNING)
+        }
+
+        item {
+            CxSectionTitle("At least this long between messages")
+            CxRowCard {
+                xdripPayloads.forEachIndexed { i, info ->
+                    if (i > 0) CxDivider(inset = CxRowTextInset)
+                    CxRow(
+                        title = info.title,
+                        value = waitWords(waitOf(info.group)),
+                        icon = Icons.Rounded.Timer,
+                        onClick = { editWait = info.group.name },
+                    )
+                }
+            }
+        }
+    }
+
+    askSwitch?.let { want ->
+        CxDialog(
+            onDismissRequest = { askSwitch = null },
+            title = if (want) "Switch on and restart?" else "Switch off and restart?",
+            text = "$XDRIP_RESTART_LINE The pump's link drops for a moment and comes back by itself.",
+            icon = Icons.Rounded.Sync,
+            tone = CxTone.WARNING,
+        ) {
+            CxButton(
+                if (want) "Switch on" else "Switch off",
+                onClick = { saveConfig(config.copy(enabled = want)); askSwitch = null },
+                modifier = Modifier.fillMaxWidth(),
             )
-        },
-        modifier = Modifier.clickable { onToggle() }
-    )
+            CxButton("Cancel", onClick = { askSwitch = null }, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
+        }
+    }
+
+    editWait?.let { name ->
+        val group = XdripPayloadGroup.valueOf(name)
+        val title = xdripPayloads.first { it.group == group }.title
+        NumberDialog(
+            title = title,
+            text = "xDrip+ gets a new message at most this often. Empty means as soon as there is one.",
+            label = "Seconds between messages",
+            unit = "s",
+            initial = waitOf(group)?.toString() ?: "",
+            help = "1 to $XDRIP_WAIT_MAX seconds, or empty for no limit.",
+            error = { (checkXdripWait(it) as? WaitCheck.Bad)?.words },
+            icon = Icons.Rounded.Timer,
+            onSave = { text ->
+                (checkXdripWait(text) as? WaitCheck.Ok)?.let {
+                    saveConfig(withWait(group, it.seconds))
+                    editWait = null
+                }
+            },
+            onClose = { editWait = null },
+        )
+    }
 }
 
-private fun sendDiagnosticsPayload(context: Context) {
-    val now = Instant.now()
-    val sender = XdripBroadcastSender(context)
-    val sgvSent = sender.sendSgv(
-        JSONArray().put(
-            JSONObject().apply {
-                put("mgdl", 123)
-                put("mills", now.toEpochMilli())
-                put("direction", "Flat")
-            }
-        ).toString()
-    )
-    val statusSent = sender.sendExternalStatusline("ControlX2 test statusline @ ${now}")
-
-    val message = buildString {
-        append("Diagnostics sent")
-        append(if (sgvSent) " (SGV OK" else " (SGV skipped")
-        append(if (statusSent) ", statusline OK)" else ", statusline skipped)")
-    }
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+internal fun XdripSettingsPreview() = com.jwoglom.controlx2.presentation.screens.CxPreview {
+    XdripSettings(sendMessage = { _, _ -> })
 }
