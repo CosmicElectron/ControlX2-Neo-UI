@@ -324,7 +324,7 @@ class WatchBolusBridge(
             MessagePaths.TO_CLIENT_GLUCOSE_UNIT -> GlucoseUnit.fromName(String(data))?.let(::useUnit)
             MessagePaths.FROM_PUMP_PUMP_CONNECTED -> {
                 // After a start or a reconnect: is a bolus running? The answer goes to the flow, which picks it up.
-                if (!linkIsUp && flow.stage == BolusStage.Editing) port.askCurrent()
+                if (!linkIsUp && flow.wantsToKnow) port.askCurrent()
                 linkIsUp = true
             }
             MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, MessagePaths.FROM_PUMP_PUMP_NOT_CONNECTED -> linkIsUp = false

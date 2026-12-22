@@ -195,7 +195,17 @@ class BolusFlow(
     /** The bolus that is under way. */
     val bolusId: Int? get() = stage.id()
 
+    /**
+     * Whether the pump's word on what is running is wanted: nothing is followed, or the last one was given up on because the
+     * pump did not say what came of it. See [onCurrent].
+     */
+    val wantsToKnow: Boolean get() = stage == BolusStage.Editing || (stage as? BolusStage.Finished)?.isOpen == true
+    private val BolusStage.Finished.isOpen: Boolean get() = outcome is BolusOutcome.Unknown
+
     private var ticker: Job? = null
+
+    /** Goes on asking about one that was given up on. */
+    private var asker: Job? = null
 
     /** Seconds in this stage, and how many of them with the pump in reach. */
     private var ticks = 0
@@ -234,6 +244,8 @@ class BolusFlow(
         connectedTicks = 0
         currentDenies = false
         lastDenies = false
+        asker?.cancel()
+        asker = if (next is BolusStage.Finished && next.isOpen) scope.launch { askOn() } else null
         if (next is BolusStage.Editing || next is BolusStage.Finished) {
             ticker?.cancel()
             ticker = null
@@ -456,6 +468,12 @@ class BolusFlow(
     fun onCurrent(r: CurrentBolusStatusResponse) {
         val s = stage
         if (s == BolusStage.Editing) return adopt(r)
+        if (s is BolusStage.Finished) {
+            // Given up on too early: the pump is at it, and it can be stopped.
+            if (s.isOpen && r.bolusId == s.bolusId) adopt(r, s.order)
+            if (stage == s) currentDenies = true
+            return
+        }
         val id = s.id() ?: return
         val active = r.bolusId == id && (r.status == CurrentBolusStatus.REQUESTING || r.status == CurrentBolusStatus.DELIVERING)
         isRunningNow = active
@@ -504,18 +522,26 @@ class BolusFlow(
      * A bolus that was given by app and is running, though nothing is known of it here: the app was closed and has started
      * again, or it was given from the watch. It is followed, and can be stopped, like any other.
      */
-    private fun adopt(r: CurrentBolusStatusResponse) {
+    private fun adopt(r: CurrentBolusStatusResponse, known: BolusOrder? = null) {
         val active = r.status == CurrentBolusStatus.REQUESTING || r.status == CurrentBolusStatus.DELIVERING
-        if (!active || r.bolusId <= 0 || r.bolusSource != BolusSource.BLUETOOTH_REMOTE_BOLUS) return
+        if (!active || r.bolusId <= 0 || (known == null && r.bolusSource != BolusSource.BLUETOOTH_REMOTE_BOLUS)) return
         forgetTheLastOne()
         started = true
         isRunningNow = true
         val phase = if (r.status == CurrentBolusStatus.DELIVERING) BolusPhase.DELIVERING else BolusPhase.PREPARING
-        enter(BolusStage.Running(BolusOrder.found(InsulinUnit.from1000To1(r.requestedVolume)), r.bolusId, phase, since(r, phase)))
+        enter(BolusStage.Running(known ?: BolusOrder.found(InsulinUnit.from1000To1(r.requestedVolume)), r.bolusId, phase, since(r, phase)))
     }
 
     fun onLast(r: LastBolusStatusAbstractResponse) {
+        // Zeros say nothing: a pump that has allowed a bolus has numbered some before.
+        if (r.bolusId == 0) return
         val s = stage
+        if (s is BolusStage.Finished) {
+            // It had been given up on, and there is a record of it after all. While it runs that may be only a part.
+            val saysSomething = r.deliveredVolume > 0 || r.bolusStatus == BolusStatus.REJECTED_WIRELESS
+            if (s.isOpen && r.bolusId == s.bolusId && currentDenies && saysSomething) end(s.order, s.bolusId, outcome(r, s.order))
+            return
+        }
         val id = s.id() ?: return
         if (isRunningNow) return // it is going on, so no record can be its result yet
         if (r.bolusId != id) {
@@ -534,18 +560,26 @@ class BolusFlow(
             return
         }
         started = true
+        finish(outcome(r, stage.order() ?: return))
+    }
+
+    private fun outcome(r: LastBolusStatusAbstractResponse, order: BolusOrder): BolusOutcome {
         val given = InsulinUnit.from1000To1(r.deliveredVolume)
-        val asked = stage.order()?.units ?: return
-        finish(
-            when {
-                r.bolusStatus == BolusStatus.REJECTED_WIRELESS && given == 0.0 -> BolusOutcome.NotGiven(NotGivenReason.REFUSED_BY_PUMP)
-                given >= asked - 0.0051 -> BolusOutcome.Delivered(given)
-                else -> BolusOutcome.StoppedEarly(given, r.bolusStatus)
-            }
-        )
+        return when {
+            r.bolusStatus == BolusStatus.REJECTED_WIRELESS && given == 0.0 -> BolusOutcome.NotGiven(NotGivenReason.REFUSED_BY_PUMP)
+            given >= order.units - 0.0051 -> BolusOutcome.Delivered(given)
+            else -> BolusOutcome.StoppedEarly(given, r.bolusStatus)
+        }
     }
 
     // --- Time ---------------------------------------------------------------------------------------------------------------------
+
+    private suspend fun askOn() = repeat(ASK_ON_TIMES) {
+        delay(ASK_ON_EVERY_SECONDS * 1000L)
+        if (!port.isConnected()) return@repeat
+        port.askCurrent()
+        port.askLast()
+    }
 
     private fun tick() {
         ticks++
@@ -636,8 +670,10 @@ class BolusFlow(
     }
 
     private fun finish(outcome: BolusOutcome) {
-        val order = stage.order() ?: return
-        val id = stage.id() ?: return
+        end(stage.order() ?: return, stage.id() ?: return, outcome)
+    }
+
+    private fun end(order: BolusOrder, id: Int, outcome: BolusOutcome) {
         if (outcome is BolusOutcome.NotGiven || outcome is BolusOutcome.Unknown) port.forgetRequest(id)
         enter(BolusStage.Finished(order, id, outcome))
     }
@@ -658,6 +694,10 @@ class BolusFlow(
         internal const val CANCEL_EVERY_SECONDS = 5
         internal const val RESULT_SECONDS = 45
         internal const val UNCONFIRMED_SECONDS = 20
+
+        /** For a quarter of an hour. Most boluses are over by then. */
+        internal const val ASK_ON_EVERY_SECONDS = 15
+        private const val ASK_ON_TIMES = 60
 
         /** How long an approved bolus may take before it goes out. */
         internal const val HAND_OVER_SECONDS = 20
