@@ -52,7 +52,6 @@ class BolusManager(
             approve(request)
             return
         }
-        showBolusQuestion(context, request, fromWatch = source == BolusRequestSource.WEAR, autoApproveSeconds)
         PhoneBolus.askApproval(request, fromWatch = source == BolusRequestSource.WEAR, autoApproveSeconds)
         if (autoApproveSeconds > 0) scheduleAutoApprove(autoApproveSeconds, request)
     }

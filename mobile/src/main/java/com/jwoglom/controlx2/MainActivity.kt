@@ -251,7 +251,13 @@ class MainActivity : ComponentActivity() {
     /** The answer is "pump connected" or "pump not connected", and not a new connection when that is known already. */
     private fun askWhetherConnected() = sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "".toByteArray())
 
+    override fun onStart() {
+        super.onStart()
+        PhoneBolus.isInSight = true
+    }
+
     override fun onStop() {
+        if (!isChangingConfigurations) PhoneBolus.isInSight = false
         super.onStop()
     }
 

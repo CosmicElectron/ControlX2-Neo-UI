@@ -14,6 +14,7 @@ import androidx.core.os.bundleOf
 import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
 import com.jwoglom.controlx2.MainActivity
 import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.presentation.pump.BolusApproval
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.phoneClock
 import com.jwoglom.controlx2.shared.bolus.BolusOutcome
@@ -26,8 +27,6 @@ import com.jwoglom.controlx2.shared.bolus.order
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.bolus.unitsWords
 import com.jwoglom.controlx2.shared.bolus.words
-import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
-import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
 import timber.log.Timber
 import java.time.Instant
@@ -87,26 +86,27 @@ private fun show(context: Context, notification: Notification) = manager(context
 
 internal fun clearBolusNotification(context: Context) = manager(context).cancel(BOLUS_NOTIFICATION_ID)
 
-/** Asks whether [request] may be given. The question goes away by itself when a yes would come too late. */
-internal fun showBolusQuestion(context: Context, request: InitiateBolusRequest, fromWatch: Boolean, autoApproveSeconds: Int) {
-    val units = InsulinUnit.from1000To1(request.totalVolume)
-    val valid = PhoneBolus.approvalSeconds(context)
+/** Asks whether a bolus may be given. The question goes away by itself when a yes would come too late. */
+private fun showBolusQuestion(context: Context, asked: BolusApproval, now: Instant) {
+    val units = asked.units
+    val left = asked.secondsLeft(now)
+    val byItself = asked.autoApproveSeconds - (asked.validSeconds - left)
     fun button(yes: Boolean, code: Int): PendingIntent = PendingIntent.getBroadcast(
-        context, code, BolusNotificationBroadcastReceiver.answer(context, request, yes), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT,
+        context, code, BolusNotificationBroadcastReceiver.answer(context, asked.request, yes), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT,
     )
     clearBolusNotification(context) // so that a second question makes itself heard as well
     show(
         context,
         builder(
             context,
-            title = if (fromWatch) "Approve ${unitsWords(units)} from your watch?" else "Approve ${unitsWords(units)}?",
-            text = if (autoApproveSeconds > 0) "The bolus goes ahead by itself in $autoApproveSeconds s unless you reject it."
-            else "The pump starts as soon as you approve. The request runs out after $valid s.",
+            title = if (asked.fromWatch) "Approve ${unitsWords(units)} from your watch?" else "Approve ${unitsWords(units)}?",
+            text = if (byItself > 0) "The bolus goes ahead by itself in $byItself s unless you reject it."
+            else "The pump starts as soon as you approve. The request runs out after $left s.",
             isUrgent = true,
         )
             .addAction(R.drawable.decline, "Reject", button(yes = false, code = 2000))
             .addAction(R.drawable.bolus_icon, "Approve ${unitsText(units)} u", button(yes = true, code = 2001))
-            .setTimeoutAfter(valid * 1000L)
+            .setTimeoutAfter(left * 1000L)
             .build(),
     )
 }
@@ -172,9 +172,14 @@ internal class BolusNotifier(private val context: Context, private val now: () -
     private val later = Runnable { refresh() }
     private var stage: BolusStage = BolusStage.Editing
     private var shown: BolusNotice? = null
+    private var asked: BolusApproval? = null
+
+    /** The last result, when it came up on the page in front of the user. Then it needs no sound, now or later. */
+    private var seen: BolusStage? = null
 
     fun onStage(stage: BolusStage) {
         this.stage = stage
+        if (stage is BolusStage.Finished && PhoneBolus.isPageInSight(stage.bolusId)) seen = stage
         remember(stage)
         refresh()
     }
@@ -183,14 +188,24 @@ internal class BolusNotifier(private val context: Context, private val now: () -
     fun refresh() {
         main.removeCallbacks(later)
         val stage = stage
-        // A question stands in the same place, about this bolus or about one from the watch. It comes first, and it is not ours to clear.
+        // A question comes first, about this bolus or about one from the watch.
         val question = PhoneBolus.openQuestion(now())
-        if (question != null || stage is BolusStage.Sending && stage.isWaitingForApproval) {
+        if (question != null) {
+            if (!PhoneBolus.asksInNotification(question)) {
+                if (asked != null || shown != null) clearBolusNotification(context)
+                asked = null
+            } else if (asked !== question) {
+                showBolusQuestion(context, question, now())
+                asked = question
+            }
             shown = null
-            if (question != null) main.postDelayed(later, question.secondsLeft(now()) * 1000L + 500)
+            main.postDelayed(later, question.secondsLeft(now()) * 1000L + 500)
             return
         }
-        val notice = bolusNotice(stage, isConnected(), now(), phoneClock(context))
+        if (asked != null) clearBolusNotification(context)
+        asked = null
+        if (stage is BolusStage.Sending && stage.isWaitingForApproval) return
+        val notice = bolusNotice(stage, isConnected(), now(), phoneClock(context))?.let { if (stage === seen) it.copy(isUrgent = false) else it }
         if (notice == null) {
             if (shown != null || stage is BolusStage.Finished) clearBolusNotification(context)
         } else if (notice != shown) {

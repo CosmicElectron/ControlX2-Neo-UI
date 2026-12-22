@@ -169,7 +169,7 @@ fun BolusStage.words(clock: (Instant) -> String, onPhone: PhoneApproval? = null)
     BolusStage.Editing, is BolusStage.Confirming -> null
     is BolusStage.Sending -> when {
         isWaitingForApproval && onPhone != null -> onPhone.words()
-        isWaitingForApproval -> StageWords("Waiting for your approval", "Approve it here or in the notification. No insulin is given before that.")
+        isWaitingForApproval -> StageWords("Waiting for your approval", "No insulin is given before that.")
         resumed -> StageWords("Asking the pump", "The app was restarted. The bolus may still be running.")
         else -> StageWords("Sending to the pump", "The pump has not confirmed it yet.")
     }

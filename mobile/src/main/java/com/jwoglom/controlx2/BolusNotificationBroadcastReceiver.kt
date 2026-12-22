@@ -46,9 +46,10 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
         val secret = prefs.getString("initiateBolusSecret", null)
         if (request == null || secret.isNullOrEmpty() || !BolusManager.isStored(context, request)) {
             Timber.w("bolus not sent, it is not the one that is waiting: %s", request)
+            val onPage = PhoneBolus.isPageInSight(request?.bolusID)
             request?.let { PhoneBolus.notSent(it.bolusID) }
             // Last, because the end of the bolus clears the notification.
-            showBolusProblem(context, "Nothing was sent", "This request no longer counts. Start again if you still need the bolus.")
+            if (!onPage) showBolusProblem(context, "Nothing was sent", "This request no longer counts. Start again if you still need the bolus.")
             return
         }
         // The question stands in the app and in the notification. The second yes to it must not send the bolus again.
@@ -60,10 +61,16 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
         val age = Instant.now().toEpochMilli() - prefs.getLong("initiateBolusTime", 0L)
         when {
             age > PhoneBolus.approvalSeconds(context) * 1000L ->
-                refuse(context, request, source, "Too late to approve", "The request had run out, so nothing was sent. Start again if you still need the bolus.")
+                refuse(
+                    context, request, source, "Too late to approve", "The request had run out, so nothing was sent. Start again if you still need the bolus.",
+                    reason = NotGivenReason.NOT_APPROVED_IN_TIME,
+                )
             // The setting, and not what the library was told: an answer in the notification can be what starts this process.
             !Prefs(context).insulinDeliveryActions() ->
-                refuse(context, request, source, "Nothing was sent", "Boluses from this app are switched off. You can switch them on in Settings.", MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED)
+                refuse(
+                    context, request, source, "Nothing was sent", "Boluses from this app are switched off. You can switch them on in Settings.",
+                    MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED, NotGivenReason.SWITCHED_OFF,
+                )
             !PhoneBolus.isConnected ->
                 refuse(context, request, source, "Nothing was sent", "The pump is out of reach. No insulin was delivered.", reason = NotGivenReason.OUT_OF_REACH)
             else -> {
@@ -83,10 +90,11 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
         tellWatch: String = MessagePaths.TO_CLIENT_BOLUS_REJECTED, reason: NotGivenReason = NotGivenReason.NOT_APPROVED,
     ) {
         Timber.w("bolus not sent: %s %s", title, request)
+        val onPage = PhoneBolus.isPageInSight(request.bolusID)
         BolusManager.forget(context, request.bolusID)
         PhoneBolus.notSent(request.bolusID, reason)
-        // Last, because the end of the bolus clears the notification.
-        showBolusProblem(context, title, text)
+        // Last, because the end of the bolus clears the notification. The page in front of the user says it itself.
+        if (!onPage) showBolusProblem(context, title, text)
         if (source == "wear") send(context, tellWatch, "from_phone".toByteArray())
     }
 

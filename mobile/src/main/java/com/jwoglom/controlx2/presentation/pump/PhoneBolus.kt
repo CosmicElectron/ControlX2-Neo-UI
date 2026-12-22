@@ -8,7 +8,6 @@ import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.pump.BolusManager
 import com.jwoglom.controlx2.pump.ErrorPresentation
-import com.jwoglom.controlx2.pump.clearBolusNotification
 import com.jwoglom.controlx2.shared.bolus.BolusOrder
 import com.jwoglom.controlx2.shared.bolus.BolusPort
 import com.jwoglom.controlx2.shared.bolus.BolusSession
@@ -46,6 +45,10 @@ class BolusApproval(
     val autoApproveSeconds: Int,
     val validSeconds: Int,
     val since: Instant = Instant.now(),
+    /** The bolus of the page in this app, and not one from the watch or from elsewhere. */
+    val isOwn: Boolean = false,
+    /** Its user was looking at the app when it was asked. */
+    val isAskedOnPage: Boolean = false,
 ) {
     val units: Double get() = InsulinUnit.from1000To1(request.totalVolume)
     fun secondsLeft(now: Instant): Int = (validSeconds - Duration.between(since, now).seconds).toInt()
@@ -144,6 +147,27 @@ object PhoneBolus {
     /** How long a request may wait for its approval. The one that approves itself gets half a minute more. */
     fun approvalSeconds(context: Context): Int = Prefs(context).wearBolusAutoApproveTimeoutSeconds().takeIf { it > 0 }?.plus(30) ?: 60
 
+    // --- What the user is looking at --------------------------------------------------------------------------------------------
+
+    /** The app is on the screen. What it says there must not pop up over it as well. */
+    var isInSight = false
+        set(value) {
+            if (field == value) return
+            field = value
+            tellNotification()
+        }
+
+    /** The bolus page is open in front of the user, and says all there is to say about this bolus. */
+    fun isPageInSight(bolusId: Int?): Boolean = isInSight && session.isOpen && bolusId != null && bolusId == session.flow.stage.lastId()
+
+    private fun BolusStage.lastId(): Int? = if (this is BolusStage.Finished) bolusId else session.flow.bolusId
+
+    /**
+     * Whether a question has to be put into a notification: only for someone who is not looking at the app, such as the owner of
+     * the watch with the phone in a pocket. A bolus of the app itself is approved in the app and nowhere else.
+     */
+    fun asksInNotification(question: BolusApproval): Boolean = !isInSight && !question.isAskedOnPage
+
     // --- Who reaches the pump ---------------------------------------------------------------------------------------------------
 
     /** The service is there. From now on it passes on everything the pump says, and is told how the bolus goes. */
@@ -230,7 +254,8 @@ object PhoneBolus {
 
     fun askApproval(request: InitiateBolusRequest, fromWatch: Boolean, autoApproveSeconds: Int) {
         if (approval?.request?.cargo?.contentEquals(request.cargo) == true) return
-        approval = BolusApproval(request, fromWatch, autoApproveSeconds, port.approvalSeconds)
+        val isOwn = !fromWatch && session.flow.bolusId == request.bolusID
+        approval = BolusApproval(request, fromWatch, autoApproveSeconds, port.approvalSeconds, isOwn = isOwn, isAskedOnPage = isOwn && isInSight)
         // One answer of the pump can reach both devices, and then both use the same number for different doses.
         if (fromWatch) session.flow.replacedBy(request.bolusID)
         tellNotification()
@@ -251,7 +276,7 @@ object PhoneBolus {
     /** The question has been settled elsewhere, or has run out. */
     fun isApprovalOver(asked: BolusApproval, now: Instant = Instant.now()): Boolean =
         asked.secondsLeft(now) <= 0 || isWaiting(asked.request.bolusID) == false ||
-            (!asked.fromWatch && session.flow.stage !is BolusStage.Sending)
+            (asked.isOwn && session.flow.stage !is BolusStage.Sending)
 
     /** The question that stands at this moment, on the screen or in the notification. */
     fun openQuestion(now: Instant = Instant.now()): BolusApproval? = approval?.takeUnless { isApprovalOver(it, now) }
@@ -282,7 +307,6 @@ object PhoneBolus {
     fun withdrawn(bolusId: Int) {
         if (approval?.request?.bolusID != bolusId) return
         approval = null
-        context?.let(::clearBolusNotification)
         tellNotification()
     }
 

@@ -98,6 +98,8 @@ class BolusManagerTest {
         PhoneBolus.session.flow.done()
         assertEquals(BolusStage.Editing, PhoneBolus.session.flow.stage)
         PhoneBolus.approval = null
+        PhoneBolus.isInSight = false
+        PhoneBolus.session.close()
         PhoneBolus.stopServing(line)
         BolusManager.cancelAutoApproveStatic(app)
         MessageBusFactory.setInstanceForTesting(null)
@@ -452,6 +454,82 @@ class BolusManagerTest {
         nothingRunning()
         last(11, 500, BolusStatus.STOPPED_WIRELESS)
         assertEquals(BolusOutcome.StoppedEarly(0.5, BolusStatus.STOPPED_WIRELESS), (PhoneBolus.session.flow.stage as BolusStage.Finished).outcome)
+    }
+
+    // --- While the app is open --------------------------------------------------------------------------------------------------
+
+    /** The way it is for someone who gives a bolus in the app. */
+    private fun onTheOpenPage(units: Double, id: Int) {
+        PhoneBolus.isInSight = true
+        PhoneBolus.session.open()
+        deliveredOnThePage(units, id)
+    }
+
+    private fun yesInTheApp() {
+        shadowOf(app).clearBroadcastIntents()
+        PhoneBolus.answerApproval(true)
+        answer(shadowOf(app).broadcastIntents.single { it.getStringExtra("action") == "INITIATE" })
+    }
+
+    @Test
+    fun aBolusOfTheAppIsOnlyApprovedInTheApp() {
+        onTheOpenPage(4.1, 11)
+        assertEquals("the page asks", 11, PhoneBolus.openQuestion()?.request?.bolusID)
+        assertNull("and nothing pops up over it", shown)
+        PhoneBolus.isInSight = false
+        assertNull("nor when the app is left with the question open", shown)
+        PhoneBolus.isInSight = true
+        yesInTheApp()
+        assertEquals("from the yes on it is there to follow the bolus and to stop it", "Bolus of 4.10 units", title)
+        assertEquals(listOf("Cancel"), buttons)
+        taken(11)
+        running(11)
+        assertEquals(listOf("Stop"), buttons)
+        assertEquals("without a sound", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+    }
+
+    @Test
+    fun whatThePageSaysDoesNotPopUpAsWell() {
+        onTheOpenPage(4.1, 11)
+        yesInTheApp()
+        PhoneBolus.fromService(InitiateBolusResponse(1, 11, 1))
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.REFUSED_BY_PUMP), outcome)
+        assertEquals("quiet, because the page is open", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+        PhoneBolus.isInSight = false
+        assertEquals("and it has been seen, so it stays quiet", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+        PhoneBolus.session.flow.done()
+
+        onTheOpenPage(4.1, 12)
+        line.connected = false
+        yesInTheApp()
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.OUT_OF_REACH), outcome)
+        assertEquals(BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+        PhoneBolus.session.close()
+
+        line.connected = true
+        onTheOpenPage(4.1, 13)
+        yesInTheApp()
+        PhoneBolus.isInSight = false
+        PhoneBolus.fromService(InitiateBolusResponse(1, 13, 1))
+        assertEquals("with the app out of sight it makes itself heard", BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
+    }
+
+    /** The phone can be in a pocket, or in the hand that wants to approve. */
+    @Test
+    fun aBolusOfTheWatchAsksWhereItsOwnerLooks() {
+        PhoneBolus.isInSight = true
+        fromWatch(2000, 12)
+        assertEquals("the app asks", 12, PhoneBolus.openQuestion()?.request?.bolusID)
+        assertNull(shown)
+        later(20)
+        PhoneBolus.isInSight = false
+        assertEquals("Approve 2.00 units from your watch?", title)
+        assertTrue(text!!, text!!.contains("after 40 s") || text!!.contains("after 39 s"))
+        PhoneBolus.isInSight = true
+        assertNull("the app asks again", shown)
+        yesInTheApp()
+        assertEquals(1, sentToWatch.size)
+        assertEquals("Bolus of 2.00 units", title)
     }
 
     // --- From the bolus page ----------------------------------------------------------------------------------------------------
