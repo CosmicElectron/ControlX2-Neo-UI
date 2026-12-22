@@ -188,6 +188,15 @@ class Prefs(val context: Context) {
         prefs().edit().putInt("current-pump-sid", v).commit()
     }
 
+    /** How many minutes the pump's clock was ahead when the owner put the notice about it away. Null while it was not. */
+    fun pumpClockNoticeSeen(): Int? {
+        return if (prefs().contains("pump-clock-notice-seen")) prefs().getInt("pump-clock-notice-seen", 0) else null
+    }
+
+    fun setPumpClockNoticeSeen(minutesAhead: Int?) {
+        prefs().edit().apply { if (minutesAhead == null) remove("pump-clock-notice-seen") else putInt("pump-clock-notice-seen", minutesAhead) }.apply()
+    }
+
     /**
      * Whether to run history log fetching in background
      */

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
+import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.design.CxCard
 import com.jwoglom.controlx2.presentation.design.CxGauge
@@ -52,8 +53,7 @@ import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.strong
-import com.jwoglom.controlx2.presentation.screens.sections.components.CgmReadingHistoryLogs
-import com.jwoglom.controlx2.presentation.screens.sections.components.toCgmDataPoint
+import com.jwoglom.controlx2.presentation.screens.sections.components.rememberDayOfReadings
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.design.GlucoseRange
@@ -64,7 +64,7 @@ import com.jwoglom.controlx2.shared.forecast.ForecastLine
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.determinePumpModel
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
+import com.jwoglom.controlx2.shared.util.twoDecimalPlaces
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
@@ -120,9 +120,15 @@ internal fun batteryText(percent: Int?, charging: Boolean?): TileText = when {
     )
 }
 
-/** Basal, and what is changing it. A stopped pump also reports 0.00 u/h, so the reason must be spelled out. */
+/** The pump says that no basal comes out. Its answer with the rate comes separately, and may still be the one from before. */
+private val NoBasal = setOf(BasalStatus.PUMP_SUSPENDED, BasalStatus.BASALIQ_SUSPENDED, BasalStatus.ZERO_TEMP_RATE, BasalStatus.ZERO)
+
+/**
+ * Basal, and what is changing it. A stopped pump also reports 0.00 u/h, so the reason must be spelled out.
+ * [rate] is what the store keeps, "0.85u", with a comma where the phone's language has one.
+ */
 internal fun basalText(rate: String?, status: BasalStatus?): TileText {
-    val number = rate?.filter { it.isDigit() || it == '.' }?.takeIf { it.isNotEmpty() }
+    val number = if (status in NoBasal) twoDecimalPlaces(0.0) else rate?.removeSuffix("u")?.trim()?.takeIf { it.isNotEmpty() }
     val (note, tone) = when (status) {
         BasalStatus.PUMP_SUSPENDED -> "Insulin stopped" to CxTone.DANGER
         BasalStatus.BASALIQ_SUSPENDED -> "Paused, low predicted" to CxTone.WARNING
@@ -139,11 +145,11 @@ internal fun basalText(rate: String?, status: BasalStatus?): TileText {
 
 /**
  * The last bolus: what was delivered, when, and whether it is less than what was asked for.
- * [fallback] is the short text the app also keeps ("2.50u at 3:05pm"), for when the full answer is not there.
+ * [at] is the real moment of it. [fallback] is the short text the app also keeps ("2.50u at 3:05pm"), for when the full
+ * answer is not there.
  */
-internal fun lastBolusText(last: LastBolusStatusAbstractResponse?, fallback: String?, now: Instant): TileText {
-    if (last != null && last.timestamp > 0) {
-        val at = pumpTimeToLocalTz(last.timestampInstant)
+internal fun lastBolusText(last: LastBolusStatusAbstractResponse?, at: Instant?, fallback: String?, now: Instant): TileText {
+    if (last != null && at != null) {
         val cutShort = last.bolusStatus != null && last.bolusStatus != LastBolusStatusAbstractResponse.BolusStatus.COMPLETE
         return TileText(
             value = twoDecimalPlaces1000Unit(last.deliveredVolume),
@@ -156,17 +162,24 @@ internal fun lastBolusText(last: LastBolusStatusAbstractResponse?, fallback: Str
     return TileText(parts[0].removeSuffix("u"), unit = "u", note = parts.getOrNull(1)?.let { "at $it" }, tone = CxTone.ACCENT)
 }
 
+/** One reading stands for this long, and for no longer: what the glucose did in a gap is not known. */
+private const val READING_SECONDS = 5 * 60L
+
 /** Share of the readings of the last 24 hours that were between 70 and 180 mg/dL. */
 internal fun timeInRangeText(readings: List<Pair<Long, Float>>, now: Instant): TileText {
     val since = now.epochSecond - 24 * 3600
-    val day = readings.filter { it.first in since..(now.epochSecond + 15 * 60) }.distinctBy { it.first }
+    val day = readings.filter { it.first in since..(now.epochSecond + 15 * 60) }.distinctBy { it.first }.sortedBy { it.first }
     if (day.isEmpty()) return TileText("--", note = "last 24 h")
     val inside = day.count { it.second >= GlucoseRange.TARGET_LOW && it.second <= GlucoseRange.TARGET_HIGH }
-    val hours = Duration.ofSeconds(day.maxOf { it.first } - day.minOf { it.first }).toMinutes() / 60.0
+    val hours = (READING_SECONDS + day.zipWithNext { a, b -> minOf(b.first - a.first, READING_SECONDS) }.sum()) / 3600.0
     return TileText(
         value = "${(inside * 100f / day.size).roundToInt()}",
         unit = "%",
-        note = if (hours >= 22) "last 24 h" else "of ${hours.roundToInt().coerceAtLeast(1)} h known",
+        note = when {
+            hours >= 22 -> "last 24 h"
+            hours >= 1 -> "of ${hours.roundToInt()} h known"
+            else -> "of ${(hours * 60).roundToInt()} min known"
+        },
         tone = CxTone.OK,
     )
 }
@@ -239,7 +252,7 @@ fun StatTile(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = if (tone == CxTone.NEUTRAL) c.textMuted else tone.strong(), modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (onClick != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textMuted, modifier = Modifier.size(17.dp))
         }
         Spacer(Modifier.height(4.dp))
@@ -305,22 +318,21 @@ fun HomeTiles(
     val basalRate by ds.basalRate.observeAsState()
     val basalStatus by ds.basalStatus.observeAsState()
     val lastBolus by ds.lastBolus.observeAsState()
+    val lastBolusAt by ds.lastBolusAt.observeAsState()
     val lastBolusShort by ds.lastBolusStatus.observeAsState()
     val session by ds.cgmSessionState.observeAsState()
     val sensorStarted by ds.cgmSensorStarted.observeAsState()
     val transmitter by ds.cgmTransmitterStatus.observeAsState()
 
-    val logs = remember(historyLogViewModel) { historyLogViewModel?.latestItemsForTypes(CgmReadingHistoryLogs, 300) }?.observeAsState()
-    val readings = remember(logs?.value, previewReadings) {
-        (previewReadings ?: logs?.value.orEmpty().mapNotNull { it.toCgmDataPoint() }).map { it.timestamp to it.value }
-    }
+    val known = previewReadings ?: rememberDayOfReadings(historyLogViewModel)
+    val readings = remember(known) { known.map { it.timestamp to it.value } }
 
     val model = determinePumpModel(deviceName ?: "")
     val full = cartridgeSize(model)
     val forecast = rememberPumpForecast(historyLogViewModel, connected, previewRecords)
     val context = LocalContext.current
     val is24h = remember(context) { DateFormat.is24HourFormat(context) }
-    val words = forecastWords(now, is24h)
+    val words = forecastWords(now, is24h, historyIsRead = remember(context) { Prefs(context).autoFetchHistoryLogs() })
     // While the history is being looked at, an empty line keeps the place.
     val insulinLine = forecast?.insulin.let { if (it == null) ForecastLine("") else words.insulinTile(it) }
     val batteryLine = forecast?.battery.let { if (it == null) ForecastLine("") else words.batteryTile(it) }
@@ -344,7 +356,7 @@ fun HomeTiles(
             },
         )
         TileRow(
-            { StatTile(CxIcons.Drop, "Last bolus", lastBolusText(lastBolus, lastBolusShort, now), tile, !connected) },
+            { StatTile(CxIcons.Drop, "Last bolus", lastBolusText(lastBolus, lastBolusAt, lastBolusShort, now), tile, !connected) },
             { StatTile(CxIcons.Basal, "Basal", basalText(basalRate, basalStatus), tile, !connected) },
         )
         TileRow(

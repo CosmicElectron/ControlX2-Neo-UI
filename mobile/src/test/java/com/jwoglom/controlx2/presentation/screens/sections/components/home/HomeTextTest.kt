@@ -21,6 +21,12 @@ import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.pump.Severity
+import com.jwoglom.controlx2.shared.alerts.alertEntries
+import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse.AlarmResponseType
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse.AlertResponseType
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HighestAamResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusV2Response
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,6 +35,7 @@ import org.junit.Test
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.Locale
 
 /** What the home page says. A wrong word here is as bad as a wrong number. */
 class HomeTextTest {
@@ -75,6 +82,8 @@ class HomeTextTest {
     @Test
     fun aStoppedPumpIsNotJustAZeroRate() {
         assertEquals(TileText("0.00", "u/h", "Insulin stopped", CxTone.DANGER), basalText("0.00u", BasalStatus.PUMP_SUSPENDED))
+        assertEquals("the rate comes in another answer, and may be from before", TileText("0.00", "u/h", "Insulin stopped", CxTone.DANGER), basalText("0.85u", BasalStatus.PUMP_SUSPENDED))
+        assertEquals("0.00", basalText(null, BasalStatus.ZERO_TEMP_RATE).value)
         assertEquals("Lowered by Control-IQ", basalText("0.00u", BasalStatus.CONTROLIQ_REDUCED).note)
         assertEquals("--", basalText(null, null).value)
     }
@@ -95,10 +104,66 @@ class HomeTextTest {
         val t = now.epochSecond
         val day = (0 until 288).map { (t - it * 300L) to if (it < 72) 200f else 120f }
         assertEquals(TileText("75", "%", "last 24 h", CxTone.OK), timeInRangeText(day + listOf((t - 30 * 3600L) to 300f), now))
-        assertEquals("of 2 h known", timeInRangeText(listOf(t to 100f, (t - 7200) to 100f), now).note)
+        assertEquals("of 2 h known", timeInRangeText(day.take(24), now).note)
         assertEquals("--", timeInRangeText(listOf((t - 90_000) to 100f), now).value)
         // both limits count as inside
         assertEquals("50", timeInRangeText(listOf(t to 70f, (t - 300) to 180f, (t - 600) to 69f, (t - 900) to 181f), now).value)
+    }
+
+    /** Known is what was measured, not what lies between the first reading and the last. */
+    @Test
+    fun halfAnHourOfReadingsIsNotTheLastDay() {
+        val t = now.epochSecond
+        val known = (0..5).map { t - it * 300L to 120f } + (t - 23 * 3600L to 120f)
+        assertEquals("of 35 min known", timeInRangeText(known, now).note)
+        assertEquals("one a minute makes no more of it", "of 1 h known", timeInRangeText((0..60).map { t - it * 60L to 120f }, now).note)
+    }
+
+    @Test
+    fun aDecimalCommaIsNotDropped() {
+        val before = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            assertEquals("0,85", basalText("${twoDecimalPlaces1000Unit(850)}u", null).value)
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    @Test
+    fun aReadingFromTheFutureIsNotJustNow() {
+        val g = glucose(130, at = now.plusSeconds(20 * 60))
+        assertTrue("not in full colour", g.isStale(now))
+        assertTrue(g.isUnclear(now))
+        assertFalse(glucose(130, at = now.plusSeconds(60)).isStale(now))
+    }
+
+    @Test
+    fun anAlarmIsNotOneOfThreeAlerts() {
+        val low = AlertResponseType.LOW_INSULIN_ALERT
+        assertNull(alertNotice(pumpAlerts(null)))
+        assertEquals(Notice("1 pump alert", "Tap to read", CxTone.WARNING), alertNotice(alertEntries(listOf(low))))
+        val alarm = alertNotice(alertEntries(listOf(low, AlarmResponseType.OCCLUSION_ALARM)))!!
+        assertEquals("Pump alarm", alarm.title)
+        assertEquals(CxTone.DANGER, alarm.tone)
+        assertTrue(alarm.text, alarm.text.endsWith(", and 1 more alert. Tap to read."))
+        val two = alertNotice(alertEntries(listOf(AlarmResponseType.EMPTY_CARTRIDGE_ALARM, AlarmResponseType.OCCLUSION_ALARM)))!!
+        assertEquals("2 pump alarms", two.title)
+        assertEquals("Pump malfunction", alertNotice(alertEntries(listOf(low, HighestAamResponse(2, 0x1234, byteArrayOf(1, 1, 0)))))!!.title)
+    }
+
+    @Test
+    fun theClockIsMentionedOnce() {
+        val behind = Duration.ofHours(-3)
+        assertFalse(clockNoticeIsDue(null, null))
+        assertFalse(clockNoticeIsDue(Duration.ofMinutes(4), null))
+        assertTrue(clockNoticeIsDue(behind, null))
+        assertFalse(clockNoticeIsDue(behind, -180))
+        assertTrue("another flight", clockNoticeIsDue(Duration.ofHours(-5), -180))
+        assertEquals("The pump's clock is 3 h behind", clockNotice(behind, true).title)
+        assertEquals("The pump's clock is 20 min ahead", clockNotice(Duration.ofMinutes(20), true).title)
+        assertTrue(clockNotice(behind, true).text.endsWith("\"Set the pump's clock\" is in Settings."))
+        assertTrue(clockNotice(behind, false).text.endsWith("It can be set on the pump."))
     }
 
     @Test
@@ -114,8 +179,16 @@ class HomeTextTest {
 
     @Test
     fun theLastBolusFallsBackToTheShortText() {
-        assertEquals(TileText("4.10", "u", "at 12:40pm", CxTone.ACCENT), lastBolusText(null, "4.10u at 12:40pm", now))
-        assertEquals("--", lastBolusText(null, null, now).value)
+        assertEquals(TileText("4.10", "u", "at 12:40pm", CxTone.ACCENT), lastBolusText(null, null, "4.10u at 12:40pm", now))
+        assertEquals("--", lastBolusText(null, null, null, now).value)
+    }
+
+    /** What the pump sent as its time says nothing here. The real moment counts. */
+    @Test
+    fun theLastBolusIsAsOldAsItReallyIs() {
+        val last = LastBolusStatusV2Response(1, 7, 1000, 5000, 3, 1, 1, 0, 5000)
+        assertEquals(TileText("5.00", "u", "just now", CxTone.ACCENT), lastBolusText(last, now.minusSeconds(30), null, now))
+        assertEquals("time unclear", lastBolusText(last, now.plusSeconds(3600), null, now).note)
     }
 
     @Test
@@ -157,6 +230,9 @@ class HomeTextTest {
         assertEquals("Insulin is stopped", insulin(80, stopped = true)!!.title)
         assertEquals("The last level is from 20 h ago. The estimate comes back with the pump.", insulin(80, at = now.minusSeconds(20 * 3600))!!.text)
         assertEquals("Your usual boluses are learned from the pump's history. Nothing is known yet.", insulin(80)!!.text)
+        val off = ForecastWords(now, ZoneOffset.UTC, historyIsRead = false)
+        assertEquals("Needs the pump's history", insulinNoAnswer(forecastInsulin(InsulinNow(80, false, now, 0.8, false), null, ZoneOffset.UTC, now), off, now)!!.title)
+        assertEquals("Needs the pump's history", batteryNoAnswer(forecastBattery(BatteryNow(50, false, now), BatteryUse(null, knownHours = 3.0)), off, now, false)!!.title)
         fun battery(percent: Int?, use: BatteryUse?, isMobi: Boolean = false) = batteryNoAnswer(forecastBattery(BatteryNow(percent, false, now), use), words, now, isMobi)
         assertNull(battery(50, BatteryUse(14.0, knownHours = 100.0)))
         assertTrue(battery(50, BatteryUse(null, knownHours = 30.0))!!.text.endsWith("It has hardly fallen so far."))

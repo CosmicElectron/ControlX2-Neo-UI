@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,7 +57,11 @@ data class GlucoseNow(
     /** Why there is no number, in the pump's terms: "Starting up", "Sensor failed". */
     val note: String?,
 ) {
-    fun isStale(now: Instant): Boolean = ReadingAge.isStale(at, now)
+    /** Not to be taken for the glucose of this moment. */
+    fun isStale(now: Instant): Boolean = ReadingAge.isStale(at, now) || isUnclear(now)
+
+    /** The pump gives a time that has not come yet, so how old the reading is cannot be known. */
+    fun isUnclear(now: Instant): Boolean = ReadingAge.isUnclear(at, now)
 }
 
 /**
@@ -144,7 +150,9 @@ fun GlucoseHero(
     val value = now.reading.text(now.unit)
 
     val state = now.reading.range?.label
-    val age = now.at?.let { ReadingAge.words(it, clock) }
+    val unclear = now.isUnclear(clock)
+    val age = if (unclear) "the pump's clock is off" else now.at?.let { ReadingAge.words(it, clock) }
+    val oldWords = if (unclear) "Time unclear" else if (stale) "Old reading" else "Last reading"
 
     val spoken = buildString {
         append("Glucose ")
@@ -153,7 +161,7 @@ fun GlucoseHero(
             state?.let { append(", ").append(it) }
             now.trend?.let { append(", ").append(it.label) }
         }
-        age?.let { append(", ").append(if (current) it else if (stale) "old reading, $it" else "last reading, $it") }
+        age?.let { append(", ").append(if (current) it else "${oldWords.lowercase()}, $it") }
         append(". Insulin on board ").append(iob?.let { "${twoDecimalPlaces(it)} units" } ?: "unknown").append(".")
     }
 
@@ -168,7 +176,7 @@ fun GlucoseHero(
                 if (now.trend != null) {
                     Spacer(Modifier.width(12.dp))
                     Box(
-                        Modifier.size(46.dp).clip(CircleShape).background(color.copy(alpha = if (c.isDark) 0.16f else 0.12f)),
+                        Modifier.widthIn(max = 46.dp).aspectRatio(1f).clip(CircleShape).background(color.copy(alpha = if (c.isDark) 0.16f else 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) { CxTrendArrow(now.trend, color) }
                 }
@@ -182,7 +190,7 @@ fun GlucoseHero(
                         !current -> {
                             // Out of reach but only minutes old is not "old" yet, and still not to be taken for a live one.
                             withStyle(SpanStyle(color = if (stale) c.glucoseHigh else c.text, fontWeight = FontWeight.SemiBold)) {
-                                append(if (stale) "Old reading" else "Last reading")
+                                append(oldWords)
                             }
                             age?.let { append(", $it") }
                         }
@@ -194,7 +202,7 @@ fun GlucoseHero(
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = c.text,
-                maxLines = 1,
+                maxLines = 4,
             )
             Text(
                 listOfNotNull(now.unit.abbreviation, age.takeIf { current }).joinToString("  ·  "),

@@ -2,6 +2,8 @@ package com.jwoglom.controlx2.presentation.screens.sections
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +52,10 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.sections.components.ChartPreviewData
 import com.jwoglom.controlx2.presentation.screens.sections.components.GlucoseChart
 import com.jwoglom.controlx2.presentation.screens.sections.components.TimeRange
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.HISTORY_IS_OFF
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.PumpClockNotice
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.alertNotice
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.pumpAlerts
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseHero
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeConnectionHelp
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeTiles
@@ -81,6 +87,8 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.GlobalMaxBolusSett
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ReminderStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 
 @Composable
 fun Dashboard(
@@ -91,11 +99,14 @@ fun Dashboard(
     historyLogViewModel: HistoryLogViewModel? = null,
     openAlerts: () -> Unit = {},
     openPump: () -> Unit = {},
+    openSettings: () -> Unit = {},
     chartPreview: ChartPreviewData? = null,
 ) {
     val ds = LocalDataStore.current
     val pumpConnected by ds.pumpConnected.observeAsState()
     val connected = pumpConnected == true
+    val context = LocalContext.current
+    val historyIsRead = remember(context) { Prefs(context).autoFetchHistoryLogs() }
     val refresh = rememberPumpRefresh(dashboardFields, sendPumpCommands) { dashboardCommands }
 
     CxRefreshBox(
@@ -110,7 +121,7 @@ fun Dashboard(
             ),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item { HomeNotices(sendMessage, openAlerts, openPump, isPicture = chartPreview != null) }
+            item { HomeNotices(sendMessage, openAlerts, openPump, openSettings, isPicture = chartPreview != null) }
 
             item {
                 val now = rememberGlucoseNow()
@@ -129,7 +140,8 @@ fun Dashboard(
                 )
             }
 
-            historyLogViewModel?.let {
+            // With reading switched off it would stand at the same number for ever.
+            historyLogViewModel?.takeIf { historyIsRead }?.let {
                 item {
                     HistoryLogSyncProgressBar(
                         historyLogViewModel = it,
@@ -148,6 +160,7 @@ private fun HomeNotices(
     sendMessage: (String, ByteArray) -> Unit,
     openAlerts: () -> Unit,
     openPump: () -> Unit,
+    openSettings: () -> Unit,
     /** Time does not pass in a picture, so what appears after a wait is there from the start. */
     isPicture: Boolean,
 ) {
@@ -180,29 +193,24 @@ private fun HomeNotices(
             )
         }
 
-        val alerts = bundle?.get()?.toList().orEmpty()
-        if (alerts.isNotEmpty()) {
-            CxBanner(
-                title = if (alerts.size == 1) "1 pump alert" else "${alerts.size} pump alerts",
-                text = "Tap to read",
-                tone = CxTone.WARNING,
-                icon = Icons.Rounded.NotificationsActive,
-                onClick = openAlerts,
-            )
+        alertNotice(pumpAlerts(bundle))?.let {
+            CxBanner(it.title, text = it.text, tone = it.tone, icon = Icons.Rounded.NotificationsActive, onClick = openAlerts)
         }
+
+        PumpClockNotice(openSettings)
         Spacer(Modifier.height(0.dp))
     }
 }
 
 /** Whether Control-IQ is running, and the sleep or exercise mode that changes how it works. */
 @Composable
-private fun ControlIqPills() {
+private fun ControlIqPills(modifier: Modifier = Modifier) {
     val ds = LocalDataStore.current
     val mode by ds.controlIQMode.observeAsState()
     val icon by ds.controlIQStatus.observeAsState()
     val enabled by ds.controlIQEnabled.observeAsState()
 
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         when (mode) {
             UserMode.SLEEP -> CxPill("Sleep", tone = CxTone.SLEEP, icon = Icons.Rounded.Bedtime)
             UserMode.EXERCISE -> CxPill("Exercise", tone = CxTone.EXERCISE, icon = Icons.AutoMirrored.Rounded.DirectionsRun)
@@ -217,6 +225,7 @@ private fun ControlIqPills() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, preview: ChartPreviewData?) {
     val context = LocalContext.current
@@ -228,16 +237,18 @@ private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, preview: ChartP
     val unit = rememberGlucoseNow().unit
     val data = rememberGlucoseChartData(historyLogViewModel, range, preview)
     val historyStatus by ds.historyLogStatus.observeAsState()
+    val historyIsRead = remember(prefs) { prefs.autoFetchHistoryLogs() }
 
     Column(Modifier.fillMaxWidth()) {
-        Row(
+        // With large text the choice of hours goes under the pills. Every one of them has to stay in sight.
+        FlowRow(
             Modifier.fillMaxWidth().padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ControlIqPills()
-            Spacer(Modifier.weight(1f))
+            ControlIqPills(Modifier.align(Alignment.CenterVertically))
             CxSegmented(
+                modifier = Modifier.align(Alignment.CenterVertically),
                 options = TimeRange.values().toList(),
                 selected = range,
                 onSelect = {
@@ -251,7 +262,8 @@ private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, preview: ChartP
         GlucoseChart(data, unit, sidePadding = 6.dp)
         if (data.readings.none { it.timestamp in data.start..data.end }) {
             Text(
-                if (historyStatus == null) "The chart fills in once the pump's history has been read."
+                if (!historyIsRead) "The chart is drawn from the pump's history. $HISTORY_IS_OFF"
+                else if (historyStatus == null) "The chart fills in once the pump's history has been read."
                 else "No sensor readings in the last ${range.hours} hours.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Cx.colors.textMuted,
@@ -270,7 +282,10 @@ fun apiVersion(): ApiVersion {
     return apiVersion
 }
 
-val dashboardCommands = listOf(
+/** What the home page asks for. Worked out each time: which version the pump speaks is not known when the app starts. */
+val dashboardCommands: List<Message> get() = listOf(
+    // First, because it puts the times of all others right. The clock can be set by hand at any moment.
+    TimeSinceResetRequest(),
     CurrentBatteryRequestBuilder.create(apiVersion()),
     ControlIQIOBRequest(),
     InsulinStatusRequest(),
@@ -283,8 +298,9 @@ val dashboardCommands = listOf(
     GlobalMaxBolusSettingsRequest(),
     // trigger HistoryLogFetcher
     HistoryLogStatusRequest(),
-    // update notification badge
-    *NotificationBundle.allRequests().toTypedArray()
+    // Everything that the banner and the number on the tab count
+    *NotificationBundle.allRequests().toTypedArray(),
+    ReminderStatusRequest(),
 ).filter { msg ->
     !msg.props().minApi.get().greaterThan(apiVersion())
 }

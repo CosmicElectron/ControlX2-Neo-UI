@@ -1,6 +1,15 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.home
 
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.room.Room
+import com.jwoglom.controlx2.dataStore
+import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
+import com.jwoglom.controlx2.shared.forecast.InsulinNow
+import com.jwoglom.controlx2.shared.forecast.PumpRecords
+import com.jwoglom.controlx2.shared.forecast.forecastInsulin
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.clockZone
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogDummyDao
 import com.jwoglom.controlx2.db.historylog.HistoryLogHole
@@ -17,6 +26,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,11 +35,14 @@ import org.robolectric.annotation.Config
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Locale
 
 /** From rows in the phone's database to habits, through the real queries. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ForecastStateTest {
+    @get:Rule
+    val rule = createComposeRule()
     private val zone = ZoneId.of("Australia/Sydney")
     private val now = LocalDateTime.of(2026, 12, 22, 16, 0).atZone(zone).toInstant()
     private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), HistoryLogDatabase::class.java).build()
@@ -112,10 +125,37 @@ class ForecastStateTest {
         assertTrue("$ms ms", ms < 3000)
     }
 
+    /** The rate comes from the pump's number. As text in German it would be read as 85 units an hour. */
     @Test
-    fun theRateIsReadFromTheStoresText() {
-        assertEquals(0.85, basalRateOf("0.85u")!!, 0.0)
-        assertEquals(null, basalRateOf(null))
-        assertEquals(null, basalRateOf("--"))
+    fun aDecimalCommaDoesNotEmptyTheCartridge() {
+        val before = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            setUpPreviewState(dataStore)
+            dataStore.basalRate.value = "0,85u"
+            dataStore.currentBasal.value = CurrentBasalStatusResponse(850, 850, 0)
+            var forecast: PumpForecast? = null
+            rule.setContent { forecast = rememberPumpForecast(null, connected = true, preview = PumpRecords()) }
+            rule.waitUntil(5000) { forecast != null }
+            assertEquals(20.4, forecast!!.insulin.basalPerDay!!, 0.001)
+        } finally {
+            Locale.setDefault(before)
+            dataStore.currentBasal.value = null
+        }
+    }
+
+    /** The pump is three hours behind, so its records are, too. Lunch is still at one, and it is still four now. */
+    @Test
+    fun habitsKeepTheirHourWhenThePumpsClockIsOff() = runBlocking<Unit> {
+        fiveDays().forEach { db.historyLogDao().insert(item(it)) }
+        val history = HistoryLogViewModel(HistoryLogRepo(db.historyLogDao()), sid)
+        // What the clock in the records shows as four o'clock is seven by now.
+        val later = now.plusSeconds(3 * 3600)
+        val pump = PumpTime(java.time.LocalDateTime.ofInstant(now, zone).toInstant(ZoneOffset.UTC), later)
+        val habits = readHabits(history, later, pump.clockZone(zone))
+        assertEquals(120.0, habits.insulin.basis.knownHours, 0.01)
+        val end = forecastInsulin(InsulinNow(17, false, later, 0.5, false), habits.insulin, pump.clockZone(zone), later).smart!!.end!!
+        // 21 hours to the next bolus on the pump's clock, 10.5 units of basal, and the 6 at one o'clock take the rest.
+        assertEquals(21.5, java.time.Duration.between(later, end).toMinutes() / 60.0, 0.6)
     }
 }

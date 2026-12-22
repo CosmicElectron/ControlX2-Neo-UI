@@ -27,6 +27,7 @@ import com.jwoglom.controlx2.shared.forecast.HourlyRecord
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.forecast.clockOf
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import java.time.Duration
 import java.time.Instant
@@ -62,8 +63,12 @@ fun setUpPreviewState(ds: DataStore) {
     ds.cartridgeRemainingUnits.value = 142
     ds.cartridgeRemainingEstimate.value = false
     ds.lastBolus.value = null
+    ds.lastBolusAt.value = null
+    ds.pumpTime.value = null
+    ds.tempRateStarted.value = null
     ds.lastBolusStatus.value = "4.10u at 12:40pm"
     ds.basalRate.value = "0.85u"
+    ds.currentBasal.value = CurrentBasalStatusResponse(850, 850, 0)
     ds.basalStatus.value = BasalStatus.CONTROLIQ_INCREASED
     ds.controlIQMode.value = UserMode.NONE
     ds.controlIQStatus.value = "Increase"

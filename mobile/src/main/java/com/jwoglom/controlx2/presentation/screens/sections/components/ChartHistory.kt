@@ -1,18 +1,29 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.LiveData
 import com.jwoglom.controlx2.LocalDataStore
+import com.jwoglom.controlx2.db.historylog.HistoryLogHole
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
-import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
+import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.real
+import com.jwoglom.controlx2.shared.util.shows
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoAbstractResponse.UserModeType
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalDeliveryHistoryLog
@@ -24,23 +35,26 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataFsl3HistoryLo
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataGxHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.ControlIQUserModeChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DailyBasalHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.DateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG7CGMHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HypoMinimizerResumeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HypoMinimizerSuspendHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingResumedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingSuspendedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateActivatedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateCompletedHistoryLog
-import timber.log.Timber
-import java.text.SimpleDateFormat
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.TimeChangedHistoryLog
 import java.time.Instant
-import java.time.ZoneId
-import java.util.Date
-import java.util.Locale
 import kotlin.math.max
-import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 // Reads the pump's history log and shapes it for the glucose chart. The drawing is in GlucoseChart.kt.
 
@@ -53,12 +67,14 @@ val CgmReadingHistoryLogs = listOf(
     CgmDataFsl3HistoryLog::class.java
 )
 
-internal fun HistoryLog.toChartTimestampSeconds(): Long {
-    return pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(pumpTimeSec)).epochSecond
-}
+/** When it really happened, whatever the pump's clock shows. */
+internal fun HistoryLog.toChartTimestampSeconds(pumpTime: PumpTime? = null): Long =
+    pumpTime.real(Dates.fromJan12008EpochSecondsToDate(pumpTimeSec)).epochSecond
 
-internal fun HistoryLogItem.toCgmDataPoint(): CgmDataPoint? {
-    val parsed = parse()
+internal fun HistoryLogItem.toCgmDataPoint(): CgmDataPoint? = parse().toCgmDataPoint()
+
+internal fun HistoryLog.toCgmDataPoint(): CgmDataPoint? {
+    val parsed = this
     // PumpX2 1.8.8+: FSL2/FSL3 use the same post-header layout as Gx (see parse() in pumpx2-messages).
     val value = when (parsed) {
         is DexcomG6CGMHistoryLog -> parsed.currentGlucoseDisplayValue.toFloat()
@@ -73,51 +89,18 @@ internal fun HistoryLogItem.toCgmDataPoint(): CgmDataPoint? {
         return null
     }
 
-    // Tandem history-log times need the same pump-local timezone correction used elsewhere.
-    val timestamp = parsed.toChartTimestampSeconds()
-    return CgmDataPoint(
-        timestamp = timestamp,
-        value = value
-    )
+    return CgmDataPoint(timestamp = toChartTimestampSeconds(), value = value)
 }
-
-private fun formatDebugTimestamp(timestampSeconds: Long): String {
-    return SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(timestampSeconds * 1000L))
-}
-
-private const val BASAL_LOOKBACK_SECONDS = 30L * 60L
 
 data class BolusEvent(
-    val timestamp: Long,       // Pump time in seconds
+    val timestamp: Long,       // Seconds since 1970, the real moment
     val units: Float,          // Insulin units delivered
     val isAutomated: Boolean,  // True if Control-IQ auto-bolus
     val bolusType: String      // Type identifier
 )
 
-private data class BolusChartData(
-    val events: List<BolusEvent>,
-    val rawLogCount: Int,
-    val zeroUnitCount: Int,
-    val parseFailureCount: Int,
-    val sampleFailureSeqIds: List<Long>
-)
-
-private data class BasalChartData(
-    val events: List<BasalDataPoint>,
-    val rawLogCount: Int,
-    val parseFailureCount: Int,
-    val sampleFailureSeqIds: List<Long>,
-    val rawEntries: List<BasalHistoryDebugEntry>
-)
-
-private data class BasalHistoryDebugEntry(
-    val seqId: Long,
-    val timestamp: Long,
-    val details: String
-)
-
 data class BasalDataPoint(
-    val timestamp: Long,       // Pump time in seconds
+    val timestamp: Long,       // Seconds since 1970, the real moment
     val rate: Float,           // Units per hour
     val isTemp: Boolean,       // True if temporary basal
     val duration: Int?         // Duration in minutes (for temp basal)
@@ -162,15 +145,16 @@ internal fun BasalRateChangeHistoryLog.toBasalDataPoint(): BasalDataPoint? {
 }
 
 data class CarbEvent(
-    val timestamp: Long,       // Pump time in seconds
+    val timestamp: Long,       // Seconds since 1970, the real moment
     val grams: Int,            // Carbohydrate grams
     val note: String? = null   // Optional note (e.g., "meal", "snack")
 )
 
 data class ModeEvent(
-    val timestamp: Long,       // Pump time in seconds
+    val timestamp: Long,       // Seconds since 1970, the real moment
     val mode: TherapyMode,     // Sleep, Exercise, or Standard
-    val duration: Int?         // Duration in minutes (null = ongoing)
+    val duration: Int?,        // Duration in minutes (null = ongoing)
+    val seqId: Long = 0        // The number of the record it comes from
 )
 
 enum class TherapyMode {
@@ -208,438 +192,271 @@ internal fun String.toTimeRangeOrNull(): TimeRange? {
     return TimeRange.values().firstOrNull { it.name == this }
 }
 
-@Composable
-private fun rememberCgmChartData(
-    historyLogViewModel: HistoryLogViewModel?,
-    timeRange: TimeRange
-): List<CgmDataPoint> {
-    val cgmData = remember(historyLogViewModel, timeRange) {
-        historyLogViewModel?.latestItemsForTypes(
-            CgmReadingHistoryLogs,
-            // Calculate how many data points we need (CGM reading every 5 min)
-            (timeRange.hours * 60 / 5) + 20  // Extra buffer
-        )
-    }?.observeAsState(emptyList())
+// --- Reading ----------------------------------------------------------------------------------------------------------
 
-    return remember(cgmData?.value, timeRange) {
-        cgmData?.value?.mapNotNull { dao -> dao.toCgmDataPoint() }?.reversed() ?: emptyList()
+/** Everything the chart draws from, as the pump writes it. */
+private val ChartLogs: List<Class<out HistoryLog>> = CgmReadingHistoryLogs + listOf(
+    BolusDeliveryHistoryLog::class.java,
+    CarbEnteredHistoryLog::class.java,
+    BasalDeliveryHistoryLog::class.java,
+    BasalRateChangeHistoryLog::class.java,
+    TempRateActivatedHistoryLog::class.java,
+    TempRateCompletedHistoryLog::class.java,
+    PumpingSuspendedHistoryLog::class.java,
+    PumpingResumedHistoryLog::class.java,
+    HypoMinimizerSuspendHistoryLog::class.java,
+    HypoMinimizerResumeHistoryLog::class.java,
+    DailyBasalHistoryLog::class.java,
+    // Somebody has set the pump's clock
+    TimeChangedHistoryLog::class.java,
+    DateChangeHistoryLog::class.java,
+)
+
+/** What the history says, in real moments. */
+@Immutable
+internal data class ChartRecords(
+    val readings: List<CgmDataPoint> = emptyList(),
+    val boluses: List<BolusEvent> = emptyList(),
+    val carbs: List<CarbEvent> = emptyList(),
+    val basal: List<BasalDataPoint> = emptyList(),
+    val modes: List<ModeEvent> = emptyList(),
+    /** When the pump wrote anything at all, in order. Where that is nothing for long, nothing is known. */
+    val heard: List<Long> = emptyList(),
+)
+
+/** What the pump writes in some minutes. Hours of it are many more. */
+private const val A_FEW_RECORDS = 50L
+
+private val HistoryLog.isClockChange: Boolean get() = this is TimeChangedHistoryLog || this is DateChangeHistoryLog
+
+/**
+ * By how many seconds the clock was moved after each of [logs], which are in the order of their numbers. The records from
+ * before that still show the old time, and would otherwise all move by hours the moment somebody puts the clock right.
+ *
+ * How far it was moved is read from the records before and after. Where that could as well be a pause between two records, or
+ * records that are missing, nothing is moved.
+ */
+internal fun clockMovedAfter(logs: List<HistoryLog>): LongArray {
+    val moved = LongArray(logs.size)
+    var sum = 0L
+    var i = logs.lastIndex
+    while (i >= 0) {
+        if (!logs[i].isClockChange) {
+            moved[i--] = sum
+            continue
+        }
+        // Time and day are two records, one after the other.
+        val after = logs.getOrNull(i + 1) ?: logs[i]
+        while (i >= 0 && logs[i].isClockChange) moved[i--] = sum
+        val before = logs.getOrNull(i) ?: break
+        val pause = logs.getOrNull(i - 1)?.let { before.pumpTimeSec - it.pumpTimeSec }
+        val writesOften = pause != null && pause in 0..NOTHING_MISSED_SECONDS
+        val jump = after.pumpTimeSec - before.pumpTimeSec
+        val nothingBetween = after.sequenceNum - before.sequenceNum < A_FEW_RECORDS
+        if (nothingBetween && (jump < 0 || (writesOften && jump > 2 * NOTHING_MISSED_SECONDS))) sum += jump
     }
+    return moved
 }
 
-@Composable
-private fun rememberBolusData(
-    historyLogViewModel: HistoryLogViewModel?,
-    timeRange: TimeRange
-): BolusChartData {
-    val bolusHistoryLogs = remember(historyLogViewModel, timeRange) {
-        historyLogViewModel?.latestItemsForTypes(
-            listOf(BolusDeliveryHistoryLog::class.java),
-            // Estimate: ~10-30 boluses per day, get enough for time range
-            (timeRange.hours * 2) + 10
-        )
-    }?.observeAsState()
-
-    val bolusChartData = remember(bolusHistoryLogs?.value, timeRange) {
-        val rawLogs = bolusHistoryLogs?.value ?: emptyList()
-        val events = mutableListOf<BolusEvent>()
-        var zeroUnitCount = 0
-        var parseFailureCount = 0
-        val sampleFailureSeqIds = mutableListOf<Long>()
-
-        rawLogs.forEach { dao ->
-            try {
-                val parsed = dao.parse()
-                if (parsed is BolusDeliveryHistoryLog) {
-                    val units = parsed.deliveredTotal / 1000f
-                    if (units > 0f) {
-                        val bolusSource = parsed.bolusSource
-                        val isAutomated = bolusSource == BolusDeliveryHistoryLog.BolusSource.CONTROL_IQ_AUTO_BOLUS
-                        val bolusType = parsed.bolusTypes.toString()
-                        val timestamp = parsed.toChartTimestampSeconds()
-                        events += BolusEvent(
-                            timestamp = timestamp,
-                            units = units,
-                            isAutomated = isAutomated,
-                            bolusType = bolusType
-                        )
-                    } else {
-                        zeroUnitCount++
-                    }
-                } else {
-                    parseFailureCount++
-                    if (sampleFailureSeqIds.size < 5) sampleFailureSeqIds += dao.seqId
-                }
-            } catch (e: Exception) {
-                parseFailureCount++
-                if (sampleFailureSeqIds.size < 5) sampleFailureSeqIds += dao.seqId
-            }
-        }
-
-        BolusChartData(
-            events = events.reversed(),
-            rawLogCount = rawLogs.size,
-            zeroUnitCount = zeroUnitCount,
-            parseFailureCount = parseFailureCount,
-            sampleFailureSeqIds = sampleFailureSeqIds
-        )
-    }
-
-    val sourceLogSignature = remember(bolusChartData, timeRange) {
-        listOf(
-            timeRange.label,
-            bolusChartData.rawLogCount,
-            bolusChartData.events.size,
-            bolusChartData.zeroUnitCount,
-            bolusChartData.parseFailureCount,
-            bolusChartData.sampleFailureSeqIds.joinToString(",")
-        ).joinToString("|")
-    }
-    var lastSourceLogSignature by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(sourceLogSignature) {
-        if (lastSourceLogSignature == sourceLogSignature) return@LaunchedEffect
-        lastSourceLogSignature = sourceLogSignature
-        Timber.i(
-            "GlucoseChart bolus source: range=%s rawLogs=%d parsedEvents=%d zeroUnits=%d parseFailures=%d sampleFailureSeqIds=%s",
-            timeRange.label,
-            bolusChartData.rawLogCount,
-            bolusChartData.events.size,
-            bolusChartData.zeroUnitCount,
-            bolusChartData.parseFailureCount,
-            bolusChartData.sampleFailureSeqIds
-        )
-        bolusChartData.events.take(5).forEachIndexed { index, event ->
-            Timber.i(
-                "GlucoseChart bolus event[%d]: ts=%d (%s) units=%.3f auto=%s type=%s",
-                index,
-                event.timestamp,
-                formatDebugTimestamp(event.timestamp),
-                event.units,
-                event.isAutomated,
-                event.bolusType
-            )
-        }
-    }
-
-    return bolusChartData
+/** One row of the history as pumpX2 understands it. Null when it does not. */
+internal fun HistoryLogItem.read(): HistoryLog? = try {
+    HistoryLogParser.LOG_MESSAGE_IDS[typeId]?.getDeclaredConstructor()?.newInstance()?.also { it.parse(cargo) }
+} catch (e: Exception) {
+    Timber.w(e, "history: record $seqId of type $typeId cannot be read")
+    null
 }
 
-@Composable
-private fun rememberBasalData(
-    historyLogViewModel: HistoryLogViewModel?,
-    timeRange: TimeRange,
-    startTimeSeconds: Long,
-    currentTimeSeconds: Long
-): BasalChartData {
-    // Use all basal-related history log types so logging and charting reflect actual delivery records.
-    val basalClasses = listOf(
-        BasalDeliveryHistoryLog::class.java,
-        BasalRateChangeHistoryLog::class.java,
-        TempRateActivatedHistoryLog::class.java,
-        TempRateCompletedHistoryLog::class.java,
-        PumpingSuspendedHistoryLog::class.java,
-        PumpingResumedHistoryLog::class.java,
-        HypoMinimizerSuspendHistoryLog::class.java,
-        HypoMinimizerResumeHistoryLog::class.java,
-        DailyBasalHistoryLog::class.java
-    )
+/**
+ * Turns rows into what is drawn. It keeps what it has read, so a new record costs one record and not all of them. (The
+ * cache in [HistoryLogItem.parse] is too small for a day.) One for each pump, and not on the main thread.
+ */
+internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = HistoryLogItem::read) {
+    private var known: Map<Long, HistoryLog?> = emptyMap()
 
-    val dataStore = LocalDataStore.current
-    val reportedPumpTimeSec = dataStore.timeSinceResetResponse.observeAsState().value?.currentTime
-    val basalHistoryLogs = remember(historyLogViewModel, startTimeSeconds, currentTimeSeconds, reportedPumpTimeSec) {
-        val currentPumpTimeSec = reportedPumpTimeSec ?: HistoryLogViewModel.estimateCurrentPumpTimeSec()
-        val rangeSeconds = currentTimeSeconds - startTimeSeconds
-        val minPumpTimeSec = currentPumpTimeSec - rangeSeconds - BASAL_LOOKBACK_SECONDS
-        historyLogViewModel?.itemsForTypesSince(
-            basalClasses,
-            minPumpTimeSec
-        )
-    }?.observeAsState()
+    fun read(rows: List<HistoryLogItem>, pumpTime: PumpTime?): ChartRecords {
+        val logs = LinkedHashMap<Long, HistoryLog?>(rows.size * 2)
+        for (row in rows) logs[row.seqId] = if (row.seqId in known) known[row.seqId] else parse(row)
+        known = logs
 
-    val basalChartData = remember(basalHistoryLogs?.value, timeRange, startTimeSeconds, currentTimeSeconds) {
-        val rawLogs = basalHistoryLogs?.value ?: emptyList()
-        val lookbackStartTimeSeconds = startTimeSeconds - BASAL_LOOKBACK_SECONDS
-        val events = mutableListOf<BasalDataPoint>()
-        val rawEntries = mutableListOf<BasalHistoryDebugEntry>()
-        var parseFailureCount = 0
-        val sampleFailureSeqIds = mutableListOf<Long>()
-
-        rawLogs.forEach { dao: HistoryLogItem ->
-            try {
-                val parsed = dao.parse()
-
-                when (parsed) {
-                    is BasalDeliveryHistoryLog -> {
-                        val timestamp = parsed.toChartTimestampSeconds()
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = timestamp,
-                            details = "type=BasalDeliveryHistoryLog commandedRateSource=${parsed.commandedRateSource} commandedRate=${parsed.commandedRate} profileBasalRate=${parsed.profileBasalRate} algorithmRate=${parsed.algorithmRate} tempRate=${parsed.tempRate}"
-                        )
-                        parsed.toBasalDataPoint()
-                            ?.takeIf { it.timestamp in lookbackStartTimeSeconds..currentTimeSeconds }
-                            ?.let(events::add)
-                    }
-                    is BasalRateChangeHistoryLog -> {
-                        val timestamp = parsed.toChartTimestampSeconds()
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = timestamp,
-                            details = "type=BasalRateChangeHistoryLog changeType=${parsed.changeType} changeTypeId=${parsed.changeTypeId} commandBasalRate=${parsed.commandBasalRate} baseBasalRate=${parsed.baseBasalRate} maxBasalRate=${parsed.maxBasalRate} insulinDeliveryProfile=${parsed.insulinDeliveryProfile}"
-                        )
-                        parsed.toBasalDataPoint()
-                            ?.takeIf { it.timestamp in lookbackStartTimeSeconds..currentTimeSeconds }
-                            ?.let(events::add)
-                    }
-                    is TempRateActivatedHistoryLog -> {
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = parsed.toChartTimestampSeconds(),
-                            details = "type=TempRateActivatedHistoryLog percent=${parsed.percent} duration=${parsed.duration} tempRateId=${parsed.tempRateId}"
-                        )
-                    }
-                    is TempRateCompletedHistoryLog -> {
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = parsed.toChartTimestampSeconds(),
-                            details = "type=TempRateCompletedHistoryLog tempRateId=${parsed.tempRateId} timeLeft=${parsed.timeLeft}"
-                        )
-                    }
-                    is PumpingSuspendedHistoryLog -> {
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = parsed.toChartTimestampSeconds(),
-                            details = "type=PumpingSuspendedHistoryLog reason=${parsed.reason} reasonId=${parsed.reasonId} insulinAmount=${parsed.insulinAmount}"
-                        )
-                    }
-                    is PumpingResumedHistoryLog -> {
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = parsed.toChartTimestampSeconds(),
-                            details = "type=PumpingResumedHistoryLog insulinAmount=${parsed.insulinAmount}"
-                        )
-                    }
-                    is HypoMinimizerSuspendHistoryLog -> {
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = parsed.toChartTimestampSeconds(),
-                            details = "type=HypoMinimizerSuspendHistoryLog"
-                        )
-                    }
-                    is HypoMinimizerResumeHistoryLog -> {
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = parsed.toChartTimestampSeconds(),
-                            details = "type=HypoMinimizerResumeHistoryLog"
-                        )
-                    }
-                    is DailyBasalHistoryLog -> {
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = parsed.toChartTimestampSeconds(),
-                            details = "type=DailyBasalHistoryLog dailyTotalBasal=${parsed.dailyTotalBasal} lastBasalRate=${parsed.lastBasalRate} iob=${parsed.iob} finalEventForDay=${parsed.finalEventForDay} batteryChargeRaw=${parsed.batteryChargeRaw} lipoMv=${parsed.lipoMv}"
-                        )
-                    }
-                    else -> {
-                        rawEntries += BasalHistoryDebugEntry(
-                            seqId = dao.seqId,
-                            timestamp = parsed.toChartTimestampSeconds(),
-                            details = "type=${parsed.javaClass.simpleName} unexpectedForBasal=true"
-                        )
-                        parseFailureCount++
-                        if (sampleFailureSeqIds.size < 5) sampleFailureSeqIds += dao.seqId
-                    }
-                }
-            } catch (e: Exception) {
-                rawEntries += BasalHistoryDebugEntry(
-                    seqId = dao.seqId,
-                    timestamp = dao.pumpTimeLocal().atZone(ZoneId.systemDefault()).toEpochSecond(),
-                    details = "parseFailure=${e.javaClass.simpleName}:${e.message ?: ""}"
+        val readings = mutableListOf<CgmDataPoint>()
+        val boluses = mutableListOf<BolusEvent>()
+        val carbs = mutableListOf<CarbEvent>()
+        val basal = mutableListOf<BasalDataPoint>()
+        val modes = mutableListOf<ModeEvent>()
+        val heard = mutableListOf<Long>()
+        val inOrder = logs.values.filterNotNull().sortedBy { it.sequenceNum }
+        val moved = clockMovedAfter(inOrder)
+        inOrder.forEachIndexed { i, log ->
+            val at = log.toChartTimestampSeconds(pumpTime) + moved[i]
+            heard += at
+            when (log) {
+                is BolusDeliveryHistoryLog -> if (log.deliveredTotal > 0) boluses += BolusEvent(
+                    timestamp = at,
+                    units = log.deliveredTotal / 1000f,
+                    isAutomated = log.bolusSource == BolusDeliveryHistoryLog.BolusSource.CONTROL_IQ_AUTO_BOLUS,
+                    bolusType = log.bolusTypes.toString(),
                 )
-                parseFailureCount++
-                if (sampleFailureSeqIds.size < 5) sampleFailureSeqIds += dao.seqId
-            }
-        }
-
-        BasalChartData(
-            events = events
-                .filter { it.timestamp in lookbackStartTimeSeconds..currentTimeSeconds }
-                .distinctBy { Triple(it.timestamp, it.rate, it.isTemp) }
-                .sortedBy { it.timestamp },
-            rawLogCount = rawLogs.size,
-            parseFailureCount = parseFailureCount,
-            sampleFailureSeqIds = sampleFailureSeqIds,
-            rawEntries = rawEntries
-                .filter { it.timestamp in lookbackStartTimeSeconds..currentTimeSeconds }
-                .sortedBy { it.timestamp }
-        )
-    }
-
-    val sourceLogSignature = remember(basalChartData, timeRange) {
-        listOf(
-            timeRange.label,
-            basalChartData.rawLogCount,
-            basalChartData.events.size,
-            basalChartData.parseFailureCount,
-            basalChartData.sampleFailureSeqIds.joinToString(",")
-        ).joinToString("|")
-    }
-    var lastSourceLogSignature by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(sourceLogSignature) {
-        if (lastSourceLogSignature == sourceLogSignature) return@LaunchedEffect
-        lastSourceLogSignature = sourceLogSignature
-        Timber.i(
-            "GlucoseChart basal source: range=%s leadInSeconds=%d rawLogs=%d parsedEvents=%d parseFailures=%d sampleFailureSeqIds=%s",
-            timeRange.label,
-            BASAL_LOOKBACK_SECONDS,
-            basalChartData.rawLogCount,
-            basalChartData.events.size,
-            basalChartData.parseFailureCount,
-            basalChartData.sampleFailureSeqIds
-        )
-        basalChartData.events.take(8).forEachIndexed { index, event ->
-            Timber.i(
-                "GlucoseChart basal event[%d]: ts=%d (%s) rate=%.3f temp=%s duration=%s",
-                index,
-                event.timestamp,
-                formatDebugTimestamp(event.timestamp),
-                event.rate,
-                event.isTemp,
-                event.duration?.toString() ?: "null"
-            )
-        }
-    }
-
-    return basalChartData
-}
-
-@Composable
-private fun rememberCarbData(
-    historyLogViewModel: HistoryLogViewModel?,
-    timeRange: TimeRange
-): List<CarbEvent> {
-    // Carbs are recorded in CarbEnteredHistoryLog
-    val carbHistoryLogs = remember(historyLogViewModel, timeRange) {
-        historyLogViewModel?.latestItemsForTypes(
-            listOf(CarbEnteredHistoryLog::class.java),
-            (timeRange.hours * 2) + 10
-        )
-    }?.observeAsState()
-
-    return remember(carbHistoryLogs?.value, timeRange) {
-        carbHistoryLogs?.value?.mapNotNull { dao ->
-            try {
-                val parsed = dao.parse()
-                if (parsed is CarbEnteredHistoryLog) {
-                    val carbs = parsed.carbs.toInt()
-
-                    if (carbs > 0) {
-                        val timestamp = parsed.toChartTimestampSeconds()
-                        CarbEvent(
-                            timestamp = timestamp,
-                            grams = carbs,
-                            note = null
-                        )
-                    } else null
-                } else null
-            } catch (e: Exception) {
-                null
-            }
-        }?.reversed() ?: emptyList()
-    }
-}
-
-@Composable
-private fun rememberModeData(
-    historyLogViewModel: HistoryLogViewModel?,
-    timeRange: TimeRange
-): List<ModeEvent> {
-    // Use ControlIQUserModeChangeHistoryLog to track mode changes
-    val modeClasses = listOf(
-        ControlIQUserModeChangeHistoryLog::class.java
-    )
-
-    val modeHistoryLogs = remember(historyLogViewModel, timeRange) {
-        historyLogViewModel?.latestItemsForTypes(
-            modeClasses,
-            (timeRange.hours * 2) + 10
-        )
-    }?.observeAsState()
-
-    return remember(modeHistoryLogs?.value, timeRange) {
-        modeHistoryLogs?.value?.mapNotNull { dao: HistoryLogItem ->
-            try {
-                val parsed = dao.parse()
-                if (parsed is ControlIQUserModeChangeHistoryLog) {
-                    // Get the current user mode using the typed accessor
-                    val userModeId = parsed.currentUserMode
-                    val userModeType = UserModeType.fromId(userModeId)
-
-                    // Map UserModeType to TherapyMode
-                    val mode = when (userModeType) {
+                is CarbEnteredHistoryLog -> log.carbs.toInt().let { if (it > 0) carbs += CarbEvent(at, it) }
+                is BasalDeliveryHistoryLog -> log.toBasalDataPoint()?.let { basal += it.copy(timestamp = at) }
+                is BasalRateChangeHistoryLog -> log.toBasalDataPoint()?.let { basal += it.copy(timestamp = at) }
+                // Changes back to standard are kept: they are what ends a sleep or exercise stretch.
+                is ControlIQUserModeChangeHistoryLog -> modes += ModeEvent(
+                    timestamp = at,
+                    mode = when (UserModeType.fromId(log.currentUserMode)) {
                         UserModeType.SLEEP -> TherapyMode.SLEEP
                         UserModeType.EXERCISE -> TherapyMode.EXERCISE
                         else -> TherapyMode.STANDARD
-                    }
-
-                    val timestamp = parsed.toChartTimestampSeconds()
-
-                    // Changes back to standard are kept: they are what ends a sleep or exercise stretch.
-                    ModeEvent(
-                        timestamp = timestamp,
-                        mode = mode,
-                        duration = null  // Duration not available in ControlIQUserModeChangeHistoryLog
-                    )
-                } else null
-            } catch (e: Exception) {
-                null
+                    },
+                    duration = null,
+                    seqId = log.sequenceNum,
+                )
+                else -> log.toCgmDataPoint()?.let { readings += it.copy(timestamp = at) }
             }
-        }?.reversed() ?: emptyList()
-    }
-}
-
-internal fun buildBasalIntervals(
-    startTimeSeconds: Long,
-    currentTimeSeconds: Long,
-    basalDataPoints: List<BasalDataPoint>
-): List<BasalInterval> {
-    if (basalDataPoints.isEmpty()) return emptyList()
-
-    val sortedPoints = basalDataPoints.sortedBy { it.timestamp }
-    val inWindowPoints = sortedPoints.filter { it.timestamp in startTimeSeconds..currentTimeSeconds }
-    if (inWindowPoints.isEmpty()) return emptyList()
-
-    var activePoint = sortedPoints.lastOrNull { it.timestamp <= startTimeSeconds }
-    var intervalStart = startTimeSeconds
-    val intervals = mutableListOf<BasalInterval>()
-
-    inWindowPoints.forEach { point ->
-        if (activePoint != null && point.timestamp > intervalStart) {
-            intervals += BasalInterval(
-                startTimestamp = intervalStart,
-                endTimestamp = point.timestamp,
-                rate = activePoint!!.rate,
-                isTemp = activePoint!!.isTemp
-            )
         }
-        activePoint = point
-        intervalStart = max(point.timestamp, startTimeSeconds)
-    }
-
-    if (activePoint != null && intervalStart < currentTimeSeconds) {
-        intervals += BasalInterval(
-            startTimestamp = intervalStart,
-            endTimestamp = currentTimeSeconds,
-            rate = activePoint!!.rate,
-            isTemp = activePoint!!.isTemp
+        return ChartRecords(
+            readings = readings.sortedBy { it.timestamp },
+            boluses = boluses.sortedBy { it.timestamp },
+            carbs = carbs.sortedBy { it.timestamp },
+            basal = basal.distinctBy { Triple(it.timestamp, it.rate, it.isTemp) }.sortedBy { it.timestamp },
+            modes = modes.sortedBy { it.timestamp },
+            heard = heard.sorted(),
         )
     }
 
-    return intervals
+    private var sure: Long? = null
+
+    /**
+     * Without the mode that was switched on before [since], if records are missing after it: the one that ended it may be
+     * among them. Once it is sure it stays so. New records do not come in order, and it must not blink with each.
+     */
+    suspend fun checked(records: ChartRecords, since: Long, holesAfter: suspend (Long) -> List<HistoryLogHole>): ChartRecords {
+        val old = records.modes.lastOrNull { it.timestamp < since }?.takeIf { it.mode != TherapyMode.STANDARD } ?: return records
+        if (sure == old.seqId) return records
+        if (holesAfter(old.seqId).isNotEmpty()) return records.copy(modes = records.modes - old)
+        sure = old.seqId
+        return records
+    }
+}
+
+/** New records come in by the thousand while the history is read from the pump. This often is still at once for the eye. */
+private const val READ_EVERY_MS = 500L
+
+/**
+ * The question [query] goes to the database again only when [since] changes. What it finds is worked out away from the main
+ * thread, and the last result stays meanwhile. [since] is on the pump's clock.
+ */
+@Composable
+private fun rememberRecords(history: HistoryLogViewModel, since: Long, query: () -> List<LiveData<List<HistoryLogItem>>>): ChartRecords = key(history) {
+    val pumpTime = rememberUpdatedState(LocalDataStore.current.pumpTime.observeAsState().value)
+    val rows = rememberUpdatedState(remember(since) { query() }.map { it.observeAsState().value })
+    val from = rememberUpdatedState(since)
+    var records by remember { mutableStateOf(ChartRecords()) }
+    LaunchedEffect(Unit) {
+        val reader = ChartReader()
+        snapshotFlow { rows.value to pumpTime.value }.distinctUntilChanged().conflate().collect { (found, time) ->
+            if (found.any { it == null }) return@collect
+            records = withContext(Dispatchers.Default) {
+                reader.checked(reader.read(found.flatMap { it.orEmpty() }, time), momentOf(from.value, time), history::readHolesSince)
+            }
+            delay(READ_EVERY_MS)
+        }
+    }
+    records
+}
+
+private fun momentOf(pumpSeconds: Long, pumpTime: PumpTime?): Long = pumpTime.real(Dates.fromJan12008EpochSecondsToDate(pumpSeconds)).epochSecond
+
+/** The sensor readings of the last day, for the time in range. */
+@Composable
+internal fun rememberDayOfReadings(history: HistoryLogViewModel?): List<CgmDataPoint> =
+    if (history == null) emptyList() else rememberRecords(history, 0) { listOf(history.latestItemsForTypes(CgmReadingHistoryLogs, 300)) }.readings
+
+/** The history is asked from a round time on, so that it is the same question for a while. */
+private const val ASK_AGAIN_SECONDS = 600L
+
+@Composable
+private fun rememberChartRecords(history: HistoryLogViewModel, timeRange: TimeRange, end: Long): ChartRecords {
+    val pumpTime by LocalDataStore.current.pumpTime.observeAsState()
+    val start = Instant.ofEpochSecond(end - timeRange.hours * 3600L - LONGEST_SILENCE_SECONDS)
+    val since = Math.floorDiv(Dates.fromInstantToJan12008EpochSeconds(pumpTime.shows(start)), ASK_AGAIN_SECONDS) * ASK_AGAIN_SECONDS
+    return rememberRecords(history, since) {
+        listOf(
+            history.itemsForTypesSince(ChartLogs, since),
+            // The mode that is on may have been switched on long before the chart begins.
+            history.latestItemsForTypes(listOf(ControlIQUserModeChangeHistoryLog::class.java), 60),
+        )
+    }
+}
+
+// --- How far the history tells ----------------------------------------------------------------------------------------
+
+/** The pump writes at least once an hour. A longer silence means that records are missing. */
+internal const val LONGEST_SILENCE_SECONDS = 90L * 60L
+
+/** With a sensor the pump writes every five minutes, so up to this long after the last record nothing has been missed. */
+internal const val NOTHING_MISSED_SECONDS = 10L * 60L
+
+/** What is known of the time: [times] are the moments the pump wrote something, and after the last of them all is known up to [until]. */
+internal class Heard(times: List<Long>, private val until: Long) {
+    private val times = times.sorted()
+
+    /** What was so at [moment] is known to have stayed so up to here, unless the pump writes otherwise before. */
+    fun upTo(moment: Long): Long {
+        val before = times.lastOrNull { it <= moment } ?: return moment
+        if (moment - before > LONGEST_SILENCE_SECONDS) return moment
+        var t = moment
+        for (next in times) {
+            if (next <= t) continue
+            if (next - t > LONGEST_SILENCE_SECONDS) return t
+            t = next
+        }
+        return if (until - t > LONGEST_SILENCE_SECONDS) t else maxOf(t, until)
+    }
+}
+
+/**
+ * Up to when all is known that the pump did. While it is connected and every one of its records is here, that is now.
+ * Otherwise it is the newest record and a little more. Once known stays known: new records come in all the time, and the
+ * chart must not shrink and grow with each.
+ */
+@Composable
+private fun rememberKnownUntil(history: HistoryLogViewModel?, end: Long): Long {
+    if (history == null) return end
+    val ds = LocalDataStore.current
+    val connected by ds.pumpConnected.observeAsState()
+    val pumpTime by ds.pumpTime.observeAsState()
+    val onPump by ds.historyLogStatus.observeAsState()
+    val newest by remember(history) { history.latest }.observeAsState()
+    // An answer from before the page was opened can be hours old.
+    val oldAnswer = remember(history) { ds.historyLogStatus.value }
+    var complete by remember(history) { mutableLongStateOf(0L) }
+    val kept = newest ?: return complete
+    val status = onPump
+    val isComplete = connected == true && status != null && status !== oldAnswer && kept.seqId >= status.lastSequenceNum
+    SideEffect { if (isComplete && end > complete) complete = end }
+    return minOf(end, maxOf(if (isComplete) end else complete, momentOf(kept.pumpTimeSec, pumpTime) + NOTHING_MISSED_SECONDS))
+}
+
+/** The rate is only drawn for as long as the history shows that nothing else has been missed. */
+internal fun buildBasalIntervals(
+    startTimeSeconds: Long,
+    currentTimeSeconds: Long,
+    basalDataPoints: List<BasalDataPoint>,
+    heard: Heard,
+): List<BasalInterval> {
+    val points = basalDataPoints.filter { it.timestamp <= currentTimeSeconds }.sortedBy { it.timestamp }
+    return points.mapIndexedNotNull { i, point ->
+        val from = max(point.timestamp, startTimeSeconds)
+        val next = points.getOrNull(i + 1)?.timestamp ?: currentTimeSeconds
+        if (next <= from) return@mapIndexedNotNull null
+        val to = minOf(next, heard.upTo(point.timestamp))
+        if (to > from) BasalInterval(from, to, point.rate, point.isTemp) else null
+    }
 }
 
 /**
  * Everything the chart draws for the last [timeRange], up to now. "Now" moves on every minute while the screen is
- * open, so new readings appear at the right-hand edge.
+ * open, so new readings appear at the right-hand edge. That moves the picture and reads nothing.
  */
 @Composable
 fun rememberGlucoseChartData(
@@ -651,34 +468,27 @@ fun rememberGlucoseChartData(
     val end = remember(minute, timeRange, previewData) { previewData?.currentTimeSeconds ?: Instant.now().epochSecond }
     val start = end - timeRange.hours * 3600L
 
-    if (previewData != null) {
-        return remember(previewData, start, end) {
-            GlucoseChartData(
-                start = start,
-                end = end,
-                readings = previewData.cgmDataPoints,
-                boluses = previewData.bolusEvents,
-                carbs = previewData.carbEvents,
-                basal = buildBasalIntervals(start, end, previewData.basalDataPoints),
-                modes = buildModeIntervals(previewData.modeEvents, start, end),
-            )
-        }
+    val records = when {
+        previewData != null -> remember(previewData) { previewData.records() }
+        historyLogViewModel != null -> rememberChartRecords(historyLogViewModel, timeRange, end)
+        else -> remember { ChartRecords() }
     }
-
-    val readings = rememberCgmChartData(historyLogViewModel, timeRange)
-    val boluses = rememberBolusData(historyLogViewModel, timeRange).events
-    val basal = rememberBasalData(historyLogViewModel, timeRange, start, end).events
-    val carbs = rememberCarbData(historyLogViewModel, timeRange)
-    val modes = rememberModeData(historyLogViewModel, timeRange)
-    return remember(readings, boluses, basal, carbs, modes, start, end) {
+    val knownUntil = if (previewData != null) end else rememberKnownUntil(historyLogViewModel, end)
+    return remember(records, start, end, knownUntil) {
+        val heard = Heard(records.heard, knownUntil)
         GlucoseChartData(
             start = start,
             end = end,
-            readings = readings,
-            boluses = boluses,
-            carbs = carbs,
-            basal = buildBasalIntervals(start, end, basal),
-            modes = buildModeIntervals(modes, start, end),
+            readings = records.readings,
+            boluses = records.boluses,
+            carbs = records.carbs,
+            basal = buildBasalIntervals(start, end, records.basal, heard),
+            modes = buildModeIntervals(records.modes, start, end, heard),
         )
     }
 }
+
+private fun ChartPreviewData.records() = ChartRecords(
+    cgmDataPoints, bolusEvents, carbEvents, basalDataPoints, modeEvents,
+    heard = (cgmDataPoints.map { it.timestamp } + basalDataPoints.map { it.timestamp }).sorted(),
+)

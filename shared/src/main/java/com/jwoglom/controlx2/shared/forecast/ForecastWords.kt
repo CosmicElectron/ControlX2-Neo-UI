@@ -27,7 +27,13 @@ data class ForecastLine(val text: String, val urgency: Urgency = Urgency.NONE)
  * Says the estimates in words. Coarse where they are coarse, and never rounded up: "about 3 days" is 3 days or more.
  * An hour is named only when the end is less than a day away or when the past agrees to within half a day.
  */
-class ForecastWords(private val now: Instant, private val zone: ZoneId, private val is24h: Boolean = false) {
+class ForecastWords(
+    private val now: Instant,
+    private val zone: ZoneId,
+    private val is24h: Boolean = false,
+    /** False when reading the pump's history is switched off. Then there is nothing to wait for. */
+    val historyIsRead: Boolean = true,
+) {
     private val local: ZonedDateTime = now.atZone(zone)
 
     // --- Moments ---
@@ -77,6 +83,13 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
         }
     }
 
+    /** "about 6 pm tomorrow", "about midnight tomorrow night". */
+    private fun hourAndDay(at: Instant): String {
+        val t = at.atZone(zone)
+        if (t.hour != 0 || is24h) return "about ${hour(t)} ${dayName(t.toLocalDate())}"
+        return "about midnight ${moment(at, precise = true).substringBefore(",")}"
+    }
+
     private fun hoursTo(at: Instant): Double = Duration.between(now, at).seconds / 3600.0
 
     private fun width(range: EndRange?): Double? = range?.from?.let { from -> range.to?.let { to -> Duration.between(from, to).seconds / 3600.0 } }
@@ -116,7 +129,7 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
         return when {
             hours < 1 -> "Less than an hour"
             hours < 24 -> "About $hours h, until ${hour(end.atZone(zone))}"
-            hours < 48 -> "Until ${moment(end, precise(end, range), about = "")}"
+            hours < 48 -> if (precise(end, range)) "Until ${hourAndDay(end)}" else "Probably until ${moment(end, precise = false)}"
             else -> "About ${hours / 24} days"
         }
     }
@@ -131,6 +144,8 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
             else -> "${hours / 24} days"
         }
     }
+
+    private fun notEnough() = ForecastLine(if (historyIsRead) "Known after a day" else "Needs the history")
 
     fun insulinTile(f: InsulinForecast): ForecastLine? {
         val urgency = insulinUrgency(f)
@@ -147,7 +162,7 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
         return when (f.why) {
             NoEstimate.STOPPED -> ForecastLine("Not used while stopped")
             NoEstimate.TOO_LITTLE_HISTORY -> when {
-                f.basalAlone == null -> ForecastLine("Known after a day")
+                f.basalAlone == null -> notEnough()
                 f.basalAlone.end != null && f.basalAlone.end <= now -> ForecastLine("May be empty by now", urgency)
                 else -> ForecastLine("Basal alone: ${short(f.basalAlone.end)}" + if (f.now.atLeast && f.basalAlone.end != null) " or more" else "", urgency)
             }
@@ -163,7 +178,7 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
         return when (f.why) {
             NoEstimate.CHARGING -> ForecastLine("Charging")
             NoEstimate.CHARGE_NOW -> ForecastLine("Charge it now", Urgency.TONIGHT)
-            NoEstimate.TOO_LITTLE_HISTORY -> ForecastLine("Known after a day")
+            NoEstimate.TOO_LITTLE_HISTORY -> notEnough()
             NoEstimate.LEVEL_TOO_OLD -> ForecastLine("Not heard for a while")
             else -> null
         }

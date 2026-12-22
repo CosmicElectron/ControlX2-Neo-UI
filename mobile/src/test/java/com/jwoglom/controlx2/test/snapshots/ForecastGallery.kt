@@ -1,14 +1,18 @@
 package com.jwoglom.controlx2.test.snapshots
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.test.core.app.ApplicationProvider
+import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.presentation.screens.LandingForPreview
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
@@ -41,11 +45,16 @@ class ForecastGallery : GalleryTest() {
     }
 
     @After
-    fun back() = TimeZone.setDefault(zone)
+    fun back() {
+        TimeZone.setDefault(zone)
+        Prefs(ApplicationProvider.getApplicationContext()).setAutoFetchHistoryLogs(true)
+    }
 
     private fun ComposeContentTestRule.tile(name: String) {
         onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription(name, substring = true))
-        onNode(hasContentDescription(name, substring = true)).performClick()
+        // Not a tap on a place: with a card about the link above it, the tile ends up behind the bar at the bottom.
+        onNode(hasContentDescription(name, substring = true)).performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithText("How long it lasts").assertExists()
     }
 
     private fun home(
@@ -69,6 +78,7 @@ class ForecastGallery : GalleryTest() {
 
     private fun units(n: Int) { dataStore.cartridgeRemainingUnits.value = n }
     private fun percent(n: Int) { dataStore.batteryPercent.value = n }
+    private fun historyOff() = Prefs(ApplicationProvider.getApplicationContext()).setAutoFetchHistoryLogs(false)
     private fun away() {
         dataStore.pumpConnected.value = false
         dataStore.pumpLastMessageTimestamp.value = Instant.now().minusSeconds(75 * 60)
@@ -78,6 +88,9 @@ class ForecastGallery : GalleryTest() {
     @Test fun tiles() = home("tiles")
     @Test fun tilesUnderADay() = home("tiles-under-a-day") { units(34); percent(19) }
     @Test fun tilesNotThroughTheNight() = home("tiles-tonight") { units(12); percent(9) }
+    @Test fun tilesUntilTomorrow() = home("tiles-until-tomorrow", both = false) { units(52); percent(30) }
+    @Test fun tilesHistoryOff() = home("tiles-history-off", { PumpRecords() }, both = false) { historyOff(); dataStore.currentBasal.value = null }
+    @Test fun pageHistoryOff() = home("page-history-off", { PumpRecords() }, open = "Insulin left", both = false) { historyOff() }
     @Test fun tilesNewPhone() = home("tiles-new-phone", { previewRecords(days = 0.4) }, both = false)
     @Test fun tilesCharging() = home("tiles-charging", both = false) { units(0); dataStore.batteryCharging.value = true }
     @Test fun tilesStopped() = home("tiles-stopped", both = false) {

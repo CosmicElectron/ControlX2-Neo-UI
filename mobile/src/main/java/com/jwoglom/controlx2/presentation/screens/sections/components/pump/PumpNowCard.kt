@@ -84,6 +84,7 @@ internal fun PumpNowCard(
     val shortRate by ds.basalRate.observeAsState()
     val tempActive by ds.tempRateActive.observeAsState()
     val tempDetails by ds.tempRateDetails.observeAsState()
+    val tempStarted by ds.tempRateStarted.observeAsState()
     val mode by ds.controlIQMode.observeAsState()
     val controlIq by ds.controlIQEnabled.observeAsState()
     val lastMessage by ds.pumpLastMessageTimestamp.observeAsState()
@@ -92,7 +93,7 @@ internal fun PumpNowCard(
 
     PumpNowView(
         pump = pumpNow(status, basal, shortRate),
-        temp = tempRateNow(tempActive, tempDetails, now),
+        temp = tempRateNow(tempActive, tempDetails, now, started = tempStarted),
         mode = mode,
         controlIq = controlIq,
         link = rememberPumpLink(),
@@ -114,9 +115,10 @@ private fun rememberStoppedSince(historyLogViewModel: HistoryLogViewModel?, stop
     }.observeAsState()
     val newestKept by historyLogViewModel.latest.observeAsState()
     val onPump by ds.historyLogStatus.observeAsState()
+    val pumpTime by ds.pumpTime.observeAsState()
     // New records come in all the time, so "complete" flickers. What was once known stays known while insulin is stopped.
     var known by remember { mutableStateOf<Instant?>(null) }
-    val since = stoppedSince(stops?.firstOrNull(), newestKept?.seqId, onPump?.lastSequenceNum)
+    val since = stoppedSince(stops?.firstOrNull(), newestKept?.seqId, onPump?.lastSequenceNum, pumpTime = pumpTime)
     SideEffect { if (since != null) known = since }
     return since ?: known
 }

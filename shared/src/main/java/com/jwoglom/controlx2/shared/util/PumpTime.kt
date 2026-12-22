@@ -3,7 +3,9 @@ package com.jwoglom.controlx2.shared.util
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * What the pump's clock showed ([shown], as the pump sends it) at one real moment ([at]).
@@ -23,3 +25,73 @@ data class PumpTime(val shown: Instant, val at: Instant) {
 /** The real moment of a time the pump sent. As long as the pump has not said what its clock shows, it is taken to be right. */
 fun PumpTime?.real(time: Instant, zone: ZoneId = ZoneId.systemDefault()): Instant =
     if (this == null) pumpTimeToLocalTz(time, zone) else time.minus(Duration.between(at, shown))
+
+/** What the pump's clock shows at a real moment. The way back from [real]. */
+fun PumpTime?.shows(moment: Instant, zone: ZoneId = ZoneId.systemDefault()): Instant =
+    if (this == null) LocalDateTime.ofInstant(moment, zone).toInstant(ZoneOffset.UTC) else moment.plus(Duration.between(at, shown))
+
+/** A pump whose clock is less than this away from the phone's is right. */
+val PUMP_CLOCK_IS_OFF: Duration = Duration.ofMinutes(5)
+
+/**
+ * The time zone in which the pump's clock is right. Someone's habits are written down on that clock, so this is where
+ * the same hour of the day means the same thing. [zone] when the clock is right there.
+ */
+fun PumpTime?.clockZone(zone: ZoneId = ZoneId.systemDefault()): ZoneId {
+    if (this == null || ahead(zone).abs() < PUMP_CLOCK_IS_OFF) return zone
+    val minutes = Math.floorDiv(Duration.between(at, shown).seconds + 30, 60L)
+    return if (minutes in -18 * 60..18 * 60) ZoneOffset.ofTotalSeconds(minutes.toInt() * 60) else zone
+}
+
+/** Two answers that differ by less than this are the same clock. The answer itself needs a moment to get here. */
+private val SAME_CLOCK: Duration = Duration.ofSeconds(30)
+
+/**
+ * The real moments of the times the pump has sent, each under its own name.
+ *
+ * A time can arrive before the pump has said what its clock shows. It is taken at its word then, and put right as soon as
+ * the pump has said so. When somebody sets the pump's clock, what happened before that stays where it was: the bolus of ten
+ * minutes ago does not become one of three hours ago.
+ */
+class PumpMoments {
+    private class Moment(val sent: Instant, val heard: Instant, var real: Instant)
+
+    private val moments = mutableMapOf<String, Moment>()
+
+    /** Changes only when the clock does. Small differences from one answer to the next would only make things jump. */
+    var time: PumpTime? = null
+        private set
+    private var confirmed: Instant = Instant.EPOCH
+
+    fun clockShows(answer: PumpTime) {
+        val before = time
+        if (before != null) {
+            val moved = Duration.between(answer.at, answer.shown).minus(Duration.between(before.at, before.shown))
+            if (moved.abs() <= SAME_CLOCK) {
+                confirmed = answer.at
+                return
+            }
+        }
+        for (m in moments.values) {
+            val again = answer.real(m.sent)
+            // The clock was set after it was last asked. What came in since then may be from before or after that; only
+            // one of the two gives a moment that lies in this time.
+            val isNew = m.heard >= confirmed && again >= confirmed.minus(SAME_CLOCK) && again <= answer.at.plus(SAME_CLOCK)
+            if (before == null || isNew) m.real = again
+        }
+        time = answer
+        confirmed = answer.at
+    }
+
+    /** The pump has sent [sent]. Null forgets it. The same time once more is the same moment, whatever the clock has done since. */
+    fun put(name: String, sent: Instant?, now: Instant = Instant.now()): Instant? {
+        if (sent == null) {
+            moments.remove(name)
+            return null
+        }
+        val known = moments[name]?.takeIf { it.sent == sent } ?: Moment(sent, now, time.real(sent)).also { moments[name] = it }
+        return known.real
+    }
+
+    operator fun get(name: String): Instant? = moments[name]?.real
+}

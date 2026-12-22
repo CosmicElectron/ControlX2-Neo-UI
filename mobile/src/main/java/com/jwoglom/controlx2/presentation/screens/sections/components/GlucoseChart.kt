@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,16 +81,16 @@ data class ModeInterval(val start: Long, val end: Long, val mode: TherapyMode)
 
 /**
  * Turns the pump's "mode changed" records into stretches of time. A mode lasts until the next change, whatever that
- * is, and the last one until [end]. [events] must include the changes back to standard, or every night would look
- * endless.
+ * is, and for no longer than [heard] tells that no change has been missed. [events] must include the changes back to
+ * standard, or every night would look endless.
  */
-internal fun buildModeIntervals(events: List<ModeEvent>, start: Long, end: Long): List<ModeInterval> {
+internal fun buildModeIntervals(events: List<ModeEvent>, start: Long, end: Long, heard: Heard): List<ModeInterval> {
     val sorted = events.sortedBy { it.timestamp }
     return sorted.mapIndexedNotNull { i, event ->
         if (event.mode == TherapyMode.STANDARD) return@mapIndexedNotNull null
         val until = event.duration?.let { event.timestamp + it * 60L } ?: sorted.getOrNull(i + 1)?.timestamp ?: end
         val from = max(event.timestamp, start)
-        val to = minOf(until, end)
+        val to = minOf(until, end, heard.upTo(from))
         if (to > from) ModeInterval(from, to, event.mode) else null
     }
 }
@@ -110,7 +112,7 @@ internal fun readoutAt(data: GlucoseChartData, time: Long): ChartReadout {
         reading = reading,
         bolus = data.boluses.minByOrNull { abs(it.timestamp - time) }?.takeIf { abs(it.timestamp - time) <= slack },
         carbs = data.carbs.minByOrNull { abs(it.timestamp - time) }?.takeIf { abs(it.timestamp - time) <= slack },
-        basal = data.basal.lastOrNull { time >= it.startTimestamp && time < it.endTimestamp } ?: data.basal.lastOrNull()?.takeIf { time >= it.endTimestamp },
+        basal = data.basal.lastOrNull { time >= it.startTimestamp && time <= it.endTimestamp },
     )
 }
 
@@ -174,7 +176,7 @@ fun GlucoseChart(
     Box(
         modifier
             .fillMaxWidth()
-            .height(height)
+            .height(height + textGrowth() * 3)
             .semantics(mergeDescendants = true) { contentDescription = summary }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
@@ -201,6 +203,12 @@ fun GlucoseChart(
     }
 }
 
+/** By how much a line of the chart's small text is taller than it was drawn for. Whatever holds a line grows with it. */
+private fun Density.textGrowth(): Dp = 15.dp * (fontScale - 1).coerceAtLeast(0f)
+
+@Composable
+private fun textGrowth(): Dp = LocalDensity.current.textGrowth()
+
 private fun DrawScope.drawGlucoseChart(
     data: GlucoseChartData,
     unit: GlucoseUnit,
@@ -214,9 +222,10 @@ private fun DrawScope.drawGlucoseChart(
     finger: Float?,
 ) {
     // --- Where things go -------------------------------------------------------------------------------------------
-    val axisHeight = 20.dp.toPx()
-    val laneHeight = 46.dp.toPx()
-    val eventRow = 15.dp.toPx()
+    val growth = textGrowth().toPx()
+    val axisHeight = 20.dp.toPx() + growth
+    val laneHeight = 46.dp.toPx() + growth
+    val eventRow = 15.dp.toPx() + growth
     val hasCarbs = data.carbs.any { it.timestamp in data.start..data.end }
     val laneBottom = size.height - axisHeight
     val laneTop = laneBottom - laneHeight
@@ -269,7 +278,7 @@ private fun DrawScope.drawGlucoseChart(
 
     val boluses = data.boluses.filter { it.timestamp in data.start..data.end }.sortedBy { it.timestamp }
     val largest = max(4f, boluses.maxOfOrNull { it.units } ?: 0f)
-    val barRoom = laneHeight - 13.dp.toPx() // the figure above the bar stays inside the lane
+    val barRoom = laneHeight - 13.dp.toPx() - growth // the figure above the bar stays inside the lane
     var lastLabelEnd = Float.NEGATIVE_INFINITY
     // The highest the basal outline gets under a label, so the figure can stand clear of it.
     fun basalTopBetween(from: Float, to: Float): Float = data.basal

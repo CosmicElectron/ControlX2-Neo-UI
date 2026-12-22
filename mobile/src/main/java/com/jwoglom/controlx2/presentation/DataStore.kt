@@ -19,6 +19,7 @@ import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
+import com.jwoglom.controlx2.shared.util.PumpMoments
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.DetectingCartridgeStateStreamResponse
@@ -62,6 +63,7 @@ class DataStore {
     val lastBolusStatus = MutableLiveData<String>()
     /** The pump's full answer about the last bolus. */
     val lastBolus = MutableLiveData<LastBolusStatusAbstractResponse>()
+    val lastBolusAt = MutableLiveData<Instant?>()
     val controlIQStatus = MutableLiveData<String>()
     val controlIQMode = MutableLiveData<UserMode>()
     val controlIQEnabled = MutableLiveData<Boolean>()
@@ -74,6 +76,7 @@ class DataStore {
     var basalStatus = MutableLiveData<BasalStatus>()
     var tempRateActive = MutableLiveData<Boolean>()
     var tempRateDetails = MutableLiveData<TempRateResponse>()
+    val tempRateStarted = MutableLiveData<Instant?>()
     val pumpGlobalsResponse = MutableLiveData<PumpGlobalsResponse>()
     val controlIQInfoResponse = MutableLiveData<ControlIQInfoAbstractResponse>()
     val controlIQSleepScheduleResponse = MutableLiveData<ControlIQSleepScheduleResponse>()
@@ -106,6 +109,10 @@ class DataStore {
 
     /** What the pump's clock showed when it was last asked. Turns the pump's times into real ones, see [PumpTime]. */
     val pumpTime = MutableLiveData<PumpTime?>()
+
+    /** Behind every time of the pump in this store. Written by StoredTimes.kt only. */
+    internal val moments = PumpMoments()
+    internal var cgmSensorRuns = false
     val loadStatusResponse = MutableLiveData<LoadStatusResponse>()
 
     val inChangeCartridgeMode = MutableLiveData<Boolean>()
@@ -159,6 +166,7 @@ class DataStore {
         cartridgeRemainingEstimate.logOnChange("cartridgeRemainingEstimate")
         lastBolusStatus.logOnChange("lastBolusStatus")
         lastBolus.logOnChange("lastBolus")
+        lastBolusAt.logOnChange("lastBolusAt")
         controlIQStatus.logOnChange("controlIQStatus")
         controlIQMode.logOnChange("controlIQMode")
         controlIQEnabled.logOnChange("controlIQEnabled")
@@ -198,6 +206,7 @@ class DataStore {
         tempRateHoursRawValue.logOnChange("tempRateHoursRawValue")
 
         timeSinceResetResponse.logOnChange("timeSinceResetResponse")
+        pumpTime.logOnChange("pumpTime")
         loadStatusResponse.logOnChange("loadStatusResponse")
 
         inChangeCartridgeMode.logOnChange("inChangeCartridgeMode")

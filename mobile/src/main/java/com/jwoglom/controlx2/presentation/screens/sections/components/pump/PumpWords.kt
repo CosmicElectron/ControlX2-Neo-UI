@@ -3,8 +3,10 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.pump
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.shared.enums.BasalStatus
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.real
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
+import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
@@ -101,10 +103,10 @@ internal fun PumpNow.titleFor(live: Boolean): String = when {
  *
  * @param last the newest record that says "stopped" or "started again"
  */
-internal fun stoppedSince(last: HistoryLogItem?, newestKept: Long?, newestOnPump: Long?, zone: ZoneId = ZoneId.systemDefault()): Instant? {
+internal fun stoppedSince(last: HistoryLogItem?, newestKept: Long?, newestOnPump: Long?, zone: ZoneId = ZoneId.systemDefault(), pumpTime: PumpTime? = null): Instant? {
     if (last == null || newestKept == null || newestOnPump == null || newestKept < newestOnPump) return null
     if (last.typeId != PumpingSuspendedHistoryLog().typeId()) return null
-    return last.pumpTimeLocal().atZone(zone).toInstant()
+    return pumpTime.real(Dates.fromJan12008EpochSecondsToDate(last.pumpTimeSec), zone)
 }
 
 // --- Rows -------------------------------------------------------------------------------------------------------------

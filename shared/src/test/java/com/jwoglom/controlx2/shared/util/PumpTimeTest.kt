@@ -57,4 +57,65 @@ class PumpTimeTest {
         val answer = TimeSinceResetResponse(clockShows("2026-01-10T12:10:00").epochSecond - Dates.JANUARY_1_2008_UNIX_EPOCH, 1000)
         assertEquals(Duration.ofMinutes(10), PumpTime(answer, noonInSingapore).ahead(singapore))
     }
+
+    private val fiveBefore = noonInSingapore.minusSeconds(300)
+
+    /** Three hours behind, as after a flight. */
+    private fun behind(at: Instant) = PumpTime(Instant.parse("2026-01-10T09:00:00Z").plus(Duration.between(noonInSingapore, at)), at)
+    private fun right(at: Instant) = PumpTime(Instant.parse("2026-01-10T12:00:00Z").plus(Duration.between(noonInSingapore, at)), at)
+
+    @Test
+    fun aTimeThatCameBeforeThePumpSaidItsOwn_isPutRight() {
+        val moments = PumpMoments()
+        moments.put("reading", clockShows("2026-01-10T08:58:00"), noonInSingapore)
+        moments.clockShows(behind(noonInSingapore))
+        assertEquals(noonInSingapore.minusSeconds(120), moments["reading"])
+    }
+
+    @Test
+    fun settingTheClock_doesNotMoveWhatHappenedBefore() {
+        val moments = PumpMoments()
+        moments.clockShows(behind(fiveBefore))
+        val bolus = clockShows("2026-01-10T08:50:00")
+        assertEquals(noonInSingapore.minusSeconds(600), moments.put("bolus", bolus, fiveBefore))
+        // One of each kind between the last answer and the next: before the clock was set, and after.
+        moments.put("old", clockShows("2026-01-10T08:57:00"), noonInSingapore.minusSeconds(170))
+        moments.put("new", clockShows("2026-01-10T11:59:00"), noonInSingapore.minusSeconds(50))
+        moments.clockShows(right(noonInSingapore))
+        assertEquals(noonInSingapore.minusSeconds(600), moments["bolus"])
+        assertEquals("the pump repeats it", noonInSingapore.minusSeconds(600), moments.put("bolus", bolus, noonInSingapore.plusSeconds(60)))
+        assertEquals(noonInSingapore.minusSeconds(180), moments["old"])
+        assertEquals(noonInSingapore.minusSeconds(60), moments["new"])
+        assertEquals("the next one is taken as it comes", noonInSingapore, moments.put("bolus", clockShows("2026-01-10T12:00:00"), noonInSingapore))
+    }
+
+    @Test
+    fun aClockThatWasSetBack_doesNotPutTheLastBolusIntoTheFuture() {
+        val moments = PumpMoments()
+        moments.clockShows(right(fiveBefore))
+        moments.put("bolus", clockShows("2026-01-10T11:58:00"), noonInSingapore.minusSeconds(100))
+        moments.clockShows(behind(noonInSingapore))
+        assertEquals(noonInSingapore.minusSeconds(120), moments["bolus"])
+    }
+
+    @Test
+    fun aFewSecondsOfDelay_moveNothing() {
+        val moments = PumpMoments()
+        moments.clockShows(right(noonInSingapore))
+        val first = moments.time
+        moments.clockShows(PumpTime(clockShows("2026-01-10T12:00:55"), noonInSingapore.plusSeconds(60)))
+        assertEquals(first, moments.time)
+        assertEquals(null, moments.put("sensor", null))
+    }
+
+    @Test
+    fun habitsStayOnThePumpsClock() {
+        assertEquals(singapore, right(noonInSingapore).clockZone(singapore))
+        assertEquals(singapore, null.clockZone(singapore))
+        val zone = behind(noonInSingapore).clockZone(singapore)
+        assertEquals("what its clock shows", 9, noonInSingapore.atZone(zone).hour)
+        assertEquals("a wrong day is no time zone", singapore, PumpTime(clockShows("2026-01-08T12:00:00"), noonInSingapore).clockZone(singapore))
+        assertEquals(clockShows("2026-01-10T08:50:00"), behind(noonInSingapore).shows(noonInSingapore.minusSeconds(600), singapore))
+        assertEquals(clockShows("2026-01-10T11:50:00"), null.shows(noonInSingapore.minusSeconds(600), singapore))
+    }
 }

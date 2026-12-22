@@ -2,8 +2,8 @@
 
 A new feature, so there are no defect ids.
 
-- The insulin tile and the battery tile say how long they last: "About 3 days", "Until tomorrow, 6 pm", "About 14 h, until
-  6 am". Amber when it is less than a day or possibly not through the night, red when it ends before 7 am tomorrow.
+- The insulin tile and the battery tile say how long they last: "About 3 days", "Until about 6 pm tomorrow", "Probably until
+  tomorrow evening", "About 14 h, until 6 am". Amber when it is less than a day or possibly not through the night, red when it ends before 7 am tomorrow.
 - "Change the cartridge" and "Charging" stay where they were. They matter more than an estimate.
 - A tap on either tile opens "How long it lasts": the answer, what is most likely, the way down drawn, and what it is worked
   out from. For insulin also "With basal alone", the simple estimate.
@@ -25,6 +25,9 @@ A new feature, so there are no defect ids.
 - No estimate either while insulin is stopped, while charging, or when the level is older than 12 hours. A level the pump
   knows only as "180+" gives "or more" and "or later". Out of reach, it is counted from when the pump was last heard.
 
+- With "Read the pump's history" switched off the tiles say "Needs the history", and the page where to switch it on.
+- When the pump's clock is off, habits and the hours ahead are both counted on the pump's clock.
+
 ## What pumpX2 says differently
 
 - `DailyBasalHistoryLog.getDailyTotalBasal()` is the total since midnight. Its comment says "since the previous message"; the
@@ -33,6 +36,8 @@ A new feature, so there are no defect ids.
 
 ## Not done, or not certain
 
+- Habits change slowly. After two days of double boluses, in an illness, the estimate is shorter but still too long (81 hours
+  against 58 in a test).
 - An extended bolus is counted at the moment it ends, not spread over its time.
 - Whether the battery figure in the history falls exactly as fast as the one on the pump's screen is not known. The range is
   therefore never narrower than 10 % each way.

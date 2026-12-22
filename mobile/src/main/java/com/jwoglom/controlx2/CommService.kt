@@ -565,7 +565,20 @@ class CommService : Service(), CommServiceCallbacks {
 
     override fun markConnectionTime() {
         currentPumpData.connectionTime = Instant.now()
+        if (bolusLine.isConnected()) currentPumpData.run {
+            // Connected again. What was heard before that may be hours old, and nothing of it is known to hold still.
+            iobUnits = null
+            cartridgeRemainingUnits = null
+            batteryPercent = null
+        }
     }
+
+    /** The numbers of the notification at once. The next regular round is up to five minutes away. */
+    override fun onPumpReady() = sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
+        CurrentBatteryRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()),
+        ControlIQIOBRequest(),
+        InsulinStatusRequest(),
+    )))
 
     override fun showToast(text: String, duration: Int) {
         Toast.makeText(this, text, duration).show()
@@ -852,12 +865,16 @@ class CommService : Service(), CommServiceCallbacks {
         httpDebugApiService?.stop()
     }
 
-    private fun createNotification(): Notification = pumpNotification(
-        applicationContext,
-        connected = bolusLine.isConnected(),
-        PumpNumbers(currentPumpData.iobUnits, currentPumpData.cartridgeRemainingUnits, currentPumpData.batteryPercent),
-        lastHeard = listOfNotNull(currentPumpData.lastMessageTime, currentPumpData.connectionTime).maxOrNull(),
-    )
+    private fun createNotification(): Notification {
+        val connected = bolusLine.isConnected()
+        val numbers = PumpNumbers(currentPumpData.iobUnits, currentPumpData.cartridgeRemainingUnits, currentPumpData.batteryPercent)
+        return pumpNotification(
+            applicationContext, connected, numbers,
+            // Next to numbers this is their age, and connecting does not make them any younger.
+            lastHeard = if (connected && numbers != PumpNumbers()) currentPumpData.lastMessageTime
+            else listOfNotNull(currentPumpData.lastMessageTime, currentPumpData.connectionTime).maxOrNull(),
+        )
+    }
 
     private fun prefs(context: Context): SharedPreferences? {
         return context.getSharedPreferences("WearX2", MODE_PRIVATE)

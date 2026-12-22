@@ -119,10 +119,11 @@ internal fun PumpChangeRows(
     val ds = LocalDataStore.current
     val tempActive by ds.tempRateActive.observeAsState()
     val tempDetails by ds.tempRateDetails.observeAsState()
+    val tempStarted by ds.tempRateStarted.observeAsState()
     val mode by ds.controlIQMode.observeAsState()
     val controlIq by ds.controlIQEnabled.observeAsState()
     intervalOf(20)
-    val temp = tempRateNow(tempActive, tempDetails, Instant.now())
+    val temp = tempRateNow(tempActive, tempDetails, Instant.now(), started = tempStarted)
 
     Column(modifier.fillMaxWidth()) {
         CxSectionTitle(if (connected) "Change from here" else "Change from here, once the pump is back")

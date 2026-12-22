@@ -116,10 +116,17 @@ object ReadingAge {
     fun isStale(at: Instant?, now: Instant = Instant.now()): Boolean =
         at != null && Duration.between(at, now) > STALE_AFTER
 
+    /** Clocks are never quite equal. More than this ahead is another matter. */
+    val CLOCK_SLACK: Duration = Duration.ofMinutes(10)
+
+    /** A time that has not come yet cannot be when something happened: a clock is off, and the real age is not known. */
+    fun isUnclear(at: Instant?, now: Instant = Instant.now()): Boolean = at != null && Duration.between(now, at) > CLOCK_SLACK
+
     /** "just now", "4 min ago", "1 h 5 min ago", "2 days ago". */
     fun words(at: Instant, now: Instant = Instant.now()): String {
         val minutes = Duration.between(at, now).toMinutes()
         return when {
+            isUnclear(at, now) -> "time unclear"
             minutes < 1 -> "just now"
             minutes < 60 -> "$minutes min ago"
             minutes < 24 * 60 -> {

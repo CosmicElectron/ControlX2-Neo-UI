@@ -24,6 +24,9 @@ interface CommServiceCallbacks {
     fun updateNotification(statusText: String? = null)
     fun updateNotificationWithPumpData(message: com.jwoglom.pumpx2.pump.messages.Message)
     fun markConnectionTime()
+
+    /** Connected, and the pump has said which version it speaks. */
+    fun onPumpReady() {}
     fun showToast(text: String, duration: Int)
     fun getWearPrefs(): SharedPreferences?
     fun sendPumpCommMessages(pumpMsgBytes: ByteArray)
