@@ -65,7 +65,7 @@ fun SafetyLimitDialog(
             Spacer(Modifier.height(14.dp))
             CxBanner(
                 "You are raising this limit",
-                text = "The pump will let more through: up to ${unitsText(new!!.toLong())} ${spec.unitWords} instead of ${unitsText(current)}.",
+                text = "The pump will let more through: up to ${unitsText(new!!.toLong())} ${spec.unitWords} instead of ${unitsText(current)} ${spec.unitWords}.",
                 tone = CxTone.WARNING,
             )
         }

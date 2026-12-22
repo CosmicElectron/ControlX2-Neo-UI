@@ -1,7 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.runtime.Composable
@@ -10,12 +9,13 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.presentation.design.CxButton
-import com.jwoglom.controlx2.presentation.design.CxButtonStyle
+import com.jwoglom.controlx2.presentation.design.CxChoiceRow
+import com.jwoglom.controlx2.presentation.design.CxDivider
+import com.jwoglom.controlx2.presentation.design.CxRowCard
+import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
@@ -25,7 +25,11 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettin
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.HeroCard
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.NoticeBanner
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.QuickBolusDialog
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.QuickBolusCarbSteps
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.QuickBolusNow
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.QuickBolusUnitSteps
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.choiceTitle
+import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest.QuickBolusIncrement
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.StateWord
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.amount
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.missingNote
@@ -59,9 +63,35 @@ fun QuickBolusSettingsActions(
     val globals by ds.pumpGlobalsResponse.observeAsState()
     val refresh = rememberPumpRefresh(listOf(ds.pumpGlobalsResponse), sendPumpCommands) { pumpGlobalsReads() }
     val change = rememberPumpChange(sendPumpCommands)
-    var editing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<QuickBolusIncrement?>(null) }
 
     val now = globals?.let(::quickBolusNow)
+
+    @Composable
+    fun ChoiceRow(step: QuickBolusIncrement, now: QuickBolusNow?) {
+        val current = when (now) {
+            QuickBolusNow.Off -> step == QuickBolusIncrement.DISABLED
+            is QuickBolusNow.On -> now.increment == step
+            else -> false
+        }
+        CxChoiceRow(
+            title = step.choiceTitle(),
+            selected = current,
+            // the choice the pump already has needs no dialog
+            onClick = { if (!current) editing = step },
+            enabled = now != null,
+        )
+    }
+
+    @Composable
+    fun StepCard(steps: List<QuickBolusIncrement>, now: QuickBolusNow?) {
+        CxRowCard {
+            steps.forEachIndexed { i, step ->
+                if (i > 0) CxDivider()
+                ChoiceRow(step, now)
+            }
+        }
+    }
 
     CxPage(
         title = "Quick bolus",
@@ -81,9 +111,9 @@ fun QuickBolusSettingsActions(
                 tone = if (now is QuickBolusNow.Off || now == null) CxTone.NEUTRAL else CxTone.ACCENT,
                 sentence = when (now) {
                     null -> missingNote(connected, refresh.refreshing)
-                    QuickBolusNow.Off -> "Off. The buttons on the pump cannot give a bolus."
+                    QuickBolusNow.Off -> "The buttons on the pump cannot give a bolus."
                     is QuickBolusNow.On -> "The buttons on the pump give a bolus in steps of this size, one step for each press."
-                    QuickBolusNow.OnUnknownStep -> "The pump has quick bolus on, with a step this app does not know. Change it to see it here."
+                    QuickBolusNow.OnUnknownStep -> "The pump has quick bolus on, with a step this app does not know. Choose one below to replace it."
                 },
                 value = {
                     when (now) {
@@ -100,19 +130,17 @@ fun QuickBolusSettingsActions(
             )
         }
         item {
-            CxButton(
-                "Change quick bolus",
-                onClick = { editing = true },
-                style = CxButtonStyle.TONAL,
-                enabled = now != null,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            CxRowCard {
+                ChoiceRow(QuickBolusIncrement.DISABLED, now)
+            }
         }
+        item { CxSectionTitle("Insulin per press") }
+        item { StepCard(QuickBolusUnitSteps, now) }
+        item { CxSectionTitle("Carbs per press") }
+        item { StepCard(QuickBolusCarbSteps, now) }
     }
 
-    if (editing && now != null) {
-        QuickBolusDialog(now, change, ::pumpGlobalsReads) { editing = false }
-    }
+    editing?.let { QuickBolusDialog(it, change, ::pumpGlobalsReads) { editing = null } }
 }
 
 @Preview(showBackground = true)

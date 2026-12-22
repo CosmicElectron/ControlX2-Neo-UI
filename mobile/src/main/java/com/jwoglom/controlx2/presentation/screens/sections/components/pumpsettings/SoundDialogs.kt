@@ -28,11 +28,11 @@ import com.jwoglom.pumpx2.pump.messages.Message
 
 /** The answers to one question, one of them chosen. */
 @Composable
-private fun <T> ChoiceList(options: List<T>, chosen: T?, label: (T) -> String, onChoose: (T) -> Unit) {
+private fun <T> ChoiceList(options: List<T>, chosen: T?, label: (T) -> String, current: T? = null, onChoose: (T) -> Unit) {
     Column(Modifier.fillMaxWidth().clip(CxSpace.InnerShape).background(Cx.colors.surfaceInput)) {
         options.forEachIndexed { i, option ->
             if (i > 0) CxDivider()
-            CxChoiceRow(label(option), selected = option == chosen, onClick = { onChoose(option) })
+            CxChoiceRow(label(option), selected = option == chosen, onClick = { onChoose(option) }, subtitle = if (option == current) "On the pump now" else null)
         }
     }
 }
@@ -70,7 +70,7 @@ fun SoundDialog(
         onConfirm = { chosen?.let { change.send(soundsRequest(now, kind, it), thenRead = reads()) } },
         onClose = onClose,
     ) {
-        ChoiceList(Volume.entries, chosen, { it.label }) { chosen = it }
+        ChoiceList(Volume.entries, chosen, { it.label }, current = current) { chosen = it }
         if (warning != null) {
             Spacer(Modifier.height(14.dp))
             CxBanner("You may not notice it", text = warning, tone = CxTone.WARNING)

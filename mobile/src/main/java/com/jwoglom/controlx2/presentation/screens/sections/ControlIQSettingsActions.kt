@@ -1,6 +1,13 @@
 package com.jwoglom.controlx2.presentation.screens.sections
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -128,7 +135,7 @@ fun ControlIQSettingsActions(
         item {
             HeroCard(
                 icon = Icons.Rounded.Cached,
-                label = "Control-IQ",
+                label = "Status",
                 tone = if (enabled == true) CxTone.OK else CxTone.NEUTRAL,
                 sentence = when {
                     enabled == true -> "Adjusts your basal insulin by itself, from your sensor readings, to keep glucose in range."
@@ -144,7 +151,7 @@ fun ControlIQSettingsActions(
                 extra = {
                     CxDivider()
                     CxSwitchRow(
-                        title = "Control-IQ",
+                        title = "Use Control-IQ",
                         subtitle = if (now != null && !unitKnown) "The pump did not say which unit it keeps your weight in, so this cannot be changed from here." else null,
                         checked = enabled == true,
                         onCheckedChange = { editing = CiqEdit.Switch(it) },
@@ -155,7 +162,7 @@ fun ControlIQSettingsActions(
         }
 
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CxSpace.Cards)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(CxSpace.Cards)) {
                 FigureCard(
                     "Weight",
                     value = weight?.toString() ?: "--",
@@ -163,11 +170,12 @@ fun ControlIQSettingsActions(
                     note = when {
                         weight == null -> missingNote(connected, reading)
                         weightUnitOf(weightUnit) == WeightUnit.KG -> "Kept in kilograms"
-                        else -> null
+                        weightUnitOf(weightUnit) == WeightUnit.LB -> "Kept in pounds"
+                        else -> "The pump did not say the unit"
                     },
                     known = weight != null,
                     onClick = if (canChange) ({ editing = CiqEdit.Weight }) else null,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 FigureCard(
                     "Total daily insulin",
@@ -176,7 +184,7 @@ fun ControlIQSettingsActions(
                     note = if (tdi == null) missingNote(connected, reading) else "Basal and bolus",
                     known = tdi != null,
                     onClick = if (canChange) ({ editing = CiqEdit.Tdi }) else null,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
         }
@@ -193,7 +201,14 @@ fun ControlIQSettingsActions(
                             icon = Icons.Rounded.Bedtime,
                             tone = if (slot.enabled) CxTone.SLEEP else CxTone.NEUTRAL,
                             onClick = if (mobi && connected) ({ editingSleep = i }) else null,
-                            trailing = { CxPill(if (slot.enabled) "On" else "Off", tone = if (slot.enabled) CxTone.SLEEP else CxTone.NEUTRAL) },
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CxPill(if (slot.enabled) "On" else "Off", tone = if (slot.enabled) CxTone.SLEEP else CxTone.NEUTRAL)
+                                    if (mobi && connected) {
+                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Cx.colors.textMuted, modifier = Modifier.padding(start = 4.dp).size(22.dp))
+                                    }
+                                }
+                            },
                         )
                     }
                 }

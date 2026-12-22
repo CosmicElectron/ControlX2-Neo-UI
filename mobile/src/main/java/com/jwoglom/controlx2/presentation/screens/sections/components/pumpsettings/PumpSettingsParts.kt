@@ -41,15 +41,15 @@ fun Figure(
     style: TextStyle = CxNumbers.Large,
     color: Color = Cx.colors.text,
 ) {
-    Row(modifier.clearAndSetSemantics { contentDescription = if (unit == null) value else "$value $unit" }, verticalAlignment = Alignment.Bottom) {
-        Text(value, style = style, color = color, maxLines = 1)
+    Row(modifier.clearAndSetSemantics { contentDescription = if (unit == null) value else "$value $unit" }) {
+        Text(value, style = style, color = color, maxLines = 1, modifier = Modifier.alignByBaseline())
         if (unit != null) {
             Spacer(Modifier.width(6.dp))
             Text(
                 unit,
-                style = MaterialTheme.typography.titleMedium,
+                style = if (style == CxNumbers.Dose) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
                 color = Cx.colors.textMuted,
-                modifier = Modifier.padding(bottom = if (style == CxNumbers.Dose) 9.dp else 5.dp),
+                modifier = Modifier.alignByBaseline(),
             )
         }
     }

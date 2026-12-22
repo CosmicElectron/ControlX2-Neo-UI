@@ -36,8 +36,6 @@ import com.jwoglom.controlx2.presentation.design.CxNumberField
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitch
 import com.jwoglom.controlx2.presentation.design.CxTone
-import com.jwoglom.controlx2.presentation.design.onSoft
-import com.jwoglom.controlx2.presentation.design.soft
 import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.pumpx2.pump.messages.Message
@@ -169,14 +167,13 @@ fun CiqChangeDialog(
 
 @Composable
 private fun DayChip(day: Day, on: Boolean, onToggle: () -> Unit) {
-    val tone = if (on) CxTone.ACCENT else CxTone.NEUTRAL
     Box48(
         Modifier
             .clip(CxSpace.InnerShape)
-            .background(tone.soft())
+            .background(if (on) Cx.colors.accent else Cx.colors.surfaceInput)
             .toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle() })
     ) {
-        Text(day.short, style = MaterialTheme.typography.labelLarge, color = if (on) tone.onSoft() else Cx.colors.textSecondary)
+        Text(day.short, style = MaterialTheme.typography.labelLarge, color = if (on) Cx.colors.onAccent else Cx.colors.textSecondary)
     }
 }
 

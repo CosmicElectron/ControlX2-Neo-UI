@@ -146,7 +146,7 @@ fun SoundSettingsActions(
                 CxDivider(inset = CxRowTextInset)
                 CxRow(
                     title = "CGM alerts",
-                    subtitle = "The pump does not report this one",
+                    subtitle = "Not reported by the pump",
                     icon = Icons.Rounded.Sensors,
                     onClick = if (now != null) ({ editing = SoundEdit.Cgm }) else null,
                     trailing = { VolumePill(null, null) },
@@ -154,7 +154,7 @@ fun SoundSettingsActions(
             }
         }
 
-        item { CxSectionTitle("Only on the pump") }
+        item { CxSectionTitle("Set on the pump only") }
         item {
             CxRowCard {
                 CxRow(

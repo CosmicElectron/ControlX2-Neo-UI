@@ -225,12 +225,20 @@ class PumpSettingsLogicTest {
     }
 
     @Test
-    fun theSwitchAndTheStepAreOneDecision() {
-        // off sends off, whatever step was picked before
-        assertEquals(QuickBolusIncrement.DISABLED, quickBolusChoice(false, QuickBolusIncrement.UNITS_5_0))
-        assertEquals(QuickBolusIncrement.UNITS_5_0, quickBolusChoice(true, QuickBolusIncrement.UNITS_5_0))
-        // on without a step sends nothing
-        assertNull(quickBolusChoice(true, null))
+    fun theChoiceOnThePageIsExactlyWhatIsSent() {
+        assertEquals("Off", QuickBolusIncrement.DISABLED.choiceTitle())
+        assertEquals("0.5 units per press", QuickBolusIncrement.UNITS_0_5.choiceTitle())
+        assertEquals("10 grams of carbs per press", QuickBolusIncrement.CARBS_10G.choiceTitle())
+        // off goes as off, a step as on with that step, never the other way round
+        assertFalse(quickBolusRequest(QuickBolusIncrement.DISABLED).isEnabled)
+        for (step in QuickBolusUnitSteps + QuickBolusCarbSteps) {
+            val sent = quickBolusRequest(step)
+            assertTrue(sent.isEnabled)
+            assertEquals(step, sent.increment)
+        }
+        assertEquals(QuickBolusIncrement.UNITS_2_0, QuickBolusNow.On(QuickBolusIncrement.UNITS_2_0).step())
+        assertNull(QuickBolusNow.Off.step())
+        assertNull(QuickBolusNow.OnUnknownStep.step())
     }
 
     @Test
