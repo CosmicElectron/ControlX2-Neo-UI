@@ -170,7 +170,7 @@ fun NoAlerts(checkedWords: String?, modifier: Modifier = Modifier) {
         Text("No alerts", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(
-            "The pump reports no alarms, alerts or malfunctions.",
+            "The pump reports no alarms, alerts, reminders or malfunctions.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center,
         )
         if (checkedWords != null) {

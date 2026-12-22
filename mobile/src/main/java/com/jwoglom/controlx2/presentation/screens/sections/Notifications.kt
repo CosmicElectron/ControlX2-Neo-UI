@@ -36,6 +36,7 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
+import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.AlertCard
 import com.jwoglom.controlx2.shared.alerts.AlertEntry
 import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.AlertsFootnote
@@ -51,6 +52,8 @@ import com.jwoglom.controlx2.shared.alerts.canClearFromPhone
 import com.jwoglom.controlx2.shared.alerts.clearRequests
 import com.jwoglom.controlx2.shared.alerts.mayCallItEmpty
 import com.jwoglom.controlx2.shared.alerts.missingWords
+import com.jwoglom.controlx2.shared.alerts.offlineEmptyWords
+import com.jwoglom.controlx2.shared.alerts.requiredAnswers
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
@@ -68,8 +71,9 @@ import java.time.Instant
 /**
  * The Alerts tab: what the pump reports now, most serious first. The frame draws the title.
  *
- * "No alerts" is said only after the pump has answered every question in this visit. Before that the page says it is
- * asking, and when the pump is out of reach it says so and keeps the last list, marked as old.
+ * "No alerts" is said only while the pump has answered every question in this visit, and lately. A visit begins when the
+ * page opens, comes back to the front, or the link comes back. Before that the page says it is asking, and when the pump
+ * is out of reach it says so and keeps the last list, marked as old.
  */
 @Composable
 fun Notifications(
@@ -91,8 +95,20 @@ fun Notifications(
     val refresh = rememberPumpRefresh(notificationsFields, sendPumpCommands) { notificationsCommands() }
 
     // Time does not pass in a picture, so a picture counts every answer as given in this visit.
-    val openedAt = remember { if (picture) Instant.EPOCH else Instant.now() }
-    val knowledge = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), openedAt)
+    var openedAt by remember { mutableStateOf(if (picture) Instant.EPOCH else Instant.now()) }
+    LifecycleStateObserver(onStop = {}) { if (!picture) openedAt = Instant.now() }
+    var wasConnected by remember { mutableStateOf(isConnected) }
+    LaunchedEffect(isConnected) {
+        if (isConnected && !wasConnected && !picture) {
+            openedAt = Instant.now()
+            // On a reconnect the shared refresh is content with stored answers. This page is not.
+            refresh.refresh()
+        }
+        wasConnected = isConnected
+    }
+    intervalOf(10) // answers grow old while nothing else happens
+    val now = Instant.now()
+    val knowledge = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), openedAt, now, requiredAnswers(PumpState.getPumpAPIVersion()))
     // In a picture the wait is not lived through: some answers in and some missing means it was long.
     var waited by remember { mutableStateOf(if (waitedLongPreview || (picture && knowledge.heardAnything)) Duration.ofSeconds(30) else Duration.ZERO) }
     LaunchedEffect(knowledge.complete, isConnected) {
@@ -106,8 +122,6 @@ fun Notifications(
     val mode = alertsMode(isConnected, knowledge, waited)
 
     val entries = remember(bundle) { alertEntries(bundle?.get().orEmpty()) }
-    intervalOf(30)
-    val now = Instant.now()
 
     val change = rememberPumpChange(sendPumpCommands)
     var clearing by remember { mutableStateOf<Pair<AlertEntry, List<Message>>?>(null) }
@@ -134,8 +148,11 @@ fun Notifications(
                 AlertsMode.OFFLINE -> item("offline") {
                     CxBanner(
                         title = "Alerts cannot be read now",
-                        text = if (lastRead != null) "The app is not connected to the pump. What is below was last read $lastRead and may have changed."
-                        else "The app is not connected to the pump, and nothing has been read from it yet.",
+                        text = when {
+                            lastRead == null -> "The app is not connected to the pump, and nothing has been read from it yet."
+                            knowledge.everythingRead -> "The app is not connected to the pump. What is below was last read $lastRead and may have changed."
+                            else -> "The app is not connected to the pump. Never read: ${missingWords(knowledge.neverRead)}. The rest was last read $lastRead and may have changed."
+                        },
                         tone = CxTone.WARNING,
                     )
                 }
@@ -156,11 +173,8 @@ fun Notifications(
                 item("none") { NoAlerts(lastRead?.let { "Checked $it" }, Modifier.fillParentMaxHeight(0.75f)) }
             } else if (entries.isEmpty() && mode == AlertsMode.OFFLINE) {
                 item("none-old") {
-                    if (knowledge.complete || knowledge.heardAnything) {
-                        AlertsUnknown("No alerts when last read", "The app cannot reach the pump now, so this may have changed.", Modifier.fillParentMaxHeight(0.6f))
-                    } else {
-                        AlertsUnknown("Nothing to show", "Alerts appear here once the pump is connected.", Modifier.fillParentMaxHeight(0.6f))
-                    }
+                    val (title, text) = offlineEmptyWords(knowledge)
+                    AlertsUnknown(title, text, Modifier.fillParentMaxHeight(0.6f))
                 }
             }
 

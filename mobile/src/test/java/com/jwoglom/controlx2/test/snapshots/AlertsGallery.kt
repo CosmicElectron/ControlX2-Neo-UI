@@ -13,6 +13,7 @@ import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.presentation.screens.LandingForPreview
 import com.jwoglom.controlx2.presentation.screens.LandingSection
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
+import com.jwoglom.controlx2.shared.alerts.PumpAlerts
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse.AlarmResponseType
@@ -21,6 +22,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusRespon
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMAlertStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMAlertStatusResponse.CGMAlert
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HighestAamResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.MalfunctionBitmaskStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse.ReminderType
 import org.junit.Test
@@ -41,11 +43,12 @@ class AlertsGallery : GalleryTest() {
         malfunction: Pair<Long, Long>? = null,
         reminderAnswered: Boolean = true,
     ): NotificationBundle {
-        val b = NotificationBundle()
+        val b = PumpAlerts()
         b.add(AlertStatusResponse(alerts.fold(BigInteger.ZERO) { m, a -> m.or(a.withBit()) }))
         b.add(AlarmStatusResponse(*alarms.toTypedArray()))
         b.add(CGMAlertStatusResponse(cgm.fold(0L) { m, a -> m or (1L shl a.id) }))
         if (reminderAnswered) b.add(ReminderStatusResponse(reminders.fold(BigInteger.ZERO) { m, a -> m.or(BigInteger.ZERO.setBit(a.id)) }))
+        b.add(MalfunctionBitmaskStatusResponse(malfunction?.let { BigInteger.ZERO.setBit(it.first.toInt()) } ?: BigInteger.ZERO))
         b.add(HighestAamResponse(malfunction?.first ?: 0, malfunction?.second ?: 0, noFault))
         return b
     }
@@ -73,11 +76,11 @@ class AlertsGallery : GalleryTest() {
 
     @Test fun none() = page("none") { dataStore.notificationBundle.value = answered() }
 
-    @Test fun asking() = page("asking") { dataStore.notificationBundle.value = NotificationBundle() }
+    @Test fun asking() = page("asking") { dataStore.notificationBundle.value = PumpAlerts() }
 
     @Test fun slow() = page("slow") {
         // Alerts and alarms answered, the rest never came.
-        val b = NotificationBundle()
+        val b = PumpAlerts()
         b.add(AlertStatusResponse(BigInteger.ZERO))
         b.add(AlarmStatusResponse(BigInteger.ZERO))
         dataStore.notificationBundle.value = b
@@ -106,9 +109,38 @@ class AlertsGallery : GalleryTest() {
         )
     }
 
+    /** The code was never read, and a reminder has the same number. */
+    @Test fun malfunctionWithoutCode() = page("malfunction-no-code") {
+        dataStore.notificationBundle.value = answered(reminders = listOf(ReminderType.SITE_CHANGE_REMINDER)).add(MalfunctionBitmaskStatusResponse(BigInteger.ZERO.setBit(2)))
+    }
+
+    /** The longest texts, at the largest font. */
+    @Test fun alarmsLargeFont() {
+        RuntimeEnvironment.setFontScale(2f)
+        page("alarms-largest-font") {
+            dataStore.notificationBundle.value = answered(alarms = listOf(AlarmResponseType.ALTITUDE_ALARM, AlarmResponseType.STUCK_BUTTON_ALARM, AlarmResponseType.AUTO_OFF_ALARM))
+        }
+    }
+
+    @Test fun alarms() = page("alarms") {
+        dataStore.notificationBundle.value = answered(alarms = listOf(AlarmResponseType.AUTO_OFF_ALARM, AlarmResponseType.OCCLUSION_ALARM, AlarmResponseType.OCCLUSION_ALARM2, AlarmResponseType.ALTITUDE_ALARM, AlarmResponseType.BATTERY_SHUTDOWN_ALARM))
+    }
+
+    @Test fun controlIq() = page("control-iq") {
+        dataStore.notificationBundle.value = answered(
+            alerts = listOf(50L, 51L, 52L, 3L, 26L).mapNotNull(AlertResponseType::fromSingularId),
+            cgm = listOfNotNull(CGMAlert.fromId(24)),
+        )
+    }
+
+    @Test fun offlineHalfRead() = page("offline-half") {
+        dataStore.notificationBundle.value = PumpAlerts().add(AlertStatusResponse(BigInteger.ZERO))
+        dataStore.pumpConnected.value = false
+    }
+
     @Test fun unknownIds() = page("unknown-ids") {
         dataStore.notificationBundle.value = answered(
-            alerts = listOf(AlertResponseType.DEFAULT_ALERT_21, AlertResponseType.CGM_GRAPH_REMOVED),
+            alerts = listOf(AlertResponseType.DEFAULT_ALERT_30, AlertResponseType.CGM_GRAPH_REMOVED),
             alarms = listOf(AlarmResponseType.DEFAULT_ALARM_4, AlarmResponseType.CARTRIDGE_ALARM5, AlarmResponseType.CARTRIDGE_ALARM6),
             cgm = listOf(CGMAlert.DEFAULT_CGM_ALERT_0, CGMAlert.PUMP_BLUETOOTH_ERROR_CGM_ALERT),
         )
@@ -135,7 +167,7 @@ class AlertsGallery : GalleryTest() {
     }
 
     @Test fun offlineNeverHeard() = page("offline-never") {
-        dataStore.notificationBundle.value = NotificationBundle()
+        dataStore.notificationBundle.value = PumpAlerts()
         dataStore.pumpConnected.value = false
     }
 
