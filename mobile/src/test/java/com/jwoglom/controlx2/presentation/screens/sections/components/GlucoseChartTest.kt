@@ -1,0 +1,76 @@
+package com.jwoglom.controlx2.presentation.screens.sections.components
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+
+class GlucoseChartTest {
+    private fun at(vararg readings: Pair<Long, Int>) = readings.map { CgmDataPoint(it.first, it.second.toFloat()) }
+
+    @Test
+    fun aModeLastsUntilTheNextChange() {
+        val night = buildModeIntervals(
+            listOf(ModeEvent(1_000, TherapyMode.SLEEP, null), ModeEvent(31_600, TherapyMode.STANDARD, null)),
+            start = 0, end = 50_000,
+        )
+        assertEquals(listOf(ModeInterval(1_000, 31_600, TherapyMode.SLEEP)), night)
+    }
+
+    @Test
+    fun aModeThatIsStillOnReachesNow() {
+        val on = buildModeIntervals(listOf(ModeEvent(1_000, TherapyMode.EXERCISE, null)), start = 0, end = 2_500)
+        assertEquals(listOf(ModeInterval(1_000, 2_500, TherapyMode.EXERCISE)), on)
+    }
+
+    @Test
+    fun aModeSwitchedOnBeforeTheChartBeginsIsDrawnFromItsLeftEdge() {
+        val events = listOf(ModeEvent(5_000, TherapyMode.STANDARD, null), ModeEvent(100, TherapyMode.SLEEP, null)) // newest first
+        assertEquals(listOf(ModeInterval(3_000, 5_000, TherapyMode.SLEEP)), buildModeIntervals(events, start = 3_000, end = 9_000))
+        assertEquals(emptyList<ModeInterval>(), buildModeIntervals(events, start = 6_000, end = 9_000))
+    }
+
+    @Test
+    fun theLineBreaksWhereTheSensorWasSilent() {
+        val parts = splitAtGaps(at(0L to 100, 300L to 104, 900L to 110, 1_800L to 130, 2_100L to 131))
+        // 600 s: one reading missed, still one line. 900 s: a real gap.
+        assertEquals(listOf(3, 2), parts.map { it.size })
+    }
+
+    @Test
+    fun hoursAreLabelledOnTheClock() {
+        val singapore = ZoneId.of("Asia/Singapore")
+        val end = Instant.parse("2026-12-22T11:35:00Z").epochSecond // 7:35 pm in Singapore
+        fun hours(span: Int) = hourTicks(end - span * 3600L, end, singapore).map { Instant.ofEpochSecond(it).atZone(singapore).hour }
+        assertEquals(listOf(17, 18, 19), hours(3))
+        assertEquals(listOf(14, 16, 18), hours(6))
+        assertEquals(listOf(9, 12, 15, 18), hours(12))
+        assertEquals(listOf(0, 6, 12, 18), hours(24))
+        // Adelaide is half an hour off; the ticks must still sit on whole local hours
+        val adelaide = ZoneId.of("Australia/Adelaide")
+        assertEquals(listOf(0), hourTicks(end - 6 * 3600L, end, adelaide).map { Instant.ofEpochSecond(it).atZone(adelaide).minute }.distinct())
+    }
+
+    @Test
+    fun theReadoutTellsWhatHappenedNearTheFinger() {
+        val data = GlucoseChartData(
+            start = 0, end = 6 * 3600L,
+            readings = at(3_000L to 120, 3_300L to 126),
+            boluses = listOf(BolusEvent(3_100, 4.1f, false, "FOOD")),
+            carbs = listOf(CarbEvent(9_000, 45)),
+            basal = listOf(BasalInterval(0, 3_200, 0.85f, false), BasalInterval(3_200, 6 * 3600L, 0f, false)),
+        )
+        val near = readoutAt(data, 3_250)
+        assertEquals(3_300L, near.time)
+        assertEquals(126f, near.reading?.value)
+        assertEquals(4.1f, near.bolus?.units)
+        assertNull(near.carbs)
+        assertEquals(0f, near.basal?.rate)
+
+        val far = readoutAt(data, 15_000)
+        assertNull(far.reading)
+        assertNull(far.bolus)
+        assertEquals(15_000L, far.time)
+    }
+}

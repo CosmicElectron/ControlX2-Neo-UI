@@ -1,24 +1,23 @@
-@file:OptIn(ExperimentalMaterialApi::class)
-
 package com.jwoglom.controlx2.presentation.screens.sections
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
-import androidx.compose.material.pullrefresh.pullRefresh
-import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.Surface
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,13 +28,44 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.Observer
 import androidx.navigation.NavHostController
+import com.jwoglom.controlx2.LocalDataStore
+import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.dataStore
+import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
+import com.jwoglom.controlx2.presentation.components.HistoryLogSyncProgressBar
+import com.jwoglom.controlx2.presentation.components.ServiceDisabledMessage
+import com.jwoglom.controlx2.presentation.design.CxBanner
+import com.jwoglom.controlx2.presentation.design.CxPill
+import com.jwoglom.controlx2.presentation.design.CxRefreshBox
+import com.jwoglom.controlx2.presentation.design.CxSegmented
+import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.screens.PumpLink
+import com.jwoglom.controlx2.presentation.screens.rememberPumpLink
+import com.jwoglom.controlx2.presentation.screens.sections.components.ChartPreviewData
+import com.jwoglom.controlx2.presentation.screens.sections.components.GlucoseChart
+import com.jwoglom.controlx2.presentation.screens.sections.components.TimeRange
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseHero
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeConnectionHelp
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeTiles
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.LINK_HELP_AFTER_SECONDS
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
+import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGlucoseChartData
+import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
+import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
+import com.jwoglom.controlx2.shared.enums.BasalStatus
+import com.jwoglom.controlx2.shared.enums.UserMode
+import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.ControlIQInfoRequestBuilder
@@ -43,39 +73,58 @@ import com.jwoglom.pumpx2.pump.messages.builders.CurrentBatteryRequestBuilder
 import com.jwoglom.pumpx2.pump.messages.builders.LastBolusStatusRequestBuilder
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CGMStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.GlobalMaxBolusSettingsRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
-import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.dataStore
-import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
-import com.jwoglom.controlx2.presentation.components.HistoryLogSyncProgressBar
-import com.jwoglom.controlx2.presentation.components.LastConnectionUpdatedTimestamp
-import com.jwoglom.controlx2.presentation.components.PumpSetupStageDescription
-import com.jwoglom.controlx2.presentation.components.PumpSetupStageProgress
-import com.jwoglom.controlx2.presentation.components.ServiceDisabledMessage
-import com.jwoglom.controlx2.presentation.screens.sections.components.cards.ActiveTherapyCardFromDataStore
-import com.jwoglom.controlx2.presentation.screens.sections.components.cards.GlucoseHeroCard
-import com.jwoglom.controlx2.presentation.screens.sections.components.PumpStatusBar
-import com.jwoglom.controlx2.presentation.screens.sections.components.cards.SensorInfoCardFromDataStore
-import com.jwoglom.controlx2.presentation.screens.sections.components.cards.TherapyMetricsCardFromDataStore
-import com.jwoglom.controlx2.presentation.screens.sections.components.VicoCgmChartCard
-import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
-import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
-import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
-import com.jwoglom.controlx2.shared.presentation.intervalOf
-import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
-import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+import kotlin.coroutines.resume
+
+/** How long a refresh waits for the pump to answer everything before the moving line stops. */
+private const val REFRESH_TIMEOUT_MS = 12_000L
+
+/**
+ * Suspends until every one of [fields] has been written again, whether or not its value changed. The old values stay
+ * in place meanwhile, so a refresh never blanks the screen, least of all when the pump is out of reach.
+ */
+internal suspend fun awaitRewritten(fields: List<LiveData<*>>, timeoutMs: Long = REFRESH_TIMEOUT_MS): Boolean =
+    withTimeoutOrNull(timeoutMs) {
+        coroutineScope {
+            fields.map { field ->
+                async {
+                    @Suppress("UNCHECKED_CAST")
+                    val live = field as LiveData<Any?>
+                    var observer: Observer<Any?>? = null
+                    try {
+                        suspendCancellableCoroutine { done ->
+                            // LiveData repeats its current value to a new observer; that one does not count.
+                            var skip = live.isInitialized
+                            observer = Observer<Any?> {
+                                if (skip) skip = false else if (done.isActive) done.resume(Unit)
+                            }.also { live.observeForever(it) }
+                        }
+                    } finally {
+                        observer?.let { live.removeObserver(it) }
+                    }
+                }
+            }.awaitAll()
+        }
+        true
+    } ?: false
 
 @Composable
 fun Dashboard(
@@ -84,10 +133,14 @@ fun Dashboard(
     sendMessage: (String, ByteArray) -> Unit,
     sendPumpCommands: (SendType, List<Message>) -> Unit,
     historyLogViewModel: HistoryLogViewModel? = null,
+    openAlerts: () -> Unit = {},
+    openPump: () -> Unit = {},
+    chartPreview: ChartPreviewData? = null,
 ) {
     val context = LocalContext.current
     val ds = LocalDataStore.current
     val pumpConnected = ds.pumpConnected.observeAsState()
+    val connected = pumpConnected.value == true
 
     val refreshScope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(true) }
@@ -110,9 +163,7 @@ fun Dashboard(
                 break
             }
 
-            //Timber.i("Dashboard loading: remaining ${nullFields.size}: ${dashboardFields.map { it.value }}")
             if (sinceLastFetchTime >= 2500) {
-                //Timber.i("Dashboard loading re-fetching with cache")
                 fetchDataStoreFields(SendType.CACHED)
                 sinceLastFetchTime = 0
             }
@@ -125,30 +176,28 @@ fun Dashboard(
     }
 
     fun refresh() = refreshScope.launch {
-        if (!Prefs(context).serviceEnabled()) return@launch
+        if (!Prefs(context).serviceEnabled() || pumpConnected.value != true) return@launch
         Timber.i("reloading Dashboard with force")
         refreshing = true
-
-        dashboardFields.forEach { field -> field.value = null }
+        val answered = async { awaitRewritten(dashboardFields) }
         fetchDataStoreFields(SendType.BUST_CACHE)
+        answered.await()
+        refreshing = false
     }
 
-    val state = rememberPullRefreshState(refreshing, ::refresh)
-
     LifecycleStateObserver(lifecycleOwner = LocalLifecycleOwner.current, onStop = {
-        refreshScope.cancel()
+        // Only what is running now. Cancelling the scope itself would leave refreshing dead for good.
+        refreshScope.coroutineContext.cancelChildren()
+        refreshing = false
     }) {
         Timber.i("reloading Dashboard from onStart lifecyclestate")
         fetchDataStoreFields(SendType.STANDARD)
+        waitForLoaded()
     }
 
     LaunchedEffect(intervalOf(60)) {
         Timber.i("reloading Dashboard from interval")
         fetchDataStoreFields(SendType.STANDARD)
-    }
-
-    LaunchedEffect(refreshing) {
-        waitForLoaded()
     }
 
     LaunchedEffect(pumpConnected.value) {
@@ -157,98 +206,170 @@ fun Dashboard(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullRefresh(state)
+    val pumpLastConnectionTimestamp = ds.pumpLastConnectionTimestamp.observeAsState()
+    LaunchedEffect(pumpLastConnectionTimestamp.value) {
+        Timber.d("pumpLastConnectionTimestamp effect: ${pumpLastConnectionTimestamp.value}")
+        if (pumpConnected.value == true) {
+            sendPumpCommands(SendType.CACHED, dashboardCommands)
+        }
+    }
+
+    CxRefreshBox(
+        refreshing = refreshing && connected,
+        onRefresh = { refresh() },
+        topInset = innerPadding.calculateTopPadding(),
     ) {
-        PullRefreshIndicator(
-            refreshing, state,
-            Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(10f)
-        )
         LazyColumn(
-            contentPadding = innerPadding,
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            content = {
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 4.dp,
+                bottom = innerPadding.calculateBottomPadding() + 20.dp,
+            ),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item { HomeNotices(sendMessage, openAlerts, openPump, isPicture = chartPreview != null) }
+
+            item {
+                val now = rememberGlucoseNow()
+                val iob by ds.iobUnits.observeAsState()
+                GlucoseHero(now, iob, connected, Modifier.padding(horizontal = CxSpace.Screen + 4.dp))
+            }
+
+            item { HomeChart(historyLogViewModel, chartPreview) }
+
+            item {
+                HomeTiles(
+                    historyLogViewModel, connected,
+                    Modifier.padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp),
+                    previewReadings = chartPreview?.cgmDataPoints,
+                )
+            }
+
+            historyLogViewModel?.let {
                 item {
-                    val pumpLastConnectionTimestamp = ds.pumpLastConnectionTimestamp.observeAsState()
-
-                    ServiceDisabledMessage(sendMessage = sendMessage)
-                    PumpSetupStageProgress(initialSetup = false)
-                    PumpSetupStageDescription(initialSetup = false, sendMessage = sendMessage)
-
-                    LaunchedEffect(pumpLastConnectionTimestamp.value) {
-                        Timber.d("pumpLastConnectionTimestamp effect: ${pumpLastConnectionTimestamp.value}")
-                        if (pumpConnected.value == true) {
-                            sendPumpCommands(SendType.CACHED, dashboardCommands)
-                        }
-                    }
-                }
-
-                // Pump Status Bar with battery, connection, and cartridge
-                item {
-                    PumpStatusBar(middleContent = {
-                        LastConnectionUpdatedTimestamp()
-                    })
-                }
-
-                item {
-                    val cgmReading = ds.cgmReading.observeAsState()
-                    val cgmDeltaArrow = ds.cgmDeltaArrow.observeAsState()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                    ) {
-                        // Hero card showing current glucose reading
-                        GlucoseHeroCard(
-                            glucoseValue = cgmReading.value,
-                            deltaArrow = cgmDeltaArrow.value,
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
-
-                        // Therapy Metrics Card - IOB, COB
-                        TherapyMetricsCardFromDataStore(
-                            historyLogViewModel = historyLogViewModel,
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
-                    }
-                }
-
-
-                // CGM Chart with Vico - shows glucose, boluses, basal, carbs
-                item {
-                    VicoCgmChartCard(
-                        historyLogViewModel = historyLogViewModel
+                    HistoryLogSyncProgressBar(
+                        historyLogViewModel = it,
+                        modifier = Modifier.padding(start = CxSpace.Screen, end = CxSpace.Screen, top = CxSpace.Cards),
+                        hideWhenComplete = true,
                     )
                 }
-
-                // Active Therapy Card - Basal, Last Bolus, Mode
-                item {
-                    ActiveTherapyCardFromDataStore()
-                }
-
-                // Sensor Info Card - Sensor expiration, Transmitter status
-                item {
-                    SensorInfoCardFromDataStore()
-                }
-
-                // History Log Sync Progress
-                historyLogViewModel?.let {
-                    item {
-                        HistoryLogSyncProgressBar(
-                            historyLogViewModel = it,
-                            replaceWithPaddingWhenComplete = true
-                        )
-                    }
-                }
             }
-        )
+        }
+    }
+}
+
+/** What needs attention before the figures: link off, not connected, insulin stopped, pump alerts. Usually nothing. */
+@Composable
+private fun HomeNotices(
+    sendMessage: (String, ByteArray) -> Unit,
+    openAlerts: () -> Unit,
+    openPump: () -> Unit,
+    /** Time does not pass in a picture, so what appears after a wait is there from the start. */
+    isPicture: Boolean,
+) {
+    val ds = LocalDataStore.current
+    val linkOn = rememberPumpLink() != PumpLink.OFF
+    val basalStatus by ds.basalStatus.observeAsState()
+    val bundle by ds.notificationBundle.observeAsState()
+    val deviceName by ds.setupDeviceName.observeAsState()
+    val isMobi = determinePumpModel(deviceName ?: "") == KnownDeviceModel.MOBI
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = CxSpace.Screen),
+        verticalArrangement = Arrangement.spacedBy(CxSpace.Cards),
+    ) {
+        ServiceDisabledMessage(sendMessage = sendMessage)
+
+        if (linkOn) HomeConnectionHelp(sendMessage, alreadyWaited = if (isPicture) LINK_HELP_AFTER_SECONDS + 1 else 0)
+
+        if (basalStatus == BasalStatus.PUMP_SUSPENDED) {
+            CxBanner(
+                title = "Insulin is stopped",
+                text = if (isMobi) "The pump is not delivering any insulin." else "The pump is not delivering any insulin. Start it again on the pump.",
+                tone = CxTone.DANGER,
+                icon = Icons.Rounded.PauseCircle,
+                onClick = if (isMobi) openPump else null,
+            )
+        }
+
+        val alerts = bundle?.get()?.toList().orEmpty()
+        if (alerts.isNotEmpty()) {
+            CxBanner(
+                title = if (alerts.size == 1) "1 pump alert" else "${alerts.size} pump alerts",
+                text = "Tap to read",
+                tone = CxTone.WARNING,
+                icon = Icons.Rounded.NotificationsActive,
+                onClick = openAlerts,
+            )
+        }
+        Spacer(Modifier.height(0.dp))
+    }
+}
+
+/** Whether Control-IQ is running, and the sleep or exercise mode that changes how it works. */
+@Composable
+private fun ControlIqPills() {
+    val ds = LocalDataStore.current
+    val mode by ds.controlIQMode.observeAsState()
+    val icon by ds.controlIQStatus.observeAsState()
+    val enabled by ds.controlIQEnabled.observeAsState()
+
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (mode) {
+            UserMode.SLEEP -> CxPill("Sleep", tone = CxTone.SLEEP, icon = Icons.Rounded.Bedtime)
+            UserMode.EXERCISE -> CxPill("Exercise", tone = CxTone.EXERCISE, icon = Icons.AutoMirrored.Rounded.DirectionsRun)
+            else -> {}
+        }
+        when {
+            // The pump also hides its icon while insulin is stopped, so "off" is only said when the setting is off.
+            enabled == false -> CxPill("Control-IQ off", icon = Icons.Rounded.AutoMode)
+            mode == UserMode.SLEEP || mode == UserMode.EXERCISE -> {}
+            enabled == true || (icon != null && icon != "CIQ Off") -> CxPill("Control-IQ on", icon = Icons.Rounded.AutoMode)
+        }
+    }
+}
+
+@Composable
+private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, preview: ChartPreviewData?) {
+    val context = LocalContext.current
+    val ds = LocalDataStore.current
+    val prefs = remember(context) { Prefs(context) }
+    var range by remember {
+        mutableStateOf(prefs.dashboardChartTimeRange()?.toTimeRangeOrNull() ?: TimeRange.SIX_HOURS)
+    }
+    val unit = rememberGlucoseNow().unit
+    val data = rememberGlucoseChartData(historyLogViewModel, range, preview)
+    val historyStatus by ds.historyLogStatus.observeAsState()
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ControlIqPills()
+            Spacer(Modifier.weight(1f))
+            CxSegmented(
+                options = TimeRange.values().toList(),
+                selected = range,
+                onSelect = {
+                    range = it
+                    prefs.setDashboardChartTimeRange(it.name)
+                },
+                label = { it.label },
+                compact = true,
+            )
+        }
+        GlucoseChart(data, unit, sidePadding = 6.dp)
+        if (data.readings.none { it.timestamp in data.start..data.end }) {
+            Text(
+                if (historyStatus == null) "The chart fills in once the pump's history has been read."
+                else "No sensor readings in the last ${range.hours} hours.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Cx.colors.textMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
@@ -293,20 +414,3 @@ val dashboardFields = listOf(
     dataStore.cgmDeltaArrow,
     dataStore.notificationBundle
 )
-
-@Preview(showBackground = true)
-@Composable
-internal fun DashboardDefaultPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            Dashboard(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-            )
-        }
-    }
-}

@@ -36,7 +36,6 @@ class ComposePreviewSnapshotTests {
     @Test fun snapshot_LandingSettingsPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.LandingSettingsPreview() }
 
     // Sections
-    @Test fun snapshot_DashboardDefaultPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.DashboardDefaultPreview() }
     @Test fun snapshot_ActionsDefaultPreviewInsulinActive() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.ActionsDefaultPreviewInsulinActive() }
     @Test fun snapshot_ActionsDefaultPreviewInsulinActive_StopMenuOpen() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.ActionsDefaultPreviewInsulinActive_StopMenuOpen() }
     @Test fun snapshot_ActionsDefaultPreviewInsulinSuspended() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.ActionsDefaultPreviewInsulinSuspended() }
@@ -63,23 +62,6 @@ class ComposePreviewSnapshotTests {
     @Test fun snapshot_SoundSettingsActionsPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.SoundSettingsActionsPreview() }
 
     // Cards
-    @Test fun snapshot_GlucoseHeroCardInRangePreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.GlucoseHeroCardInRangePreview() }
-    @Test fun snapshot_GlucoseHeroCardHighPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.GlucoseHeroCardHighPreview() }
-    @Test fun snapshot_GlucoseHeroCardLowPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.GlucoseHeroCardLowPreview() }
-    @Test fun snapshot_GlucoseHeroCardElevatedPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.GlucoseHeroCardElevatedPreview() }
-    @Test fun snapshot_GlucoseHeroCardNullPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.GlucoseHeroCardNullPreview() }
-    @Test fun snapshot_SensorInfoCardPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.SensorInfoCardPreview() }
-    @Test fun snapshot_SensorInfoCardLowPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.SensorInfoCardLowPreview() }
-    @Test fun snapshot_SensorInfoCardUrgentPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.SensorInfoCardUrgentPreview() }
-    @Test fun snapshot_SensorInfoCardEmptyPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.SensorInfoCardEmptyPreview() }
-    @Test fun snapshot_ActiveTherapyCardPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.ActiveTherapyCardPreview() }
-    @Test fun snapshot_ActiveTherapyCardExercisePreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.ActiveTherapyCardExercisePreview() }
-    @Test fun snapshot_ActiveTherapyCardSleepPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.ActiveTherapyCardSleepPreview() }
-    @Test fun snapshot_ActiveTherapyCardEmptyPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.ActiveTherapyCardEmptyPreview() }
-    @Test fun snapshot_PumpStatusCardPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.PumpStatusCardPreview() }
-    @Test fun snapshot_TherapyMetricsCardPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.TherapyMetricsCardPreview() }
-    @Test fun snapshot_TherapyMetricsCardPartialPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.TherapyMetricsCardPartialPreview() }
-    @Test fun snapshot_TherapyMetricsCardEmptyPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cards.TherapyMetricsCardEmptyPreview() }
 
     // Cartridge workflow screens
     @Test fun snapshot_CartridgeActionsMenuScreenPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.CartridgeActionsMenuScreenPreview() }
@@ -97,10 +79,7 @@ class ComposePreviewSnapshotTests {
     @Test fun snapshot_AddSegmentDialogPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.dialogs.AddSegmentDialogPreview() }
 
     // Status components
-    @Test fun snapshot_PumpStatusBarDefaultPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.PumpStatusBarDefaultPreview() }
-    @Test fun snapshot_PumpStatusBarCharging() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.PumpStatusBarCharging() }
     @Test fun snapshot_VersionInfoDefaultPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.VersionInfoDefaultPreview() }
-    @Test fun snapshot_DashboardCgmChartDefaultPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.DashboardCgmChartDefaultPreview() }
 
     // Pump critical-error UI — Layer A (bare PumpSetupStageDescription)
     @Test fun snapshot_PumpCriticalError_SetMtu_BelowThreshold_Preview() = snapshot { com.jwoglom.controlx2.presentation.preview.PumpCriticalError_SetMtu_BelowThreshold_Preview() }
@@ -144,12 +123,6 @@ class ComposePreviewSnapshotTests {
     @Test fun snapshot_Dashboard_Reconnect_ErrorResponse_BadOpcode_Preview() = snapshot { com.jwoglom.controlx2.presentation.preview.Dashboard_Reconnect_ErrorResponse_BadOpcode_Preview() }
 
     // Vico CGM chart variants
-    @Test fun snapshot_VicoCgmChartCardNormalPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.VicoCgmChartCardNormalPreview() }
-    @Test fun snapshot_VicoCgmChartCardHighPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.VicoCgmChartCardHighPreview() }
-    @Test fun snapshot_VicoCgmChartCardLowPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.VicoCgmChartCardLowPreview() }
-    @Test fun snapshot_VicoCgmChartCardSteadyPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.VicoCgmChartCardSteadyPreview() }
-    @Test fun snapshot_VicoCgmChartCardVolatilePreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.VicoCgmChartCardVolatilePreview() }
-    @Test fun snapshot_VicoCgmChartCardWithBolusPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.VicoCgmChartCardWithBolusPreview() }
 
     private fun snapshot(content: @androidx.compose.runtime.Composable () -> Unit) {
         composeTestRule.setContent {

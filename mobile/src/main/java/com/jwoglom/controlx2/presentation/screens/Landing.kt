@@ -1,112 +1,85 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class,
-    ExperimentalMaterialApi::class
-)
-
 package com.jwoglom.controlx2.presentation.screens
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.BottomSheetScaffold
-import androidx.compose.material.BottomSheetValue
-import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Create
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.rememberBottomSheetState
-import androidx.compose.material.rememberBottomSheetScaffoldState
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.jwoglom.pumpx2.pump.messages.Message
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.R
-import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.DataStore
+import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.navigation.BolusInputPrefill
+import com.jwoglom.controlx2.presentation.navigation.SheetLaunchRequest
+import com.jwoglom.controlx2.presentation.navigation.SheetLaunchTarget
+import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
 import com.jwoglom.controlx2.presentation.screens.sections.Actions
 import com.jwoglom.controlx2.presentation.screens.sections.BolusWindow
 import com.jwoglom.controlx2.presentation.screens.sections.CGMActions
 import com.jwoglom.controlx2.presentation.screens.sections.CartridgeActions
 import com.jwoglom.controlx2.presentation.screens.sections.ControlIQSettingsActions
-import com.jwoglom.controlx2.presentation.screens.sections.FeatureFlags
 import com.jwoglom.controlx2.presentation.screens.sections.Dashboard
 import com.jwoglom.controlx2.presentation.screens.sections.Debug
+import com.jwoglom.controlx2.presentation.screens.sections.FeatureFlags
+import com.jwoglom.controlx2.presentation.screens.sections.NightscoutSettings
 import com.jwoglom.controlx2.presentation.screens.sections.Notifications
 import com.jwoglom.controlx2.presentation.screens.sections.ProfileActions
 import com.jwoglom.controlx2.presentation.screens.sections.QuickBolusSettingsActions
 import com.jwoglom.controlx2.presentation.screens.sections.SafetyLimitsActions
 import com.jwoglom.controlx2.presentation.screens.sections.Settings
-import com.jwoglom.controlx2.presentation.screens.sections.TempRateWindow
 import com.jwoglom.controlx2.presentation.screens.sections.SoundSettingsActions
-import com.jwoglom.controlx2.presentation.screens.sections.NightscoutSettings
+import com.jwoglom.controlx2.presentation.screens.sections.TempRateWindow
 import com.jwoglom.controlx2.presentation.screens.sections.XdripSettings
+import com.jwoglom.controlx2.presentation.screens.sections.components.ChartPreviewData
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.glucoseGlow
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
 import com.jwoglom.controlx2.presentation.screens.sections.dashboardCommands
-import com.jwoglom.controlx2.presentation.screens.sections.dashboardFields
 import com.jwoglom.controlx2.presentation.screens.sections.resetBolusDataStoreState
 import com.jwoglom.controlx2.presentation.screens.sections.resetTempRateDataStoreState
-import com.jwoglom.controlx2.presentation.navigation.SheetLaunchRequest
-import com.jwoglom.controlx2.presentation.navigation.SheetLaunchTarget
-import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
-import com.jwoglom.controlx2.presentation.theme.Colors
 import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
+import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.util.SendType
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.jwoglom.pumpx2.pump.messages.Message
+import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
+import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import timber.log.Timber
 import java.time.Instant
 
+/**
+ * The app after setup: four tabs, their pages, and the two things that open on top of everything, a bolus and a temp
+ * rate. Both open full screen and close only on purpose, so a stray swipe can never leave half a bolus behind.
+ */
 @Composable
 fun Landing(
     navController: NavHostController? = null,
@@ -115,619 +88,353 @@ fun Landing(
     sendServiceBolusRequest: (Int, BolusParameters, BolusCalcUnits, BolusCalcDataSnapshotResponse, TimeSinceResetResponse) -> Unit,
     sendServiceBolusCancel: () -> Unit,
     sectionState: LandingSection = LandingSection.DASHBOARD,
-    bottomScaffoldDisplayState: BottomSheetValue = BottomSheetValue.Collapsed,
     _bottomScaffoldState: BottomScaffoldState = BottomScaffoldState.NONE,
     historyLogViewModel: HistoryLogViewModel? = null,
     sheetLaunchRequest: SheetLaunchRequest? = null,
     onSheetLaunchHandled: (Long) -> Unit = {},
+    chartPreview: ChartPreviewData? = null,
 ) {
-    val context = LocalContext.current
     val ds = LocalDataStore.current
-    val coroutineScope = rememberCoroutineScope()
-
     val pumpConnected = ds.pumpConnected.observeAsState()
-    val deviceName = ds.setupDeviceName.observeAsState()
     val notificationBundle = ds.notificationBundle.observeAsState()
-
 
     // Local state owns user-driven tab changes, but must reset when parent route changes.
     var selectedItem by remember(sectionState) { mutableStateOf(sectionState) }
-    val bottomSheetState = rememberBottomSheetState(initialValue = bottomScaffoldDisplayState)
-    val displayBottomScaffold = rememberBottomSheetScaffoldState(
-        bottomSheetState = bottomSheetState
-    )
     // Local state owns in-screen sheet toggles, while parent can still force a new initial sheet.
-    var bottomScaffoldState by remember(_bottomScaffoldState) { mutableStateOf(_bottomScaffoldState) }
+    var sheet by remember(_bottomScaffoldState) { mutableStateOf(_bottomScaffoldState) }
     var bolusPrefill by remember { mutableStateOf<BolusInputPrefill?>(null) }
     var tempRatePrefill by remember { mutableStateOf<TempRateInputPrefill?>(null) }
 
-    LaunchedEffect(bottomScaffoldState) {
-        if (bottomScaffoldState != BottomScaffoldState.BOLUS_WINDOW) {
+    LaunchedEffect(sheet) {
+        Timber.i("Landing: sheet=%s", sheet)
+        if (sheet != BottomScaffoldState.BOLUS_WINDOW) {
             resetBolusDataStoreState(ds)
         }
-        if (bottomScaffoldState != BottomScaffoldState.TEMP_RATE_WINDOW) {
+        if (sheet != BottomScaffoldState.TEMP_RATE_WINDOW) {
             resetTempRateDataStoreState(ds)
         }
     }
 
-    LaunchedEffect(
-        bottomScaffoldState,
-        displayBottomScaffold.bottomSheetState.currentValue,
-        displayBottomScaffold.bottomSheetState.targetValue
-    ) {
-        Timber.i(
-            "Landing: sheet state update current=%s target=%s local=%s expanded=%s",
-            displayBottomScaffold.bottomSheetState.currentValue,
-            displayBottomScaffold.bottomSheetState.targetValue,
-            bottomScaffoldState,
-            displayBottomScaffold.bottomSheetState.isExpanded
-        )
-    }
-
     LaunchedEffect(sheetLaunchRequest?.requestId) {
         val request = sheetLaunchRequest ?: return@LaunchedEffect
-        suspend fun expandSheetWithRetry() {
-            runCatching {
-                displayBottomScaffold.bottomSheetState.expand()
-            }.onFailure {
-                Timber.w(it, "Landing: initial bottom sheet expand failed")
-            }
-            if (!displayBottomScaffold.bottomSheetState.isExpanded) {
-                delay(150)
-                runCatching {
-                    displayBottomScaffold.bottomSheetState.expand()
-                }.onFailure {
-                    Timber.w(it, "Landing: retry bottom sheet expand failed")
-                }
-            }
-        }
-
         Timber.i("Landing: handling sheet launch request id=%s target=%s", request.requestId, request.target)
         when (val target = request.target) {
             is SheetLaunchTarget.Bolus -> {
                 selectedItem = LandingSection.DASHBOARD
                 bolusPrefill = target.prefill
                 tempRatePrefill = null
-                bottomScaffoldState = BottomScaffoldState.BOLUS_WINDOW
-                expandSheetWithRetry()
+                sheet = BottomScaffoldState.BOLUS_WINDOW
             }
             is SheetLaunchTarget.TempRate -> {
                 selectedItem = LandingSection.ACTIONS
                 tempRatePrefill = target.prefill
                 bolusPrefill = null
-                bottomScaffoldState = BottomScaffoldState.TEMP_RATE_WINDOW
-                expandSheetWithRetry()
+                sheet = BottomScaffoldState.TEMP_RATE_WINDOW
             }
         }
-        Timber.i(
-            "Landing: sheet launch handled id=%s expanded=%s state=%s",
-            request.requestId,
-            displayBottomScaffold.bottomSheetState.isExpanded,
-            bottomScaffoldState
-        )
         onSheetLaunchHandled(request.requestId)
     }
 
-    fun showBottomScaffold(): Boolean {
-        return displayBottomScaffold.bottomSheetState.isExpanded ||
-            _bottomScaffoldState != BottomScaffoldState.NONE
+    // Back goes up one level, and from another tab to the home page, before it leaves the app.
+    BackHandler(enabled = sheet == BottomScaffoldState.NONE && selectedItem != LandingSection.DASHBOARD) {
+        selectedItem = selectedItem.parent
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    if (pumpConnected.value != true) {
-                        Icon(
-                            imageVector = Icons.Filled.Warning,
-                            contentDescription = "Disconnected",
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Text(
-                            when {
-                                Prefs(context).serviceEnabled() -> "Disconnected, reconnecting..."
-                                else -> "Service disabled"
-                             },
-                            modifier = Modifier.padding(start = 36.dp)
-                        )
-                    } else {
-                        Icon(
-                            painterResource(R.drawable.pump),
-                            tint = Color.Unspecified,
-                            contentDescription = "Pump icon",
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Text(
-                            "${deviceName.value}",
-                            modifier = Modifier.padding(start = 36.dp)
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        dashboardFields.forEach { it.value = null }
-                        sendPumpCommands(SendType.BUST_CACHE, dashboardCommands)
-                    }) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh"
-                        )
-                    }
-                },
-                colors = if (isSystemInDarkTheme()) TopAppBarDefaults.topAppBarColors()
-                else TopAppBarDefaults.topAppBarColors(containerColor = Colors.primary),
-            )
-        },
-        content = { innerPadding ->
-            BottomSheetScaffold(
-                scaffoldState = displayBottomScaffold,
-                sheetContent = {
-                    LazyColumn(
-                        contentPadding = PaddingValues(all = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.7F),
-                        content = {
-                            item {
-                                // Fix for Android Studio preview which renders the scaffold at the
-                                // top of the screen instead of half-way.
-                                if (bottomScaffoldDisplayState == BottomSheetValue.Expanded) {
-                                    Spacer(Modifier.size(100.dp))
-                                }
-                                if (bottomScaffoldState == BottomScaffoldState.BOLUS_WINDOW) {
-                                    BolusWindow(
-                                        sendPumpCommands = sendPumpCommands,
-                                        sendServiceBolusRequest = sendServiceBolusRequest,
-                                        sendServiceBolusCancel = sendServiceBolusCancel,
-                                        prefill = bolusPrefill,
-                                        onPrefillConsumed = { bolusPrefill = null },
-                                        closeWindow = {
-                                            coroutineScope.launch {
-                                                displayBottomScaffold.bottomSheetState.collapse()
-                                                resetBolusDataStoreState(ds)
-                                                bottomScaffoldState = BottomScaffoldState.NONE
-                                            }
-                                        }
-                                    )
-                                }
-                                if (bottomScaffoldState == BottomScaffoldState.TEMP_RATE_WINDOW) {
-                                    TempRateWindow(
-                                        sendPumpCommands = sendPumpCommands,
-                                        prefill = tempRatePrefill,
-                                        onPrefillConsumed = { tempRatePrefill = null },
-                                        closeWindow = {
-                                            coroutineScope.launch {
-                                                displayBottomScaffold.bottomSheetState.collapse()
-                                                bottomScaffoldState = BottomScaffoldState.NONE
-                                                resetTempRateDataStoreState(ds)
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                            item {
-                                Spacer(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(64.dp)
-                                )
-                            }
-                        }
+    val glow = if (selectedItem == LandingSection.DASHBOARD) glucoseGlow(rememberGlucoseNow(), pumpConnected.value == true) else null
+    val glowStrength = if (Cx.colors.isDark) 0.17f else 0.13f
+
+    Box(Modifier.fillMaxSize().background(Cx.colors.background)) {
+        Scaffold(
+            modifier = Modifier.drawBehind {
+                // The home page takes a breath of colour from the glucose, so its state is felt before it is read.
+                if (glow != null) {
+                    val height = 330.dp.toPx()
+                    drawRect(
+                        Brush.verticalGradient(listOf(glow.copy(alpha = glowStrength), glow.copy(alpha = 0f)), startY = 0f, endY = height),
+                        size = Size(size.width, height),
                     )
-                },
-                sheetPeekHeight = 0.dp,
-                sheetBackgroundColor = MaterialTheme.colorScheme.surface,
-                sheetContentColor = MaterialTheme.colorScheme.onSurface,
-                backgroundColor = MaterialTheme.colorScheme.background,
-            ) {
-                Box(Modifier.fillMaxHeight()) {
-                    when (selectedItem) {
-                        LandingSection.DASHBOARD -> {
-                            Dashboard(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                historyLogViewModel = historyLogViewModel,
-                            )
-                        }
+                }
+            },
+            containerColor = Color.Transparent,
+            contentColor = Cx.colors.text,
+            topBar = {
+                when {
+                    selectedItem == LandingSection.DASHBOARD -> PumpHeader(onRefresh = {
+                        // The old figures stay up until the pump has answered.
+                        sendPumpCommands(SendType.BUST_CACHE, dashboardCommands)
+                    })
+                    selectedItem.showInNav -> TabHeader(selectedItem.label)
+                    // Pages inside a tab bring their own title line with a way back.
+                    else -> {}
+                }
+            },
+            bottomBar = {
+                LandingBottomBar(
+                    selected = selectedItem,
+                    alertCount = notificationBundle.value?.get()?.count() ?: 0,
+                    onSelect = { selectedItem = it },
+                    onBolus = {
+                        bolusPrefill = null
+                        sheet = BottomScaffoldState.BOLUS_WINDOW
+                    },
+                )
+            },
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize()) {
+                when (selectedItem) {
+                    LandingSection.DASHBOARD -> {
+                        Dashboard(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            historyLogViewModel = historyLogViewModel,
+                            openAlerts = { selectedItem = LandingSection.NOTIFICATIONS },
+                            openPump = { selectedItem = LandingSection.ACTIONS },
+                            chartPreview = chartPreview,
+                        )
+                    }
 
-                        LandingSection.NOTIFICATIONS -> {
-                            Notifications(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                historyLogViewModel = historyLogViewModel,
-                            )
-                        }
+                    LandingSection.NOTIFICATIONS -> {
+                        Notifications(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            historyLogViewModel = historyLogViewModel,
+                        )
+                    }
 
-                        LandingSection.ACTIONS -> {
-                            Actions(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                historyLogViewModel = historyLogViewModel,
-                                openTempRateWindow = {
-                                    coroutineScope.launch {
-                                        tempRatePrefill = null
-                                        bottomScaffoldState = BottomScaffoldState.TEMP_RATE_WINDOW
-                                        displayBottomScaffold.bottomSheetState.expand()
-                                    }
-                                },
-                                navigateToSection = { section -> selectedItem = section }
-                            )
-                        }
+                    LandingSection.ACTIONS -> {
+                        Actions(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            historyLogViewModel = historyLogViewModel,
+                            openTempRateWindow = {
+                                tempRatePrefill = null
+                                sheet = BottomScaffoldState.TEMP_RATE_WINDOW
+                            },
+                            navigateToSection = { section -> selectedItem = section }
+                        )
+                    }
 
-                        LandingSection.CGM_ACTIONS -> {
-                            CGMActions(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                historyLogViewModel = historyLogViewModel,
-                                navigateBack = {
-                                    selectedItem = LandingSection.ACTIONS
-                                },
-                            )
-                        }
+                    LandingSection.CGM_ACTIONS -> {
+                        CGMActions(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            historyLogViewModel = historyLogViewModel,
+                            navigateBack = {
+                                selectedItem = LandingSection.ACTIONS
+                            },
+                        )
+                    }
 
-                        LandingSection.CARTRIDGE_ACTIONS -> {
-                            CartridgeActions(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                historyLogViewModel = historyLogViewModel,
-                                navigateBack = {
-                                    selectedItem = LandingSection.ACTIONS
-                                },
-                            )
-                        }
+                    LandingSection.CARTRIDGE_ACTIONS -> {
+                        CartridgeActions(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            historyLogViewModel = historyLogViewModel,
+                            navigateBack = {
+                                selectedItem = LandingSection.ACTIONS
+                            },
+                        )
+                    }
 
-                        LandingSection.PROFILE_ACTIONS -> {
-                            ProfileActions(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                historyLogViewModel = historyLogViewModel,
-                                navigateBack = {
-                                    selectedItem = LandingSection.ACTIONS
-                                },
-                            )
-                        }
-                        LandingSection.SOUND_SETTINGS_ACTIONS -> {
-                            SoundSettingsActions(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                navigateBack = {
-                                    selectedItem = LandingSection.ACTIONS
-                                },
-                            )
-                        }
-                        LandingSection.QUICK_BOLUS_SETTINGS_ACTIONS -> {
-                            QuickBolusSettingsActions(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                navigateBack = {
-                                    selectedItem = LandingSection.ACTIONS
-                                },
-                            )
-                        }
-                        LandingSection.CONTROLIQ_SETTINGS_ACTIONS -> {
-                            ControlIQSettingsActions(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                navigateBack = {
-                                    selectedItem = LandingSection.ACTIONS
-                                },
-                            )
-                        }
-                        LandingSection.SAFETY_LIMITS_ACTIONS -> {
-                            SafetyLimitsActions(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                navigateBack = {
-                                    selectedItem = LandingSection.ACTIONS
-                                },
-                            )
-                        }
-                        LandingSection.DEBUG -> {
-                            Debug(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                historyLogViewModel = historyLogViewModel,
-                                navigateToFeatureFlags = {
-                                    selectedItem = LandingSection.FEATURE_FLAGS
-                                },
-                                navigateBack = { selectedItem = LandingSection.SETTINGS },
-                            )
-                        }
-                        LandingSection.FEATURE_FLAGS -> {
-                            FeatureFlags(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                navigateBack = {
-                                    selectedItem = LandingSection.DEBUG
-                                },
-                            )
-                        }
-                        LandingSection.SETTINGS -> {
-                            Settings(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                sendPumpCommands = sendPumpCommands,
-                                navigateToDebugOptions = {
-                                    selectedItem = LandingSection.DEBUG
-                                },
-                                navigateToNightscoutSettings = {
-                                    selectedItem = LandingSection.NIGHTSCOUT_SETTINGS
-                                },
-                                navigateToXdripSettings = {
-                                    selectedItem = LandingSection.XDRIP_SETTINGS
-                                }
-                            )
-                        }
-                        LandingSection.NIGHTSCOUT_SETTINGS -> {
-                            NightscoutSettings(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                pumpSid = ds.pumpSid.observeAsState().value ?: 0,
-                                navigateBack = { selectedItem = LandingSection.SETTINGS }
-                            )
-                        }
-                        LandingSection.XDRIP_SETTINGS -> {
-                            XdripSettings(
-                                innerPadding = innerPadding,
-                                navController = navController,
-                                sendMessage = sendMessage,
-                                navigateBack = { selectedItem = LandingSection.SETTINGS }
-                            )
-                        }
+                    LandingSection.PROFILE_ACTIONS -> {
+                        ProfileActions(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            historyLogViewModel = historyLogViewModel,
+                            navigateBack = {
+                                selectedItem = LandingSection.ACTIONS
+                            },
+                        )
+                    }
+                    LandingSection.SOUND_SETTINGS_ACTIONS -> {
+                        SoundSettingsActions(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            navigateBack = {
+                                selectedItem = LandingSection.ACTIONS
+                            },
+                        )
+                    }
+                    LandingSection.QUICK_BOLUS_SETTINGS_ACTIONS -> {
+                        QuickBolusSettingsActions(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            navigateBack = {
+                                selectedItem = LandingSection.ACTIONS
+                            },
+                        )
+                    }
+                    LandingSection.CONTROLIQ_SETTINGS_ACTIONS -> {
+                        ControlIQSettingsActions(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            navigateBack = {
+                                selectedItem = LandingSection.ACTIONS
+                            },
+                        )
+                    }
+                    LandingSection.SAFETY_LIMITS_ACTIONS -> {
+                        SafetyLimitsActions(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            navigateBack = {
+                                selectedItem = LandingSection.ACTIONS
+                            },
+                        )
+                    }
+                    LandingSection.DEBUG -> {
+                        Debug(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            historyLogViewModel = historyLogViewModel,
+                            navigateToFeatureFlags = {
+                                selectedItem = LandingSection.FEATURE_FLAGS
+                            },
+                            navigateBack = { selectedItem = LandingSection.SETTINGS },
+                        )
+                    }
+                    LandingSection.FEATURE_FLAGS -> {
+                        FeatureFlags(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            navigateBack = {
+                                selectedItem = LandingSection.DEBUG
+                            },
+                        )
+                    }
+                    LandingSection.SETTINGS -> {
+                        Settings(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            sendPumpCommands = sendPumpCommands,
+                            navigateToDebugOptions = {
+                                selectedItem = LandingSection.DEBUG
+                            },
+                            navigateToNightscoutSettings = {
+                                selectedItem = LandingSection.NIGHTSCOUT_SETTINGS
+                            },
+                            navigateToXdripSettings = {
+                                selectedItem = LandingSection.XDRIP_SETTINGS
+                            }
+                        )
+                    }
+                    LandingSection.NIGHTSCOUT_SETTINGS -> {
+                        NightscoutSettings(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            pumpSid = ds.pumpSid.observeAsState().value ?: 0,
+                            navigateBack = { selectedItem = LandingSection.SETTINGS }
+                        )
+                    }
+                    LandingSection.XDRIP_SETTINGS -> {
+                        XdripSettings(
+                            innerPadding = innerPadding,
+                            navController = navController,
+                            sendMessage = sendMessage,
+                            navigateBack = { selectedItem = LandingSection.SETTINGS }
+                        )
                     }
                 }
             }
-        },
-        floatingActionButton = {
-            when (selectedItem) {
-                LandingSection.DASHBOARD ->
-                        ExtendedFloatingActionButton(
-                            onClick = {
-                                coroutineScope.launch {
-                                    if (displayBottomScaffold.bottomSheetState.isCollapsed) {
-                                        bolusPrefill = null
-                                        bottomScaffoldState = BottomScaffoldState.BOLUS_WINDOW
-                                        displayBottomScaffold.bottomSheetState.expand()
+        }
 
-                                    } else {
-                                        displayBottomScaffold.bottomSheetState.collapse()
-                                        bottomScaffoldState = BottomScaffoldState.NONE
-                                    }
-                                }
-                            },
-                            icon = {
-                                if (!showBottomScaffold() || bottomScaffoldState != BottomScaffoldState.BOLUS_WINDOW) {
-                                    Image(
-                                        if (isSystemInDarkTheme()) painterResource(R.drawable.bolus_icon)
-                                        else painterResource(R.drawable.bolus_icon_secondary),
-                                        "Bolus icon",
-                                        Modifier.size(24.dp)
-                                    )
-                                } else {
-                                    Image(
-                                        if (isSystemInDarkTheme()) painterResource(R.drawable.bolus_x)
-                                        else painterResource(R.drawable.bolus_x_secondary),
-                                        "Cancel bolus icon",
-                                        Modifier.size(24.dp)
-                                    )
-                                }
-                            },
-                            text = {
-                                Text(
-                                    if (!showBottomScaffold() || bottomScaffoldState != BottomScaffoldState.BOLUS_WINDOW) "Bolus" else "Cancel",
-                                    color = if (isSystemInDarkTheme()) Colors.primary
-                                    else Colors.onPrimary
-                                )
-                            }
-                        )
-                else -> {}
-            }
-        },
-        bottomBar = {
-            NavigationBar {
-                LandingSection.values()
-                    .filter { item -> item.showInNav }
-                    .forEach { item ->
-                        NavigationBarItem(
-                            icon = {
-                                BadgedBox(
-                                    badge = {
-                                        notificationBundle.value?.get()?.count()?.let { count ->
-                                            if (item.label == LandingSection.NOTIFICATIONS.label && count > 0) {
-                                                Badge(
-                                                    containerColor = Color.Red,
-                                                    contentColor = Color.White
-                                                ) {
-                                                    Text("$count")
-                                                }
-                                            }
-                                        }
-                                    },
-                                    content = {
-                                        Icon(item.icon, contentDescription = item.label)
-                                    }
-                                )
-                           },
-                            label = { Text(item.label) },
-                            selected = selectedItem.label == item.label,
-                            onClick = { selectedItem = item }
-                        )
-                    }
+        AnimatedContent(
+            targetState = sheet,
+            transitionSpec = {
+                (slideInVertically(tween(260)) { it / 6 } + fadeIn(tween(200))) togetherWith
+                    (slideOutVertically(tween(200)) { it / 6 } + fadeOut(tween(160)))
+            },
+            label = "sheet",
+        ) { shown ->
+            when (shown) {
+                BottomScaffoldState.NONE -> {}
+                BottomScaffoldState.BOLUS_WINDOW -> BolusWindow(
+                    sendPumpCommands = sendPumpCommands,
+                    sendServiceBolusRequest = sendServiceBolusRequest,
+                    sendServiceBolusCancel = sendServiceBolusCancel,
+                    prefill = bolusPrefill,
+                    onPrefillConsumed = { bolusPrefill = null },
+                    closeWindow = {
+                        resetBolusDataStoreState(ds)
+                        sheet = BottomScaffoldState.NONE
+                    },
+                )
+                BottomScaffoldState.TEMP_RATE_WINDOW -> TempRateWindow(
+                    sendPumpCommands = sendPumpCommands,
+                    prefill = tempRatePrefill,
+                    onPrefillConsumed = { tempRatePrefill = null },
+                    closeWindow = {
+                        sheet = BottomScaffoldState.NONE
+                        resetTempRateDataStoreState(ds)
+                    },
+                )
             }
         }
-    )
+    }
 }
 
-// HACK: subpages should have the same label as an item appearing in the nav
-// so that item appears as selected when it is navigated to within the app
+/** The four tabs, and the pages inside them. */
 enum class LandingSection(val label: String, val icon: ImageVector, val showInNav: Boolean) {
-    DASHBOARD("Dashboard", Icons.Filled.Info, true),
+    DASHBOARD("Home", Icons.Rounded.Home, true),
 
-    NOTIFICATIONS("Notifications", Icons.Filled.Notifications, true),
+    NOTIFICATIONS("Alerts", Icons.Rounded.Notifications, true),
 
-    ACTIONS("Actions", Icons.Filled.Create, true),
-    CGM_ACTIONS("Actions", Icons.Filled.Create, false),
-    CARTRIDGE_ACTIONS("Actions", Icons.Filled.Create, false),
-    PROFILE_ACTIONS("Profiles", Icons.Filled.Create, false),
-    SOUND_SETTINGS_ACTIONS("Profiles", Icons.Filled.Create, false),
-    QUICK_BOLUS_SETTINGS_ACTIONS("Actions", Icons.Filled.Create, false),
-    CONTROLIQ_SETTINGS_ACTIONS("Actions", Icons.Filled.Create, false),
-    SAFETY_LIMITS_ACTIONS("Actions", Icons.Filled.Create, false),
+    ACTIONS("Pump", CxIcons.Pump, true),
+    CGM_ACTIONS("Pump", CxIcons.Pump, false),
+    CARTRIDGE_ACTIONS("Pump", CxIcons.Pump, false),
+    PROFILE_ACTIONS("Pump", CxIcons.Pump, false),
+    SOUND_SETTINGS_ACTIONS("Pump", CxIcons.Pump, false),
+    QUICK_BOLUS_SETTINGS_ACTIONS("Pump", CxIcons.Pump, false),
+    CONTROLIQ_SETTINGS_ACTIONS("Pump", CxIcons.Pump, false),
+    SAFETY_LIMITS_ACTIONS("Pump", CxIcons.Pump, false),
 
-    SETTINGS("Settings", Icons.Filled.Settings, true),
-    DEBUG("Settings", Icons.Filled.Settings, false),
-    NIGHTSCOUT_SETTINGS("Settings", Icons.Filled.Settings, false),
-    XDRIP_SETTINGS("Settings", Icons.Filled.Settings, false),
-    FEATURE_FLAGS("Settings", Icons.Filled.Settings, false),
+    SETTINGS("Settings", Icons.Rounded.Settings, true),
+    DEBUG("Settings", Icons.Rounded.Settings, false),
+    NIGHTSCOUT_SETTINGS("Settings", Icons.Rounded.Settings, false),
+    XDRIP_SETTINGS("Settings", Icons.Rounded.Settings, false),
+    FEATURE_FLAGS("Settings", Icons.Rounded.Settings, false),
     ;
+
+    /** The page one level up. */
+    val parent: LandingSection
+        get() = when (this) {
+            CGM_ACTIONS, CARTRIDGE_ACTIONS, PROFILE_ACTIONS, SOUND_SETTINGS_ACTIONS, QUICK_BOLUS_SETTINGS_ACTIONS,
+            CONTROLIQ_SETTINGS_ACTIONS, SAFETY_LIMITS_ACTIONS -> ACTIONS
+            DEBUG, NIGHTSCOUT_SETTINGS, XDRIP_SETTINGS -> SETTINGS
+            FEATURE_FLAGS -> DEBUG
+            DASHBOARD, NOTIFICATIONS, ACTIONS, SETTINGS -> DASHBOARD
+        }
+
+    /** The tab this page belongs to. */
+    val tab: LandingSection
+        get() = if (showInNav) this else parent.tab
 }
 
 enum class BottomScaffoldState {
     NONE,
     BOLUS_WINDOW,
     TEMP_RATE_WINDOW
-}
-
-fun setUpPreviewState(ds: DataStore) {
-    ds.setupDeviceName.value = "tslim X2 ***789"
-    ds.setupDeviceModel.value = "X2"
-    ds.pumpConnected.value = true
-    ds.pumpLastConnectionTimestamp.value = Instant.now().minusSeconds(120)
-    ds.cgmReading.value = 123
-    ds.cgmDeltaArrow.value = "⬈"
-    ds.batteryPercent.value = 50
-    ds.iobUnits.value = 0.5
-    ds.cartridgeRemainingUnits.value = 100
-    ds.basalStatus.value = BasalStatus.ON
-    ds.controlIQMode.value = UserMode.EXERCISE
-    // Clear any leftover error state from an earlier preview in the same JVM run.
-    // The DataStore is a module-level singleton; without this reset, an error-state
-    // preview can leak its tiered card into subsequent happy-path previews.
-    ds.pumpCriticalError.value = null
-}
-
-@Preview(showBackground = true)
-@Composable
-internal fun LandingDefaultPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            Landing(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-                sendServiceBolusRequest = { _, _, _, _, _ -> },
-                sendServiceBolusCancel = {},
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun BolusPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            Landing(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-                sendServiceBolusRequest = { _, _, _, _, _ -> },
-                sendServiceBolusCancel = {},
-                bottomScaffoldDisplayState = BottomSheetValue.Expanded,
-                _bottomScaffoldState = BottomScaffoldState.BOLUS_WINDOW
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun TempRatePreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            Landing(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-                sendServiceBolusRequest = { _, _, _, _, _ -> },
-                sendServiceBolusCancel = {},
-                bottomScaffoldDisplayState = BottomSheetValue.Expanded,
-                _bottomScaffoldState = BottomScaffoldState.TEMP_RATE_WINDOW,
-                sectionState = LandingSection.ACTIONS,
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-internal fun LandingDebugPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            Landing(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-                sendServiceBolusRequest = { _, _, _, _, _ -> },
-                sendServiceBolusCancel = {},
-                sectionState = LandingSection.DEBUG,
-            )
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-internal fun LandingSettingsPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            Landing(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-                sendServiceBolusRequest = { _, _, _, _, _ -> },
-                sendServiceBolusCancel = {},
-                sectionState = LandingSection.SETTINGS,
-            )
-        }
-    }
 }

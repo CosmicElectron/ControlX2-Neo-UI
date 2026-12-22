@@ -18,7 +18,7 @@ import java.time.ZoneOffset
 import java.util.Locale
 import java.util.TimeZone
 
-class VicoCgmChartTest {
+class ChartHistoryTest {
     @Before
     fun clearHistoryLogCache() {
         itemLruCache.evictAll()
@@ -82,37 +82,6 @@ class VicoCgmChartTest {
     }
 
     @Test
-    fun formatChartTimestamp_formatsUnixEpochSecondsDirectly() {
-        val formatter = SimpleDateFormat("h:mm a", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-
-        assertEquals("10:13 PM", formatChartTimestamp(1_700_000_000L, formatter))
-    }
-
-    @Test
-    fun snapTimestampToBucket_roundsToNearestBucket() {
-        assertEquals(
-            1_000_000_300L,
-            snapTimestampToBucket(
-                timestampSeconds = 1_000_000_389L,
-                startTimeSeconds = 1_000_000_000L,
-                bucketSeconds = 300L,
-                bucketCount = 13
-            )
-        )
-        assertEquals(
-            1_000_000_600L,
-            snapTimestampToBucket(
-                timestampSeconds = 1_000_000_451L,
-                startTimeSeconds = 1_000_000_000L,
-                bucketSeconds = 300L,
-                bucketCount = 13
-            )
-        )
-    }
-
-    @Test
     fun toBasalDataPoint_usesBaseRateWhenResumeLikeEventHasZeroCommandRate() {
         val event = BasalRateChangeHistoryLog(
             1_000_000L,
@@ -128,30 +97,6 @@ class VicoCgmChartTest {
 
         assertEquals(0.85f, point?.rate)
         assertFalse(point?.isTemp ?: true)
-    }
-
-    @Test
-    fun activeBasalAtTimestamp_returnsMostRecentEarlierBasalRate() {
-        val basalPoints = listOf(
-            BasalDataPoint(timestamp = 1_000L, rate = 1.2f, isTemp = false, duration = null),
-            BasalDataPoint(timestamp = 1_200L, rate = 1.4f, isTemp = false, duration = null)
-        )
-
-        val point = activeBasalAtTimestamp(basalPoints, 1_100L)
-
-        assertEquals(1.2f, point?.rate)
-    }
-
-    @Test
-    fun activeBasalAtTimestamp_fallsBackToEarliestKnownBasalBeforeFirstPoint() {
-        val basalPoints = listOf(
-            BasalDataPoint(timestamp = 1_200L, rate = 1.4f, isTemp = false, duration = null),
-            BasalDataPoint(timestamp = 1_400L, rate = 1.6f, isTemp = false, duration = null)
-        )
-
-        val point = activeBasalAtTimestamp(basalPoints, 1_000L)
-
-        assertNull(point)
     }
 
     @Test
@@ -196,20 +141,5 @@ class VicoCgmChartTest {
         assertEquals(1_400L, intervals[2].startTimestamp)
         assertEquals(1_600L, intervals[2].endTimestamp)
         assertEquals(1.6f, intervals[2].rate)
-    }
-
-    @Test
-    fun hoverTimestampForPosition_snapsToSharedBucketGrid() {
-        assertEquals(
-            1_000_000_300L,
-            hoverTimestampForPosition(
-                x = 50f,
-                width = 100f,
-                startTimeSeconds = 1_000_000_000L,
-                currentTimeSeconds = 1_000_000_600L,
-                bucketSeconds = 300L,
-                bucketCount = 3
-            )
-        )
     }
 }

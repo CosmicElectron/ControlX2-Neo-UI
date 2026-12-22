@@ -99,7 +99,9 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BasalLimitSetting
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQSleepScheduleResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
+import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryAbstractResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.GetSavedG7PairingCodeResponse
@@ -874,6 +876,7 @@ class MainActivity : ComponentActivity() {
         when (message) {
             is CurrentBatteryAbstractResponse -> {
                 dataStore.batteryPercent.value = message.batteryPercent
+                dataStore.batteryCharging.value = (message as? CurrentBatteryV2Response)?.isCharging == true
             }
             is ControlIQIOBResponse -> {
                 dataStore.iobUnits.value = InsulinUnit.from1000To1(message.pumpDisplayedIOB)
@@ -919,6 +922,7 @@ class MainActivity : ComponentActivity() {
                 else
                     null
                 dataStore.lastBolusStatusResponse.value = message
+                dataStore.lastBolus.value = message
             }
             is HomeScreenMirrorResponse -> {
                 dataStore.controlIQStatus.value = when (message.apControlStateIcon) {
@@ -973,6 +977,9 @@ class MainActivity : ComponentActivity() {
                     CGMStatusResponse.SessionState.SESSION_STOP_PENDING -> CGMSessionState.STOPPING
                     else -> null
                 }
+                dataStore.cgmSensorStarted.value = message.sensorStartedTimestamp.takeIf { it > 0 }?.let {
+                    pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
+                }
                 dataStore.cgmSessionExpireRelative.value = when (message.sessionState) {
                     CGMStatusResponse.SessionState.SESSION_ACTIVE -> shortTimeAgo(
                             pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
@@ -995,6 +1002,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
             is CurrentEGVGuiDataResponse -> {
+                dataStore.cgmReadingTime.value = message.bgReadingTimestampSeconds.takeIf { it > 0 }?.let {
+                    pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(it))
+                }
+                dataStore.cgmReadingStatus.value = message.egvStatus
                 dataStore.cgmReading.value = message.cgmReading
                 dataStore.cgmDelta.value = message.trendRate
             }

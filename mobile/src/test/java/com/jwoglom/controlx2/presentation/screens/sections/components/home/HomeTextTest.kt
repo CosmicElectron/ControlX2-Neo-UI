@@ -1,0 +1,127 @@
+package com.jwoglom.controlx2.presentation.screens.sections.components.home
+
+import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.shared.design.GlucoseReading
+import com.jwoglom.controlx2.shared.design.GlucoseTrend
+import com.jwoglom.controlx2.shared.enums.BasalStatus
+import com.jwoglom.controlx2.shared.enums.CGMSessionState
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
+import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
+import com.jwoglom.controlx2.pump.Severity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Duration
+import java.time.Instant
+
+/** What the home page says. A wrong word here is as bad as a wrong number. */
+class HomeTextTest {
+    private val now = Instant.parse("2026-12-22T04:00:00Z")
+
+    private fun glucose(
+        mgdl: Int?, status: EGVStatus? = EGVStatus.VALID, icon: String? = "IN_RANGE", arrow: String? = "▶",
+        at: Instant? = now.minusSeconds(60), text: String? = "", session: CGMSessionState? = CGMSessionState.ACTIVE,
+    ) = glucoseNow(mgdl, status, icon, arrow, at, GlucoseUnit.MMOL, text, session)
+
+    @Test
+    fun aNumberIsShownEvenWhileThePumpShowsItsLowIcon() {
+        val g = glucose(62, icon = "LOW")
+        assertEquals(GlucoseReading.Value(62), g.reading)
+        assertEquals("3.4", g.reading.text(g.unit))
+    }
+
+    @Test
+    fun belowTheSensorsScaleSaysLowNotNothing() {
+        assertEquals(GlucoseReading.BelowScale, glucose(0, status = EGVStatus.LOW).reading)
+        assertEquals(GlucoseReading.BelowScale, glucose(39, status = EGVStatus.LOW).reading)
+        assertEquals(GlucoseReading.BelowScale, glucose(0, status = EGVStatus.UNAVAILABLE, icon = "LOW").reading)
+        assertNull(glucose(0, status = EGVStatus.LOW).note)
+    }
+
+    @Test
+    fun withoutANumberItSaysWhy() {
+        assertEquals("No sensor running", glucose(0, EGVStatus.UNAVAILABLE, session = CGMSessionState.STOPPED).note)
+        assertEquals("Sensor failed", glucose(0, EGVStatus.UNAVAILABLE, text = "Sensor Failed").note)
+        assertEquals("No sensor reading", glucose(0, EGVStatus.UNAVAILABLE, text = "---").note)
+        // a number the pump itself does not trust is not shown
+        assertEquals(GlucoseReading.None, glucose(130, EGVStatus.INVALID).reading)
+        // and an arrow without a number means nothing
+        assertNull(glucose(0, EGVStatus.UNAVAILABLE, arrow = "▲▲").trend)
+    }
+
+    @Test
+    fun anOldReadingIsKnownToBeOld() {
+        assertFalse(glucose(130, at = now.minusSeconds(9 * 60)).isStale(now))
+        assertTrue(glucose(130, at = now.minusSeconds(12 * 60)).isStale(now))
+        assertEquals(GlucoseTrend.STEADY, glucose(130).trend)
+    }
+
+    @Test
+    fun aStoppedPumpIsNotJustAZeroRate() {
+        assertEquals(TileText("0.00", "u/h", "Insulin stopped", CxTone.DANGER), basalText("0.00u", BasalStatus.PUMP_SUSPENDED))
+        assertEquals("Lowered by Control-IQ", basalText("0.00u", BasalStatus.CONTROLIQ_REDUCED).note)
+        assertEquals("--", basalText(null, null).value)
+    }
+
+    @Test
+    fun theReservoirIsMeasuredAgainstTheRightCartridge() {
+        assertEquals(300, cartridgeSize(KnownDeviceModel.TSLIM_X2))
+        assertEquals(200, cartridgeSize(KnownDeviceModel.MOBI))
+        assertEquals("Empty", reservoirText(0, false).value)
+        assertEquals(CxTone.DANGER, reservoirText(0, false).tone)
+        assertEquals("180+", reservoirText(180, true).value)
+        assertEquals(CxTone.WARNING, reservoirText(34, false).tone)
+        assertEquals("--", reservoirText(null, null).value)
+    }
+
+    @Test
+    fun timeInRangeCountsTheLast24HoursOnly() {
+        val t = now.epochSecond
+        val day = (0 until 288).map { (t - it * 300L) to if (it < 72) 200f else 120f }
+        assertEquals(TileText("75", "%", "last 24 h", CxTone.OK), timeInRangeText(day + listOf((t - 30 * 3600L) to 300f), now))
+        assertEquals("of 2 h known", timeInRangeText(listOf(t to 100f, (t - 7200) to 100f), now).note)
+        assertEquals("--", timeInRangeText(listOf((t - 90_000) to 100f), now).value)
+        // both limits count as inside
+        assertEquals("50", timeInRangeText(listOf(t to 70f, (t - 300) to 180f, (t - 600) to 69f, (t - 900) to 181f), now).value)
+    }
+
+    @Test
+    fun theSensorCountsDaysInsteadOfPromisingAnEnd() {
+        fun day(d: Duration, tx: String = "OK") = sensorText(CGMSessionState.ACTIVE, now.minus(d), tx, now)
+        assertEquals(TileText("Day 7", null, "3 d left of 10", CxTone.OK), day(Duration.ofHours(6 * 24 + 5)))
+        assertEquals("5 h left of 10 days", day(Duration.ofHours(10 * 24 - 5)).note)
+        assertEquals(CxTone.WARNING, day(Duration.ofHours(10 * 24 - 5)).tone)
+        assertEquals("Past 10 days", day(Duration.ofDays(12)).note)
+        assertEquals("Transmitter expired", day(Duration.ofDays(2), "Expired").note)
+        assertEquals("None", sensorText(CGMSessionState.STOPPED, null, "", now).value)
+    }
+
+    @Test
+    fun theLastBolusFallsBackToTheShortText() {
+        assertEquals(TileText("4.10", "u", "at 12:40pm", CxTone.ACCENT), lastBolusText(null, "4.10u at 12:40pm", now))
+        assertEquals("--", lastBolusText(null, null, now).value)
+    }
+
+    @Test
+    fun linkHelp_waitsBeforeItSpeaks() {
+        val away = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
+        assertEquals(LinkHelp.NONE, linkHelp(away, null, 0))
+        assertEquals(LinkHelp.NONE, linkHelp(away, null, LINK_HELP_AFTER_SECONDS))
+        assertEquals(LinkHelp.TIPS, linkHelp(away, null, LINK_HELP_AFTER_SECONDS + 1))
+        assertEquals(LinkHelp.NONE, linkHelp(PumpSetupStage.PUMPX2_PUMP_CONNECTED, Severity.FATAL, 60))
+    }
+
+    @Test
+    fun linkHelp_saysTheMostUsefulThing() {
+        val away = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
+        assertEquals(LinkHelp.ERROR, linkHelp(away, Severity.ACTIONABLE, 60))
+        assertEquals(LinkHelp.ERROR, linkHelp(away, Severity.FATAL, 0))
+        assertEquals(LinkHelp.ERROR, linkHelp(away, Severity.TRANSIENT, 3))
+        assertEquals("general tips help more with a hiccup than its name", LinkHelp.TIPS, linkHelp(away, Severity.TRANSIENT, 60))
+        assertEquals(LinkHelp.CODE_REFUSED, linkHelp(PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE, Severity.FATAL, 60))
+    }
+}

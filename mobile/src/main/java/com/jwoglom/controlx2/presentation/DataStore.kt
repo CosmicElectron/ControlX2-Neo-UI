@@ -14,6 +14,7 @@ import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.RemoteCarbEntryResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HistoryLogStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
@@ -66,6 +67,8 @@ class DataStore {
     val cartridgeRemainingUnits = MutableLiveData<Int>()
     val cartridgeRemainingEstimate = MutableLiveData<Boolean>()
     val lastBolusStatus = MutableLiveData<String>()
+    /** The pump's full answer about the last bolus, for display. Unlike [lastBolusStatusResponse] the bolus screen never clears it. */
+    val lastBolus = MutableLiveData<LastBolusStatusAbstractResponse>()
     val controlIQStatus = MutableLiveData<String>()
     val controlIQMode = MutableLiveData<UserMode>()
     val controlIQEnabled = MutableLiveData<Boolean>()
@@ -86,6 +89,10 @@ class DataStore {
     val cgmSessionExpireExact = MutableLiveData<String>()
     val cgmTransmitterStatus = MutableLiveData<String>()
     val cgmReading = MutableLiveData<Int>()
+    /** When the sensor took [cgmReading], and whether the pump says that the number can be used. */
+    val cgmReadingTime = MutableLiveData<Instant?>()
+    val cgmReadingStatus = MutableLiveData<CurrentEGVGuiDataResponse.EGVStatus?>()
+    val cgmSensorStarted = MutableLiveData<Instant?>()
     val cgmDelta = MutableLiveData<Int>()
     val cgmStatusText = MutableLiveData<String>()
     val cgmHighLowState = MutableLiveData<String>()
@@ -180,6 +187,7 @@ class DataStore {
         cartridgeRemainingUnits.logOnChange("cartridgeRemainingUnits")
         cartridgeRemainingEstimate.logOnChange("cartridgeRemainingEstimate")
         lastBolusStatus.logOnChange("lastBolusStatus")
+        lastBolus.logOnChange("lastBolus")
         controlIQStatus.logOnChange("controlIQStatus")
         controlIQMode.logOnChange("controlIQMode")
         controlIQEnabled.logOnChange("controlIQEnabled")
@@ -200,6 +208,9 @@ class DataStore {
         cgmSessionExpireExact.logOnChange("cgmSessionExpireExact")
         cgmTransmitterStatus.logOnChange("cgmTransmitterStatus")
         cgmReading.logOnChange("cgmReading")
+        cgmReadingTime.logOnChange("cgmReadingTime")
+        cgmReadingStatus.logOnChange("cgmReadingStatus")
+        cgmSensorStarted.logOnChange("cgmSensorStarted")
         cgmDelta.logOnChange("cgmDelta")
         cgmStatusText.logOnChange("cgmStatusText")
         cgmHighLowState.logOnChange("cgmHighLowState")

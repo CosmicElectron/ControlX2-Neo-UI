@@ -1,16 +1,9 @@
 package com.jwoglom.controlx2.presentation.components
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.Card
-import androidx.compose.material.Icon
-import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.BluetoothDisabled
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,18 +15,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.Prefs
-import kotlinx.coroutines.launch
+import com.jwoglom.controlx2.presentation.design.CxBanner
+import com.jwoglom.controlx2.presentation.design.CxButton
+import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.shared.MessagePaths
 import kotlinx.coroutines.delay
-import org.apache.commons.lang3.text.FormattableUtils.append
+import kotlinx.coroutines.launch
 
+/** Says so when the background service is off, because then nothing in the app is live, and turns it on again. */
 @Composable
 fun ServiceDisabledMessage(
     sendMessage: (String, ByteArray) -> Unit
@@ -45,58 +36,51 @@ fun ServiceDisabledMessage(
 
     var enabled by remember { mutableStateOf(Prefs(context).serviceEnabled()) }
     var onlySnoopEnabled by remember { mutableStateOf(Prefs(context).onlySnoopBluetoothEnabled()) }
+    var turningOn by remember { mutableStateOf(false) }
 
     val pumpConnected = ds.pumpConnected.observeAsState()
-    LaunchedEffect (pumpConnected.value) {
+    LaunchedEffect(pumpConnected.value) {
         enabled = Prefs(context).serviceEnabled()
         onlySnoopEnabled = Prefs(context).onlySnoopBluetoothEnabled()
     }
 
-    if (!enabled) {
-        Card(Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.padding(8.dp).clickable {
-                    Prefs(context).setServiceEnabled(true)
-                    coroutineScope.launch {
-                        delay(250)
-                        // reload service, if running
-                        sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
-                        delay(250)
-                        // reload main activity as fallback
-                        sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
-                    }
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp).padding(8.dp)
-                )
-                Text(buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                        append("The background service is disabled, so ControlX2 cannot connect to the pump. ")
-                    }
-                    append("Press here to re-enable the service.")
-                })
-            }
+    ServiceDisabledBanner(enabled, onlySnoopEnabled, turningOn) {
+        turningOn = true
+        Prefs(context).setServiceEnabled(true)
+        coroutineScope.launch {
+            delay(250)
+            // reload service, if running
+            sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
+            delay(250)
+            // reload main activity as fallback
+            sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
         }
-    } else if (onlySnoopEnabled) {
-        Card(Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.padding(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp).padding(8.dp)
-                )
-                Text(buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                        append("OnlySnoopBluetooth debug option is enabled, so limited app functionality is available. ")
-                    }
-                    append("Select 'Debug > Disable Only Snoop Bluetooth' to disable.")
-                })
-            }
+    }
+}
+
+@Composable
+internal fun ServiceDisabledBanner(serviceEnabled: Boolean, onlySnoop: Boolean, turningOn: Boolean = false, onTurnOn: () -> Unit) {
+    if (!serviceEnabled || turningOn) {
+        CxBanner(
+            title = "The pump link is off",
+            text = "The background service is turned off, so the app cannot reach the pump. Nothing here is up to date.",
+            tone = CxTone.WARNING,
+            icon = Icons.Rounded.BluetoothDisabled,
+        ) {
+            CxButton(
+                if (turningOn) "Turning on" else "Turn it on",
+                onClick = onTurnOn,
+                enabled = !turningOn,
+                busy = turningOn,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+    } else if (onlySnoop) {
+        CxBanner(
+            title = "Only listening",
+            text = "The debug option \"Only snoop Bluetooth\" is on, so most of the app does nothing. Turn it off under Settings, Debug.",
+            tone = CxTone.WARNING,
+            icon = Icons.Rounded.BugReport,
+        )
     }
 }
