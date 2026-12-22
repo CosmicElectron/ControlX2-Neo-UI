@@ -1,6 +1,9 @@
 package com.jwoglom.controlx2.test.snapshots
 
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -153,7 +156,8 @@ class AlertsGallery : GalleryTest() {
 
     @Test fun mobiClearNoAnswer() = page("mobi-clear-silence", themes = listOf(true), act = {
         onAllNodesWithText("Clear on pump")[0].performClick()
-        onAllNodesWithText("Clear on pump")[0].performClick()
+        onNode(hasText("Clear on pump").and(hasAnyAncestor(isDialog()))).performClick()
+        mainClock.advanceTimeBy(11_000)
     }) {
         mobi()
         dataStore.notificationBundle.value = busyDay()
