@@ -79,16 +79,16 @@ data class ModeInterval(val start: Long, val end: Long, val mode: TherapyMode)
 
 /**
  * Turns the pump's "mode changed" records into stretches of time. A mode lasts until the next change, whatever that
- * is, and the last one until [end]. [events] must include the changes back to standard, or every night would look
- * endless.
+ * is, and for no longer than [heard] tells that no change has been missed. [events] must include the changes back to
+ * standard, or every night would look endless.
  */
-internal fun buildModeIntervals(events: List<ModeEvent>, start: Long, end: Long): List<ModeInterval> {
+internal fun buildModeIntervals(events: List<ModeEvent>, start: Long, end: Long, heard: Heard): List<ModeInterval> {
     val sorted = events.sortedBy { it.timestamp }
     return sorted.mapIndexedNotNull { i, event ->
         if (event.mode == TherapyMode.STANDARD) return@mapIndexedNotNull null
         val until = event.duration?.let { event.timestamp + it * 60L } ?: sorted.getOrNull(i + 1)?.timestamp ?: end
         val from = max(event.timestamp, start)
-        val to = minOf(until, end)
+        val to = minOf(until, end, heard.upTo(from))
         if (to > from) ModeInterval(from, to, event.mode) else null
     }
 }
@@ -110,7 +110,7 @@ internal fun readoutAt(data: GlucoseChartData, time: Long): ChartReadout {
         reading = reading,
         bolus = data.boluses.minByOrNull { abs(it.timestamp - time) }?.takeIf { abs(it.timestamp - time) <= slack },
         carbs = data.carbs.minByOrNull { abs(it.timestamp - time) }?.takeIf { abs(it.timestamp - time) <= slack },
-        basal = data.basal.lastOrNull { time >= it.startTimestamp && time < it.endTimestamp } ?: data.basal.lastOrNull()?.takeIf { time >= it.endTimestamp },
+        basal = data.basal.lastOrNull { time >= it.startTimestamp && time <= it.endTimestamp },
     )
 }
 

@@ -12,26 +12,40 @@ import com.jwoglom.controlx2.shared.design.hourTicks
 class GlucoseChartTest {
     private fun at(vararg readings: Pair<Long, Int>) = readings.map { CgmDataPoint(it.first, it.second.toFloat()) }
 
+    /** The pump writes every five minutes from the start on, and all is known up to [until]. */
+    private fun heard(until: Long, from: Long = 0) = Heard((from..until step 300).toList(), until)
+
     @Test
     fun aModeLastsUntilTheNextChange() {
         val night = buildModeIntervals(
             listOf(ModeEvent(1_000, TherapyMode.SLEEP, null), ModeEvent(31_600, TherapyMode.STANDARD, null)),
-            start = 0, end = 50_000,
+            start = 0, end = 50_000, heard = heard(50_000),
         )
         assertEquals(listOf(ModeInterval(1_000, 31_600, TherapyMode.SLEEP)), night)
     }
 
     @Test
     fun aModeThatIsStillOnReachesNow() {
-        val on = buildModeIntervals(listOf(ModeEvent(1_000, TherapyMode.EXERCISE, null)), start = 0, end = 2_500)
+        val on = buildModeIntervals(listOf(ModeEvent(1_000, TherapyMode.EXERCISE, null)), start = 0, end = 2_500, heard = heard(2_500))
         assertEquals(listOf(ModeInterval(1_000, 2_500, TherapyMode.EXERCISE)), on)
+    }
+
+    /** The phone was away for three days. The last it knows is that sleep was switched on. */
+    @Test
+    fun aModeIsNotDrawnWhereNothingIsKnown() {
+        val now = 1_000_000L
+        val sleep = listOf(ModeEvent(now - 3 * 86_400, TherapyMode.SLEEP, null))
+        assertEquals(emptyList<ModeInterval>(), buildModeIntervals(sleep, now - 6 * 3600, now, Heard(listOf(now - 3 * 86_400), now - 3 * 86_400 + 600)))
+        // A hole in the middle: up to there, and no further.
+        val times = (now - 8 * 3600..now - 4 * 3600 step 300) + (now - 3600..now step 300)
+        assertEquals(listOf(ModeInterval(now - 6 * 3600, now - 4 * 3600, TherapyMode.SLEEP)), buildModeIntervals(sleep, now - 6 * 3600, now, Heard(times, now)))
     }
 
     @Test
     fun aModeSwitchedOnBeforeTheChartBeginsIsDrawnFromItsLeftEdge() {
         val events = listOf(ModeEvent(5_000, TherapyMode.STANDARD, null), ModeEvent(100, TherapyMode.SLEEP, null)) // newest first
-        assertEquals(listOf(ModeInterval(3_000, 5_000, TherapyMode.SLEEP)), buildModeIntervals(events, start = 3_000, end = 9_000))
-        assertEquals(emptyList<ModeInterval>(), buildModeIntervals(events, start = 6_000, end = 9_000))
+        assertEquals(listOf(ModeInterval(3_000, 5_000, TherapyMode.SLEEP)), buildModeIntervals(events, start = 3_000, end = 9_000, heard = heard(9_000)))
+        assertEquals(emptyList<ModeInterval>(), buildModeIntervals(events, start = 6_000, end = 9_000, heard = heard(9_000)))
     }
 
     @Test
@@ -71,6 +85,7 @@ class GlucoseChartTest {
         assertNull(near.carbs)
         assertEquals(0f, near.basal?.rate)
 
+        assertNull("no rate after the last one that is known", readoutAt(data.copy(basal = data.basal.take(1)), 15_000).basal)
         val far = readoutAt(data, 15_000)
         assertNull(far.reading)
         assertNull(far.bolus)

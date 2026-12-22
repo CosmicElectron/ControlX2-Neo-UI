@@ -1,10 +1,15 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components
 
+import com.jwoglom.controlx2.db.historylog.HistoryLogHole
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.itemLruCache
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalRateChangeHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataFsl3HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -107,7 +112,8 @@ class ChartHistoryTest {
             basalDataPoints = listOf(
                 BasalDataPoint(timestamp = 1_200L, rate = 1.4f, isTemp = false, duration = null),
                 BasalDataPoint(timestamp = 1_400L, rate = 1.6f, isTemp = false, duration = null)
-            )
+            ),
+            heard = Heard(listOf(900L, 1_200L, 1_400L), until = 1_600L)
         )
 
         assertEquals(2, intervals.size)
@@ -128,7 +134,8 @@ class ChartHistoryTest {
                 BasalDataPoint(timestamp = 900L, rate = 1.2f, isTemp = false, duration = null),
                 BasalDataPoint(timestamp = 1_200L, rate = 1.4f, isTemp = false, duration = null),
                 BasalDataPoint(timestamp = 1_400L, rate = 1.6f, isTemp = false, duration = null)
-            )
+            ),
+            heard = Heard(listOf(900L, 1_200L, 1_400L), until = 1_600L)
         )
 
         assertEquals(3, intervals.size)
@@ -141,5 +148,60 @@ class ChartHistoryTest {
         assertEquals(1_400L, intervals[2].startTimestamp)
         assertEquals(1_600L, intervals[2].endTimestamp)
         assertEquals(1.6f, intervals[2].rate)
+    }
+
+    @Test
+    fun noBasalForHoursNobodyKnows() {
+        val now = 1_000_000L
+        val last = now - 4 * 3600
+        fun point(at: Long) = BasalDataPoint(at, 0.85f, false, null)
+        val points = listOf(point(last - 300), point(last))
+        val drawn = buildBasalIntervals(now - 6 * 3600, now, points, Heard(points.map { it.timestamp }, last + NOTHING_MISSED_SECONDS))
+        assertEquals(last + 600, drawn.last().endTimestamp)
+
+        // The pump is back, and what it did in between has not been read yet.
+        val later = points + point(now - 900)
+        val broken = buildBasalIntervals(now - 6 * 3600, now, later, Heard(later.map { it.timestamp }, now))
+        assertEquals(listOf(last - 300 to last, now - 900 to now), broken.map { it.startTimestamp to it.endTimestamp })
+    }
+
+    @Test
+    fun anUnchangedRateIsDrawnAsLongAsThePumpWrites() {
+        val now = 1_000_000L
+        val points = listOf(BasalDataPoint(now - 4 * 3600, 0.85f, false, null))
+        val drawn = buildBasalIntervals(now - 3 * 3600, now, points, Heard((now - 4 * 3600..now step 3600).toList(), now))
+        assertEquals(listOf(BasalInterval(now - 3 * 3600, now, 0.85f, false)), drawn)
+    }
+
+    private fun row(log: HistoryLog) = HistoryLogItem(log.sequenceNum, 789, log.typeId(), log.cargo, log.pumpTimeSec, LocalDateTime.MIN)
+
+    /** A day is about a thousand records, and a new one comes every five minutes. */
+    @Test
+    fun aNewRecordCostsOneRecord() {
+        var read = 0
+        val reader = ChartReader { read++; it.read() }
+        val day = (0L until 1000L).map { row(CarbEnteredHistoryLog(1_000 + it * 90, it, 20f)) }
+        assertEquals(1000, reader.read(day, null).carbs.size)
+        assertEquals(1000, read)
+        val next = day.drop(1) + row(CarbEnteredHistoryLog(200_000, 1000, 35f))
+        assertEquals(35, reader.read(next, null).carbs.last().grams)
+        assertEquals(1001, read)
+        // A clock that was found to be off moves everything, and reads nothing.
+        val pump = PumpTime(Instant.parse("2026-01-10T09:00:00Z"), Instant.parse("2026-01-10T04:00:00Z"))
+        val moved = reader.read(next, pump).carbs.last().timestamp
+        assertEquals(Instant.parse("2008-01-01T00:00:00Z").epochSecond + 200_000 - 5 * 3600, moved)
+        assertEquals(1001, read)
+    }
+
+    @Test
+    fun aSleepFromBeforeIsOnlyKnownWithoutHolesAfterIt() = runBlocking<Unit> {
+        val sleep = ModeEvent(1_000, TherapyMode.SLEEP, null, seqId = 50)
+        val walk = ModeEvent(9_500, TherapyMode.EXERCISE, null, seqId = 90)
+        val records = ChartRecords(modes = listOf(sleep, walk))
+        val holes = listOf(HistoryLogHole(60, 70))
+        val reader = ChartReader()
+        assertEquals(listOf(walk), reader.checked(records, 9_000) { holes }.modes)
+        assertEquals(listOf(sleep, walk), reader.checked(records, 9_000) { emptyList() }.modes)
+        assertEquals("new records come in out of order, and nothing blinks", listOf(sleep, walk), reader.checked(records, 9_000) { holes }.modes)
     }
 }
