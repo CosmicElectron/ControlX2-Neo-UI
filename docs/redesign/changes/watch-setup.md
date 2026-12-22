@@ -18,10 +18,14 @@ The pages are the watch's role page, the pump finder, the pairing code, the "sti
 - SET-11: the pump finder had only a spinner. After 45 seconds without a pump it says what to check. Found pumps are named by model and last digits, with a note on how to check the digits. The address is shown only when two pumps share a name. "Scan again" is always there.
 - SET-12: a switch of the pump from phone to watch (or back) had no explanation. A question now names what will happen before anything is changed, and the role page tells that changing it means pairing again. "Pair the pump again" is only offered when the watch holds the pump, and is red.
 - SET-13: switching xDrip+ on or off restarted the pump link without a word. A question now says so first, and a wait page follows.
-- SET-14: the xDrip+ page now says whether xDrip+ is installed on the watch, warns that CGM readings may show twice when xDrip+ also reads the sensor, and says plainly that it has not been checked whether xDrip+ for Wear OS picks the broadcasts up.
+- SET-14: the xDrip+ page now says whether xDrip+ is installed on the watch, says what xDrip+ takes and what counts twice, and says plainly that it has not been checked whether xDrip+ for Wear OS picks the broadcasts up.
 - SET-15: the feature flag page showed the raw slug as title. It now has a plain title and line.
 - SET-16: toasts are gone. Results are shown on the page.
 - All pages use the watch design: black background, nothing under 12 sp, 48 dp targets (see below for the pad), the crown scrolls, large text scrolls instead of being cut.
+
+- xDrip+: "Boluses" and no longer "Boluses and carbs", because no carbs are sent, and each one is sent when it has ended. "CGM readings" says that xDrip+
+  only takes them as a Sync Follower. The warning that readings may show twice is gone, it was wrong.
+- Nightscout: a site that is in order with nothing new to send is not called late. It says when it was last checked. Failures are whole sentences.
 
 ## Not fixed
 
