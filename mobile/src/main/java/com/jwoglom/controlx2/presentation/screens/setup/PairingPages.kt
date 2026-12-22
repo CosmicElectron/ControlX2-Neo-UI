@@ -1,6 +1,5 @@
 package com.jwoglom.controlx2.presentation.screens.setup
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,9 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -50,7 +46,6 @@ import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSegmented
-import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
@@ -59,11 +54,11 @@ import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 
 internal fun LazyListScope.permissionsPage(phone: PhoneState) {
     item("head") {
-        Headline(
-            if (phone.nearbyAllowed && phone.locationAllowed) "Notifications are off" else "Android has to allow this",
-            if (phone.nearbyAllowed && phone.locationAllowed) "The pump can be paired without notifications, but you would miss what the app has to tell you."
-            else "Without these the app cannot reach the pump. Android asks you about each of them.",
-        )
+        when {
+            !phone.pumpAllowed -> Headline("Android has to allow this", "Without these the app cannot reach the pump. Android asks you about each of them.")
+            !phone.locationOn -> Headline("Location is off", "This version of Android finds no Bluetooth devices while the phone's location is switched off.")
+            else -> Headline("Notifications are off", "The pump can be paired without notifications, but you would miss what the app has to tell you.")
+        }
     }
     item("list") {
         CxRowCard {
@@ -73,13 +68,15 @@ internal fun LazyListScope.permissionsPage(phone: PhoneState) {
                 icon = Icons.Rounded.Bluetooth,
                 trailing = { AllowedMark(phone.nearbyAllowed) },
             )
-            CxDivider(inset = CxRowTextInset)
-            CxRow(
-                "Location",
-                subtitle = "Android asks for it with Bluetooth searches. The app never reads where you are.",
-                icon = Icons.Rounded.LocationOn,
-                trailing = { AllowedMark(phone.locationAllowed) },
-            )
+            if (phone.locationNeeded) {
+                CxDivider(inset = CxRowTextInset)
+                CxRow(
+                    "Location",
+                    subtitle = "This version of Android asks for it with Bluetooth searches. The app never reads where you are.",
+                    icon = Icons.Rounded.LocationOn,
+                    trailing = { AllowedMark(phone.locationAllowed && phone.locationOn) },
+                )
+            }
             CxDivider(inset = CxRowTextInset)
             CxRow(
                 "Notifications",
@@ -89,7 +86,7 @@ internal fun LazyListScope.permissionsPage(phone: PhoneState) {
             )
         }
     }
-    item("hint") {
+    if (!phone.pumpAllowed || !phone.notificationsAllowed) item("hint") {
         Text(
             "If nothing happens when you tap Allow, Android has stopped asking. Then allow it on the app's page in Android's settings, under Permissions.",
             style = MaterialTheme.typography.bodySmall,
@@ -100,10 +97,20 @@ internal fun LazyListScope.permissionsPage(phone: PhoneState) {
 }
 
 @Composable
-internal fun PermissionsButtons(phone: PhoneState, onAllow: () -> Unit, onSettings: () -> Unit, onWithoutNotifications: () -> Unit) {
+internal fun PermissionsButtons(
+    phone: PhoneState,
+    onAllow: () -> Unit,
+    onSettings: () -> Unit,
+    onLocation: () -> Unit,
+    onWithoutNotifications: () -> Unit,
+) {
+    if (phone.pumpAllowed && !phone.locationOn) {
+        CxButton("Turn on location", onClick = onLocation, modifier = Modifier.fillMaxWidth())
+        return
+    }
     CxButton("Allow", onClick = onAllow, modifier = Modifier.fillMaxWidth())
     CxButton("Open Android's settings", onClick = onSettings, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
-    if (phone.nearbyAllowed && phone.locationAllowed) {
+    if (phone.pumpAllowed) {
         CxButton("Go on without notifications", onClick = onWithoutNotifications, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -217,6 +224,8 @@ internal class CodeEntry(
     val savedFromBefore: Boolean,
     /** The pump was not asked although a code was given. */
     val noAnswer: Boolean,
+    /** The code before this one is of no use any more. */
+    val again: Boolean = false,
 )
 
 internal fun LazyListScope.codePage(
@@ -229,8 +238,9 @@ internal fun LazyListScope.codePage(
 ) {
     item("head") {
         Headline(
-            if (entry.mobi) "Enter the pump's PIN" else "Enter the pairing code",
+            if (entry.mobi) "Enter the pump's PIN" else if (entry.again) "Enter the new code" else "Enter the pairing code",
             if (entry.mobi) "Six digits, printed on the pump next to the cartridge."
+            else if (entry.again) "On the pump: *OPTIONS*, *Device Settings*, *Bluetooth Settings*, *Pair Device*. Leave the *Pairing Code* screen open. The code works for five minutes, and the cross cancels it."
             else "Leave the *Pairing Code* screen open on the pump. The code works for five minutes, and the cross cancels it.",
         )
     }
@@ -395,13 +405,7 @@ internal fun HelpBanner(help: Help, waiting: WaitingFor, onBluetooth: () -> Unit
     }
 }
 
-/** For people who know what they do: small, and always last. */
+/** For people who know what they do. Always last. */
 @Composable
-internal fun AdvancedLink(onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.clip(CxSpace.InnerShape).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 18.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text("Advanced pairing", style = MaterialTheme.typography.labelMedium, color = Cx.colors.textMuted) }
-    }
-}
+internal fun AdvancedLink(onClick: () -> Unit) =
+    CxButton("Advanced pairing", onClick = onClick, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())

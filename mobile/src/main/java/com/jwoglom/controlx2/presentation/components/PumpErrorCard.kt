@@ -59,6 +59,8 @@ internal fun PumpErrorCard(
     pumpModel: KnownDeviceModel?,
     sendMessage: ((String, ByteArray) -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Leads to the page for a new pairing code. Only the setup has one. */
+    onNewCode: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var details by remember { mutableStateOf(false) }
@@ -69,23 +71,35 @@ internal fun PumpErrorCard(
         Severity.FATAL -> CxTone.DANGER
     }
 
+    val cannotBegin = state.presentation.name == "PAIRING_CANNOT_BEGIN"
+    // Pair Device on a t:slim X2 makes a new code. Retry alone would send the old one again. A Mobi keeps its PIN.
+    val newCode = onNewCode?.takeIf { cannotBegin && pumpModel != KnownDeviceModel.MOBI }
+    val actions = when {
+        newCode != null -> emptyList()
+        cannotBegin && pumpModel != KnownDeviceModel.MOBI -> listOf(ErrorAction.Retry, ErrorAction.RepairPump)
+        else -> state.presentation.actions
+    }
+
     CxBanner(
         title = state.presentation.headline,
-        text = state.presentation.body,
+        text = if (cannotBegin && pumpModel != KnownDeviceModel.MOBI && newCode == null) "The pump refused the connection." else state.presentation.body,
         tone = tone,
         icon = if (severity == Severity.FATAL) Icons.Rounded.ErrorOutline else Icons.Rounded.BluetoothDisabled,
         modifier = modifier,
     ) {
-        if (state.presentation.name == "PAIRING_CANNOT_BEGIN") {
+        if (cannotBegin) {
             // The two pumps are paired in different ways.
             val steps = if (pumpModel == KnownDeviceModel.MOBI) listOf(
                 "Place the Mobi on the wireless charging pad.",
                 "Make sure it is turned on and charging.",
                 "Pick it up, wait a moment, then double-tap the T button when prompted.",
-            ) else listOf(
+            ) else if (newCode != null) listOf(
                 "On your pump, open Options, Device Settings, Bluetooth Settings.",
-                "Tap Pair Device and confirm OK to show a pairing code.",
-                "Then tap Retry below.",
+                "Tap Pair Device and confirm OK to show a new pairing code. Leave it open.",
+                "Tap Enter the new code below. The pump you picked stays.",
+            ) else listOf(
+                "Tap Retry. The pump may only have been busy.",
+                "If this comes back, the pump has forgotten this phone. Tap Pair the pump again and follow the steps.",
             )
             NumberedSteps(steps, tone)
         }
@@ -99,10 +113,14 @@ internal fun PumpErrorCard(
             Text(facts.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = tone.onSoft())
         }
 
-        if (state.presentation.actions.isNotEmpty()) {
+        if (newCode != null) {
+            Spacer(Modifier.height(4.dp))
+            CxButton("Enter the new code", onClick = newCode, modifier = Modifier.fillMaxWidth())
+        }
+        if (actions.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.presentation.actions.forEachIndexed { i, action ->
+                actions.forEachIndexed { i, action ->
                     CxButton(
                         actionLabel(action),
                         onClick = { runErrorAction(context, action, state, sendMessage) },

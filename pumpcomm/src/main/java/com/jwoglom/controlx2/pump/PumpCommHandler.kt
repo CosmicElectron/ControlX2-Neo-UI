@@ -51,6 +51,7 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogStreamResp
 import com.jwoglom.pumpx2.pump.messages.response.qualifyingEvent.QualifyingEvent
 import com.jwoglom.pumpx2.shared.Hex
 import com.welie.blessed.BluetoothPeripheral
+import com.welie.blessed.ConnectionState
 import com.welie.blessed.HciStatus
 import com.welie.blessed.WriteType
 import kotlinx.coroutines.CoroutineScope
@@ -354,12 +355,16 @@ class PumpCommHandler(
         }
 
         var pairingCodeCentralChallenge: AbstractCentralChallengeResponse? = null
+
+        /** The pump is connected and only the code is missing. A pairing with six digits has no challenge that says so. */
+        var waitsForPairingCode = false
         override fun onWaitingForPairingCode(
             peripheral: BluetoothPeripheral?,
             centralChallengeResponse: AbstractCentralChallengeResponse?
         ) {
             pairingCodeCentralChallenge = centralChallengeResponse
             val hasSavedPairingCode = !PumpState.getPairingCode(context).isNullOrBlank()
+            waitsForPairingCode = !hasSavedPairingCode
             if (!hasSavedPairingCode) {
                 val challengeBytes = if (centralChallengeResponse != null) {
                     PumpMessageSerializer.toBytes(centralChallengeResponse)
@@ -393,12 +398,13 @@ class PumpCommHandler(
             Security.addProvider(BouncyCastleProvider())
 
             Timber.i("performPairing manuallyTriggered=$manuallyTriggered")
+            waitsForPairingCode = false
             var challengeBytes = byteArrayOf()
             if (centralChallengeResponse != null) {
                 challengeBytes = PumpMessageSerializer.toBytes(centralChallengeResponse)
             }
             PumpState.getPairingCode(context)?.let {
-                Timber.i("Pairing with saved code: $it centralChallenge: $centralChallengeResponse")
+                Timber.i("Pairing with the saved code, centralChallenge: $centralChallengeResponse")
                 pair(peripheral, centralChallengeResponse, it)
                 callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_ENTERED_PAIRING_CODE, challengeBytes)
             } ?: run {
@@ -526,6 +532,7 @@ class PumpCommHandler(
             currentSession?.close()
             currentSession = null
             lastPeripheral = null
+            waitsForPairingCode = false
             callbacks.pumpCommState.lastResponseMessage.clear()
             historyLogFetcher?.cancel()
             historyLogFetcher = null
@@ -557,7 +564,7 @@ class PumpCommHandler(
             // No toast: pump-critical-errors are surfaced inline by the setup screen, classified
             // into TRANSIENT/ACTIONABLE/FATAL tiers — see PumpCriticalErrorClassifier.
             reason?.let { err ->
-                val presentation = PumpCriticalErrorClassifier.classify(err)
+                val presentation = PumpCriticalErrorClassifier.classify(err, linkClosed = peripheral?.state == ConnectionState.DISCONNECTED)
                 callbacks.sendWearCommMessage(
                     MessagePaths.FROM_PUMP_PUMP_CRITICAL_ERROR,
                     presentation.toJson().toByteArray()
@@ -704,7 +711,7 @@ class PumpCommHandler(
             }
             CommServiceCodes.SEND_PUMP_PAIRING_MESSAGE.ordinal -> {
                 if (pumpConnectedPrecondition(checkConnected = false)) {
-                    if (pump.lastPeripheral != null && pump.pairingCodeCentralChallenge != null) {
+                    if (pump.lastPeripheral != null && (pump.pairingCodeCentralChallenge != null || pump.waitsForPairingCode)) {
                         Timber.i("sendPumpPairingMessage: running performPairing")
                         pump.performPairing(
                             pump.lastPeripheral,

@@ -110,6 +110,23 @@ class PumpCriticalErrorClassifierTest {
     }
 
     @Test
+    fun `once the pump has hung up every missed prompt has a way on`() {
+        for (attempt in 0..3) {
+            TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET.withExtra("retryAttempt=$attempt, bondState=NONE")
+            val p = PumpCriticalErrorClassifier.classify(TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET, linkClosed = true)
+            assertEquals(Severity.ACTIONABLE, p.severity)
+            assertEquals(1, p.occurrenceThreshold)
+            assertEquals(ErrorAction.Retry, p.actions.first())
+            assertTrue(p.body, p.body.contains("Tap Retry"))
+        }
+        // The same report also comes when a paired pump did not answer three times. Then no question was missed.
+        TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET.withExtra("retryAttempt=3, bondState=BONDED")
+        val p = PumpCriticalErrorClassifier.classify(TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET, linkClosed = true)
+        assertTrue(p.headline, !p.headline.contains("question"))
+        assertEquals(ErrorAction.Retry, p.actions.first())
+    }
+
+    @Test
     fun `parseRetryAttempt extracts integer from extra`() {
         assertEquals(7, PumpCriticalErrorClassifier.parseRetryAttempt("retryAttempt=7, bondState=NONE"))
         assertEquals(0, PumpCriticalErrorClassifier.parseRetryAttempt("retryAttempt=0"))

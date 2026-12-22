@@ -1,5 +1,11 @@
 package com.jwoglom.controlx2
 
+import com.welie.blessed.ConnectionState
+import com.jwoglom.controlx2.pump.Severity
+import com.jwoglom.controlx2.pump.ErrorAction
+import com.jwoglom.controlx2.pump.ErrorPresentation
+import com.jwoglom.controlx2.pump.pairing.PairingCodeEntry
+import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
@@ -24,6 +30,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
+import io.mockk.verify
 import io.mockk.unmockkAll
 import org.junit.After
 import org.junit.Assert.*
@@ -971,5 +978,59 @@ class CommServiceIntegrationTest {
             "Connected pump should not send pump-not-connected for bulk commands",
             messageBus.hasMessage(MessagePaths.FROM_PUMP_PUMP_NOT_CONNECTED)
         )
+    }
+
+    // =========================================================================
+    // The pairing code
+    // =========================================================================
+
+    private fun waitForService() {
+        Thread.sleep(400)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun `a forgotten code is not sent, and the next one goes over the open link`() {
+        startServiceAndConnectPump()
+        PumpState.pairingCodeType = PairingCodeType.SHORT_6CHAR
+        PairingCodeEntry.save(context, "123456")
+        PumpState.setJpakeDerivedSecret(context, "aa")
+        PairingCodeEntry.forget(context)
+
+        capturedPump!!.onWaitingForPairingCode(mockPeripheral, null)
+        assertTrue(messageBus.hasMessage(MessagePaths.FROM_PUMP_MISSING_PAIRING_CODE))
+        assertFalse(messageBus.hasMessage(MessagePaths.FROM_PUMP_ENTERED_PAIRING_CODE))
+        verify(exactly = 0) { mockPeripheral.writeCharacteristic(any<java.util.UUID>(), any<java.util.UUID>(), any(), any()) }
+
+        PairingCodeEntry.applyForRePair(context, "654321") { path, data -> sendMessage(path, data) }
+        waitForService()
+        assertTrue("a six-digit pairing has no challenge, and the code was dropped", messageBus.hasMessage(MessagePaths.FROM_PUMP_ENTERED_PAIRING_CODE))
+        verify(atLeast = 1) { mockPeripheral.writeCharacteristic(any<java.util.UUID>(), any<java.util.UUID>(), any(), any()) }
+        PumpState.resetState(context)
+    }
+
+    @Test
+    fun `a new code does away with the secret of the old one, the same code keeps it`() {
+        PumpState.setPairingCode(context, "123456")
+        PumpState.setJpakeDerivedSecret(context, "aa")
+        PairingCodeEntry.save(context, "123456")
+        assertEquals("a pairing brought in from another phone still works", "aa", PumpState.getJpakeDerivedSecret(context))
+        PairingCodeEntry.save(context, "654321")
+        assertEquals("with it pumpX2 would never use the new code", "", PumpState.getJpakeDerivedSecret(context))
+        PumpState.resetState(context)
+    }
+
+    @Test
+    fun `after the pump hung up on a missed question the user gets a way on`() {
+        startServiceAndConnectPump()
+        fun lastError() = ErrorPresentation.fromJson(messageBus.lastMessage(MessagePaths.FROM_PUMP_PUMP_CRITICAL_ERROR)!!.dataString)
+        every { mockPeripheral.state } returns ConnectionState.CONNECTED
+        capturedPump!!.onPairingPromptNotAcceptedYet(mockPeripheral, 1)
+        assertEquals("the question is still open", Severity.TRANSIENT, lastError().severity)
+
+        every { mockPeripheral.state } returns ConnectionState.DISCONNECTED
+        capturedPump!!.onPairingPromptNotAcceptedYet(mockPeripheral, 1)
+        assertEquals("the first miss counts", Severity.ACTIONABLE, lastError().severity)
+        assertTrue(ErrorAction.Retry in lastError().actions)
     }
 }

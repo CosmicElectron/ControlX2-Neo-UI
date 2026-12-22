@@ -19,6 +19,22 @@ object PairingCodeEntry {
     private const val INIT_COMM_PAYLOAD = "init_comm"
 
     /**
+     * Keeps a code the user has given. The derived secret and the nonce come from one pairing with one code. While an old
+     * secret is there, pumpX2 only confirms that one with the pump and never uses the new code.
+     */
+    fun save(context: Context, code: String) {
+        if (code != PumpState.getPairingCode(context)) forget(context)
+        PumpState.setPairingCode(context, code)
+    }
+
+    /** From here on nothing is sent to the pump by itself: the service waits for the next code. */
+    fun forget(context: Context) {
+        PumpState.setPairingCode(context, "")
+        PumpState.setJpakeDerivedSecret(context, "")
+        PumpState.setJpakeServerNonce(context, "")
+    }
+
+    /**
      * First-time pairing: fires `/to-server/stop-pump-finder` with the
      * `"init_comm"` payload so the comm service swaps from PumpFinder to the
      * real PumpComm handler. Caller should have flipped the
@@ -31,7 +47,7 @@ object PairingCodeEntry {
         code: String,
         sendMessage: (String, ByteArray) -> Unit,
     ) {
-        PumpState.setPairingCode(context, code)
+        save(context, code)
         sendMessage(MessagePaths.TO_SERVER_STOP_PUMP_FINDER, INIT_COMM_PAYLOAD.toByteArray())
     }
 
@@ -46,7 +62,7 @@ object PairingCodeEntry {
         code: String,
         sendMessage: (String, ByteArray) -> Unit,
     ) {
-        PumpState.setPairingCode(context, code)
+        save(context, code)
         sendMessage(MessagePaths.TO_PUMP_PAIR, ByteArray(0))
     }
 }

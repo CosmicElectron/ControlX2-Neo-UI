@@ -60,19 +60,19 @@ class BluetoothPermissionsTest {
         // Fully-explicit table. One entry per (deviceSdk, targetSdk) pair
         // that any test exercises. Pre-S devices (or legacy-target apps on
         // any device): need fine + coarse location for BLE scan. S+ device
-        // with S+ target: BLUETOOTH_SCAN/CONNECT + coarse.
+        // with S+ target: BLUETOOTH_SCAN/CONNECT alone (neverForLocation).
         private val GOLDEN: List<Case> = listOf(
             Case(deviceSdk = 26, targetSdk = 35, expected = setOf(FINE, COARSE)),
             Case(deviceSdk = 27, targetSdk = 35, expected = setOf(FINE, COARSE)),
             Case(deviceSdk = 28, targetSdk = 35, expected = setOf(FINE, COARSE)),
             Case(deviceSdk = 29, targetSdk = 35, expected = setOf(FINE, COARSE)),
             Case(deviceSdk = 30, targetSdk = 35, expected = setOf(FINE, COARSE)),
-            Case(deviceSdk = 31, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT, COARSE)),
-            Case(deviceSdk = 32, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT, COARSE)),
-            Case(deviceSdk = 33, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT, COARSE)),
-            Case(deviceSdk = 34, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT, COARSE)),
-            Case(deviceSdk = 35, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT, COARSE)),
-            Case(deviceSdk = 36, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT, COARSE)),
+            Case(deviceSdk = 31, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT)),
+            Case(deviceSdk = 32, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT)),
+            Case(deviceSdk = 33, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT)),
+            Case(deviceSdk = 34, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT)),
+            Case(deviceSdk = 35, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT)),
+            Case(deviceSdk = 36, targetSdk = 35, expected = setOf(BT_SCAN, BT_CONNECT)),
             // Legacy-target contract test below.
             Case(deviceSdk = 33, targetSdk = 30, expected = setOf(FINE, COARSE)),
         )

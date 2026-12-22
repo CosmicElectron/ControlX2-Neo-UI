@@ -113,7 +113,11 @@ data class ErrorPresentation(
 }
 
 object PumpCriticalErrorClassifier {
-    fun classify(error: TandemError): ErrorPresentation {
+    /**
+     * @param linkClosed the pump has hung up. pumpX2 then reports a missed pairing prompt once more and stops trying, so
+     * nothing goes on until the user asks for it.
+     */
+    fun classify(error: TandemError, linkClosed: Boolean = false): ErrorPresentation {
         val rawMessage = error.message ?: ""
         val extra = error.extra ?: ""
         val initiatingClass = error.initiatingMessage?.javaClass?.simpleName
@@ -247,7 +251,22 @@ object PumpCriticalErrorClassifier {
             )
             TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET -> {
                 val retryAttempt = parseRetryAttempt(extra)
-                if (retryAttempt != null && retryAttempt <= 1) {
+                if (linkClosed) {
+                    val bonded = extra.contains("bondState=BONDED")
+                    ErrorPresentation(
+                        severity = Severity.ACTIONABLE,
+                        name = error.name,
+                        headline = if (bonded) "The pump has stopped answering" else "Android's question was missed",
+                        body = if (bonded) "The app has stopped trying. Keep the phone next to the pump and tap Retry."
+                        else "The phone and the pump are not paired yet, and the app has stopped trying. Tap Retry and the question comes again. It can hide in the notifications.",
+                        rawMessage = rawMessage,
+                        extra = extra,
+                        actions = listOf(ErrorAction.Retry, ErrorAction.OpenBluetoothSettings),
+                        occurrenceThreshold = 1,
+                        timeThresholdMs = 0,
+                        initiatingMessageClass = initiatingClass,
+                    )
+                } else if (retryAttempt != null && retryAttempt <= 1) {
                     // Suppressed: pumpx2 retries this every tick during the pairing race.
                     ErrorPresentation(
                         severity = Severity.TRANSIENT,

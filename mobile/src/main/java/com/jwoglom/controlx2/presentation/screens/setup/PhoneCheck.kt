@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.jwoglom.controlx2.BluetoothPermissions
@@ -38,7 +40,10 @@ internal fun readPhoneState(context: Context): PhoneState {
     val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
     return PhoneState(
         nearbyAllowed = nearbyNeeded.all(context::allows),
+        locationNeeded = locationNeeded.isNotEmpty(),
         locationAllowed = locationNeeded.all(context::allows),
+        locationOn = locationNeeded.isEmpty() ||
+            (context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager)?.let(LocationManagerCompat::isLocationEnabled) ?: true,
         notificationsAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             context.allows(Manifest.permission.POST_NOTIFICATIONS),
         bluetoothOn = adapter?.isEnabled ?: true,
@@ -84,6 +89,15 @@ internal fun isBondedInAndroid(context: Context, address: String?): Boolean {
     } catch (e: SecurityException) {
         Timber.w(e, "cannot read the paired devices")
         false
+    }
+}
+
+/** Android's switch for location as a whole. Before Android 12 a Bluetooth search finds nothing while it is off. */
+internal fun openLocationSettings(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "Android has no settings page for location", Toast.LENGTH_LONG).show()
     }
 }
 

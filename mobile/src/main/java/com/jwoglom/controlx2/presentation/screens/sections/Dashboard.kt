@@ -35,7 +35,9 @@ import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.components.HistoryLogSyncProgressBar
+import com.jwoglom.controlx2.presentation.components.LinkBlockedBanner
 import com.jwoglom.controlx2.presentation.components.ServiceDisabledMessage
+import com.jwoglom.controlx2.presentation.components.linkBlock
 import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxPill
 import com.jwoglom.controlx2.presentation.design.CxRefreshBox
@@ -57,6 +59,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGl
 import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.BasalStatus
+import com.jwoglom.controlx2.presentation.screens.setup.rememberPhoneState
+import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.determinePumpModel
@@ -160,7 +164,11 @@ private fun HomeNotices(
     ) {
         ServiceDisabledMessage(sendMessage = sendMessage)
 
-        if (linkOn) HomeConnectionHelp(sendMessage, alreadyWaited = if (isPicture) LINK_HELP_AFTER_SECONDS + 1 else 0)
+        // What the phone itself is missing explains the lost link better than any general tip.
+        val phone = rememberPhoneState()
+        val blocked = if (linkOn) linkBlock(phone, holdsLink = Prefs(LocalContext.current).deviceRole() == DeviceRole.PUMP_HOST) else null
+        if (blocked != null) LinkBlockedBanner(blocked, phone, sendMessage)
+        else if (linkOn) HomeConnectionHelp(sendMessage, alreadyWaited = if (isPicture) LINK_HELP_AFTER_SECONDS + 1 else 0)
 
         if (basalStatus == BasalStatus.PUMP_SUSPENDED) {
             CxBanner(

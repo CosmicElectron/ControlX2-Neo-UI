@@ -13,18 +13,22 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
+import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
 import com.jwoglom.controlx2.presentation.screens.AppSetup
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.FirstLaunch
 import com.jwoglom.controlx2.presentation.screens.PumpSetup
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage.*
+import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.pumpx2.pump.PumpState
+import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /** What is written and sent when the user goes through the setup: the same as before the redesign, in the same order. */
@@ -215,6 +220,100 @@ class SetupFlowTest {
         assertEquals("", PumpState.getPairingCode(context))
         assertEquals("", PumpState.getJpakeDerivedSecret(context))
         assertEquals(listOf(MessagePaths.TO_SERVER_APP_RELOAD to ""), sent)
+    }
+
+    private fun error(error: TandemError, linkClosed: Boolean = false) = PumpCriticalErrorState(
+        PumpCriticalErrorClassifier.classify(error, linkClosed), Instant.now(), Instant.now(), 1, PUMPX2_PUMP_DISCOVERED,
+    )
+
+    private fun aPumpWhoseCodeIsUsedUp() {
+        prefs.setPumpFinderPumpMac(pump.second)
+        prefs.setPumpFinderPairingCodeType("SHORT_6CHAR")
+        prefs.setPumpFinderServiceEnabled(false)
+        PumpState.setPairingCode(context, "123456")
+        PumpState.setJpakeDerivedSecret(context, "aa")
+        PumpState.setJpakeServerNonce(context, "bb")
+        dataStore.setupDeviceName.value = pump.first
+        dataStore.pumpCriticalError.value = error(TandemError.PAIRING_CANNOT_BEGIN)
+    }
+
+    @Test
+    fun aNewCodeIsTypedForTheSamePumpAndTheOldOneIsNeverSentAgain() {
+        aPumpWhoseCodeIsUsedUp()
+        pumpSetup(PUMPX2_PUMP_DISCONNECTED)
+        rule.onNodeWithText("Retry").assertDoesNotExist()
+        tap("Enter the new code")
+        assertEquals("the service must not find the old code while the new one is typed", "", PumpState.getPairingCode(context))
+        assertEquals("", PumpState.getJpakeDerivedSecret(context))
+        assertEquals("", PumpState.getJpakeServerNonce(context))
+
+        code("654")
+        // The service goes on trying meanwhile. None of that may take the page away.
+        listOf(PUMPX2_PUMP_DISCOVERED, PUMPX2_INITIAL_PUMP_CONNECTION, PUMPX2_PUMP_DISCONNECTED).forEach { stage ->
+            rule.runOnUiThread {
+                dataStore.pumpSetupStage.value = stage
+                dataStore.pumpCriticalError.value = error(TandemError.PAIRING_CANNOT_BEGIN)
+            }
+            rule.onNodeWithContentDescription("Pairing code, 6 digits").assertExists()
+            rule.onNodeWithText("Pump isn't ready to pair").assertDoesNotExist()
+        }
+        code("321")
+        assertTrue(sent.isEmpty())
+        tap("Pair")
+        assertEquals("654321", PumpState.getPairingCode(context))
+        assertEquals("the pump stays", pump.second, prefs.pumpFinderPumpMac())
+        assertEquals("as with a first pairing, the phone's half of the old one goes", pump.second, prefs.unbondOnNextCommInitMac())
+        assertFalse("the restarted service goes straight to this pump", prefs.pumpFinderServiceEnabled())
+        assertEquals(listOf(MessagePaths.TO_SERVER_FORCE_RELOAD to ""), sent)
+        rule.onNodeWithText("Restarting the app").assertExists()
+    }
+
+    @Test
+    fun aPumpThatWaitsForTheCodeGetsItWithoutARestart() {
+        aPumpWhoseCodeIsUsedUp()
+        pumpSetup(PUMPX2_SEARCHING_FOR_PUMP)
+        tap("Enter the new code")
+        rule.runOnUiThread { dataStore.pumpSetupStage.value = PUMPX2_WAITING_FOR_PAIRING_CODE }
+        code("654321")
+        tap("Pair")
+        assertEquals(listOf(MessagePaths.TO_SERVER_SET_PAIRING_CODE to "654321"), sent)
+        rule.runOnUiThread { dataStore.pumpSetupStage.value = PUMPX2_SENDING_PAIRING_CODE }
+        rule.onNodeWithText("The pump checks the code").assertExists()
+    }
+
+    @Test
+    fun aMobiKeepsItsPinSoRetryIsRight() {
+        aPumpWhoseCodeIsUsedUp()
+        dataStore.setupDeviceName.value = "Tandem Mobi 456"
+        pumpSetup(PUMPX2_PUMP_DISCONNECTED)
+        rule.onNodeWithText("Enter the new code").assertDoesNotExist()
+        tap("Retry")
+        assertEquals("123456", PumpState.getPairingCode(context))
+        assertEquals(listOf(MessagePaths.TO_SERVER_FORCE_RELOAD to ""), sent)
+    }
+
+    @Test
+    fun aMissedQuestionOfAndroidCanBeAskedForAgain() {
+        PumpState.setPairingCode(context, "123456")
+        dataStore.setupDeviceName.value = pump.first
+        TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET.withExtra("retryAttempt=1, bondState=NONE")
+        dataStore.pumpCriticalError.value = error(TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET, linkClosed = true)
+        pumpSetup(PUMPX2_INITIAL_PUMP_CONNECTION)
+        rule.onNodeWithText("Android's question was missed").assertExists()
+        // The app has stopped, so nothing may look as if it was still on its way.
+        rule.onNodeWithText("Connect over Bluetooth").assertDoesNotExist()
+        rule.onNodeWithText("Enter a new code").assertExists()
+        tap("Retry")
+        assertEquals(listOf(MessagePaths.TO_SERVER_FORCE_RELOAD to ""), sent)
+        assertEquals("the code is still good", "123456", PumpState.getPairingCode(context))
+    }
+
+    @Test
+    fun theWaysOutOfAPairingLookAlikeAndAreEasyToHit() {
+        pumpSetup(PUMPX2_SEARCHING_FOR_PUMP)
+        fun bounds(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().size
+        assertEquals(bounds("Start over"), bounds("Advanced pairing"))
+        assertTrue(bounds("Advanced pairing").height >= with(rule.density) { 48.dp.roundToPx() })
     }
 
     @Test
