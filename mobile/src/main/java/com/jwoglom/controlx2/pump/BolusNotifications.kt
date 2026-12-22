@@ -156,7 +156,7 @@ internal fun bolusNotice(stage: BolusStage, connected: Boolean, now: Instant, cl
 private fun BolusOutcome.isExpected(): Boolean = when (this) {
     is BolusOutcome.Delivered -> true
     is BolusOutcome.StoppedEarly -> status == BolusStatus.STOPPED_USER_TERMINATED || status == BolusStatus.STOPPED_WIRELESS
-    is BolusOutcome.NotGiven -> reason != NotGivenReason.REFUSED_BY_PUMP && reason != NotGivenReason.OUT_OF_REACH
+    is BolusOutcome.NotGiven -> reason != NotGivenReason.REFUSED_BY_PUMP && reason != NotGivenReason.OUT_OF_REACH && reason != NotGivenReason.WATCH_SILENT
     is BolusOutcome.Unknown -> false
 }
 

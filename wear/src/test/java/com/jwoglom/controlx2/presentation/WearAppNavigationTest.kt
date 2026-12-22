@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,12 @@ import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.navigateClearBackStack
 import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.pump.PumpAnswers
+import com.jwoglom.controlx2.presentation.pump.WatchBolus
+import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.test.PretendPhone
+import com.jwoglom.controlx2.test.StateChangesArrive
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.util.SendType
@@ -45,7 +52,10 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w240dp-h240dp-small-notlong-round-watch-xhdpi")
 class WearAppNavigationTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val changes = StateChangesArrive()
+
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
     private lateinit var nav: NavHostController
@@ -196,6 +206,105 @@ class WearAppNavigationTest {
         rule.onNode(hasScrollAction()).performRotaryScrollInput { repeat(12) { rotateToScrollVertically(200f); advanceEventTime(50) } }
         rule.waitForIdle()
         rule.onNodeWithText("Settings").assertExists()
+    }
+
+    // --- The bolus ------------------------------------------------------------------------------------------------------------
+
+    private val phone = PretendPhone()
+    private fun phone(what: PretendPhone.() -> Unit) { rule.runOnUiThread { phone.what() }; rule.waitForIdle() }
+    private fun swipeBack() { rule.onRoot().performTouchInput { swipeRight() }; rule.waitForIdle() }
+    private fun tap(text: String) { rule.onNodeWithText(text).performClick(); rule.waitForIdle() }
+
+    /** On the home page of a t:slim X2, with a pretend phone behind the watch. */
+    private fun startForBolus() {
+        WatchBolus.bridge = phone.bridge
+        dataStore.glucoseUnitPreference.value = GlucoseUnit.MMOL
+        start(KnownDeviceModel.TSLIM_X2)
+        home()
+        tap("Bolus")
+        phone { wait(1) }
+    }
+
+    @Test
+    fun aBolusFromTheHomePageAndBack() {
+        startForBolus()
+        assertEquals(listOf("Landing", "Bolus"), stack())
+        phone { bridge.setCarbs("45") }
+        tap("Deliver 4.50 u")
+        rule.onNodeWithText("Asking the pump").assertExists()
+        phone { moment() }
+        rule.onNodeWithText("Deliver 4.50 units?").assertExists()
+
+        swipeBack()
+        assertEquals("from the question back to the form, not home", listOf("Landing", "Bolus"), stack())
+        rule.onNodeWithText("Deliver 4.50 units?").assertDoesNotExist()
+        phone { moment() } // the form asks the pump again first
+        tap("Deliver 4.50 u")
+        phone { moment() }
+        rule.mainClock.advanceTimeBy(1000)
+        tap("Deliver 4.50 u")
+        phone { moment() }
+        rule.onNodeWithText("Approve it on your phone").assertExists()
+
+        swipeBack()
+        assertEquals(listOf("Landing"), stack())
+        tap("Waiting 4.50 u")
+        rule.onNodeWithText("Approve it on your phone").assertExists()
+        phone { approve(); wait(2) }
+        rule.onNodeWithText("Delivering").assertExists()
+        swipeBack()
+        rule.onNodeWithText("Delivering 4.50 u").assertExists()
+        phone { wait(100) }
+        tap("Delivered 4.50 u")
+        tap("Done")
+        assertEquals(listOf("Landing"), stack())
+        rule.onNodeWithText("Bolus").assertExists()
+        assertEquals(listOf(4500L), phone.pump.given.map { it.totalVolume })
+    }
+
+    @Test
+    fun aSecondTapInTheSamePlaceIsNoAnswer() {
+        startForBolus()
+        phone { bridge.setCarbs("45") }
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Deliver 4.50 u").performClick()
+        phone { moment() }
+        rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithText("Deliver 4.50 u").performClick()
+        rule.mainClock.advanceTimeBy(50)
+        assertTrue("the question still stands", phone.stage is BolusStage.Confirming)
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText("Deliver 4.50 u").performClick()
+        rule.mainClock.advanceTimeBy(50)
+        assertTrue(phone.stage is BolusStage.Sending)
+    }
+
+    @Test
+    fun theWheelsBelongToTheVisitAndTheNextOneStartsEmpty() {
+        startForBolus()
+        phone { bridge.setCarbs("45") }
+        rule.onNodeWithText("Carbs").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("Landing", "Bolus", "BolusSelectCarbs"), stack())
+        tap("Keep 45 g")
+        assertEquals("back in the form with what was in it", listOf("Landing", "Bolus"), stack())
+        rule.onNodeWithText("Deliver 4.50 u").assertExists()
+        swipeBack()
+        tap("Bolus")
+        phone { wait(1) }
+        assertTrue(phone.bridge.session.isOpen)
+        assertTrue("WBL-D07", phone.bridge.session.input.isEmpty)
+        rule.onNodeWithContentDescription("Enter carbs or a dose", substring = true).assertExists()
+    }
+
+    @Test
+    fun aBolusThatIsFoundRunningTakesThePlaceOfTheWheel() {
+        startForBolus()
+        rule.onNodeWithText("Carbs").performClick()
+        rule.waitForIdle()
+        phone { pump.start(70, 3000); tell(CurrentBolusStatusResponse(1, 70, 100, 3000, 8, 0)); wait(1) }
+        assertEquals(listOf("Landing", "Bolus"), stack())
+        rule.onNodeWithText("Delivering").assertExists()
     }
 
     @Test

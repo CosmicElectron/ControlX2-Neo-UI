@@ -431,6 +431,7 @@ class CommService : Service(), CommServiceCallbacks {
                 }
 
                 Timber.i("sending confirmed bolus request: $initiateMessage")
+                (initiateMessage as? InitiateBolusRequest)?.let { PhoneBolus.goesOut(it.bolusID) }
                 sendPumpCommBolusMessage(data)
             }
             MessagePaths.TO_SERVER_WRITE_CHARACTERISTIC_FAILED_CALLBACK -> {

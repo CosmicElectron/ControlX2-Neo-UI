@@ -69,7 +69,7 @@ class DataStore {
     val cgmStatusText = MutableLiveData<String>()
     val cgmHighLowState = MutableLiveData<String>()
     val cgmDeltaArrow = MutableLiveData<String>()
-    val idpManager = MutableLiveData<IDPManager>(IDPManager())
+    val idpManager = MutableLiveData<IDPManager?>(IDPManager())
     // Active alerts / alarms / reminders / CGM alerts. Aggregated from
     // pumpx2 NotificationBundle.add(message), same shape mobile uses.
     val notificationBundle = MutableLiveData<NotificationBundle>(NotificationBundle())

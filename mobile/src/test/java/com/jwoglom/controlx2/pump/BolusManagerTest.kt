@@ -305,6 +305,24 @@ class BolusManagerTest {
     }
 
     @Test
+    fun aBolusTheWatchDoesNotGiveBackWasNeverSent() {
+        approved()
+        later(21)
+        assertEquals("The watch did not answer", title)
+        assertEquals("It did not give the approved bolus back. No insulin was delivered.", text)
+        assertEquals(BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
+        assertFalse("if it comes back now, it is not sent any more", manager.isStillWanted(request(4100, 11)))
+    }
+
+    @Test
+    fun aBolusTheWatchGaveBackIsThePumpsBusiness() {
+        approved()
+        PhoneBolus.goesOut(11)
+        later(21)
+        assertEquals("Look at the pump", title)
+    }
+
+    @Test
     fun aBolusStoppedEarlyIsNotCalledCompleted() {
         approved()
         taken(11)

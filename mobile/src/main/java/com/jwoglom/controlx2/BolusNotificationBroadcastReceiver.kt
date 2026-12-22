@@ -68,7 +68,7 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
                 refuse(context, request, source, "Nothing was sent", "The pump is out of reach. No insulin was delivered.", reason = NotGivenReason.OUT_OF_REACH)
             else -> {
                 prefs.edit().putBoolean("initiateBolusApproved", true).commit()
-                PhoneBolus.approved(request)
+                PhoneBolus.approved(request, fromWatch = source == "wear")
                 // A bolus of the watch goes back there first, and the watch checks it against what was asked for on it.
                 send(
                     context, if (source == "wear") MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS else MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS,

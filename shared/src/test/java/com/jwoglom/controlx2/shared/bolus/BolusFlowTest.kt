@@ -754,6 +754,31 @@ class BolusFlowTest {
     }
 
     @Test
+    fun aBolusTheWatchDoesNotGiveBackWasNeverSent() = test {
+        // The watch was gone by the time of the yes, and the phone ended with "Look at the pump"
+        port.connected = false
+        flow.follow(2.5, 90, held = true)
+        assertFalse((flow.stage as BolusStage.Sending).isWaitingForApproval)
+        wait(20)
+        assertNull(outcome)
+        wait(1)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.WATCH_SILENT), outcome)
+        assertEquals("and can no longer be sent", listOf(90), port.forgotten)
+        flow.done()
+
+        flow.follow(2.5, 91, held = true)
+        flow.approved()
+        port.connected = true
+        wait(20)
+        assertEquals("once it went out only the pump knows", BolusOutcome.Unknown(stopped = false), outcome)
+        flow.done()
+
+        flow.follow(2.5, 92, held = true)
+        flow.stop()
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.CANCELLED), outcome)
+    }
+
+    @Test
     fun aNewerRequestTakesThePlaceOfOneNobodyHasApproved() = test {
         toSending(approval = true)
         flow.follow(1.0, 78)

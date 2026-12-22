@@ -184,3 +184,6 @@ fun canClearFromPhone(isMobi: Boolean, entry: AlertEntry): Boolean = isMobi && e
 
 /** The sentence at the top for a pump that cannot clear alerts from the phone. */
 const val CLEAR_ON_PUMP = "Alerts are cleared on the pump. This app shows them and cannot clear them."
+
+/** "1 alert", "3 alerts" */
+fun alertCountWords(count: Int) = if (count == 1) "1 alert" else "$count alerts"

@@ -15,6 +15,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.repeatOnLifecycle
@@ -25,6 +26,8 @@ import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.presentation.design.HoldPage
 import com.jwoglom.controlx2.presentation.design.WxButtonStyle
 import com.jwoglom.controlx2.presentation.design.WxEdgeButton
+import com.jwoglom.controlx2.presentation.design.WxType
+import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.WatchBolus
 import com.jwoglom.controlx2.presentation.pump.WatchBolusBridge
@@ -114,12 +117,13 @@ fun BolusPage(
                     Box(Modifier.fillMaxSize()) {
                         if (isBehind) BolusForm(bridge, link, gate, onChoose)
                         else (session.flow.stage as? BolusStage.Confirming)?.let {
+                            val plan = bridge.plan(unit, gate)
                             BolusQuestion(
                                 stage = it,
                                 unit = unit,
-                                calculated = bridge.plan(unit, gate)?.takeIf { plan -> plan.isTyped }?.calculated?.total,
+                                calculated = plan?.takeIf { p -> p.isTyped }?.calculated?.total,
+                                ignoresLow = plan?.ignoresLow == true,
                                 onConfirm = session.flow::confirm,
-                                onAskAgain = session.flow::askPermissionAgain,
                                 onBack = back,
                             )
                         }
@@ -146,5 +150,10 @@ internal fun HomeBolusButton(bridge: WatchBolusBridge, bolus: HomeBolus, onOpen:
             if (bridge.session.flow.stage === stage) bridge.session.flow.done()
         }
     }
-    WxEdgeButton(bolus.text, onOpen, modifier, style = WxButtonStyle.QUIET, contentColor = bolus.tone.strong)
+    val small = isSmallScreen()
+    WxEdgeButton(
+        // Two lines where one is too wide for the curve.
+        if (small && bolus.units != null) "${bolus.what}\n${bolus.units} u" else bolus.text, onOpen, modifier,
+        style = WxButtonStyle.QUIET, contentColor = bolus.tone.strong, textStyle = if (small) WxType.Label.copy(fontSize = 14.sp, lineHeight = 17.sp) else null,
+    )
 }

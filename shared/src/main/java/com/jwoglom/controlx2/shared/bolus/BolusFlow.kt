@@ -79,6 +79,9 @@ enum class NotGivenReason {
     /** Approved while the pump was out of reach, so it was not even sent. */
     OUT_OF_REACH,
 
+    /** Approved on the phone, but not sent: the watch has to give it back first, and did not. */
+    WATCH_SILENT,
+
     // Only for a bolus of the watch, which the phone has to approve and send.
 
     /** The phone did not take the request. */
@@ -266,9 +269,6 @@ class BolusFlow(
         enter(BolusStage.Editing)
     }
 
-    /** Until the watch's page no longer has a button for it. */
-    fun askPermissionAgain() = backToEditing()
-
     private fun giveBack(permission: BolusPermission) {
         when (permission) {
             is BolusPermission.Granted -> port.releasePermission(permission.bolusId)
@@ -310,10 +310,11 @@ class BolusFlow(
     }
 
     /**
-     * A bolus that was approved and sent, though it was not begun here: one from the watch, or one from before the app
-     * was restarted. From here on it is followed, and can be stopped, like any other.
+     * A bolus that was approved, though it was not begun here: one from the watch, or one from before the app was
+     * restarted. From here on it is followed, and can be stopped, like any other. [held]: it has not been sent yet,
+     * because it goes back to the watch once more. [approved] tells when it goes out.
      */
-    fun follow(units: Double, bolusId: Int, resumed: Boolean = false) {
+    fun follow(units: Double, bolusId: Int, resumed: Boolean = false, held: Boolean = false) {
         val s = stage
         if (bolusId <= 0 || s.id() == bolusId) return
         // The newer request has taken the place of one that nobody has approved yet.
@@ -321,7 +322,7 @@ class BolusFlow(
         backToEditing()
         forgetTheLastOne()
         isFromBefore = resumed
-        enter(BolusStage.Sending(BolusOrder.found(units), bolusId, needsApproval = false, approved = true, since = now(), resumed = resumed))
+        enter(BolusStage.Sending(BolusOrder.found(units), bolusId, needsApproval = false, approved = !held, since = now(), resumed = resumed))
     }
 
     /** It goes to the pump next. Where that is not heard of, it is seen by what the pump does then. */
@@ -589,10 +590,10 @@ class BolusFlow(
         requestGoneFor = if (port.isRequestWaiting() == false) requestGoneFor + 1 else 0
         when {
             requestGoneFor >= 3 -> neverSent(s, NotGivenReason.NOT_APPROVED)
-            ticks > port.approvalSeconds -> {
-                port.forgetRequest(s.bolusId)
-                if (port.isGate) return neverSent(s, NotGivenReason.NOT_APPROVED_IN_TIME)
+            ticks > (if (s.needsApproval) port.approvalSeconds else HAND_OVER_SECONDS) -> {
+                if (port.isGate) return neverSent(s, if (s.needsApproval) NotGivenReason.NOT_APPROVED_IN_TIME else NotGivenReason.WATCH_SILENT)
                 // It may have been approved elsewhere in the last moment, and then it is on its way. Only the pump knows.
+                port.forgetRequest(s.bolusId)
                 expired = true
                 enter(s.copy(approved = true))
                 port.askCurrent()
@@ -654,6 +655,9 @@ class BolusFlow(
         internal const val CANCEL_EVERY_SECONDS = 5
         internal const val RESULT_SECONDS = 45
         internal const val UNCONFIRMED_SECONDS = 20
+
+        /** How long an approved bolus may take before it goes out. */
+        internal const val HAND_OVER_SECONDS = 20
 
         /** How long after its end the pump may take to write down a bolus. */
         internal const val RECORD_SECONDS = 5

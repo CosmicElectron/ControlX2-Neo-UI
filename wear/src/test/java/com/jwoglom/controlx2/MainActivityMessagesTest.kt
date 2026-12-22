@@ -10,15 +10,26 @@ import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.navigation.Screen
+import com.jwoglom.controlx2.presentation.pump.WatchBolus
+import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
+import com.jwoglom.controlx2.shared.bolus.BolusGate
+import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.bolus.toRequests
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.messaging.LocalMessageBus
 import com.jwoglom.controlx2.shared.messaging.MessageBusSender
 import com.jwoglom.controlx2.util.StatePrefs
+import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
+import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +69,7 @@ class MainActivityMessagesTest {
     fun fresh() {
         context.getSharedPreferences("WearX2", Context.MODE_PRIVATE).edit().clear().commit()
         dataStore = DataStore()
+        WatchBolus.forgetAllForTests()
         // The light that runs around the waiting screen never ends, and a test would wait for its end. This is the
         // system's own switch for "no animations".
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
@@ -162,6 +174,71 @@ class MainActivityMessagesTest {
         receive(MessagePaths.FROM_PUMP_PUMP_MODEL, "MOBI".toByteArray())
         assertEquals("", dataStore.connectionStatus.value)
         assertEquals(KnownDeviceModel.MOBI, dataStore.pumpModel.value)
+    }
+
+    private fun answer(message: Message) = receive(MessagePaths.FROM_PUMP_RECEIVE_MESSAGE, PumpMessageSerializer.toBytes(message))
+
+    /** As the phone signs it. What the watch sent goes over Google's services, which are not there in a test. */
+    private fun signed() = (WatchBolus.session.flow.stage as BolusStage.Sending).let {
+        InitiateConfirmedBolusSerializer.toBytes("the phone's secret", it.order.toRequests(it.bolusId).bolus)
+    }
+
+    private fun requestABolus() {
+        // Pages are not drawn again in these tests, so the form is opened by hand. WearAppNavigationTest opens it by the page.
+        WatchBolus.bridge.open()
+        answer(BolusCalcDataSnapshotResponse(false, 0, 0, 142, 110, 36, true, 10_000, 25_000, 0, false, false, false))
+        answer(LastBGResponse(0, 0, 0))
+        answer(TimeSinceResetResponse(1000, 1000))
+        WatchBolus.bridge.setUnits("2")
+        WatchBolus.session.deliver(WatchBolus.bridge.plan(GlucoseUnit.MMOL, BolusGate(connected = true, deliveryActions = true)))
+        answer(BolusPermissionResponse(0, 77, 0))
+        WatchBolus.session.flow.confirm()
+        receive(MessagePaths.TO_CLIENT_BOLUS_MIN_NOTIFY_THRESHOLD, "0.0".toByteArray())
+        assertTrue((WatchBolus.session.flow.stage as BolusStage.Sending).isWaitingForApproval)
+    }
+
+    @Test
+    fun theApprovalGetsThroughOnAnyPage() {
+        // The old one was only passed on while the bolus page was open, and otherwise ended in "A bolus was blocked".
+        val a = open(Screen.Bolus.route)
+        receive(MessagePaths.FROM_PUMP_PUMP_CONNECTED, "tslim X2 ***789".toByteArray())
+        requestABolus()
+        a.runOnUiThread { a.navController.navigate(Screen.SettingsHub.route) }
+        idle()
+        receive(MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS, signed())
+        assertFalse((WatchBolus.session.flow.stage as BolusStage.Sending).isWaitingForApproval)
+        answer(InitiateBolusResponse(0, 77, 0))
+        assertTrue(WatchBolus.session.flow.stage is BolusStage.Running)
+    }
+
+    @Test
+    fun theBolusOutlivesTheActivity() {
+        open(Screen.Bolus.route)
+        receive(MessagePaths.FROM_PUMP_PUMP_CONNECTED, "tslim X2 ***789".toByteArray())
+        requestABolus()
+        activity!!.pause().stop().destroy()
+        activity = null
+        receive(MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS, signed())
+        answer(InitiateBolusResponse(0, 77, 0))
+        assertTrue(WatchBolus.session.flow.stage is BolusStage.Running)
+        receive(MessagePaths.FROM_PUMP_PUMP_NOT_CONNECTED)
+        assertEquals("and it still hears of the pump", false, dataStore.pumpConnected.value)
+
+        val a = open()
+        receive(MessagePaths.FROM_PUMP_PUMP_CONNECTED, "tslim X2 ***789".toByteArray())
+        activity!!.newIntent(Intent(context, MainActivity::class.java).putExtra("route", Screen.Bolus.route))
+        idle()
+        assertEquals("Bolus", route(a))
+        assertEquals("every way in leads back to it", 77, WatchBolus.session.flow.bolusId)
+    }
+
+    @Test
+    fun aRejectionOfAPhoneBolusChangesNoPage() {
+        val a = open()
+        receive(MessagePaths.FROM_PUMP_PUMP_CONNECTED, "tslim X2 ***789".toByteArray())
+        for (path in listOf(MessagePaths.TO_CLIENT_BOLUS_REJECTED, MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED, MessagePaths.TO_CLIENT_BLOCKED_BOLUS_SIGNATURE)) receive(path)
+        assertEquals("Landing", route(a))
+        assertEquals(BolusStage.Editing, WatchBolus.session.flow.stage)
     }
 
     @Test

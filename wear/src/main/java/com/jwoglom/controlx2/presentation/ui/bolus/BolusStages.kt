@@ -3,8 +3,10 @@ package com.jwoglom.controlx2.presentation.ui.bolus
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,9 +43,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Text
 import com.jwoglom.controlx2.presentation.design.CapFontScale
 import com.jwoglom.controlx2.presentation.design.Wx
@@ -86,12 +93,15 @@ private fun watchClock(context: Context): (Instant) -> String {
     return { format.format(Date(it.toEpochMilli())).lowercase(Locale.getDefault()) }
 }
 
+/** Lines of about equal length, so that no word is left alone on the last one. */
+internal fun TextStyle.balanced() = copy(lineBreak = LineBreak.Heading)
+
 /** The button of the form lies in the same place. A second tap on it must not be the answer to the question. */
 private const val NOT_BEFORE_MS = 700L
 
 /**
  * The question: is this the bolus? All figures are the frozen ones that will be sent. The button works once the pump has
- * said that it allows a bolus now.
+ * said that it allows a bolus now. If it does not, the only way is back to the form, which then works the dose out anew.
  */
 @Composable
 internal fun BolusQuestion(
@@ -99,14 +109,14 @@ internal fun BolusQuestion(
     unit: GlucoseUnit,
     /** What the calculator says, when the dose is the user's own. */
     calculated: Double?,
+    ignoresLow: Boolean,
     onConfirm: () -> Unit,
-    onAskAgain: () -> Unit,
     onBack: () -> Unit,
 ) {
     val c = Wx.colors
     val small = isSmallScreen()
     val order = stage.order
-    val refusal = stage.permission.trouble()?.text
+    val trouble = stage.permission.trouble()
     val inPicture = LocalInspectionMode.current
     var ready by remember { mutableStateOf(inPicture) }
     LaunchedEffect(Unit) { delay(NOT_BEFORE_MS); ready = true }
@@ -122,23 +132,24 @@ internal fun BolusQuestion(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            if (refusal == null) "Deliver ${unitsWords(order.units)}?" else "Not possible now",
-                            style = WxType.Title, color = c.text, textAlign = TextAlign.Center, maxLines = 1,
-                            modifier = Modifier.semantics { heading() },
+                            trouble?.title ?: "Deliver ${unitsWords(order.units)}?",
+                            style = (if (small) WxType.Label else WxType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp)).balanced(),
+                            color = c.text, textAlign = TextAlign.Center, maxLines = if (trouble == null) 1 else 2,
+                            modifier = Modifier.padding(horizontal = if (trouble == null) 0.dp else screenSize() * 0.16f).semantics { heading() },
                         )
                         Spacer(Modifier.height(if (small) 5.dp else 10.dp))
-                        if (refusal != null) Text(
-                            refusal, style = if (small) WxType.Note else WxType.Body, color = c.textSecondary, textAlign = TextAlign.Center,
+                        if (trouble != null) Text(
+                            trouble.text, style = (if (small) WxType.Note else WxType.Body).balanced(), color = c.textSecondary, textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = screenSize() * 0.1f).semantics { liveRegion = LiveRegionMode.Assertive },
                         ) else {
                             for (fact in facts(order, unit)) Row(
-                                Modifier.fillMaxWidth().padding(horizontal = screenSize() * 0.15f, vertical = if (small) 1.dp else 2.dp).semantics(mergeDescendants = true) {},
+                                Modifier.fillMaxWidth().padding(horizontal = screenSize() * if (small) 0.12f else 0.15f, vertical = if (small) 0.dp else 2.dp).semantics(mergeDescendants = true) {},
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(fact.name, style = WxType.Body, color = c.textMuted, modifier = Modifier.weight(1f), maxLines = 1)
                                 Text(fact.value, style = WxType.Body.copy(fontWeight = FontWeight.SemiBold), color = c.text, maxLines = 1)
                             }
-                            warning(order, calculated)?.let {
+                            warning(order, calculated, ignoresLow)?.let {
                                 Text(it, style = WxType.Note, color = WxTone.WARNING.strong, textAlign = TextAlign.Center, modifier = Modifier.padding(top = if (small) 3.dp else 7.dp))
                             }
                         }
@@ -147,19 +158,19 @@ internal fun BolusQuestion(
                 val bottom = Modifier.align(Alignment.BottomCenter)
                 when (stage.permission) {
                     BolusPermission.Asking -> WxEdgeButton("Asking the pump", {}, bottom, style = WxButtonStyle.QUIET, enabled = false)
-                    is BolusPermission.Granted -> WxEdgeButton("Deliver ${unitsText(order.units)} u", { if (ready) onConfirm() }, bottom)
-                    else -> WxEdgeButton("Go back", onAskAgain, bottom, style = WxButtonStyle.QUIET)
+                    is BolusPermission.Granted -> WxEdgeButton("Deliver ${unitsText(order.units)} u", { if (ready) onConfirm() }, bottom, textStyle = if (small) WxType.Label else null)
+                    else -> WxEdgeButton("Go back", onBack, bottom, style = WxButtonStyle.QUIET)
                 }
             }
         }
-        item { WxTextButton("Go back", onBack) }
+        if (trouble == null) item { WxTextButton("Go back", onBack) }
     }
     if (stage.permission == BolusPermission.Asking) WxEdgeWait(c.accent)
 }
 
 /** Follows a bolus: what is happening, how much, and the way to stop it. */
 @Composable
-internal fun BolusProgress(bridge: WatchBolusBridge, link: PumpLink, now: () -> Instant = Instant::now, onHome: () -> Unit) {
+internal fun BolusProgress(bridge: WatchBolusBridge, link: PumpLink, onHome: () -> Unit) {
     val stage = bridge.session.flow.stage
     val order = stage.order() ?: return
     val context = LocalContext.current
@@ -169,14 +180,14 @@ internal fun BolusProgress(bridge: WatchBolusBridge, link: PumpLink, now: () -> 
     val words = stage.words(clock, phone) ?: return
 
     if (stage is BolusStage.Finished) {
-        Outcome(stage, words.title, words.text, bridge.finishedAt, now(), onHome)
+        Outcome(stage, words.title, words.text, bridge.finishedAt, bridge.now(), onHome)
         return
     }
     KeepScreenOn()
 
     val c = Wx.colors
     val small = isSmallScreen()
-    val advice = stage.advice(link == PumpLink.CONNECTED, now(), phoneSilent = link == PumpLink.NO_PHONE)
+    val advice = stage.advice(link == PumpLink.CONNECTED, bridge.now(), phoneSilent = link == PumpLink.NO_PHONE)
     val tone = when {
         advice?.isSerious == true || stage is BolusStage.Stopping -> WxTone.DANGER
         advice != null -> WxTone.WARNING
@@ -190,6 +201,7 @@ internal fun BolusProgress(bridge: WatchBolusBridge, link: PumpLink, now: () -> 
         clock = advice == null,
         bottomSpace = buttonHeight + 4.dp,
         bottom = {
+            Scrim(buttonHeight)
             if (phone?.heard == true && phone.asksUser) EdgeTime(bridge.approvalLeft(), tone.strong) else WxEdgeWait(tone.strong)
             val at = Modifier.align(Alignment.BottomCenter)
             when {
@@ -208,13 +220,13 @@ internal fun BolusProgress(bridge: WatchBolusBridge, link: PumpLink, now: () -> 
             Spacer(Modifier.height(3.dp))
         }
         Text(
-            advice?.title ?: words.title, style = WxType.Title, color = if (advice != null) tone.strong else c.text, textAlign = TextAlign.Center,
+            advice?.title ?: words.title, style = WxType.Title.balanced(), color = if (advice != null) tone.strong else c.text, textAlign = TextAlign.Center,
             // Not while seconds are counted down: it would be read out again every second.
             modifier = Modifier.semantics { heading(); if (phone == null) liveRegion = LiveRegionMode.Polite },
         )
         (advice?.text ?: words.text)?.let {
             Spacer(Modifier.height(3.dp))
-            Text(it, style = if (advice != null || small) WxType.Note else WxType.Body, color = c.textSecondary, textAlign = TextAlign.Center)
+            Text(it, style = (if (advice != null || small) WxType.Note else WxType.Body).balanced(), color = c.textSecondary, textAlign = TextAlign.Center)
         }
     }
 }
@@ -235,7 +247,10 @@ private fun Outcome(stage: BolusStage.Finished, title: String, text: String?, at
     val age = at?.takeIf { Duration.between(it, now).seconds >= 60 }?.let { ReadingAge.words(it, now) }
     WxStill(
         Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, clock = false, bottomSpace = WxEdgeButtonHeight + 6.dp,
-        bottom = { WxEdgeButton("Done", onHome, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET) },
+        bottom = {
+            Scrim(WxEdgeButtonHeight)
+            WxEdgeButton("Done", onHome, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET)
+        },
     ) {
         if (outcome is BolusOutcome.Delivered) {
             WxBadge(icon, tone, size = if (small) 36.dp else 46.dp)
@@ -247,9 +262,9 @@ private fun Outcome(stage: BolusStage.Finished, title: String, text: String?, at
                 WxBadge(icon, tone, size = 34.dp)
                 Spacer(Modifier.height(6.dp))
             }
-            Text(title, style = WxType.Title, color = if (tone == WxTone.WARNING) tone.strong else c.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+            Text(title, style = WxType.Title.balanced(), color = if (tone == WxTone.WARNING) tone.strong else c.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
             if (text != null) Text(
-                text, style = if (small || text.length > 90) WxType.Note else WxType.Body, color = c.textSecondary, textAlign = TextAlign.Center,
+                text, style = (if (small || text.length > 90) WxType.Note else WxType.Body).balanced(), color = c.textSecondary, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 3.dp),
             )
         }
@@ -257,11 +272,17 @@ private fun Outcome(stage: BolusStage.Finished, title: String, text: String?, at
     }
 }
 
+/** Long text goes away under the button and does not come out again below it. */
+@Composable
+private fun BoxScope.Scrim(button: Dp) {
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(button + 8.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to Wx.colors.background)))
+}
+
 /** The time that is left for a yes, as a ring that empties. */
 @Composable
 private fun EdgeTime(left: Float, color: Color) {
     Canvas(Modifier.fillMaxSize()) {
-        val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
+        val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
         val inset = 1.5.dp.toPx() + stroke.width / 2
         val box = Size(size.width - 2 * inset, size.height - 2 * inset)
         drawArc(color.copy(alpha = 0.16f), 0f, 360f, false, Offset(inset, inset), box, style = stroke)
@@ -293,7 +314,7 @@ internal fun NotFromThisWatch(onHome: () -> Unit) {
         Text("Not from this watch", style = WxType.Title, color = Wx.colors.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
         Text(
             "The watch holds the pump link itself, and then a bolus cannot be approved. Give it on the pump.",
-            style = if (isSmallScreen()) WxType.Note else WxType.Body, color = Wx.colors.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp),
+            style = (if (isSmallScreen()) WxType.Note else WxType.Body).balanced(), color = Wx.colors.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp),
         )
     }
 }

@@ -21,7 +21,9 @@ import kotlin.math.roundToInt
  *
  * @param name what TalkBack calls it
  */
-internal data class WheelColumn(val name: String, val first: Int, val count: Int) {
+internal data class WheelColumn(val name: String, val first: Int, val count: Int, private val leads: Boolean = false) {
+    fun isLeadingZero(option: Int) = leads && first + option == 0
+
     val last: Int get() = first + count - 1
 }
 
@@ -65,7 +67,7 @@ internal fun doseWheel(limit: Double) = NumberWheel(
 )
 
 /** Whole grams. */
-internal fun carbsWheel(max: Int) = NumberWheel(listOf(WheelColumn("Tens of grams", 0, max / 10 + 1), digit("Grams")), point = 0)
+internal fun carbsWheel(max: Int) = NumberWheel(listOf(WheelColumn("Tens of grams", 0, max / 10 + 1, leads = true), digit("Grams")), point = 0)
 
 /** What the readers in shared take for a glucose: 1.1 to 33.3 mmol/L, or 20 to 600 mg/dL. */
 internal fun glucoseWheel(unit: GlucoseUnit) = when (unit) {
@@ -111,4 +113,7 @@ internal fun glucoseButton(text: String, now: String?, unit: GlucoseUnit, chosen
     else -> WheelButton("${verb(text, now)} $text", text)
 }
 
-private fun verb(text: String, now: String?) = if (text == now) "Keep" else "Set"
+/** The same number, however it is written: "4.1" is 4.10. */
+internal fun isSame(a: String, b: String?) = b != null && a.toDoubleOrNull() == b.toDoubleOrNull()
+
+private fun verb(text: String, now: String?) = if (isSame(text, now)) "Keep" else "Set"

@@ -159,7 +159,7 @@ data class PhoneApproval(
 private fun PhoneApproval.words(): StageWords = when {
     !heard -> StageWords("Asking the phone", "No insulin is given before it agrees.")
     !asksUser -> StageWords("The phone passes it on", null)
-    goesAheadIn != null && goesAheadIn > 0 -> StageWords("Goes ahead by itself in $goesAheadIn s", "Reject it on the phone, or cancel it here.")
+    goesAheadIn != null && goesAheadIn > 0 -> StageWords("Goes ahead by itself in $goesAheadIn s", "You can still cancel it.")
     goesAheadIn != null -> StageWords("Going ahead", "Waiting for the phone.")
     else -> StageWords("Approve it on your phone", if (secondsLeft > 0) "$secondsLeft s left" else "The time is up.")
 }
@@ -219,6 +219,7 @@ fun BolusOutcome.title(): String = when (this) {
         NotGivenReason.NOT_APPROVED -> "Not approved"
         NotGivenReason.NOT_APPROVED_IN_TIME -> "Not approved in time"
         NotGivenReason.OUT_OF_REACH -> "Nothing was sent"
+        NotGivenReason.WATCH_SILENT -> "The watch did not answer"
         NotGivenReason.PHONE_SILENT -> "The phone did not answer"
         NotGivenReason.SWITCHED_OFF -> "Boluses are switched off"
         NotGivenReason.BLOCKED -> "The phone blocked it"
@@ -234,6 +235,7 @@ fun BolusOutcome.text(asked: Double): String? = when (this) {
     is BolusOutcome.NotGiven -> when (reason) {
         NotGivenReason.CANCELLED -> "It had not started. No insulin was delivered."
         NotGivenReason.OUT_OF_REACH -> "The pump is out of reach. No insulin was delivered."
+        NotGivenReason.WATCH_SILENT -> "It did not give the approved bolus back. No insulin was delivered."
         NotGivenReason.PHONE_SILENT -> "No insulin was delivered. Bring the phone near and start again."
         NotGivenReason.SWITCHED_OFF -> "No insulin was delivered. You can switch them on in the phone app, in Settings."
         NotGivenReason.BLOCKED -> "It did not recognise the bolus from this watch. No insulin was delivered."

@@ -243,11 +243,19 @@ object PhoneBolus {
     /** The question that stands at this moment, on the screen or in the notification. */
     fun openQuestion(now: Instant = Instant.now()): BolusApproval? = approval?.takeUnless { isApprovalOver(it, now) }
 
-    /** Approved and about to be sent. One from the watch is followed from here on. */
-    fun approved(request: InitiateBolusRequest) {
+    /**
+     * Approved. One from this phone goes out at once. One from the watch goes back there first, which compares it with
+     * what was asked for, and is followed from here on.
+     */
+    fun approved(request: InitiateBolusRequest, fromWatch: Boolean) {
         approval = null
         if (session.flow.bolusId == request.bolusID) session.flow.approved()
-        else session.flow.follow(InsulinUnit.from1000To1(request.totalVolume), request.bolusID)
+        else session.flow.follow(InsulinUnit.from1000To1(request.totalVolume), request.bolusID, held = fromWatch && service != null)
+    }
+
+    /** The service hands it to the pump now. */
+    fun goesOut(bolusId: Int) {
+        if (session.flow.bolusId == bolusId) session.flow.approved()
     }
 
     /** It was turned down, or could not be sent. */

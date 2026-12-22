@@ -10,6 +10,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusPhase
 import com.jwoglom.controlx2.shared.bolus.BolusPlan
 import com.jwoglom.controlx2.shared.bolus.BolusProblem
 import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.bolus.CorrectionKind
 import com.jwoglom.controlx2.shared.bolus.shortWords
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -17,6 +18,7 @@ import com.jwoglom.controlx2.shared.util.GlucoseConverter
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
+import java.time.Duration
 import java.time.Instant
 import kotlin.math.abs
 
@@ -35,6 +37,9 @@ internal fun BolusGate.problemWithoutPlan(): BolusProblem = when {
 
 internal data class Words(val text: String, val tone: WxTone = WxTone.NEUTRAL)
 
+/** The user has decided to take as much as if the glucose were not below target. */
+internal val BolusPlan.ignoresLow: Boolean get() = !isTyped && correction?.declined == true && correction?.kind != CorrectionKind.MORE
+
 /** The line under the dose: where it is from, or why it cannot be given. */
 internal fun doseLine(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusCalcDataSnapshotResponse?, link: PumpLink): Words = when {
     problem == BolusProblem.NOT_CONNECTED && link == PumpLink.NO_PHONE -> Words("No phone link", WxTone.WARNING)
@@ -42,32 +47,42 @@ internal fun doseLine(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusC
     problem == BolusProblem.WAITING_FOR_PUMP || problem == BolusProblem.NOTHING_ENTERED -> Words(problem.shortWords(snapshot))
     problem != null -> Words(problem.shortWords(snapshot), WxTone.WARNING)
     plan?.isTyped == true -> Words("Your own dose")
-    plan?.correction?.declined == true -> Words("Without correction")
+    plan?.correction?.declined == true -> Words("Without correction", if (plan.ignoresLow) WxTone.WARNING else WxTone.NEUTRAL)
     else -> Words("Calculated")
 }
 
-/** One of the two cells under the dose: a figure, and one or two short lines about it. */
-internal data class Cell(val value: String, val unit: String?, val lines: List<String>, val tone: WxTone = WxTone.NEUTRAL) {
-    val spoken: String get() = listOf(listOfNotNull(value, unit).joinToString(" ")).plus(lines).joinToString(", ")
+/** One of the two cells under the dose: a figure, and a few words about it. */
+internal data class Cell(val value: String, val unit: String?, val about: String, val tone: WxTone = WxTone.NEUTRAL)
+
+/** Where a number is from and how old it is, in the width of a cell: "Sensor 2 min", "10 min ago", "Old, 26 min". */
+private fun shortAge(from: String, at: Instant?, now: Instant): String {
+    val minutes = at?.let { Duration.between(it, now).toMinutes() } ?: return from
+    return when {
+        minutes < 1 -> "$from now"
+        minutes < 10 -> "$from $minutes min"
+        !ReadingAge.isStale(at, now) || from != "Sensor" -> "$minutes min ago"
+        minutes < 60 -> "Old, $minutes min"
+        else -> "Old, ${minutes / 60} h"
+    }
 }
 
 /** [grams] as they count, null while none are chosen. */
-internal fun carbsCell(grams: Int?): Cell = if ((grams ?: 0) == 0) Cell("0", "g", listOf("Carbs")) else Cell("$grams", "g", listOf("Carbs"))
+internal fun carbsCell(grams: Int?): Cell = Cell("${grams ?: 0}", "g", "Carbs")
 
 /**
  * @param unit null while the user's unit is not known. Then the figure is the pump's own, and says so.
  * @param readAt when the sensor took its last reading, null when that one is not the glucose used here
  */
-internal fun glucoseCell(used: BolusGlucose?, unit: GlucoseUnit?, readAt: Instant?, now: Instant): Cell {
-    if (used == null) return Cell("--", null, listOf("No glucose"))
+internal fun glucoseCell(used: BolusGlucose?, unit: GlucoseUnit?, readAt: Instant?, now: Instant, asking: Boolean = false): Cell {
+    if (used == null) return Cell("--", null, if (asking) "Glucose" else "No glucose")
     val value = GlucoseConverter.format(used.mgdl, unit ?: GlucoseUnit.MGDL)
-    val lines = when (used) {
-        is BolusGlucose.ByHand -> listOf("Set by you")
-        is BolusGlucose.Sensor -> listOfNotNull("Sensor", readAt?.let { ReadingAge.words(it, now) })
-        is BolusGlucose.Earlier -> listOf("Entered", ReadingAge.words(used.at, now))
+    val about = when (used) {
+        is BolusGlucose.ByHand -> "Set by you"
+        is BolusGlucose.Sensor -> shortAge("Sensor", readAt, now)
+        is BolusGlucose.Earlier -> shortAge("Earlier", used.at, now)
     }
     val old = used is BolusGlucose.Sensor && readAt != null && ReadingAge.isStale(readAt, now)
-    return Cell(value, null, if (unit == null) listOf("mg/dL", lines.first()) else lines, if (old) WxTone.WARNING else WxTone.NEUTRAL)
+    return Cell(value, null, if (unit == null) "in mg/dL" else about, if (old) WxTone.WARNING else WxTone.NEUTRAL)
 }
 
 /** A line of the question: what the dose is based on. */
@@ -87,10 +102,11 @@ internal fun facts(order: BolusOrder, unit: GlucoseUnit): List<Fact> = buildList
 }
 
 /** The one thing to think about before the yes. [calculated]: what the calculator says, when the dose is the user's own. */
-internal fun warning(order: BolusOrder, calculated: Double?): String? {
+internal fun warning(order: BolusOrder, calculated: Double?, ignoresLow: Boolean = false): String? {
     val left = order.snapshot.cartridgeRemainingInsulin
     return when {
         order.units > left -> "Only $left u left in the pump"
+        ignoresLow -> "Glucose is below target"
         calculated != null && abs(calculated - order.units) >= 0.005 -> "Calculated is ${unitsText(calculated)} u"
         else -> null
     }

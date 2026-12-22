@@ -45,7 +45,7 @@ threshold from Settings.
   so and sends the user to the pump's own screen. A bolus that was stopped right after the app was started again is not
   called "never started", and neither is one the pump says it has stopped.
 - What has not left the phone yet is over at once when it is cancelled, turned down or left waiting, also while the pump is
-  out of reach.
+  out of reach. The same goes for a bolus from the watch that the watch does not give back after the approval.
 - "Delivering since" is the time the pump gives, not the moment the app noticed.
 - A refusal by the pump ends the bolus at once, with the reason. The page stayed "In progress" for ever.
 - A bolus is followed by its number. Another one that starts later no longer appears under its name, and an old attempt to
