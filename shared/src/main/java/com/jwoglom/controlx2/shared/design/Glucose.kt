@@ -58,6 +58,10 @@ enum class GlucoseTrend(val label: String, val degrees: Float, val arrows: Int =
     }
 }
 
+/** What stands for LOW and HIGH where a number is needed, as in Dexcom's own uploads. A sensor measures from 40 to 400. */
+const val READS_LOW = 39
+const val READS_HIGH = 401
+
 /** What the pump last said about glucose. A sensor at the end of its scale sends a state instead of a number. */
 sealed interface GlucoseReading {
     data class Value(val mgdl: Int) : GlucoseReading
@@ -86,6 +90,9 @@ sealed interface GlucoseReading {
         AboveScale -> "HIGH"
         None, Unknown -> "--"
     }
+
+    /** With its unit where it is a number: "5.4 mmol/L", "LOW". */
+    fun words(unit: GlucoseUnit): String = if (this is Value) "${text(unit)} ${unit.abbreviation}" else text(unit)
 
     companion object {
         /**

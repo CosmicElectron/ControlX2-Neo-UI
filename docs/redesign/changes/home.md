@@ -26,7 +26,8 @@
   sensor's days, a temp rate, fills, "stopped since", the chart. Ages used the pump's clock as if it were the phone's.
   An answer that comes before the pump has said its time is put right as soon as it has. Home asks for the pump's time with
   every refresh, so a clock set by hand is noticed, and what happened before that stays where it was, on the chart too.
-- A time that lies more than ten minutes in the future reads "time unclear". It read "just now", in full colour.
+- A time that lies more than ten minutes in the future reads "time unclear". It read "just now", in full colour. So does a
+  reading for which the pump gives no time.
 - New: when the pump's clock is five minutes or more off, Home says so once, with the way to "Set the pump's clock".
 - An alarm or a malfunction on Home is red and has its name. It was one of "2 pump alerts", in amber. Home and the number on
   the Alerts tab count the cards of the Alerts page, and Home now asks for reminders, because it counts them.
@@ -34,7 +35,11 @@
   ten minutes after the last one, and not across a silence of more than an hour and a half. It drew the last rate up to now.
 - The chart asks the database a question that stays the same for ten minutes, reads each record once, and not on the main
   thread. It read everything again every minute, reaching back to the moment the pump connected.
+- Readings below and above the sensor's scale are on the chart, along its lower and upper edge, and are called LOW and HIGH
+  under the finger. They count as outside in the time in range. The pump writes down 0 for them, which was a gap: a day with a
+  severe low looked better than it was.
 - Right after the first pairing the chart, the time in range and the estimates fill in. They needed a restart of the app.
+- Another Tandem pump nearby no longer changes the name of the pump in the app, and with it the model it believes to talk to.
 - An app that is opened after the service has connected knows that it is connected. It said "Can't reach the pump".
 - The question for the battery is the one this pump's software understands best. The old one does not tell about charging, and
   "Charging" disappeared again after a minute. An answer without that word no longer counts as "not charging".

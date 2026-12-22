@@ -8,6 +8,7 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncState
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncStateDatabase
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.FakeProfilePump
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.nightscoutState
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncCoordinator
@@ -17,6 +18,7 @@ import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncWorker
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
 import com.jwoglom.controlx2.sync.nightscout.SyncResult
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutClient
+import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
@@ -297,6 +299,30 @@ class NightscoutUploadTest {
         pumpHas(reading(11, 30), special(12, 25, 2), special(13, 20, 1), special(14, 15, 6), special(15, 10, 0))
         upload()
         assertEquals("LOW, HIGH, and nothing where the pump had nothing to show", listOf(112, 39, 401), glucose.toList())
+    }
+
+    // --- The profile --------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `the same profile is not sent again each time it is read`() {
+        val prefs = context.getSharedPreferences("controlx2", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        NightscoutSyncConfig.save(prefs, config())
+        val worker = NightscoutSyncWorker(context, prefs, 804, profileSettlesMs = 50)
+        fun sent(vararg read: IDPManager): Int {
+            read.forEach(worker::uploadProfile)
+            Thread.sleep(1_500)
+            return asked.count { it == "/api/v1/profile" }
+        }
+
+        knowsSecret = false
+        assertEquals("refused", 1, sent(FakeProfilePump().manager()))
+        knowsSecret = true
+        assertEquals("and so not sent yet. Every answer of one reading counts as one", 2, sent(*Array(5) { FakeProfilePump().manager() }))
+        assertEquals("read again after five minutes", 2, sent(FakeProfilePump().manager()))
+        val changed = FakeProfilePump.weekday.copy(segments = FakeProfilePump.weekday.segments.map { it.copy(basal = it.basal + 50) })
+        assertEquals("a changed one goes out", 3, sent(FakeProfilePump(changed).manager()))
+        assertEquals("and changed back", 4, sent(FakeProfilePump().manager()))
     }
 
     private companion object {

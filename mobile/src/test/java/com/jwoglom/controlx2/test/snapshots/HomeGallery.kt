@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performTouchInput
@@ -22,6 +24,7 @@ import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.previewDay
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
+import com.jwoglom.controlx2.shared.design.READS_LOW
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
@@ -80,6 +83,22 @@ class HomeGallery : GalleryTest() {
         dataStore.basalRate.value = "0.00u"
     }
 
+    /** Off the sensor's scale for the last half hour. The line goes on along the bottom, and has a name instead of a number. */
+    @Test fun lowInTheChart() = shoot("home-low-in-the-chart", act = {
+        onNode(hasContentDescription("Glucose chart", substring = true)).performTouchInput { click(percentOffset(0.9f, 0.3f)) }
+    }) {
+        setUpPreviewState(dataStore)
+        dataStore.cgmReading.value = 0
+        dataStore.cgmReadingStatus.value = EGVStatus.LOW
+        val day = previewDay()
+        val end = day.cgmDataPoints.last().timestamp
+        val falling = day.cgmDataPoints.map {
+            val minutes = (end - it.timestamp) / 60
+            if (minutes > 80) it else it.copy(value = if (minutes < 30) READS_LOW.toFloat() else 40f + (minutes - 30) * 1.5f)
+        }
+        return@shoot { LandingForPreview(chart = day.copy(cgmDataPoints = falling)) }
+    }
+
     private fun large(name: String, scale: Float, down: Boolean = false, change: () -> Unit = {}) {
         RuntimeEnvironment.setFontScale(scale)
         shoot("home-$name", act = {
@@ -117,6 +136,7 @@ class HomeGallery : GalleryTest() {
 
     /** Before the pump has said what its clock shows, or after somebody has set it. */
     @Test fun timeUnclear() = home("time-unclear") { dataStore.cgmReadingTime.value = Instant.now().plusSeconds(3600) }
+    @Test fun noTime() = home("no-time") { dataStore.cgmReadingTime.value = null }
 
     @Test fun oldReading() = home("old-reading") {
         dataStore.cgmReadingTime.value = Instant.now().minusSeconds(26 * 60)

@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.sync.nightscout.processors
 
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
+import com.jwoglom.controlx2.shared.cgm.recordedGlucose
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
 import com.jwoglom.controlx2.sync.nightscout.TrendArrowCalculator
@@ -44,7 +45,7 @@ class ProcessCGMReading(
         // Parse all readings first for trend calculation
         val parsedReadings = logs.mapNotNull { item ->
             try {
-                val sgv = extractGlucose(item) ?: return@mapNotNull null
+                val sgv = item.parse().recordedGlucose() ?: return@mapNotNull null
                 Triple(item, item.pumpTimeLocal(), sgv)
             } catch (e: Exception) {
                 Timber.e(e, "Failed to parse CGM reading seqId=${item.seqId}")
@@ -78,30 +79,4 @@ class ProcessCGMReading(
         val result = nightscoutApi.uploadEntries(entries)
         return result.getOrThrow()
     }
-
-    private fun extractGlucose(item: HistoryLogItem): Int? {
-        return when (val parsed = item.parse()) {
-            is DexcomG6CGMHistoryLog -> sgvOf(parsed.currentGlucoseDisplayValue, parsed.glucoseValueStatusRaw)
-            is DexcomG7CGMHistoryLog -> sgvOf(parsed.currentGlucoseDisplayValue, parsed.glucoseValueStatusRaw)
-            else -> {
-                Timber.w("Unexpected CGM type: ${parsed.javaClass.simpleName}")
-                null
-            }
-        }
-    }
-}
-
-/** What Nightscout shows as "LOW" and "HIGH", as Dexcom's own uploads do. */
-internal const val SGV_LOW = 39
-internal const val SGV_HIGH = 401
-
-/**
- * The number to upload. Outside of what the sensor can measure the pump writes down 0 and says in the status which side
- * it was. Left out, the lowest and the highest readings would be gaps. Null when there was no reading.
- */
-internal fun sgvOf(value: Int, status: Int): Int? = when {
-    value > 0 -> value
-    status == DexcomG6CGMHistoryLog.GlucoseValueStatus.SPECIAL_LOW.id -> SGV_LOW
-    status == DexcomG6CGMHistoryLog.GlucoseValueStatus.SPECIAL_HIGH.id -> SGV_HIGH
-    else -> null
 }

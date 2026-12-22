@@ -18,6 +18,8 @@ import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogHole
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
+import com.jwoglom.controlx2.shared.cgm.CgmReadingHistoryLogs
+import com.jwoglom.controlx2.shared.cgm.recordedGlucose
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.presentation.intervalOf
@@ -30,14 +32,9 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalDeliveryHistory
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalRateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataFsl2HistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataFsl3HistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataGxHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.ControlIQUserModeChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DailyBasalHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DateChangeHistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG7CGMHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HypoMinimizerResumeHistoryLog
@@ -58,39 +55,14 @@ import timber.log.Timber
 
 // Reads the pump's history log and shapes it for the glucose chart. The drawing is in GlucoseChart.kt.
 
-/** The pump's log entries that carry a sensor reading. */
-val CgmReadingHistoryLogs = listOf(
-    DexcomG6CGMHistoryLog::class.java,
-    DexcomG7CGMHistoryLog::class.java,
-    CgmDataGxHistoryLog::class.java,
-    CgmDataFsl2HistoryLog::class.java,
-    CgmDataFsl3HistoryLog::class.java
-)
-
 /** When it really happened, whatever the pump's clock shows. */
 internal fun HistoryLog.toChartTimestampSeconds(pumpTime: PumpTime? = null): Long =
     pumpTime.real(Dates.fromJan12008EpochSecondsToDate(pumpTimeSec)).epochSecond
 
 internal fun HistoryLogItem.toCgmDataPoint(): CgmDataPoint? = parse().toCgmDataPoint()
 
-internal fun HistoryLog.toCgmDataPoint(): CgmDataPoint? {
-    val parsed = this
-    // PumpX2 1.8.8+: FSL2/FSL3 use the same post-header layout as Gx (see parse() in pumpx2-messages).
-    val value = when (parsed) {
-        is DexcomG6CGMHistoryLog -> parsed.currentGlucoseDisplayValue.toFloat()
-        is DexcomG7CGMHistoryLog -> parsed.currentGlucoseDisplayValue.toFloat()
-        is CgmDataGxHistoryLog -> parsed.value.toFloat()
-        is CgmDataFsl2HistoryLog -> parsed.value.toFloat()
-        is CgmDataFsl3HistoryLog -> parsed.value.toFloat()
-        else -> null
-    }
-
-    if (value == null || value <= 0f) {
-        return null
-    }
-
-    return CgmDataPoint(timestamp = toChartTimestampSeconds(), value = value)
-}
+internal fun HistoryLog.toCgmDataPoint(): CgmDataPoint? =
+    recordedGlucose()?.let { CgmDataPoint(timestamp = toChartTimestampSeconds(), value = it.toFloat()) }
 
 data class BolusEvent(
     val timestamp: Long,       // Seconds since 1970, the real moment

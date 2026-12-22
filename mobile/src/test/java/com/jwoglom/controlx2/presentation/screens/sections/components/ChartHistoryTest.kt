@@ -88,6 +88,17 @@ class ChartHistoryTest {
         assertEquals(149f, point?.value)
     }
 
+    /** Off its scale the sensor has no number: the pump writes 0. That is the lowest reading there is, not a gap. */
+    @Test
+    fun aLowIsInTheChart() {
+        fun g6(status: Int, value: Int) = DexcomG6CGMHistoryLog(1_000_000L, 7L, status, 1, -2, 6, -89, value, 1_000_000L, 481, 0).toCgmDataPoint()
+        assertEquals(39f, g6(status = 2, value = 0)?.value)
+        assertEquals(401f, g6(status = 1, value = 0)?.value)
+        assertEquals(149f, g6(status = 0, value = 149)?.value)
+        assertNull("no reading at all", g6(status = 0, value = 0))
+        assertNull("the pump says not to show it", g6(status = 6, value = 149))
+    }
+
     @Test
     fun toBasalDataPoint_usesBaseRateWhenResumeLikeEventHasZeroCommandRate() {
         val event = BasalRateChangeHistoryLog(

@@ -41,6 +41,8 @@ message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgRe
 - More than 1000 records go in several requests, so that a long backlog is not refused as too large.
 - Readings below and above the sensor's scale are sent as 39 and 401, which a site shows as LOW and HIGH. The pump writes down 0
   for them, and that was left out: a severe low was a gap.
+- The pump's profile is sent when it has changed, and otherwise once a day. The app reads it more often than before, and a site adds
+  an entry for every profile it gets.
 - Records that are still on their way from the pump are not passed over. The history is read newest first, and an upload in the
   middle of that moved past the older ones for good. Now everything that is here is sent, and the next run begins again before the
   first gap that is still being filled.

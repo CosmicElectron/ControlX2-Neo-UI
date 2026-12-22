@@ -6,6 +6,7 @@ import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.design.splitAtGaps
 import com.jwoglom.controlx2.shared.design.hourTicks
 
@@ -90,5 +91,22 @@ class GlucoseChartTest {
         assertNull(far.reading)
         assertNull(far.bolus)
         assertEquals(15_000L, far.time)
+    }
+
+    /** 39 and 401 only stand for what the sensor could not measure. Nobody must read them as a number. */
+    @Test
+    fun aLowThatWasNotMeasuredIsNamedAndNotCounted() {
+        val data = GlucoseChartData(start = 0, end = 3 * 3600L, readings = at(3_000L to 401, 3_300L to 126, 3_600L to 39))
+        assertEquals("LOW", readoutAt(data, 3_650).reading?.reading?.words(GlucoseUnit.MMOL))
+        assertEquals("HIGH", readoutAt(data, 2_900).reading?.reading?.words(GlucoseUnit.MMOL))
+        assertEquals("7.0 mmol/L", readoutAt(data, 3_300).reading?.reading?.words(GlucoseUnit.MMOL))
+        assertEquals(
+            "Glucose chart, last 3 hours. Latest LOW at 3600. Lowest LOW at 3600, highest HIGH at 3000.",
+            spokenSummary(data, GlucoseUnit.MGDL) { "$it" },
+        )
+        assertEquals(
+            "Glucose chart, last 3 hours. Latest 126 mg/dL at 3300. Lowest 126 at 3300, highest 126 at 3300.",
+            spokenSummary(data.copy(readings = at(3_300L to 126)), GlucoseUnit.MGDL) { "$it" },
+        )
     }
 }

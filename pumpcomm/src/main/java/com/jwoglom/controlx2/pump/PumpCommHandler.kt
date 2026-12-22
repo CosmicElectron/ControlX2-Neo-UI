@@ -418,11 +418,13 @@ class PumpCommHandler(
             scanResult: ScanResult?,
             readyState: PumpReadyState
         ): Boolean {
+            // Another pump that is only near is none of the app's business: its name says which model the owner has.
+            if (!super.onPumpDiscovered(peripheral, scanResult, readyState)) return false
             callbacks.sendWearCommMessage(
                 MessagePaths.FROM_PUMP_PUMP_DISCOVERED,
                 "${peripheral?.name.orEmpty()};;${readyState.name}".toByteArray()
             )
-            return super.onPumpDiscovered(peripheral, scanResult, readyState)
+            return true
         }
 
         override fun onInitialPumpConnection(peripheral: BluetoothPeripheral?) {

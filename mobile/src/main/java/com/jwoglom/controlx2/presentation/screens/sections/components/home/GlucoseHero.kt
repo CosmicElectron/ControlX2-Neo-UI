@@ -60,8 +60,8 @@ data class GlucoseNow(
     /** Not to be taken for the glucose of this moment. */
     fun isStale(now: Instant): Boolean = ReadingAge.isStale(at, now) || isUnclear(now)
 
-    /** The pump gives a time that has not come yet, so how old the reading is cannot be known. */
-    fun isUnclear(now: Instant): Boolean = ReadingAge.isUnclear(at, now)
+    /** The pump gives no time, or one that has not come yet, so how old the reading is cannot be known. */
+    fun isUnclear(now: Instant): Boolean = reading.range != null && (at == null || ReadingAge.isUnclear(at, now))
 }
 
 /**
@@ -151,7 +151,11 @@ fun GlucoseHero(
 
     val state = now.reading.range?.label
     val unclear = now.isUnclear(clock)
-    val age = if (unclear) "the pump's clock is off" else now.at?.let { ReadingAge.words(it, clock) }
+    val age = when {
+        unclear && now.at == null -> "the pump gave none"
+        unclear -> "the pump's clock is off"
+        else -> now.at?.let { ReadingAge.words(it, clock) }
+    }
     val oldWords = if (unclear) "Time unclear" else if (stale) "Old reading" else "Last reading"
 
     val spoken = buildString {

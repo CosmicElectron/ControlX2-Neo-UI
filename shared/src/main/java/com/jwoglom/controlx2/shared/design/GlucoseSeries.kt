@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.shared.design
 
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 // Glucose readings along a time axis: what a chart on the phone and one on the watch need to agree on.
 
@@ -9,7 +10,15 @@ import java.time.ZoneId
 data class CgmDataPoint(
     val timestamp: Long,
     val value: Float
-)
+) {
+    /** A number, or LOW and HIGH where the sensor could not measure it. */
+    val reading: GlucoseReading
+        get() = when (val mgdl = value.roundToInt()) {
+            READS_LOW -> GlucoseReading.BelowScale
+            READS_HIGH -> GlucoseReading.AboveScale
+            else -> GlucoseReading.Value(mgdl)
+        }
+}
 
 /** Splits readings where the sensor was silent, so the line never bridges a gap it knows nothing about. */
 fun splitAtGaps(readings: List<CgmDataPoint>, maxGapSeconds: Long = 11 * 60): List<List<CgmDataPoint>> {

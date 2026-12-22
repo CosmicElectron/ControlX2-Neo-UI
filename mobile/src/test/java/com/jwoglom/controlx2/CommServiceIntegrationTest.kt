@@ -43,6 +43,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import com.jwoglom.pumpx2.pump.PumpState
+import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
 import com.jwoglom.pumpx2.pump.bluetooth.TandemBluetoothHandler
 import com.jwoglom.pumpx2.pump.bluetooth.TandemPump
 import com.jwoglom.pumpx2.pump.bluetooth.TandemPumpFinder
@@ -223,6 +224,28 @@ class CommServiceIntegrationTest {
     private fun populateCache(message: com.jwoglom.pumpx2.pump.messages.Message, age: Instant = Instant.now()) {
         val cache = getLastResponseMessageCache()
         cache[Pair(message.characteristic, message.opCode())] = Pair(message, age)
+    }
+
+    // =========================================================================
+    // Which pump
+    // =========================================================================
+
+    /** In a waiting room or at home with two pumps. The name says which model the owner has, and the app believed the last one it saw. */
+    @Test
+    fun anotherPumpNearbyIsNotTakenForTheOwners() {
+        Prefs(context).setPumpFinderPumpMac("AA:BB:CC:DD:EE:01")
+        startServiceAndConnectPump()
+        fun sees(address: String, name: String): Boolean {
+            messageBus.clear()
+            every { mockPeripheral.address } returns address
+            every { mockPeripheral.name } returns name
+            return capturedPump!!.onPumpDiscovered(mockPeripheral, null, PumpReadyState.NORMAL)
+        }
+
+        assertFalse(sees("AA:BB:CC:DD:EE:99", "Tandem Mobi 456"))
+        assertFalse(messageBus.hasMessage(MessagePaths.FROM_PUMP_PUMP_DISCOVERED))
+        assertTrue(sees("AA:BB:CC:DD:EE:01", "tslim X2 ***12345"))
+        assertTrue(messageBus.hasMessage(MessagePaths.FROM_PUMP_PUMP_DISCOVERED))
     }
 
     // =========================================================================

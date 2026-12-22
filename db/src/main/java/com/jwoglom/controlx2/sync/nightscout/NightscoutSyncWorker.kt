@@ -12,9 +12,11 @@ import com.jwoglom.controlx2.db.nightscout.NightscoutSyncStateDatabase
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutAuthException
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutClient
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutHttpException
+import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,7 +35,8 @@ import java.net.URL
 class NightscoutSyncWorker(
     private val context: Context,
     private val prefs: SharedPreferences,
-    private val pumpSid: Int
+    private val pumpSid: Int,
+    private val profileSettlesMs: Long = 5_000L,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val handler = Handler(Looper.getMainLooper())
@@ -42,6 +45,10 @@ class NightscoutSyncWorker(
 
     /** "Send now" can come while the regular upload runs. */
     private val oneAtATime = Mutex()
+
+    private val profileSent = NightscoutProfileSent(prefs)
+    private val oneProfileAtATime = Mutex()
+    @Volatile private var newestProfile: IDPManager? = null
 
     /**
      * Start periodic sync
@@ -88,45 +95,56 @@ class NightscoutSyncWorker(
     }
 
     /**
-     * Upload pump profile to Nightscout.
+     * Upload pump profile to Nightscout, unless it has this one already.
      * Call when IDPManager profile data becomes complete.
      */
-    fun uploadProfile(idpManager: com.jwoglom.pumpx2.pump.messages.builders.IDPManager) {
+    fun uploadProfile(idpManager: IDPManager) {
+        newestProfile = idpManager
         scope.launch {
-            try {
-                val profile = NightscoutProfileConverter.convert(idpManager)
-                if (profile == null) {
-                    Timber.d("IDPManager data incomplete, skipping profile upload")
-                    return@launch
-                }
+            // Every answer about a profile that is read again leads here, and only after the last one it is all new.
+            delay(profileSettlesMs)
+            if (newestProfile === idpManager) oneProfileAtATime.withLock { sendProfile(idpManager) }
+        }
+    }
 
-                val config = NightscoutSyncConfig.load(prefs)
-                if (!config.enabled || !config.isValid()) {
-                    Timber.d("Nightscout sync disabled, skipping profile upload")
-                    return@launch
-                }
-
-                val normalizedUrl = normalizeNightscoutUrl(config.nightscoutUrl) ?: return@launch
-                val nightscoutClient = NightscoutClient(normalizedUrl, config.apiSecret)
-
-                val nsDb = NightscoutSyncStateDatabase.getDatabase(context)
-                val configWithModel = config.copy(
-                    pumpModelName = readPumpModelName(context) ?: "Tandem Pump"
-                )
-
-                val coordinator = NightscoutSyncCoordinator(
-                    HistoryLogRepo(HistoryLogDatabase.getDatabase(context).historyLogDao()),
-                    nightscoutClient,
-                    nsDb.nightscoutSyncStateDao(),
-                    nsDb.nightscoutProcessorStateDao(),
-                    configWithModel,
-                    pumpSid
-                )
-
-                coordinator.uploadProfile(profile)
-            } catch (e: Exception) {
-                Timber.e(e, "Error uploading profile to Nightscout")
+    private suspend fun sendProfile(idpManager: IDPManager) {
+        try {
+            val profile = NightscoutProfileConverter.convert(idpManager)
+            if (profile == null) {
+                Timber.d("IDPManager data incomplete, skipping profile upload")
+                return
             }
+
+            val config = NightscoutSyncConfig.load(prefs)
+            if (!config.enabled || !config.isValid()) {
+                Timber.d("Nightscout sync disabled, skipping profile upload")
+                return
+            }
+
+            val normalizedUrl = normalizeNightscoutUrl(config.nightscoutUrl) ?: return
+            if (profileSent.has(profile, normalizedUrl)) {
+                Timber.d("The site has this profile, skipping profile upload")
+                return
+            }
+            val nightscoutClient = NightscoutClient(normalizedUrl, config.apiSecret)
+
+            val nsDb = NightscoutSyncStateDatabase.getDatabase(context)
+            val configWithModel = config.copy(
+                pumpModelName = readPumpModelName(context) ?: "Tandem Pump"
+            )
+
+            val coordinator = NightscoutSyncCoordinator(
+                HistoryLogRepo(HistoryLogDatabase.getDatabase(context).historyLogDao()),
+                nightscoutClient,
+                nsDb.nightscoutSyncStateDao(),
+                nsDb.nightscoutProcessorStateDao(),
+                configWithModel,
+                pumpSid
+            )
+
+            if (coordinator.uploadProfile(profile)) profileSent.add(profile, normalizedUrl)
+        } catch (e: Exception) {
+            Timber.e(e, "Error uploading profile to Nightscout")
         }
     }
 
@@ -335,7 +353,7 @@ class NightscoutSyncWorker(
          * Upload pump profile to Nightscout if the worker is running.
          * Safe to call even if the worker hasn't been started.
          */
-        fun uploadProfileIfRunning(idpManager: com.jwoglom.pumpx2.pump.messages.builders.IDPManager) {
+        fun uploadProfileIfRunning(idpManager: IDPManager) {
             instance?.uploadProfile(idpManager)
         }
     }

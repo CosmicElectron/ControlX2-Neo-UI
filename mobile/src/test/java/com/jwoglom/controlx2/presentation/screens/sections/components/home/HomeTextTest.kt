@@ -108,6 +108,8 @@ class HomeTextTest {
         assertEquals("--", timeInRangeText(listOf((t - 90_000) to 100f), now).value)
         // both limits count as inside
         assertEquals("50", timeInRangeText(listOf(t to 70f, (t - 300) to 180f, (t - 600) to 69f, (t - 900) to 181f), now).value)
+        // LOW and HIGH are outside. As gaps they would make the day look better than it was.
+        assertEquals("50", timeInRangeText(listOf(t to 100f, (t - 300) to 39f, (t - 600) to 401f, (t - 900) to 100f), now).value)
     }
 
     /** Known is what was measured, not what lies between the first reading and the last. */
@@ -136,6 +138,14 @@ class HomeTextTest {
         assertTrue("not in full colour", g.isStale(now))
         assertTrue(g.isUnclear(now))
         assertFalse(glucose(130, at = now.plusSeconds(60)).isStale(now))
+    }
+
+    @Test
+    fun aReadingWithoutATimeIsNotTakenForACurrentOne() {
+        val g = glucose(130, at = null)
+        assertTrue(g.isUnclear(now))
+        assertTrue("not in full colour", g.isStale(now))
+        assertFalse("nothing to be unclear about", glucose(null, at = null).isUnclear(now))
     }
 
     @Test

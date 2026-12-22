@@ -118,15 +118,14 @@ internal fun readoutAt(data: GlucoseChartData, time: Long): ChartReadout {
 
 private fun insulin(units: Float): String = String.format(Locale.US, if (units < 10f) "%.2f" else "%.1f", units).trimEnd('0').trimEnd('.')
 
-private fun spokenSummary(data: GlucoseChartData, unit: GlucoseUnit, time: (Long) -> String): String {
+internal fun spokenSummary(data: GlucoseChartData, unit: GlucoseUnit, time: (Long) -> String): String {
     val shown = data.readings.filter { it.timestamp in data.start..data.end }
     val hours = ((data.end - data.start) / 3600.0).roundToInt()
     if (shown.isEmpty()) return "Glucose chart, last $hours hours. No readings."
-    fun g(p: CgmDataPoint) = GlucoseConverter.format(p.value.roundToInt(), unit)
     val low = shown.minBy { it.value }
     val high = shown.maxBy { it.value }
-    return "Glucose chart, last $hours hours. Latest ${g(shown.last())} ${unit.abbreviation} at ${time(shown.last().timestamp)}. " +
-        "Lowest ${g(low)} at ${time(low.timestamp)}, highest ${g(high)} at ${time(high.timestamp)}."
+    return "Glucose chart, last $hours hours. Latest ${shown.last().reading.words(unit)} at ${time(shown.last().timestamp)}. " +
+        "Lowest ${low.reading.text(unit)} at ${time(low.timestamp)}, highest ${high.reading.text(unit)} at ${time(high.timestamp)}."
 }
 
 private class ChartText(val measurer: TextMeasurer, val label: TextStyle, val strong: TextStyle) {
@@ -400,7 +399,7 @@ private fun DrawScope.drawGlucoseChart(
     val lines = buildList {
         add(text.of(time(r.time), text.label, c.textMuted))
         r.reading?.let {
-            add(text.of("${GlucoseConverter.format(it.value.roundToInt(), unit)} ${unit.abbreviation}", text.strong.copy(fontSize = 15.sp), c.glucose(GlucoseRange.of(it.value.roundToInt()))))
+            add(text.of(it.reading.words(unit), text.strong.copy(fontSize = 15.sp), c.glucose(it.reading.range)))
         }
         r.carbs?.let { add(text.of("${it.grams} g carbs", text.strong, c.carbs)) }
         r.bolus?.let { add(text.of("${insulin(it.units)} u ${if (it.isAutomated) "auto bolus" else "bolus"}", text.strong, if (it.isAutomated) c.bolusAuto else c.bolus)) }
