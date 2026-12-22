@@ -60,7 +60,7 @@ class DataStore {
     val iobUnits = MutableLiveData<Double>()
     val cartridgeRemainingUnits = MutableLiveData<Int>()
     val cartridgeRemainingEstimate = MutableLiveData<Boolean>()
-    val lastBolusStatus = MutableLiveData<String>()
+    val lastBolusStatus = MutableLiveData<String?>()
     /** The pump's full answer about the last bolus. */
     val lastBolus = MutableLiveData<LastBolusStatusAbstractResponse>()
     val lastBolusAt = MutableLiveData<Instant?>()
