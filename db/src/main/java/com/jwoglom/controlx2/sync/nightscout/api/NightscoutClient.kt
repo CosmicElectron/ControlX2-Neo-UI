@@ -38,7 +38,7 @@ class NightscoutClient(
     override suspend fun uploadEntries(entries: List<NightscoutEntry>): Result<Int> {
         return withContext(Dispatchers.IO) {
             try {
-                post("/api/v1/entries", entries)
+                entries.chunked(MAX_PER_POST).forEach { post("/api/v1/entries", it) }
                 Timber.d("Uploaded ${entries.size} entries to Nightscout")
                 Result.success(entries.size)
             } catch (e: Exception) {
@@ -51,7 +51,7 @@ class NightscoutClient(
     override suspend fun uploadTreatments(treatments: List<NightscoutTreatment>): Result<Int> {
         return withContext(Dispatchers.IO) {
             try {
-                post("/api/v1/treatments", treatments)
+                treatments.chunked(MAX_PER_POST).forEach { post("/api/v1/treatments", it) }
                 Timber.d("Uploaded ${treatments.size} treatments to Nightscout")
                 Result.success(treatments.size)
             } catch (e: Exception) {
@@ -223,7 +223,15 @@ class NightscoutClient(
         return if (responseCode == 401 || responseCode == 403) {
             NightscoutAuthException("Nightscout API auth failed ($responseCode): $errorBody")
         } else {
-            Exception("Nightscout API error ($responseCode): $errorBody")
+            NightscoutHttpException(responseCode, "Nightscout API error ($responseCode): $errorBody")
         }
+    }
+
+    private companion object {
+        /**
+         * After a long time without a connection there is a lot to send. In one piece it can be larger than a web server
+         * takes, and would then be refused every time. A piece that is sent twice does no harm: Nightscout replaces what it has.
+         */
+        const val MAX_PER_POST = 1000
     }
 }

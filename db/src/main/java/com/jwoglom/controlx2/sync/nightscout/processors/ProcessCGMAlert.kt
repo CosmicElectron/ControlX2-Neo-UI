@@ -63,10 +63,7 @@ class ProcessCGMAlert(
 
         // Upload to Nightscout
         val result = nightscoutApi.uploadTreatments(treatments)
-        return result.getOrElse {
-            Timber.e(it, "${processorName()}: Upload failed")
-            0
-        }
+        return result.getOrThrow()
     }
 
     private fun cgmAlertToNightscoutTreatment(item: HistoryLogItem): NightscoutTreatment? {

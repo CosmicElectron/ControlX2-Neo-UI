@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections
 
+import android.content.Context
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,9 +38,11 @@ import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.NumberDialog
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.WaitCheck
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_ACCEPT_LINE
-import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_DOUBLE_LINE
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_BY_HAND_LINE
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_NIGHTSCOUT_LINE
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_OFF_LINE
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_RESTART_LINE
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_SHOW_LINE
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XDRIP_WAIT_MAX
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XdripPresence
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.checkXdripWait
@@ -49,6 +52,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.settings.x
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.xdripPresenceWords
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.MessagePaths
+import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
+import com.jwoglom.controlx2.sync.nightscout.ProcessorType
 import com.jwoglom.controlx2.sync.xdrip.XdripPayloadGroup
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
 import kotlinx.coroutines.delay
@@ -97,19 +102,18 @@ fun XdripSettings(
         }
     }
 
-    fun waitOf(g: XdripPayloadGroup): Int? = when (g) {
-        XdripPayloadGroup.CGM -> config.cgmSgvMinimumIntervalSeconds
-        XdripPayloadGroup.PUMP_DEVICE_STATUS -> config.pumpDeviceStatusMinimumIntervalSeconds
-        XdripPayloadGroup.TREATMENTS -> config.treatmentsMinimumIntervalSeconds
-        XdripPayloadGroup.STATUS_LINE -> config.statusLineMinimumIntervalSeconds
-    }
+    // Only for what is repeated all the time. What falls inside the wait is left out, which must not happen to a bolus or
+    // a reading.
+    val withWaits = listOf(XdripPayloadGroup.PUMP_DEVICE_STATUS, XdripPayloadGroup.STATUS_LINE)
 
-    fun withWait(g: XdripPayloadGroup, seconds: Int?): XdripSyncConfig = when (g) {
-        XdripPayloadGroup.CGM -> config.copy(cgmSgvMinimumIntervalSeconds = seconds)
-        XdripPayloadGroup.PUMP_DEVICE_STATUS -> config.copy(pumpDeviceStatusMinimumIntervalSeconds = seconds)
-        XdripPayloadGroup.TREATMENTS -> config.copy(treatmentsMinimumIntervalSeconds = seconds)
-        XdripPayloadGroup.STATUS_LINE -> config.copy(statusLineMinimumIntervalSeconds = seconds)
-    }
+    fun waitOf(g: XdripPayloadGroup): Int? =
+        if (g == XdripPayloadGroup.STATUS_LINE) config.statusLineMinimumIntervalSeconds else config.pumpDeviceStatusMinimumIntervalSeconds
+
+    fun withWait(g: XdripPayloadGroup, seconds: Int?): XdripSyncConfig =
+        if (g == XdripPayloadGroup.STATUS_LINE) config.copy(statusLineMinimumIntervalSeconds = seconds)
+        else config.copy(pumpDeviceStatusMinimumIntervalSeconds = seconds)
+
+    val nightscout = remember { NightscoutSyncConfig.load(context.getSharedPreferences("controlx2", Context.MODE_PRIVATE)) }
 
     val (tone, headline, detail) = xdripState(config, presence)
     val (presenceLine, presenceNext) = xdripPresenceWords(presence)
@@ -139,6 +143,8 @@ fun XdripSettings(
                 if (presenceNext != null) Text(presenceNext, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
                 Spacer(Modifier.height(8.dp))
                 Text(XDRIP_ACCEPT_LINE, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
+                Spacer(Modifier.height(8.dp))
+                Text(XDRIP_SHOW_LINE, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
             }
         }
 
@@ -157,14 +163,18 @@ fun XdripSettings(
             }
         }
 
-        if (config.sendCgmSgv) item {
-            CxBanner("Might show readings twice", text = XDRIP_DOUBLE_LINE, tone = CxTone.WARNING)
+        if (config.enabled && config.sendTreatments) item {
+            CxBanner("Boluses are sent for you", text = XDRIP_BY_HAND_LINE)
+            if (nightscout.enabled && ProcessorType.BOLUS in nightscout.enabledProcessors) {
+                Spacer(Modifier.height(12.dp))
+                CxBanner("Might show boluses twice in Nightscout", text = XDRIP_NIGHTSCOUT_LINE, tone = CxTone.WARNING)
+            }
         }
 
         item {
             CxSectionTitle("At least this long between messages")
             CxRowCard {
-                xdripPayloads.forEachIndexed { i, info ->
+                xdripPayloads.filter { it.group in withWaits }.forEachIndexed { i, info ->
                     if (i > 0) CxDivider(inset = CxRowTextInset)
                     CxRow(
                         title = info.title,

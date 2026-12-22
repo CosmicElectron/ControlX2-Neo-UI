@@ -60,5 +60,5 @@ fun sendXdripTest(context: Context, now: Instant = Instant.now()): String {
     )
     val line = sender.sendExternalStatusline("ControlX2 test statusline @ $now")
     return "Sent to xDrip+: reading ${if (sgv) "yes" else "skipped"}, status line ${if (line) "yes" else "skipped"}. " +
-        "This only says it was handed to Android. Look in xDrip+ to see if it arrived."
+        "This only says it was handed to Android. Look in xDrip+ to see if it arrived. With a sensor as its data source it ignores the reading."
 }

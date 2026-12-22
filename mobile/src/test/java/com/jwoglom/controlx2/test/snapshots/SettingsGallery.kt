@@ -146,6 +146,7 @@ class SettingsGallery : GalleryTest() {
         config: NightscoutSyncConfig,
         okAgoMin: Long? = null,
         error: String? = null,
+        checkedAgoMin: Long? = null,
         act: ComposeContentTestRule.() -> Unit = {},
         sid: Int = 789,
         big: Boolean = false,
@@ -157,6 +158,7 @@ class SettingsGallery : GalleryTest() {
         NightscoutSyncConfig.save(nsPrefs(), config)
         val e = nsPrefs().edit()
         okAgoMin?.let { e.putLong("nightscout_last_successful_sync", Instant.now().minusSeconds(it * 60).toEpochMilli()) }
+        checkedAgoMin?.let { e.putLong("nightscout_last_checked", Instant.now().minusSeconds(it * 60).toEpochMilli()) }
         if (error != null) {
             e.putString("nightscout_last_error", error)
             e.putLong("nightscout_last_error_time", Instant.now().minusSeconds(90).toEpochMilli())
@@ -177,7 +179,9 @@ class SettingsGallery : GalleryTest() {
     @Test fun nsNothingSent() = ns("nothing-sent", nsSet)
     @Test fun nsWorking() = ns("working", nsSet, okAgoMin = 4)
     @Test fun nsStale() = ns("stale", nsSet, okAgoMin = 200)
-    @Test fun nsFailed() = ns("failed", nsSet, okAgoMin = 90, error = "Connection failed: HTTP 401")
+    @Test fun nsFailed() = ns("failed", nsSet, okAgoMin = 90, error = "The site refused the API secret. Check that it is typed exactly as on the site.")
+    @Test fun nsNothingToSend() = ns("nothing-to-send", nsSet, checkedAgoMin = 3)
+    @Test fun nsQuietPump() = ns("quiet-pump", nsSet, okAgoMin = 200, checkedAgoMin = 5)
     @Test fun nsNoPump() = ns("no-pump", nsSet, sid = 0)
     @Test fun nsFewKinds() = ns("few-kinds", nsSet.copy(enabledProcessors = setOf(ProcessorType.CGM_READING, ProcessorType.BOLUS)), okAgoMin = 2, act = { scrollTo("First upload goes back") })
     @Test fun nsNothingChosen() = ns("nothing-chosen", nsSet.copy(enabledProcessors = emptySet()), okAgoMin = 2, act = { scrollTo("First upload goes back") })
@@ -193,12 +197,14 @@ class SettingsGallery : GalleryTest() {
         presence: XdripPresence = XdripPresence.INSTALLED,
         act: ComposeContentTestRule.() -> Unit = {},
         big: Boolean = false,
+        nightscout: Boolean = false,
     ) {
         if (big) RuntimeEnvironment.setFontScale(1.6f)
         shoot("xdrip-$name", act = act) {
         clean()
         setUpPreviewState(dataStore)
         XdripSyncConfig.save(Prefs(context).prefs(), config)
+        if (nightscout) NightscoutSyncConfig.save(nsPrefs(), nsSet)
         return@shoot {
             XdripSettings(navController = null, sendMessage = { _, _ -> }, navigateBack = {}, presenceOverride = presence)
         }
@@ -210,9 +216,10 @@ class SettingsGallery : GalleryTest() {
     @Test fun xdNotInstalled() = xd("not-installed", XdripSyncConfig(enabled = true), XdripPresence.NOT_INSTALLED)
     @Test fun xdNothingChosen() = xd("nothing-chosen", XdripSyncConfig(enabled = true, sendCgmSgv = false, sendPumpDeviceStatus = false, sendTreatments = false, sendStatusLine = false))
     @Test fun xdNoDouble() = xd("no-cgm", XdripSyncConfig(enabled = true, sendCgmSgv = false), act = { scrollToEnd() })
-    @Test fun xdWaits() = xd("waits", XdripSyncConfig(enabled = true, cgmSgvMinimumIntervalSeconds = 60, treatmentsMinimumIntervalSeconds = 90), act = { scrollToEnd() })
+    @Test fun xdWaits() = xd("waits", XdripSyncConfig(enabled = true, pumpDeviceStatusMinimumIntervalSeconds = 60, statusLineMinimumIntervalSeconds = 90), act = { scrollToEnd() })
+    @Test fun xdWithNightscout() = xd("with-nightscout", XdripSyncConfig(enabled = true), nightscout = true, act = { scrollToEnd() })
     @Test fun xdRestartDialog() = xd("restart-dialog", XdripSyncConfig(), act = { tap("Send data to xDrip+") })
-    @Test fun xdWaitDialog() = xd("wait-dialog", XdripSyncConfig(enabled = true), act = { scrollToEnd(); onAllNodesWithText("CGM readings").onLast().performClick() })
+    @Test fun xdWaitDialog() = xd("wait-dialog", XdripSyncConfig(enabled = true), act = { scrollToEnd(); onAllNodesWithText("Status line").onLast().performClick() })
     @Test fun xdLarge() = xd("large-font", XdripSyncConfig(enabled = true), big = true)
 
     // Feature flags

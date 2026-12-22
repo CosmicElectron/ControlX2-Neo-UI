@@ -77,10 +77,7 @@ class ProcessCGMReading(
 
         // Upload to Nightscout
         val result = nightscoutApi.uploadEntries(entries)
-        return result.getOrElse {
-            Timber.e(it, "${processorName()}: Upload failed")
-            0
-        }
+        return result.getOrThrow()
     }
 
     private fun extractGlucose(item: HistoryLogItem): Pair<Int, Nothing?>? {

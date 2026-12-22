@@ -112,6 +112,21 @@ class NightscoutClientIntegrationTest {
         assertEquals("/api/v1/entries", server.capturedRequests[0].path)
     }
 
+    /** Weeks without a connection must not end in one upload that is too large for the site and is refused for ever. */
+    @Test
+    fun uploadEntries_sendsAVeryLongListInPieces() = runBlocking {
+        val entries = (1L..2500L).map {
+            NightscoutEntry.fromTimestamp(LocalDateTime.of(2024, 3, 15, 10, 30).plusMinutes(5 * it), sgv = 120, direction = "Flat", seqId = it)
+        }
+
+        assertEquals(2500, client.uploadEntries(entries).getOrThrow())
+
+        val type = object : TypeToken<List<Map<String, Any>>>() {}.type
+        val pieces: List<List<Map<String, Any>>> = server.capturedRequests.map { gson.fromJson(it.body, type) }
+        assertEquals(listOf(1000, 1000, 500), pieces.map { it.size })
+        assertEquals((1..2500).map { "$it" }, pieces.flatten().map { it["identifier"] })
+    }
+
     @Test
     fun uploadEntries_sendsApiSecretAsSha1Hash() = runBlocking {
         val entries = listOf(

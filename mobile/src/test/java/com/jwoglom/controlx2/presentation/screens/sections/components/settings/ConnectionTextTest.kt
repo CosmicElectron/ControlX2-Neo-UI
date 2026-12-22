@@ -6,6 +6,7 @@ import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncStatus
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.xdrip.XdripPayloadGroup
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
 import com.jwoglom.controlx2.util.UpdateAnswer
 import org.junit.Assert.assertEquals
@@ -72,18 +73,40 @@ class ConnectionTextTest {
     }
 
     @Test
+    fun aCheckWithNothingToSendIsNotCalledSent() {
+        val s = state(ok, NightscoutSyncStatus(lastCheckedMillis = now.minusSeconds(60).toEpochMilli()))
+        assertEquals("Nothing sent yet", s.title)
+        assertEquals(CxTone.NEUTRAL, s.tone)
+        assertTrue(s.detail!!.contains("Read the pump's history"))
+    }
+
+    @Test
+    fun aQuietPumpIsNotAFaultOfTheSite() {
+        val status = NightscoutSyncStatus(
+            lastSuccessfulSyncMillis = now.minusSeconds(3 * 3600).toEpochMilli(),
+            lastCheckedMillis = now.minusSeconds(5 * 60).toEpochMilli(),
+        )
+        val s = state(ok, status)
+        assertEquals("Last sent 3 h ago", s.title)
+        assertEquals(CxTone.NEUTRAL, s.tone)
+        assertTrue(s.detail!!.contains("Checked 5 min ago"))
+        // And when nothing at all has run for long, that is a warning.
+        assertEquals(CxTone.WARNING, nightscoutState(ok, status, now.plusSeconds(3600), zone).tone)
+    }
+
+    @Test
     fun aFailureIsShownWithItsReasonAndTime() {
         val s = state(
             ok,
             NightscoutSyncStatus(
                 lastSuccessfulSyncMillis = now.minusSeconds(3600).toEpochMilli(),
-                lastError = "Connection failed: HTTP 401",
+                lastError = "The site refused the API secret. Check that it is typed exactly as on the site.",
                 lastErrorMillis = now.minusSeconds(120).toEpochMilli(),
             ),
         )
         assertEquals(CxTone.DANGER, s.tone)
         assertEquals("The last attempt failed", s.title)
-        assertTrue(s.detail!!.contains("HTTP 401. At"))
+        assertTrue(s.detail!!.contains("as on the site. At"))
         assertTrue(s.detail!!.contains("11:58 am"))
         assertTrue(s.detail!!.contains("1 h ago"))
     }
@@ -170,12 +193,15 @@ class ConnectionTextTest {
     }
 
     @Test
-    fun xdripIsOffUntilSwitchedOnAndTheDoubleReadingWarningIsThere() {
+    fun xdripIsOffUntilSwitchedOnAndThePageSaysWhatReallyArrives() {
         assertFalse(XdripSyncConfig().enabled)
         assertTrue(XDRIP_OFF_LINE.startsWith("Nothing is sent"))
-        assertTrue(XDRIP_DOUBLE_LINE.contains("CGM readings"))
-        assertTrue(XDRIP_DOUBLE_LINE.contains("twice"))
-        assertTrue(xdripPayloads.first().line.contains("already gets them from the sensor"))
+        val lines = xdripPayloads.associate { it.group to it.line }
+        assertTrue(lines.getValue(XdripPayloadGroup.CGM).contains("only when its Hardware Data Source is xDrip+ Sync Follower"))
+        assertTrue(lines.getValue(XdripPayloadGroup.TREATMENTS).contains("Carbs are not sent"))
+        assertEquals("Boluses", xdripPayloads.first { it.group == XdripPayloadGroup.TREATMENTS }.title)
+        // The three switches, by the names they have in xDrip+.
+        listOf("Accept Treatments", "Accept External Status", "Accept Glucose").forEach { assertTrue(XDRIP_ACCEPT_LINE.contains(it)) }
         assertTrue(xdripPresenceWords(XdripPresence.NOT_INSTALLED).first.contains("not installed"))
         assertEquals(XDRIP_PACKAGE, "com.eveningoutpost.dexdrip")
     }
