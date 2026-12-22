@@ -1,18 +1,14 @@
 package com.jwoglom.controlx2.presentation.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.AnchorType
@@ -20,78 +16,42 @@ import androidx.wear.compose.foundation.CurvedDirection
 import androidx.wear.compose.foundation.CurvedLayout
 import androidx.wear.compose.foundation.CurvedModifier
 import androidx.wear.compose.foundation.CurvedTextStyle
-import androidx.wear.compose.foundation.curvedRow
+import androidx.wear.compose.foundation.background
 import androidx.wear.compose.foundation.padding
-import androidx.wear.compose.foundation.radialGradientBackground
-import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.curvedText
-import com.jwoglom.controlx2.dataStore
-import com.jwoglom.controlx2.presentation.redTheme
+import com.jwoglom.controlx2.LocalDataStore
+import com.jwoglom.controlx2.presentation.design.Wx
+import com.jwoglom.controlx2.presentation.design.WxType
+import com.jwoglom.controlx2.presentation.pump.PumpLink
+import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
+import com.jwoglom.controlx2.presentation.ui.home.pumpError
 
+/** What stands at the lower edge of a screen that has no other place for it, or null while all is well. */
+internal fun edgeNotice(link: PumpLink, connectionStatus: String?): String? = when {
+    link == PumpLink.NO_PHONE || link == PumpLink.OFF -> link.words
+    // The whole error is on the home page. An arc has no room for it.
+    pumpError(connectionStatus) != null -> "Pump error"
+    !connectionStatus.isNullOrBlank() -> connectionStatus
+    else -> null
+}
+
+/** The state of the pump link along the lower edge. Nothing at all while the pump is connected. */
 @Composable
 fun BottomText() {
-    val text = dataStore.connectionStatus.observeAsState()
-    val primaryColor = redTheme.colors.primary
-    // Places curved text at the bottom of round devices and straight text at the bottom of
-    // non-round devices.
+    val status by LocalDataStore.current.connectionStatus.observeAsState()
+    val text = edgeNotice(rememberPumpLink(), status) ?: return
+    val style = WxType.Note.copy(fontSize = 13.sp, color = if (text == "Pump error") Wx.colors.danger else Wx.colors.glucoseHigh)
     if (LocalConfiguration.current.isScreenRound) {
-        CurvedLayout(
-            anchor = 90F,
-            anchorType = AnchorType.Center,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            curvedRow {
-                curvedText(
-                    text = "${text.value}",
-                    angularDirection = CurvedDirection.Angular.CounterClockwise,
-                    style = CurvedTextStyle(
-                        fontSize = 16.sp,
-                        color = primaryColor
-                    ),
-                    modifier = CurvedModifier
-                        .radialGradientBackground(
-                            0f to Color.Transparent,
-                            0.2f to Color.DarkGray.copy(alpha = 0.2f),
-                            0.6f to Color.DarkGray.copy(alpha = 0.2f),
-                            0.7f to Color.DarkGray.copy(alpha = 0.05f),
-                            1f to Color.Transparent,
-                        ).padding(
-                            all = when (text.value) {
-                                null, "" -> 0.dp
-                                else -> 2.dp
-                            }
-                        )
-                )
-            }
-        }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Text(
-                modifier = Modifier
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.3f to Color.DarkGray.copy(alpha = 0.05f),
-                            0.4f to Color.DarkGray.copy(alpha = 0.2f),
-                            0.8f to Color.DarkGray.copy(alpha = 0.2f),
-                            1f to Color.Transparent,
-                        )
-                    ).padding(
-                        all = when (text.value) {
-                            null, "" -> 0.dp
-                            else -> 2.dp
-                        }
-                    ),
-                textAlign = TextAlign.Center,
-                color = primaryColor,
-                text = "${text.value}",
-                fontSize = 16.sp
+        CurvedLayout(anchor = 90f, anchorType = AnchorType.Center, modifier = Modifier.fillMaxSize()) {
+            curvedText(
+                text,
+                angularDirection = CurvedDirection.Angular.CounterClockwise,
+                style = CurvedTextStyle(style),
+                modifier = CurvedModifier.background(Wx.colors.background).padding(3.dp),
             )
         }
+    } else {
+        Box(Modifier.fillMaxSize().padding(bottom = 2.dp), contentAlignment = Alignment.BottomCenter) { Text(text, style = style) }
     }
 }

@@ -1,134 +1,66 @@
 package com.jwoglom.controlx2.presentation.components
 
-import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Devices
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.CurvedAlignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.CurvedTextStyle
-import androidx.wear.compose.foundation.curvedComposable
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeText
-import androidx.wear.compose.material.TimeTextDefaults
 import androidx.wear.compose.material.curvedText
-import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.presentation.design.Wx
+import com.jwoglom.controlx2.presentation.design.WxType
+import com.jwoglom.controlx2.presentation.pump.PumpLink
+import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
+import com.jwoglom.controlx2.presentation.ui.home.GlucoseNow
+import com.jwoglom.controlx2.presentation.ui.home.ReadingState
+import com.jwoglom.controlx2.presentation.ui.home.glucoseColor
+import com.jwoglom.controlx2.presentation.ui.home.rememberGlucoseNow
+import com.jwoglom.controlx2.shared.design.GlucoseTrend
+import com.jwoglom.controlx2.shared.design.ReadingAge
+import com.jwoglom.controlx2.shared.presentation.intervalOf
+import java.time.Instant
 
+/** Glucose for the arc next to the clock: short, and never without its age once it is not current. */
+internal fun arcGlucose(g: GlucoseNow, link: PumpLink, now: Instant): String = when {
+    !g.hasFigure -> g.note ?: ""
+    g.isCurrent(link, now) -> listOfNotNull(g.text, g.trend?.arrowText()).joinToString(" ")
+    g.state(now) == ReadingState.TIME_UNCLEAR || g.at == null -> "${g.text}, time unclear"
+    else -> "${g.text}, ${ReadingAge.words(g.at, now)}"
+}
 
+private fun GlucoseTrend.arrowText(): String = when (this) {
+    GlucoseTrend.RISING_FAST -> "↑↑"
+    GlucoseTrend.RISING -> "↑"
+    GlucoseTrend.RISING_SLOWLY -> "↗"
+    GlucoseTrend.STEADY -> "→"
+    GlucoseTrend.FALLING_SLOWLY -> "↘"
+    GlucoseTrend.FALLING -> "↓"
+    GlucoseTrend.FALLING_FAST -> "↓↓"
+}
+
+/** The clock with the glucose beside it, along the top edge. For the screens whose frame is the Scaffold in WearApp. */
 @Composable
 fun TopText(
     visible: Boolean,
     modifier: Modifier = Modifier,
-    startText: String? = null
 ) {
-    val textStyle = TimeTextDefaults.timeTextStyle()
-//    val debugWarning = remember {
-//        val isEmulator = Build.PRODUCT.startsWith("sdk_gwear")
-//
-//        if (BuildConfig.DEBUG && !isEmulator) {
-//            "Debug"
-//        } else {
-//            null
-//        }
-//    }
-//    val showWarning = debugWarning != null
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut()
-    ) {
-        val visibleText = startText != null
-        val ds = LocalDataStore.current
-        val cgmSessionState = ds.cgmSessionState.observeAsState()
-        val cgmReading = ds.cgmReading.observeAsState()
-        val cgmStatusText = ds.cgmStatusText.observeAsState()
-        val cgmHighLowState = ds.cgmHighLowState.observeAsState()
-        val cgmDeltaArrow = ds.cgmDeltaArrow.observeAsState()
-        val glucoseUnit = ds.glucoseUnitPreference.observeAsState()
+    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+        intervalOf(10)
+        val now = Instant.now()
+        val link = rememberPumpLink()
+        val glucose = rememberGlucoseNow()
+        val text = arcGlucose(glucose, link, now)
+        val color: Color = glucoseColor(glucose, link, now)
+        val style = WxType.Note.copy(fontSize = 13.sp, color = Wx.colors.textSecondary)
         TimeText(
             modifier = modifier,
-            startCurvedContent = if (visibleText) {
-                {
-                    curvedText(
-                        text = startText!!,
-                        style = CurvedTextStyle(textStyle)
-                    )
-                }
-            } else null,
-            startLinearContent = if (visibleText) {
-                {
-                    Text(
-                        text = startText!!,
-                        style = textStyle
-                    )
-                }
-            } else null,
-            // Trailing text is against Wear UX guidance
-            endCurvedContent = {
-                currentCGMTextCurvedExcludingDeltaArrow(
-                    CurvedTextStyle(textStyle),
-                    cgmSessionState.value,
-                    cgmStatusText.value,
-                    cgmReading.value,
-                    cgmDeltaArrow.value,
-                    cgmHighLowState.value,
-                    glucoseUnit.value ?: GlucoseUnit.MGDL
-                )
-                curvedComposable (radialAlignment = CurvedAlignment.Radial.Outer) {
-                    CurrentCGMTextDeltaArrow(
-                        cgmSessionState = cgmSessionState.value,
-                        cgmStatusText = cgmStatusText.value,
-                        cgmDeltaArrow = cgmDeltaArrow.value,
-                        cgmHighLowState = cgmHighLowState.value,
-                        textStyle = textStyle,
-                        modifier = Modifier.padding(start = 2.dp)
-                    )
-                }
-            },
-            endLinearContent = {
-                CurrentCGMText(
-                    cgmSessionState = cgmSessionState.value,
-                    cgmStatusText = cgmStatusText.value,
-                    cgmReading = cgmReading.value,
-                    cgmDeltaArrow = cgmDeltaArrow.value,
-                    cgmHighLowState = cgmHighLowState.value,
-                    glucoseUnit = glucoseUnit.value ?: GlucoseUnit.MGDL
-                )
-            }
+            timeTextStyle = style,
+            endCurvedContent = if (text.isEmpty()) null else ({ curvedText(text, style = CurvedTextStyle(style.copy(color = color))) }),
+            endLinearContent = if (text.isEmpty()) null else ({ Text(text, style = style, color = color) }),
         )
     }
-}
-
-@Preview(
-    apiLevel = 26,
-    uiMode = Configuration.UI_MODE_TYPE_WATCH,
-    showSystemUi = true,
-    device = Devices.WEAR_OS_LARGE_ROUND
-)
-@Preview(
-    apiLevel = 26,
-    uiMode = Configuration.UI_MODE_TYPE_WATCH,
-    showSystemUi = true,
-    device = Devices.WEAR_OS_SQUARE
-)
-@Preview(
-    apiLevel = 26,
-    uiMode = Configuration.UI_MODE_TYPE_WATCH,
-    showSystemUi = true,
-    device = Devices.WEAR_OS_SMALL_ROUND
-)
-// This will only be rendered properly in AS Chipmunk and beyond
-@Composable
-fun PreviewTopText() {
-    CustomTimeText(
-        visible = true,
-        startText = "Start text"
-    )
 }

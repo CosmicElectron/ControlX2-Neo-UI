@@ -110,6 +110,15 @@ class PhoneCommService : Service() {
                     }
                     return
                 }
+                if (path == com.jwoglom.controlx2.shared.MessagePaths.TO_CLIENT_SERVICE_RECEIVE_MESSAGE) {
+                    // First, so that it is there when clientMessageHandler asks the watch face to draw itself again:
+                    // the handler passes on the number, but not the pump's word on whether it can be used.
+                    try {
+                        StatePrefs(applicationContext).remember(com.jwoglom.controlx2.shared.PumpMessageSerializer.fromBytes(data))
+                    } catch (e: Exception) {
+                        Timber.w(e, "PhoneCommService: could not keep a pump message")
+                    }
+                }
                 clientMessageHandler.handleMessage(path, data)
             }
         })
@@ -156,7 +165,12 @@ class PhoneCommService : Service() {
             notificationChannelId
         )
 
-        val title = "ControlX2 is running: $connectionState"
+        val title = when (connectionState) {
+            ClientConnectionState.HOST_CONNECTED_PUMP_CONNECTED -> "Pump connected"
+            ClientConnectionState.HOST_CONNECTED_PUMP_DISCONNECTED -> "Pump not connected"
+            ClientConnectionState.HOST_DISCONNECTED -> "Phone not connected"
+            ClientConnectionState.UNKNOWN -> "ControlX2 is running"
+        }
         return builder
             .setContentTitle(title)
             .setContentText("This notification can be hidden: open Settings > Apps > Notifications > All > ControlX2 and turn Endless Service Notifications off")

@@ -6,6 +6,7 @@ import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcCondition
@@ -19,6 +20,7 @@ import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.RemoteCarbEntryResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
@@ -31,6 +33,11 @@ class DataStore {
     val pumpConnected = MutableLiveData<Boolean>()
     val pumpLastConnectionTimestamp = MutableLiveData<Instant>()
     val pumpLastMessageTimestamp = MutableLiveData<Instant>()
+    // False once the phone (or the watch's own pump service) has left a connection check without an answer.
+    // Null until the first check has run its course.
+    val phoneAnswers = MutableLiveData<Boolean>()
+    // From the pump's name, which comes with every connection check. Kept in StatePrefs between starts.
+    val pumpModel = MutableLiveData<KnownDeviceModel?>()
     // Short pump serial id (last 3 digits of BT device name). Reactive mirror
     // of `WearPrefs.currentPumpSid()` so Compose screens can recompose when a
     // pump pairs for the first time without the user navigating away and back.
@@ -43,6 +50,8 @@ class DataStore {
     val cartridgeRemainingUnits = MutableLiveData<Int>()
     val cartridgeRemainingEstimate = MutableLiveData<Boolean>()
     val lastBolusStatus = MutableLiveData<String>()
+    // The same answer as lastBolusStatusResponse, but never cleared by the bolus screen.
+    val lastBolus = MutableLiveData<LastBolusStatusAbstractResponse>()
     val controlIQStatus = MutableLiveData<String>()
     val controlIQMode = MutableLiveData<UserMode>()
     val basalRate = MutableLiveData<String>()
@@ -55,10 +64,14 @@ class DataStore {
     val tempRateActive = MutableLiveData<Boolean>()
     val tempRateDetails = MutableLiveData<TempRateResponse>()
     val cgmSessionState = MutableLiveData<String>()
+    val cgmSensorStarted = MutableLiveData<Instant?>()
     val cgmSessionExpireRelative = MutableLiveData<String>()
     val cgmSessionExpireExact = MutableLiveData<String>()
     val cgmTransmitterStatus = MutableLiveData<String>()
     val cgmReading = MutableLiveData<Int>()
+    // When the sensor took cgmReading (a real moment, not the pump's clock face), and what the pump thinks of it.
+    val cgmReadingTime = MutableLiveData<Instant?>()
+    val cgmReadingStatus = MutableLiveData<CurrentEGVGuiDataResponse.EGVStatus?>()
     val cgmDelta = MutableLiveData<Int>()
     val cgmStatusText = MutableLiveData<String>()
     val cgmHighLowState = MutableLiveData<String>()
@@ -72,8 +85,6 @@ class DataStore {
     // pumpx2 NotificationBundle.add(message), same shape mobile uses.
     val notificationBundle = MutableLiveData<NotificationBundle>(NotificationBundle())
 
-    val landingBasalDisplayedText = MutableLiveData<String>()
-    val landingControlIQDisplayedText = MutableLiveData<String>()
 
     val bolusUnitsDisplayedText = MutableLiveData<String>()
     val bolusUnitsDisplayedSubtitle = MutableLiveData<String>()
@@ -125,6 +136,8 @@ class DataStore {
         pumpConnected.logOnChange("pumpConnected")
         pumpLastConnectionTimestamp.logOnChange("pumpLastConnectionTimestamp")
         pumpLastMessageTimestamp.logOnChange("pumpLastMessageTimestamp")
+        phoneAnswers.logOnChange("phoneAnswers")
+        pumpModel.logOnChange("pumpModel")
         currentPumpSid.logOnChange("currentPumpSid")
 
         batteryPercent.logOnChange("batteryPercent")
@@ -143,6 +156,8 @@ class DataStore {
         cgmSessionExpireRelative.logOnChange("cgmSessionExpireRelative")
         cgmTransmitterStatus.logOnChange("cgmTransmitterStatus")
         cgmReading.logOnChange("cgmLastReading")
+        cgmReadingTime.logOnChange("cgmReadingTime")
+        cgmReadingStatus.logOnChange("cgmReadingStatus")
         cgmDelta.logOnChange("cgmDelta")
         cgmStatusText.logOnChange("cgmStatusText")
         cgmHighLowState.logOnChange("cgmHighLowState")
@@ -154,8 +169,6 @@ class DataStore {
         idpManager.logOnChange("idpManager")
         notificationBundle.logOnChange("notificationBundle")
 
-        landingBasalDisplayedText.logOnChange("landingBasalDisplayedText")
-        landingControlIQDisplayedText.logOnChange("landingControlIQDisplayedText")
 
         bolusUnitsDisplayedText.logOnChange("bolusUnitsDisplayedText")
         bolusUnitsDisplayedSubtitle.logOnChange("bolusUnitsDisplayedSubtitle")

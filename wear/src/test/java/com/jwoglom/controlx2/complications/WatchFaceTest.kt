@@ -1,0 +1,155 @@
+package com.jwoglom.controlx2.complications
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.wear.watchface.complications.data.ComplicationType
+import androidx.wear.watchface.complications.data.RangedValueComplicationData
+import androidx.wear.watchface.complications.data.ShortTextComplicationData
+import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.complications.internal.figureComplication
+import com.jwoglom.controlx2.presentation.design.Wx
+import com.jwoglom.controlx2.presentation.ui.home.GlucoseNow
+import com.jwoglom.controlx2.presentation.ui.home.ReadingState
+import com.jwoglom.controlx2.shared.design.GlucoseReading
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.util.StatePrefs
+import com.jwoglom.pumpx2.pump.messages.helpers.Dates
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV1Response
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.TimeZone
+
+/** The watch face shows a figure long after it was given one. It must never pass for a current one. */
+@RunWith(RobolectricTestRunner::class)
+class WatchFaceTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val prefs = StatePrefs(context)
+    private val now = Instant.parse("2026-12-22T04:00:00Z")
+    private val zoneBefore = TimeZone.getDefault()
+
+    @Before
+    fun clean() {
+        context.getSharedPreferences("WearX2", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @After
+    fun zone() = TimeZone.setDefault(zoneBefore)
+
+    private fun reading(mgdl: Int, at: Instant, status: Int = 1) = CurrentEGVGuiDataResponse(
+        LocalDateTime.ofInstant(at, ZoneId.systemDefault()).toEpochSecond(ZoneOffset.UTC) - Dates.JANUARY_1_2008_UNIX_EPOCH, mgdl, status, 0,
+    )
+
+    /** In Singapore the pump's clock read as UTC lies eight hours ahead, so a reading looked new for eight hours. */
+    @Test
+    fun aReadingIsStoredWithTheMomentItWasTaken() {
+        for (zone in listOf("Asia/Singapore", "America/New_York", "Europe/Berlin")) {
+            TimeZone.setDefault(TimeZone.getTimeZone(zone))
+            prefs.remember(reading(130, now.minusSeconds(120)))
+            assertEquals(zone, now.minusSeconds(120), prefs.glucose().at)
+            assertEquals(ReadingState.CURRENT, prefs.glucose().state(now))
+            assertEquals(ReadingState.OLD, prefs.glucose().state(now.plus(Duration.ofMinutes(15))))
+
+            // The other way in: clientcomm passes the same pump time on as if it were UTC.
+            prefs.updateCgmReading("131", Dates.fromJan12008EpochSecondsToDate(reading(131, now.minusSeconds(60)).bgReadingTimestampSeconds))
+            assertEquals(zone, now.minusSeconds(60), prefs.glucose().at)
+        }
+    }
+
+    @Test
+    fun theUnitIsKeptAndNotGuessed() {
+        assertNull(prefs.knownGlucoseUnit)
+        assertEquals(GlucoseUnit.MGDL, prefs.glucoseUnit)
+        prefs.updateGlucoseUnit(GlucoseUnit.MMOL)
+        assertEquals(GlucoseUnit.MMOL, StatePrefs(context).knownGlucoseUnit)
+        assertEquals(GlucoseUnit.MMOL, StatePrefs(context).glucose().unit)
+    }
+
+    @Test
+    fun whichPumpIsKept() {
+        assertNull(prefs.pumpModel)
+        prefs.pumpModel = KnownDeviceModel.MOBI
+        assertEquals(KnownDeviceModel.MOBI, StatePrefs(context).pumpModel)
+    }
+
+    @Test
+    fun glucose() {
+        val g = GlucoseNow(GlucoseReading.Value(130), at = now.minusSeconds(120), unit = GlucoseUnit.MMOL)
+        val fresh = glucoseFace(g, now, ZoneOffset.UTC)
+        assertEquals("7.2", fresh.text)
+        assertEquals(Wx.colors.glucoseInRange, fresh.color)
+        assertEquals("the face counts up from the reading itself", now.minusSeconds(120), fresh.since)
+        assertFalse(fresh.old)
+        assertEquals("Glucose 7.2 mmol/L, in range, at 3:58 am", fresh.spoken)
+
+        val old = glucoseFace(g, now.plusSeconds(3600), ZoneOffset.UTC)
+        assertTrue(old.old)
+        assertEquals("the colour of a range is only for a current reading", Wx.colors.textMuted, old.color)
+        assertEquals("Glucose 7.2 mmol/L, old reading at 3:58 am", old.spoken)
+    }
+
+    @Test
+    fun theSensorsScale() {
+        fun face(status: Int, mgdl: Int = 0): FaceText {
+            prefs.updateGlucoseUnit(GlucoseUnit.MMOL)
+            prefs.remember(reading(mgdl, now.minusSeconds(60), status))
+            return glucoseFace(prefs.glucose(), now)
+        }
+        face(2).let { assertEquals("LOW", it.text); assertEquals(Wx.colors.glucoseUrgentLow, it.color); assertEquals(it.min, it.value) }
+        face(3).let { assertEquals("HIGH", it.text); assertEquals(it.max, it.value) }
+        face(4, mgdl = 110).let { assertEquals("--", it.text); assertNull(it.since) }
+        face(1, mgdl = 390).let { assertEquals("21.6", it.text); assertEquals("a bar cannot be more than full", it.max, it.value) }
+    }
+
+    @Test
+    fun nothingStoredYet() {
+        assertEquals("--", glucoseFace(prefs.glucose(), now).text)
+        assertEquals("this used to throw", "--", batteryFace(prefs.pumpBattery?.first, prefs.pumpBattery?.second, now).text)
+        assertEquals("--", iobFace(null, null, now).text)
+        assertNull(prefs.lastHeard)
+    }
+
+    @Test
+    fun batteryAndInsulin() {
+        prefs.remember(CurrentBatteryV1Response(72, 72))
+        assertEquals("72%", batteryFace(prefs.pumpBattery?.first, prefs.pumpBattery?.second, Instant.now()).text)
+        assertNotNull(prefs.lastHeard)
+        assertEquals(Wx.colors.glucoseHigh, batteryFace("20", now, now).color)
+        assertEquals("1.85 u", iobFace("1.85", now, now).text)
+        assertTrue(iobFace("1.85", now.minusSeconds(12 * 60), now).old)
+        assertFalse(iobFace("1.85", now.minusSeconds(9 * 60), now).old)
+        assertTrue("fits the seven letters a short complication has", iobFace("19.95", now, now).text.length <= 7)
+    }
+
+    @Test
+    fun whatTheWatchFaceGets() {
+        val g = GlucoseNow(GlucoseReading.Value(130), at = now.minusSeconds(120), unit = GlucoseUnit.MMOL)
+        val short = figureComplication(context, ComplicationType.SHORT_TEXT, glucoseFace(g, now), R.drawable.ic_face_glucose, null, alwaysAge = true) as ShortTextComplicationData
+        assertEquals("7.2", short.text.getTextAt(context.resources, now).toString())
+        // Two hours later, without a word from the app: the age on the face has gone on counting.
+        assertEquals("2m", short.title!!.getTextAt(context.resources, now).toString())
+        assertEquals("2h 2m", short.title!!.getTextAt(context.resources, now.plusSeconds(7200)).toString())
+
+        val ranged = figureComplication(context, ComplicationType.RANGED_VALUE, glucoseFace(g, now), R.drawable.ic_face_glucose, null, alwaysAge = true) as RangedValueComplicationData
+        assertEquals(7.2f, ranged.value, 0.05f)
+        assertTrue(ranged.value in ranged.min..ranged.max)
+        assertEquals(0xFF3DD6A8.toInt(), ranged.colorRamp!!.colors.first())
+
+        assertNull("age is only shown for old figures", (figureComplication(context, ComplicationType.SHORT_TEXT, iobFace("1.85", now, now), R.drawable.bolus_icon, null) as ShortTextComplicationData).title)
+        assertNull(figureComplication(context, ComplicationType.LONG_TEXT, glucoseFace(g, now), R.drawable.ic_face_glucose, null))
+    }
+}

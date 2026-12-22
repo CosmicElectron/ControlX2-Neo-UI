@@ -4,8 +4,19 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.jwoglom.controlx2.clientcomm.ClientConnectionState
 import com.jwoglom.controlx2.clientcomm.ClientStateStore
+import com.jwoglom.controlx2.presentation.ui.home.GlucoseNow
+import com.jwoglom.controlx2.presentation.ui.home.glucoseNow
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
+import com.jwoglom.pumpx2.pump.messages.Message
+import com.jwoglom.pumpx2.pump.messages.helpers.Dates
+import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryAbstractResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import timber.log.Timber
 import java.time.Instant
 
@@ -65,15 +76,63 @@ class StatePrefs(val context: Context) : ClientStateStore {
             set("cgmReading", value)
         }
 
+    /**
+     * @param timestamp the pump's own clock face, as if it were UTC. That is how clientcomm passes it on. In a zone east
+     * of Greenwich it lies hours ahead, and a reading stored with it would look new for just as long.
+     */
     override fun updateCgmReading(value: String, timestamp: Instant) {
-        cgmReading = Pair(value, timestamp)
+        cgmReading = Pair(value, pumpTimeToLocalTz(timestamp))
     }
 
-    var glucoseUnit: GlucoseUnit
-        get() {
-            val name = prefs().getString("StatePrefs_glucoseUnit", null)
-            return GlucoseUnit.fromName(name) ?: GlucoseUnit.MGDL
+    /** What the pump thought of [cgmReading]: a sensor off its scale sends a state and no useful number. */
+    var cgmStatus: EGVStatus?
+        get() = prefs().getString("StatePrefs_cgmStatus", null)?.let { name -> EGVStatus.values().firstOrNull { it.name == name } }
+        set(value) {
+            prefs().edit().putString("StatePrefs_cgmStatus", value?.name).commit()
         }
+
+    /** The last reading this watch has heard of, with its own time: for the watch face, and while nothing newer is there. */
+    fun glucose(): GlucoseNow {
+        val stored = cgmReading
+        return glucoseNow(
+            mgdl = stored?.first?.toIntOrNull(), status = cgmStatus.takeIf { stored != null }, highLowIcon = null, arrow = null,
+            at = stored?.second, unit = knownGlucoseUnit, statusText = null, session = null,
+        )
+    }
+
+    /**
+     * Keeps what the watch face shows. Both services call it: the one that listens to the phone, and the one that holds
+     * the link to the pump itself.
+     */
+    fun remember(message: Message) {
+        when (message) {
+            is CurrentBatteryAbstractResponse -> updatePumpBattery("${message.batteryPercent}", Instant.now())
+            is ControlIQIOBResponse -> updatePumpIOB("${InsulinUnit.from1000To1(message.pumpDisplayedIOB)}", Instant.now())
+            is CurrentEGVGuiDataResponse -> {
+                cgmStatus = message.egvStatus
+                updateCgmReading("${message.cgmReading}", Dates.fromJan12008EpochSecondsToDate(message.bgReadingTimestampSeconds))
+            }
+        }
+    }
+
+    /** When this watch last heard a figure from the pump. Null when it never has. */
+    val lastHeard: Instant?
+        get() = listOfNotNull(pumpBattery?.second, pumpIOB?.second).maxOrNull()
+
+    /** Which pump it is, as far as the watch has been told. Null before the first connection. */
+    var pumpModel: KnownDeviceModel?
+        get() = prefs().getString("StatePrefs_pumpModel", null)?.let { name -> KnownDeviceModel.values().firstOrNull { it.name == name } }
+        set(value) {
+            if (value != pumpModel) prefs().edit().putString("StatePrefs_pumpModel", value?.name).apply()
+        }
+
+    /** The unit the user has chosen on the phone, or null when the phone has not said so yet. */
+    val knownGlucoseUnit: GlucoseUnit?
+        get() = GlucoseUnit.fromName(prefs().getString("StatePrefs_glucoseUnit", null))
+            ?: GlucoseUnit.fromName(prefs().getString("glucose-unit", null)) // WearPrefs, for a watch that holds the pump link itself
+
+    var glucoseUnit: GlucoseUnit
+        get() = knownGlucoseUnit ?: GlucoseUnit.MGDL
         set(value) {
             Timber.d("StatePrefs set glucoseUnit=$value")
             prefs().edit().putString("StatePrefs_glucoseUnit", value.name).apply()

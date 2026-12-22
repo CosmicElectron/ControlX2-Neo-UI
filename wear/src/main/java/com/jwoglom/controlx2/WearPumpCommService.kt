@@ -380,6 +380,8 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
     // --- Debug API callbacks (no-op on watch) ---
     override fun onPumpMessageReceived(message: com.jwoglom.pumpx2.pump.messages.Message, source: SendType) {
         Timber.d("WearPumpCommService: onPumpMessageReceived: $message source=$source")
+        // PumpCommHandler asks the watch face to draw itself again right after this.
+        StatePrefs(applicationContext).remember(message)
     }
 
     override fun onPumpCriticalError(error: TandemError, source: SendType) {

@@ -105,7 +105,7 @@
             android:name=".complications.PumpBatteryComplicationDataSourceService"
             android:exported="true"
             android:icon="@drawable/pump"
-            android:label="ControlX2 Pump Battery"
+            android:label="Pump battery"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
@@ -123,7 +123,7 @@
             android:name=".complications.PumpIOBComplicationDataSourceService"
             android:exported="true"
             android:icon="@drawable/pump"
-            android:label="ControlX2 Pump IOB"
+            android:label="Insulin on board"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
@@ -141,7 +141,7 @@
             android:name=".complications.CGMReadingComplicationDataSourceService"
             android:exported="true"
             android:icon="@drawable/pump"
-            android:label="ControlX2 CGM Reading"
+            android:label="Glucose"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
@@ -159,7 +159,7 @@
             android:name=".complications.BolusButtonComplicationDataSourceService"
             android:exported="true"
             android:icon="@drawable/bolus_icon"
-            android:label="ControlX2 Bolus Button"
+            android:label="Give a bolus"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
@@ -174,7 +174,7 @@
             android:name=".complications.PumpButtonComplicationDataSourceService"
             android:exported="true"
             android:icon="@drawable/pump"
-            android:label="ControlX2 App Button"
+            android:label="Open ControlX2"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
