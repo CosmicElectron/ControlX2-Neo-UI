@@ -23,3 +23,13 @@ fun determinePumpModel(pumpDeviceName: String): KnownDeviceModel? {
         return null
     }
 }
+
+/** The name as people know it: "tslim X2 ***789" becomes "t:slim X2 ··789". Other names stay as they are. */
+fun prettyPumpName(pumpDeviceName: String): String {
+    val sid = extractPumpSid(pumpDeviceName)?.let { String.format(java.util.Locale.US, "%03d", it) }
+    return when (determinePumpModel(pumpDeviceName)) {
+        KnownDeviceModel.TSLIM_X2 -> "t:slim X2" + (sid?.let { " ··$it" } ?: "")
+        KnownDeviceModel.MOBI -> "Tandem Mobi" + (sid?.let { " ··$it" } ?: "")
+        else -> pumpDeviceName
+    }
+}

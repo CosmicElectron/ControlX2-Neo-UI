@@ -1,0 +1,211 @@
+package com.jwoglom.controlx2.presentation.design
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.presentation.theme.CxNumbers
+
+/**
+ * Keeps what can be part of a number and drops the rest: digits, and one decimal separator (a point or a comma,
+ * always kept as a point) when [decimals] allows it, followed by at most [decimals] digits.
+ */
+fun filterNumber(text: String, decimals: Int): String {
+    val out = StringBuilder()
+    var point = -1
+    for (ch in text) {
+        when {
+            ch in '0'..'9' -> if (point < 0 || out.length - point <= decimals) out.append(ch)
+            (ch == '.' || ch == ',') && decimals > 0 && point < 0 -> {
+                point = out.length
+                out.append('.')
+            }
+        }
+    }
+    return out.toString()
+}
+
+/**
+ * A number the user types: a large figure with its unit, a label above it and a short line under it.
+ *
+ * What the field shows is always exactly the value it reports. A character that is not kept never stays on screen.
+ * Tapping the field selects the old number, so typing replaces it.
+ */
+@Composable
+fun CxNumberField(
+    label: String,
+    value: String?,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    unit: String? = null,
+    decimals: Int = 0,
+    hint: String? = null,
+    hintColor: Color = Cx.colors.textMuted,
+    isError: Boolean = false,
+    enabled: Boolean = true,
+    placeholder: String = "0",
+    textStyle: TextStyle = CxNumbers.Large,
+    valueColor: Color = Cx.colors.text,
+    imeAction: ImeAction = ImeAction.Done,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val text = value ?: ""
+    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    // The value can also change from outside: calculated units, a sensor reading.
+    val shown = if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
+
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    LaunchedEffect(focused) {
+        if (focused) field = TextFieldValue(text, TextRange(0, text.length))
+    }
+
+    val c = Cx.colors
+    val border = when {
+        isError -> c.danger
+        focused -> c.accent
+        else -> Color.Transparent
+    }
+    Column(modifier) {
+        BasicTextField(
+            value = shown,
+            onValueChange = { new ->
+                val kept = filterNumber(new.text, decimals)
+                field = if (kept == new.text) new else TextFieldValue(kept, TextRange(kept.length))
+                if (kept != text) onValueChange(kept)
+            },
+            enabled = enabled,
+            singleLine = true,
+            textStyle = textStyle.copy(color = if (enabled) valueColor else c.textMuted),
+            cursorBrush = SolidColor(c.accent),
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = if (decimals > 0) KeyboardType.Decimal else KeyboardType.Number,
+                imeAction = imeAction,
+            ),
+            keyboardActions = keyboardActions,
+            interactionSource = interaction,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = if (unit == null) label else "$label, $unit" },
+            decorationBox = { inner ->
+                Column(
+                    Modifier
+                        .clip(CxSpace.InnerShape)
+                        .background(c.surfaceInput)
+                        .border(1.5.dp, border, CxSpace.InnerShape)
+                        .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 9.dp)
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (focused) c.accent else c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(1.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            if (text.isEmpty()) Text(placeholder, style = textStyle, color = c.textMuted.copy(alpha = 0.45f), maxLines = 1)
+                            inner()
+                        }
+                        if (unit != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(unit, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, maxLines = 1)
+                        }
+                    }
+                }
+            },
+        )
+        if (!hint.isNullOrEmpty()) {
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isError) c.danger else hintColor,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),
+            )
+        }
+    }
+}
+
+/** Ordinary text: a web address, a name, a code. */
+@Composable
+fun CxTextField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    hint: String? = null,
+    isError: Boolean = false,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailingIcon: @Composable (() -> Unit)? = null,
+) {
+    val c = Cx.colors
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        enabled = enabled,
+        label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
+        supportingText = hint?.let { { Text(it) } },
+        trailingIcon = trailingIcon,
+        isError = isError,
+        singleLine = singleLine,
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        shape = CxSpace.InnerShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = c.surfaceInput,
+            unfocusedContainerColor = c.surfaceInput,
+            disabledContainerColor = c.surfaceInput,
+            errorContainerColor = c.surfaceInput,
+            focusedBorderColor = c.accent,
+            unfocusedBorderColor = Color.Transparent,
+            disabledBorderColor = Color.Transparent,
+            errorBorderColor = c.danger,
+            focusedLabelColor = c.accent,
+            unfocusedLabelColor = c.textMuted,
+            focusedPlaceholderColor = c.textMuted,
+            unfocusedPlaceholderColor = c.textMuted,
+            focusedSupportingTextColor = c.textMuted,
+            unfocusedSupportingTextColor = c.textMuted,
+        ),
+    )
+}

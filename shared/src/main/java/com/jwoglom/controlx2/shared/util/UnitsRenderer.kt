@@ -3,7 +3,9 @@ package com.jwoglom.controlx2.shared.util
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZoneOffset.UTC
 import java.time.temporal.ChronoField
 import java.time.temporal.TemporalField
@@ -11,10 +13,12 @@ import java.util.*
 import kotlin.math.abs
 import kotlin.time.DurationUnit
 
-fun pumpTimeToLocalTz(time: Instant): Instant {
-    val offsetSeconds = TimeZone.getDefault().getOffset(Date().time) / 1000
-    return time.minusSeconds(offsetSeconds.toLong())
-}
+/**
+ * The pump keeps the time on its own clock face and sends it as if it were UTC. This gives the real moment: the same
+ * clock reading in the phone's time zone, with the daylight saving that held on that day and not the one that holds now.
+ */
+fun pumpTimeToLocalTz(time: Instant, zone: ZoneId = ZoneId.systemDefault()): Instant =
+    LocalDateTime.ofInstant(time, ZoneOffset.UTC).atZone(zone).toInstant()
 
 fun shortTimeAgo(
     time: Instant,

@@ -1,72 +1,144 @@
 package com.jwoglom.controlx2.presentation.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.core.view.ViewCompat
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import com.jwoglom.controlx2.shared.design.CxColors
+import com.jwoglom.controlx2.shared.design.CxDarkColors
+import com.jwoglom.controlx2.shared.design.CxLightColors
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
+enum class ThemeMode(val label: String) {
+    SYSTEM("Same as phone"),
+    DARK("Dark"),
+    LIGHT("Light");
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40,
+    companion object {
+        fun fromName(name: String?): ThemeMode = values().firstOrNull { it.name == name } ?: SYSTEM
+    }
+}
 
-    /* Other default colors to override */
-    //background = Color(0xFFFFFBFE),
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
+/** The theme picked in Settings. MainActivity fills it from Prefs before anything is drawn. */
+object ThemeSetting {
+    var mode by mutableStateOf(ThemeMode.SYSTEM)
+}
+
+val LocalCxColors = staticCompositionLocalOf { CxDarkColors }
+
+/** Short way to the app's own colours: `Cx.colors.glucoseInRange`. */
+object Cx {
+    val colors: CxColors
+        @Composable @ReadOnlyComposable get() = LocalCxColors.current
+}
+
+/** Material components read these, so a plain Switch or TextField already looks at home. */
+private fun materialColors(c: CxColors): ColorScheme {
+    val base = if (c.isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = c.accent,
+        onPrimary = c.onAccent,
+        primaryContainer = c.accentSoft,
+        onPrimaryContainer = c.onAccentSoft,
+        inversePrimary = if (c.isDark) CxLightColors.accent else CxDarkColors.accent,
+        secondary = c.accent,
+        onSecondary = c.onAccent,
+        secondaryContainer = c.accentSoft,
+        onSecondaryContainer = c.onAccentSoft,
+        tertiary = c.glucoseInRange,
+        onTertiary = if (c.isDark) Color(0xFF04261B) else Color.White,
+        tertiaryContainer = c.okSoft,
+        onTertiaryContainer = c.onOkSoft,
+        background = c.background,
+        onBackground = c.text,
+        surface = c.background,
+        onSurface = c.text,
+        surfaceVariant = c.surfaceInput,
+        onSurfaceVariant = c.textSecondary,
+        surfaceTint = Color.Transparent,
+        inverseSurface = c.text,
+        inverseOnSurface = c.background,
+        error = c.danger,
+        onError = c.onDanger,
+        errorContainer = c.dangerSoft,
+        onErrorContainer = c.onDangerSoft,
+        outline = c.outline,
+        outlineVariant = c.hairline,
+        scrim = c.scrim,
+        surfaceBright = c.surfaceRaised,
+        surfaceDim = c.background,
+        surfaceContainerLowest = c.background,
+        surfaceContainerLow = c.surface,
+        surfaceContainer = c.surface,
+        surfaceContainerHigh = c.surfaceRaised,
+        surfaceContainerHighest = c.surfaceInput,
+    )
+}
+
+private val CxShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
+fun isAppInDarkTheme(): Boolean = when (ThemeSetting.mode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.DARK -> true
+    ThemeMode.LIGHT -> false
+}
+
+@Composable
 fun ControlX2Theme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    darkTheme: Boolean = isAppInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val colors = if (darkTheme) CxDarkColors else CxLightColors
+
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val context = view.context
-            if (context is Activity) {
-                context.window.statusBarColor = colorScheme.primary.toArgb()
-                ViewCompat.getWindowInsetsController(view)?.isAppearanceLightStatusBars = darkTheme
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+        colorScheme = materialColors(colors),
+        typography = CxTypography,
+        shapes = CxShapes,
+    ) {
+        CompositionLocalProvider(
+            LocalCxColors provides colors,
+            LocalContentColor provides colors.text,
+            LocalTextSelectionColors provides TextSelectionColors(
+                handleColor = colors.accent,
+                backgroundColor = colors.accent.copy(alpha = 0.32f),
+            ),
+            content = content,
+        )
+    }
 }

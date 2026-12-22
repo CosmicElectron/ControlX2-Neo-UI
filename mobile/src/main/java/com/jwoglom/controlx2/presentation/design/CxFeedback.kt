@@ -1,0 +1,217 @@
+package com.jwoglom.controlx2.presentation.design
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.jwoglom.controlx2.presentation.theme.Cx
+
+private fun CxTone.defaultIcon(): ImageVector = when (this) {
+    CxTone.OK -> Icons.Rounded.CheckCircle
+    CxTone.WARNING -> Icons.Rounded.WarningAmber
+    CxTone.DANGER -> Icons.Rounded.ErrorOutline
+    else -> Icons.Rounded.Info
+}
+
+/** Something the user should know before going on, with what they can do about it. */
+@Composable
+fun CxBanner(
+    title: String,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    tone: CxTone = CxTone.ACCENT,
+    icon: ImageVector = tone.defaultIcon(),
+    onClick: (() -> Unit)? = null,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val body: @Composable () -> Unit = {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+            Icon(icon, null, tint = tone.strong(), modifier = Modifier.padding(top = 1.dp).size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = tone.onSoft())
+                if (!text.isNullOrEmpty()) {
+                    Text(text, style = MaterialTheme.typography.bodyMedium, color = tone.onSoft())
+                }
+                if (content != null) {
+                    Spacer(Modifier.height(7.dp))
+                    content()
+                }
+            }
+        }
+    }
+    val m = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+    if (onClick != null) {
+        Surface(onClick, m, shape = CxSpace.CardShape, color = tone.soft(), contentColor = tone.onSoft(), content = body)
+    } else {
+        Surface(m, shape = CxSpace.CardShape, color = tone.soft(), contentColor = tone.onSoft(), content = body)
+    }
+}
+
+/** Shown where a list would be, when there is nothing in it. */
+@Composable
+fun CxEmptyState(icon: ImageVector, title: String, modifier: Modifier = Modifier, text: String? = null, tone: CxTone = CxTone.NEUTRAL) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CxIconTile(icon, tone = tone, size = 64.dp)
+        Spacer(Modifier.height(18.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        if (!text.isNullOrEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Waiting for the pump, in the place where the answer will appear. */
+@Composable
+fun CxLoading(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(vertical = 28.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(Modifier.size(20.dp), color = Cx.colors.accent, strokeWidth = 2.5.dp)
+        Spacer(Modifier.width(12.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted)
+    }
+}
+
+/** A thin moving line that says "refreshing" without covering anything. */
+@Composable
+fun CxRefreshLine(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "refresh")
+    val x by transition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+        label = "refresh",
+    )
+    val color = Cx.colors.accent
+    Box(
+        modifier.fillMaxWidth().height(2.dp).drawBehind {
+            drawRoundRect(color, Offset(x * size.width, 0f), Size(size.width * 0.35f, size.height), CornerRadius(size.height))
+        }
+    )
+}
+
+/** Where the user is in a sequence of steps. */
+@Composable
+fun CxSteps(step: Int, total: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        for (i in 1..total) {
+            Box(
+                Modifier.weight(1f).height(5.dp).clip(CircleShape)
+                    .background(if (i <= step) Cx.colors.accent else Cx.colors.surfaceInput)
+            )
+        }
+    }
+}
+
+/**
+ * The one kind of dialog. Buttons are full width and stacked, the main one first, so that two answers are never
+ * a thumb's width apart.
+ */
+@Composable
+fun CxDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    icon: ImageVector? = null,
+    tone: CxTone = CxTone.ACCENT,
+    /** False while something is under way that the user must not lose sight of. */
+    dismissible: Boolean = true,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
+    buttons: @Composable ColumnScope.() -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(
+            dismissOnBackPress = dismissible,
+            dismissOnClickOutside = dismissible,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        Surface(
+            modifier.padding(horizontal = 24.dp, vertical = 32.dp).widthIn(max = 420.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = Cx.colors.surfaceRaised,
+            contentColor = Cx.colors.text,
+            border = BorderStroke(1.dp, Cx.colors.hairline),
+        ) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (icon != null) {
+                    CxIconTile(icon, tone = tone, size = 52.dp)
+                    Spacer(Modifier.height(14.dp))
+                }
+                Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                if (!text.isNullOrEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(text, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, textAlign = TextAlign.Center)
+                }
+                if (content != null) {
+                    Spacer(Modifier.height(16.dp))
+                    content()
+                }
+                Spacer(Modifier.height(22.dp))
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
+            }
+        }
+    }
+}

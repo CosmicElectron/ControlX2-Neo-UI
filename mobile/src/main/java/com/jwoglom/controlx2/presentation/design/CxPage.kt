@@ -1,0 +1,182 @@
+@file:OptIn(ExperimentalMaterialApi::class)
+
+package com.jwoglom.controlx2.presentation.design
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.jwoglom.controlx2.presentation.theme.Cx
+
+/** Title line of a page. [closes] shows a cross instead of an arrow, for something that was opened on top. */
+@Composable
+fun CxTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    closes: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .heightIn(min = 60.dp)
+            .padding(start = if (onBack != null) 4.dp else CxSpace.Screen + 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            CxIconButton(
+                if (closes) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                if (closes) "Close" else "Back",
+                onBack,
+                tint = Cx.colors.text,
+            )
+            Spacer(Modifier.width(2.dp))
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        actions()
+    }
+}
+
+/**
+ * Pull down to refresh. While a refresh runs, only a thin line moves at the top: the old values stay readable and
+ * nothing covers the title.
+ */
+@Composable
+fun CxRefreshBox(
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** How far down the line and the pull marker start, when a bar lies over the top of this box. */
+    topInset: Dp = 0.dp,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val state = rememberPullRefreshState(refreshing, onRefresh)
+    Box(modifier.fillMaxSize().pullRefresh(state)) {
+        content()
+        if (refreshing) {
+            CxRefreshLine(Modifier.align(Alignment.TopCenter).padding(top = topInset))
+        } else if (state.progress > 0f) {
+            val pull = state.progress.coerceIn(0f, 1.4f)
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = topInset + (36 * pull).dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (state.progress >= 1f) Cx.colors.accent else Cx.colors.surfaceRaised),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Refresh, null,
+                    tint = if (state.progress >= 1f) Cx.colors.onAccent else Cx.colors.textSecondary,
+                    modifier = Modifier.size(22.dp).rotate(360f * pull),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A page of its own: title line, a scrolling list of cards, and room at the end for a button that stays in view.
+ * [innerPadding] is what the surrounding screen gives (its bottom bar).
+ */
+@Composable
+fun CxPage(
+    title: String,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    innerPadding: PaddingValues = PaddingValues(),
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
+    actions: @Composable RowScope.() -> Unit = {},
+    bottomBar: (@Composable () -> Unit)? = null,
+    content: LazyListScope.() -> Unit,
+) {
+    Column(modifier.fillMaxSize().background(Cx.colors.background)) {
+        CxTopBar(title, onBack = onBack, actions = actions)
+        val list: @Composable () -> Unit = {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = CxSpace.Screen,
+                    end = CxSpace.Screen,
+                    top = 4.dp,
+                    bottom = 24.dp + if (bottomBar == null) innerPadding.calculateBottomPadding() else 0.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(CxSpace.Cards),
+                content = content,
+            )
+        }
+        Box(Modifier.weight(1f)) {
+            if (onRefresh != null) CxRefreshBox(refreshing, onRefresh) { list() } else list()
+        }
+        if (bottomBar != null) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 10.dp, bottom = 14.dp + innerPadding.calculateBottomPadding()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { bottomBar() }
+        }
+    }
+}
+
+/** Fades a part of a page in and out, for messages that come and go. */
+@Composable
+fun CxAppear(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    AnimatedVisibility(visible, modifier, enter = fadeIn(), exit = fadeOut()) { content() }
+}

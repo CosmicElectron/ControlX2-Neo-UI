@@ -1,0 +1,133 @@
+package com.jwoglom.controlx2.shared.design
+
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.util.GlucoseConverter
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * The glucose ranges of the international consensus on time in range, in mg/dL as the pump reports them.
+ * They are the same limits as the chart's target band and the time-in-range figure (70 to 180), so the colour
+ * of a number, the band on the chart and the percentage always agree.
+ */
+enum class GlucoseRange(val label: String) {
+    URGENT_LOW("Urgent low"),
+    LOW("Low"),
+    IN_RANGE("In range"),
+    HIGH("High"),
+    VERY_HIGH("Very high");
+
+    companion object {
+        const val URGENT_LOW_BELOW = 54
+        const val TARGET_LOW = 70
+        const val TARGET_HIGH = 180
+        const val VERY_HIGH_ABOVE = 250
+
+        fun of(mgdl: Int): GlucoseRange = when {
+            mgdl < URGENT_LOW_BELOW -> URGENT_LOW
+            mgdl < TARGET_LOW -> LOW
+            mgdl <= TARGET_HIGH -> IN_RANGE
+            mgdl <= VERY_HIGH_ABOVE -> HIGH
+            else -> VERY_HIGH
+        }
+    }
+}
+
+/** The pump's trend arrow, as words and as something that can be drawn. [degrees] turns an arrow that points right. */
+enum class GlucoseTrend(val label: String, val degrees: Float, val arrows: Int = 1) {
+    RISING_FAST("rising fast", -90f, 2),
+    RISING("rising", -90f),
+    RISING_SLOWLY("rising slowly", -45f),
+    STEADY("steady", 0f),
+    FALLING_SLOWLY("falling slowly", 45f),
+    FALLING("falling", 90f),
+    FALLING_FAST("falling fast", 90f, 2);
+
+    companion object {
+        /** Reads the arrow text pumpX2 gives for the pump's trend icon. Null when there is no arrow. */
+        fun fromArrow(arrow: String?): GlucoseTrend? = when (arrow?.trim()) {
+            "▲▲", "↑↑", "⇈" -> RISING_FAST
+            "▲", "↑", "⬆" -> RISING
+            "⬈", "↗" -> RISING_SLOWLY
+            "▶", "→", "➡" -> STEADY
+            "⬊", "↘" -> FALLING_SLOWLY
+            "▼", "↓", "⬇" -> FALLING
+            "▼▼", "↓↓", "⇊" -> FALLING_FAST
+            else -> null
+        }
+    }
+}
+
+/** What the pump last said about glucose. A sensor at the end of its scale sends a state instead of a number. */
+sealed interface GlucoseReading {
+    data class Value(val mgdl: Int) : GlucoseReading
+
+    /** Below what the sensor can measure. The most urgent thing this app can show, never "no data". */
+    data object BelowScale : GlucoseReading
+    data object AboveScale : GlucoseReading
+
+    /** The pump answered, and has no reading. */
+    data object None : GlucoseReading
+
+    /** Nothing heard from the pump yet. */
+    data object Unknown : GlucoseReading
+
+    val range: GlucoseRange?
+        get() = when (this) {
+            is Value -> GlucoseRange.of(mgdl)
+            BelowScale -> GlucoseRange.URGENT_LOW
+            AboveScale -> GlucoseRange.VERY_HIGH
+            None, Unknown -> null
+        }
+
+    fun text(unit: GlucoseUnit): String = when (this) {
+        is Value -> GlucoseConverter.format(mgdl, unit)
+        BelowScale -> "LOW"
+        AboveScale -> "HIGH"
+        None, Unknown -> "--"
+    }
+
+    companion object {
+        /**
+         * @param mgdl the number in the pump's reply, null before the first reply
+         * @param lowState the pump says the sensor reads below its scale
+         * @param highState the pump says the sensor reads above its scale
+         * @param usable false when the pump marks the reading as invalid or unavailable
+         */
+        fun from(
+            mgdl: Int?,
+            lowState: Boolean = false,
+            highState: Boolean = false,
+            usable: Boolean = true,
+        ): GlucoseReading = when {
+            lowState -> BelowScale
+            highState -> AboveScale
+            mgdl == null -> Unknown
+            !usable || mgdl <= 0 -> None
+            else -> Value(mgdl)
+        }
+    }
+}
+
+/** How old a reading is. A sensor sends one every five minutes, so after eleven at least one was missed. */
+object ReadingAge {
+    val STALE_AFTER: Duration = Duration.ofMinutes(11)
+
+    fun isStale(at: Instant?, now: Instant = Instant.now()): Boolean =
+        at != null && Duration.between(at, now) > STALE_AFTER
+
+    /** "just now", "4 min ago", "1 h 5 min ago", "2 days ago". */
+    fun words(at: Instant, now: Instant = Instant.now()): String {
+        val minutes = Duration.between(at, now).toMinutes()
+        return when {
+            minutes < 1 -> "just now"
+            minutes < 60 -> "$minutes min ago"
+            minutes < 24 * 60 -> {
+                val rest = minutes % 60
+                if (rest == 0L) "${minutes / 60} h ago" else "${minutes / 60} h $rest min ago"
+            }
+            minutes < 48 * 60 -> "1 day ago"
+            else -> "${minutes / (24 * 60)} days ago"
+        }
+    }
+}

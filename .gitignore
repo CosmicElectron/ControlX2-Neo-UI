@@ -35,3 +35,8 @@ buildSrc/build
 **/src/test/snapshots/**/*.expected.png
 **/src/test/snapshots/**/*.diff.png
 **/src/test/snapshots/**/reports/
+
+# Pictures of every screen, made by the *Gallery tests. They show the time of day, so they change on every run.
+# A chosen set is kept in docs/redesign.
+mobile/src/test/snapshots/gallery/
+wear/src/test/snapshots/gallery/

@@ -1,0 +1,154 @@
+package com.jwoglom.controlx2.presentation.design
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.jwoglom.controlx2.presentation.theme.Cx
+
+/** Where the text of a row with an icon starts. Give it to [CxDivider] so the hairline lines up. */
+val CxRowTextInset = 70.dp
+
+private const val DISABLED_ALPHA = 0.45f
+
+/**
+ * One line of a card: icon, title, an optional explanation, and a value or control at the end.
+ * A row that does something when tapped shows an arrow, unless it carries its own control.
+ */
+@Composable
+fun CxRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    tone: CxTone = CxTone.NEUTRAL,
+    titleColor: Color = Cx.colors.text,
+    value: String? = null,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    chevron: Boolean = onClick != null,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .heightIn(min = 62.dp)
+            .padding(horizontal = CxSpace.Card, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            CxIconTile(icon, tone = tone)
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+            if (!subtitle.isNullOrEmpty()) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
+            }
+        }
+        if (value != null) {
+            Spacer(Modifier.width(12.dp))
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, textAlign = TextAlign.End)
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        } else if (chevron) {
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Cx.colors.textMuted, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/** A setting that is on or off. The whole row is the switch, so it is easy to hit and TalkBack reads it as one thing. */
+@Composable
+fun CxSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    tone: CxTone = CxTone.NEUTRAL,
+    enabled: Boolean = true,
+) {
+    CxRow(
+        title = title,
+        subtitle = subtitle,
+        icon = icon,
+        tone = tone,
+        enabled = enabled,
+        modifier = modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
+        trailing = { CxSwitch(checked, enabled) },
+    )
+}
+
+/** The drawn switch. The row around it takes the taps. */
+@Composable
+fun CxSwitch(checked: Boolean, enabled: Boolean = true, onCheckedChange: ((Boolean) -> Unit)? = null) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Cx.colors.onAccent,
+            checkedTrackColor = Cx.colors.accent,
+            checkedBorderColor = Color.Transparent,
+            uncheckedThumbColor = Cx.colors.textMuted,
+            uncheckedTrackColor = Cx.colors.surfaceInput,
+            uncheckedBorderColor = Cx.colors.outline,
+        ),
+    )
+}
+
+/** One of several answers. The chosen one has a tick. */
+@Composable
+fun CxChoiceRow(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+) {
+    CxRow(
+        title = title,
+        subtitle = subtitle,
+        modifier = modifier,
+        titleColor = if (selected) Cx.colors.accent else Cx.colors.text,
+        enabled = enabled,
+        onClick = onClick,
+        chevron = false,
+        trailing = {
+            if (selected) Icon(Icons.Rounded.Check, "Selected", tint = Cx.colors.accent, modifier = Modifier.size(24.dp))
+            else Spacer(Modifier.size(24.dp))
+        },
+    )
+}
