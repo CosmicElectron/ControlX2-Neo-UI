@@ -501,6 +501,7 @@ class PumpCommHandler(
             waitForResponseStabilization()
             sendBaseCommandsIfNeeded(peripheral)
             callbacks.updateNotification("Connected to pump")
+            callbacks.onPumpReady()
         }
 
         override fun onPumpModel(peripheral: BluetoothPeripheral?, model: KnownDeviceModel?) {

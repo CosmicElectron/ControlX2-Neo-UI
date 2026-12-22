@@ -19,6 +19,7 @@ import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ApiVersionRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
 import com.jwoglom.pumpx2.shared.Hex
 import io.mockk.every
 import io.mockk.mockk
@@ -628,6 +629,39 @@ class CommServiceIntegrationTest {
             "Expected /from-pump/pump-connected when pump is connected",
             messageBus.hasMessage(MessagePaths.FROM_PUMP_PUMP_CONNECTED)
         )
+    }
+
+    /** Five hours without the pump. What was heard before that is not insulin on board now. */
+    @Test
+    fun connectedPump_afterAReconnect_theNotificationForgetsTheOldNumbers() {
+        startServiceAndConnectPump()
+        service.updateNotificationWithPumpData(ControlIQIOBResponse(3200, 3600, 3200, 3200, 0))
+        fun title() = shadowOf(service).lastForegroundNotification.extras.getString(Notification.EXTRA_TITLE)
+        assertEquals("3.20 u of insulin on board", title())
+
+        service.simulateConnectedPump(mockPeripheral)
+        service.updateNotification("Connected to pump")
+        assertEquals("Connected to the pump", title())
+
+        // The battery comes first. The insulin is still not known.
+        service.updateNotificationWithPumpData(CurrentBatteryV2Response(50, 50, 0, 0, 0, 0, 0))
+        assertEquals("Connected to the pump", title())
+        service.updateNotificationWithPumpData(ControlIQIOBResponse(1100, 3600, 1100, 1100, 0))
+        assertEquals("1.10 u of insulin on board", title())
+        val age = System.currentTimeMillis() - shadowOf(service).lastForegroundNotification.`when`
+        assertTrue("$age ms", age in 0..60_000)
+    }
+
+    @Test
+    fun connectedPump_whenReady_asksForTheNumbersOfTheNotification() {
+        startServiceAndConnectPump()
+        val sent = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
+        every { mockPeripheral.writeCharacteristic(any<java.util.UUID>(), any<java.util.UUID>(), any<ByteArray>(), any()) } answers { sent.add(thirdArg()) }
+        service.onPumpReady()
+        repeat(50) { if (sent.size < 3) Thread.sleep(100) }
+        val asked = sent.map { it[2] } // after the packet's own two bytes comes the number of the request
+        assertEquals(3, asked.size)
+        assertTrue("$asked", asked.containsAll(listOf(ControlIQIOBRequest().opCode(), InsulinStatusRequest().opCode())))
     }
 
     // =========================================================================
