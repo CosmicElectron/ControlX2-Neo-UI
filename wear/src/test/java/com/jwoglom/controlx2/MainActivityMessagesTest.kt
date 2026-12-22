@@ -32,6 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -39,7 +40,13 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.TimeZone
 
-/** What the real activity makes of the messages that reach the watch. */
+/**
+ * What the real activity makes of the messages that reach the watch.
+ *
+ * The other graphics mode is there to give this class a sandbox of its own: Compose keeps one listener for the whole
+ * process, and after an activity has used it, tests with a compose rule in the same sandbox wait for ever.
+ */
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w240dp-h240dp-small-notlong-round-watch-xhdpi")
 class MainActivityMessagesTest {
