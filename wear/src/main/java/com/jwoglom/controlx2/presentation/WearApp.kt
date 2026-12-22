@@ -100,18 +100,18 @@ import com.jwoglom.controlx2.presentation.ui.home.WatchHome
 import com.jwoglom.controlx2.presentation.ui.resetBolusDataStoreState
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.prettyPumpName
-import com.jwoglom.controlx2.presentation.ui.NightscoutSettingsScreen
-import com.jwoglom.controlx2.presentation.ui.PairingCodeEntryScreen
-import com.jwoglom.controlx2.presentation.ui.PairingUnsupportedOnWatchScreen
+import com.jwoglom.controlx2.presentation.ui.setup.NightscoutSettingsScreen
+import com.jwoglom.controlx2.presentation.ui.setup.PairingCodeEntryScreen
+import com.jwoglom.controlx2.presentation.ui.setup.PairingUnsupportedOnWatchScreen
 import com.jwoglom.controlx2.presentation.ui.ProfileSwitchScreen
-import com.jwoglom.controlx2.presentation.ui.PumpBondedNeedsUnbondScreen
-import com.jwoglom.controlx2.presentation.ui.PumpFinderSelectScreen
-import com.jwoglom.controlx2.presentation.ui.RoleSelectionScreen
+import com.jwoglom.controlx2.presentation.ui.setup.PumpBondedNeedsUnbondScreen
+import com.jwoglom.controlx2.presentation.ui.setup.PumpFinderSelectScreen
+import com.jwoglom.controlx2.presentation.ui.setup.RoleSelectionScreen
 import com.jwoglom.controlx2.presentation.ui.SettingsHubScreen
 import com.jwoglom.controlx2.presentation.ui.TempBasalScreen
 import com.jwoglom.controlx2.presentation.ui.WatchNotificationsScreen
-import com.jwoglom.controlx2.presentation.ui.FeatureFlagsScreen
-import com.jwoglom.controlx2.presentation.ui.XdripSettingsScreen
+import com.jwoglom.controlx2.presentation.ui.setup.FeatureFlagsScreen
+import com.jwoglom.controlx2.presentation.ui.setup.XdripSettingsScreen
 import com.jwoglom.controlx2.presentation.ui.ScalingLazyListStateViewModel
 import com.jwoglom.controlx2.presentation.ui.ScrollStateViewModel
 import com.jwoglom.controlx2.shared.enums.DeviceRole
@@ -305,10 +305,10 @@ fun WearApp(
                     )
                 }
                 composable(Screen.PairingCodeEntry.route) {
-                    PairingCodeEntryScreen()
+                    PairingCodeEntryScreen(navController = navController)
                 }
                 composable(Screen.PairingUnsupportedOnWatch.route) {
-                    PairingUnsupportedOnWatchScreen()
+                    PairingUnsupportedOnWatchScreen(onUsePhone = { navController.navigate(Screen.RoleSelection.route) })
                 }
                 composable(Screen.PumpBondedNeedsUnbond.route) {
                     PumpBondedNeedsUnbondScreen()
@@ -456,7 +456,6 @@ fun WearApp(
                     RoleSelectionScreen(
                         onCancel = { navController.popBackStack() },
                     )
-                    BottomText()
                 }
 
                 composable(Screen.SleepModeSet.route) { SleepQuestion(sendPumpCommands, goBack) }

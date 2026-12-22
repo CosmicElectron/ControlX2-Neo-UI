@@ -15,10 +15,10 @@ import timber.log.Timber
  * confirms, [onResult] is invoked with the trimmed string; on cancel it is
  * invoked with `null`.
  *
- * Mirrors the pattern already used by
- * [com.jwoglom.controlx2.presentation.ui.PairingCodeEntryScreen] for 6-digit
- * code entry, generalized so Nightscout / xDrip settings can reuse it for
- * URL + API secret entry.
+ * For free text that the watch has no pad for: the Nightscout address and
+ * secret, and the CGM codes. The system input shows the phone's keyboard, or
+ * takes the words by voice. The 6-digit pairing code has a number pad of its
+ * own (`ui/setup/CodePad`).
  *
  * Note: `androidx.wear:wear-input:1.2.0-alpha02` doesn't expose
  * `putInputTypeExtra`, so we can't constrain the input to URI/password here.
