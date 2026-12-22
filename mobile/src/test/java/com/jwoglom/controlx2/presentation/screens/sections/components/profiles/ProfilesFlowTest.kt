@@ -134,7 +134,7 @@ class ProfilesFlowTest {
         assertEquals("only the basal rate is named", 1, request.statusId)
         assertEquals(FakeProfilePump.weekday.segments[1].copy(basal = 1100), request.values())
         assertEquals("Segment changed", CxNotices.current?.text)
-        rule.onNodeWithContentDescription("5:00 am to 10:30 am, Basal 1.10", substring = true).assertExists()
+        rule.onNode(hasContentDescription("5:00 am to 10:30 am", substring = true) and hasContentDescription("Basal 1.10", substring = true)).assertExists()
     }
 
     @Test

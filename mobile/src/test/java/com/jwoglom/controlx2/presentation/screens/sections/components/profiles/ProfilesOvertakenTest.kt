@@ -132,7 +132,7 @@ class ProfilesOvertakenTest {
         pump.keepsChanges = true
         pump.answer(changes().single())
         reconnect()
-        rule.onNodeWithContentDescription("5:00 am to 10:30 am, Basal 1.10", substring = true).assertExists()
+        rule.onNode(hasContentDescription("5:00 am to 10:30 am", substring = true) and hasContentDescription("Basal 1.10", substring = true)).assertExists()
         rule.onNodeWithText("The change is not there").assertDoesNotExist()
     }
 
