@@ -181,7 +181,7 @@ fun XdripSettings(
         CxDialog(
             onDismissRequest = { askSwitch = null },
             title = if (want) "Switch on and restart?" else "Switch off and restart?",
-            text = "$XDRIP_RESTART_LINE The pump's link drops for a moment and comes back by itself.",
+            text = XDRIP_RESTART_LINE,
             icon = Icons.Rounded.Sync,
             tone = CxTone.WARNING,
         ) {

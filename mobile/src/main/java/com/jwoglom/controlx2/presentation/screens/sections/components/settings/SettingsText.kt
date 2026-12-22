@@ -25,7 +25,7 @@ object SettingsText {
     fun linkLine(link: PumpLink, lastHeard: Instant?, now: Instant): String {
         val heard = lastHeard?.let { "Last heard ${ReadingAge.words(it, now)}" }
         return when (link) {
-            PumpLink.CONNECTED -> lastHeard?.let { "Connected. Heard ${ReadingAge.words(it, now)}" } ?: "Connected"
+            PumpLink.CONNECTED -> lastHeard?.let { "Last heard ${ReadingAge.words(it, now)}" } ?: "Connected"
             PumpLink.RECONNECTING -> listOfNotNull("Not connected right now, trying again", heard).joinToString(". ")
             PumpLink.OFF -> listOfNotNull("The link is off", heard).joinToString(". ")
         }
@@ -112,7 +112,7 @@ object SettingsText {
 
     // Updates
 
-    const val UPDATE_TITLE = "Check for updates"
+    const val UPDATE_TITLE = "Check for an update now"
     const val UPDATE_ROW_LINE = "Asks the original ControlX2 project, not this fork"
     const val UPDATE_DIALOG_TITLE = "Ask the original project?"
     const val UPDATE_DIALOG_TEXT = "This asks the original ControlX2 project's server ($UPDATE_SERVER) if it has a newer version. " +
@@ -135,5 +135,5 @@ object SettingsText {
             "Adds two rows to Settings, under Pump: one hands the pump over to the watch, and one forgets the pump's pairing to start over. Using them means pairing the pump again."
     }
 
-    const val FLAGS_NOTE = "These are unfinished. Each device keeps its own list: switching one on here does nothing on the watch."
+    const val FLAGS_NOTE = "Each device keeps its own list, so switching one on here does nothing on the watch. Leave them off unless you know why you want one."
 }

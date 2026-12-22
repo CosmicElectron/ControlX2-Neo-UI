@@ -37,6 +37,7 @@ import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxChangeDialog
 import com.jwoglom.controlx2.presentation.design.CxDialog
 import com.jwoglom.controlx2.presentation.design.CxDivider
+import com.jwoglom.controlx2.presentation.design.CxIconTile
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxNotices
 import com.jwoglom.controlx2.presentation.design.CxPill
@@ -103,13 +104,19 @@ fun PumpGroup(
     ).joinToString("\n")
 
     CxRowCard {
-        CxRow(
-            title = title,
-            subtitle = subtitle,
-            icon = CxIcons.Pump,
-            tone = CxTone.ACCENT,
-            trailing = { CxPill(pillText, tone = pillTone) },
-        )
+        // The state pill sits under the name, so a large font never squeezes the name into a corner.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            CxIconTile(CxIcons.Pump, tone = CxTone.ACCENT, size = 44.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                CxPill(pillText, tone = pillTone)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
+            }
+        }
         CxDivider(inset = CxRowTextInset)
         CxSwitchRow(
             title = SettingsText.LINK_SWITCH_TITLE,

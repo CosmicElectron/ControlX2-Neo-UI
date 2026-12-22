@@ -63,16 +63,31 @@ fun urlHint(check: UrlCheck): String? = when (check) {
         else "Saved as ${check.stored}"
 }
 
+/** The name of each kind of data, in sentence case. */
+fun titleOf(type: ProcessorType): String = when (type) {
+    ProcessorType.CGM_READING -> "CGM readings"
+    ProcessorType.BOLUS -> "Boluses"
+    ProcessorType.BASAL -> "Basal rate changes"
+    ProcessorType.BASAL_SUSPENSION -> "Insulin stopped"
+    ProcessorType.BASAL_RESUME -> "Insulin started again"
+    ProcessorType.ALARM -> "Pump alarms"
+    ProcessorType.CGM_ALERT -> "Sensor alerts"
+    ProcessorType.USER_MODE -> "Sleep and exercise"
+    ProcessorType.CARTRIDGE -> "Cartridge changes"
+    ProcessorType.CARB -> "Carbs"
+    ProcessorType.DEVICE_STATUS -> "Pump status"
+}
+
 /** What each kind of data is, in a line. */
 fun describe(type: ProcessorType): String = when (type) {
     ProcessorType.CGM_READING -> "Glucose readings from the sensor"
     ProcessorType.BOLUS -> "Each bolus and how much was given"
-    ProcessorType.BASAL -> "Changes of the background rate"
-    ProcessorType.BASAL_SUSPENSION -> "When insulin was stopped"
-    ProcessorType.BASAL_RESUME -> "When insulin was started again"
-    ProcessorType.ALARM -> "Pump alarms"
-    ProcessorType.CGM_ALERT -> "Sensor alerts"
-    ProcessorType.USER_MODE -> "Sleep and exercise mode"
+    ProcessorType.BASAL -> "Each change of the background rate"
+    ProcessorType.BASAL_SUSPENSION -> "When the pump stopped insulin"
+    ProcessorType.BASAL_RESUME -> "When the pump started insulin again"
+    ProcessorType.ALARM -> "Alarms from the pump"
+    ProcessorType.CGM_ALERT -> "Alerts from the glucose sensor"
+    ProcessorType.USER_MODE -> "When Sleep or Exercise starts and ends"
     ProcessorType.CARTRIDGE -> "Cartridge and tubing changes"
     ProcessorType.CARB -> "Carbs entered with a bolus"
     ProcessorType.DEVICE_STATUS -> "Battery, insulin on board and insulin left"
@@ -126,7 +141,7 @@ fun nightscoutState(
         !status.lastError.isNullOrBlank() -> ConnectionState(
             CxTone.DANGER, "The last attempt failed",
             listOfNotNull(
-                status.lastError,
+                status.lastError?.trim()?.let { if (it.last() in ".!?") it else "$it." },
                 lastFail?.let { "At ${clockWords(it, now, zone)}." },
                 lastOk?.let { "The last upload that worked was ${ReadingAge.words(it, now)}." } ?: "Nothing has been sent yet.",
             ).joinToString(" "),
@@ -167,7 +182,7 @@ enum class XdripPresence { INSTALLED, NOT_INSTALLED }
 
 const val XDRIP_PACKAGE = "com.eveningoutpost.dexdrip"
 
-const val XDRIP_OFF_LINE = "Off until you switch it on. Nothing is sent to xDrip+ while it is off."
+const val XDRIP_OFF_LINE = "Nothing is sent to xDrip+. It stays off until you switch it on below."
 const val XDRIP_DOUBLE_LINE = "If xDrip+ gets glucose straight from the sensor, switch \"CGM readings\" off here. Otherwise each reading may show up twice."
 const val XDRIP_ACCEPT_LINE = "In xDrip+, open Settings, then Inter-app settings, and allow it to accept glucose and treatments. The names differ a little between xDrip+ versions."
 const val XDRIP_RESTART_LINE = "Switching this on or off restarts the app, and the link to the pump reconnects."
@@ -215,3 +230,11 @@ fun effectivePumpSid(fromScreen: Int, saved: Int): Int = when {
     saved > 0 -> saved
     else -> fromScreen
 }
+
+private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+
+/** "21 Dec 2026" from the machine text of an instant ("2026-12-21T09:15:00Z"); the text itself when it cannot be read. */
+fun dayWords(isoInstant: String, zone: ZoneId = ZoneId.systemDefault()): String =
+    runCatching { dateFormat.format(Instant.parse(isoInstant).atZone(zone)) }
+        .recoverCatching { dateFormat.format(java.time.OffsetDateTime.parse(isoInstant).atZoneSameInstant(zone)) }
+        .getOrDefault(isoInstant)

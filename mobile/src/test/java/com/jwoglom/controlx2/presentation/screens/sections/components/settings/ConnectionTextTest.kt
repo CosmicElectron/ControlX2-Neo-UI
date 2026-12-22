@@ -82,7 +82,7 @@ class ConnectionTextTest {
         )
         assertEquals(CxTone.DANGER, s.tone)
         assertEquals("The last attempt failed", s.title)
-        assertTrue(s.detail!!.contains("HTTP 401"))
+        assertTrue(s.detail!!.contains("HTTP 401. At"))
         assertTrue(s.detail!!.contains("11:58 am"))
         assertTrue(s.detail!!.contains("1 h ago"))
     }
@@ -111,6 +111,14 @@ class ConnectionTextTest {
     }
 
     @Test
+    fun daysAreSaidInWords() {
+        assertEquals("21 Dec 2026", dayWords("2026-12-21T09:15:00Z", zone))
+        assertEquals("22 Dec 2026", dayWords("2026-12-21T17:15:00Z", zone))
+        assertEquals("22 Dec 2026", dayWords("2026-12-22T20:26:34+08:00", zone))
+        assertEquals("not a date", dayWords("not a date", zone))
+    }
+
+    @Test
     fun intervalsAreSaidInPeoplesUnits() {
         assertEquals("every 15 min", intervalWords(15))
         assertEquals("every minute", intervalWords(1))
@@ -124,7 +132,12 @@ class ConnectionTextTest {
         assertEquals("Everything", dataSummary(ProcessorType.all()))
         assertEquals("Nothing is sent", dataSummary(emptySet()))
         assertEquals("2 of 11 kinds", dataSummary(setOf(ProcessorType.BOLUS, ProcessorType.CARB)))
-        ProcessorType.values().forEach { assertTrue(describe(it).isNotBlank()) }
+        ProcessorType.values().forEach {
+            assertTrue(describe(it).isNotBlank())
+            assertTrue(titleOf(it).first().isUpperCase())
+            assertFalse(titleOf(it).drop(1).split(" ").drop(0).any { w -> w.length > 3 && w[0].isUpperCase() })
+        }
+        assertEquals(ProcessorType.values().size, ProcessorType.values().map { titleOf(it) }.toSet().size)
     }
 
     @Test
@@ -158,7 +171,7 @@ class ConnectionTextTest {
     @Test
     fun xdripIsOffUntilSwitchedOnAndTheDoubleReadingWarningIsThere() {
         assertFalse(XdripSyncConfig().enabled)
-        assertTrue(XDRIP_OFF_LINE.startsWith("Off until you switch it on"))
+        assertTrue(XDRIP_OFF_LINE.startsWith("Nothing is sent"))
         assertTrue(XDRIP_DOUBLE_LINE.contains("CGM readings"))
         assertTrue(XDRIP_DOUBLE_LINE.contains("twice"))
         assertTrue(xdripPayloads.first().line.contains("already gets them from the sensor"))
@@ -180,7 +193,7 @@ class ConnectionTextTest {
 
     @Test
     fun theLinkIsDescribedInPlainWords() {
-        assertEquals("Connected. Heard 1 min ago", SettingsText.linkLine(PumpLink.CONNECTED, now.minusSeconds(75), now))
+        assertEquals("Last heard 1 min ago", SettingsText.linkLine(PumpLink.CONNECTED, now.minusSeconds(75), now))
         assertEquals("The link is off. Last heard 2 h ago", SettingsText.linkLine(PumpLink.OFF, now.minusSeconds(2 * 3600), now))
         assertEquals("Not connected right now, trying again", SettingsText.linkLine(PumpLink.RECONNECTING, null, now))
         assertEquals("t:slim X2 ··789", SettingsText.pumpTitle("tslim X2 ***789", true))

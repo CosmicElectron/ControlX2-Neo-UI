@@ -85,6 +85,8 @@ internal fun PumpHeader(onRefresh: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
+            // A page that scrolls under the title must not show through it.
+            .background(Cx.colors.background)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .heightIn(min = 62.dp)
             .padding(start = CxSpace.Screen + 4.dp, end = 6.dp),
@@ -127,6 +129,8 @@ internal fun TabHeader(title: String, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
+            // A page that scrolls under the title must not show through it.
+            .background(Cx.colors.background)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .heightIn(min = 62.dp)
             .padding(start = CxSpace.Screen + 4.dp, end = CxSpace.Screen),

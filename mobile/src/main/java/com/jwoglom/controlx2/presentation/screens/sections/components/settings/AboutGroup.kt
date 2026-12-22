@@ -64,14 +64,14 @@ fun LookGroup() {
     CxRowCard {
         CxRow(
             title = "Colours",
-            subtitle = "Changes at once",
+            subtitle = "\"Phone\" follows the phone's own light or dark setting.",
             icon = Icons.Rounded.Palette,
         )
         CxSegmented(
             options = ThemeMode.values().toList(),
             selected = ThemeSetting.mode,
             onSelect = { ThemeSetting.set(context, it) },
-            label = { it.label },
+            label = { if (it == ThemeMode.SYSTEM) "Phone" else it.label },
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         )
     }
@@ -137,7 +137,7 @@ fun AboutGroup(openDebug: () -> Unit) {
     CxRowCard {
         CxRow(
             title = "ControlX2 ${facts.version}",
-            subtitle = "Build ${facts.build}, made ${facts.builtAt}\nTalks to the pump with PumpX2 ${facts.pumpX2}",
+            subtitle = "Build ${facts.build}, made ${dayWords(facts.builtAt)}\nTalks to the pump with PumpX2 ${facts.pumpX2}",
             icon = Icons.Rounded.Info,
         )
         CxDivider(inset = CxRowTextInset)
@@ -225,7 +225,7 @@ fun AboutGroup(openDebug: () -> Unit) {
         CxDialog(
             onDismissRequest = { bundle = null },
             title = SettingsText.SUPPORT_TITLE + "?",
-            text = SettingsText.supportText(summary.debugFileCount, formatLogLineCount(summary.totalLogLines), summary.rangeStart, summary.rangeEnd),
+            text = SettingsText.supportText(summary.debugFileCount, formatLogLineCount(summary.totalLogLines), dayWords(summary.rangeStart), dayWords(summary.rangeEnd)),
             icon = Icons.Rounded.Upload,
         ) {
             CxButton("Share", onClick = { shareSupportBundle(context); bundle = null }, modifier = Modifier.fillMaxWidth())

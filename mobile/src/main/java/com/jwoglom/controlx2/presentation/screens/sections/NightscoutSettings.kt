@@ -58,6 +58,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.settings.c
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.checkNightscoutUrl
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.dataSummary
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.describe
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.titleOf
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.effectivePumpSid
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.intervalWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.isComplete
@@ -137,33 +138,35 @@ fun NightscoutSettings(
                         color = state.tone.onSoft(),
                     )
                 }
-                CxButton(
-                    if (sending) "Sending" else "Send now",
-                    onClick = {
-                        sending = true
-                        sendNote = null
-                        val before = status
-                        scope.launch {
-                            NightscoutSyncWorker.getInstance(context, prefs, sid).syncNow()
-                            // The upload runs in the background. Wait for it to write its answer.
-                            var waited = 0
-                            while (waited < 40 && !inPicture) {
-                                delay(1000)
-                                waited++
-                                val s = NightscoutSyncStatusStore.load(prefs)
-                                if (s != before) break
+                if (config.enabled && isComplete(config)) {
+                    CxButton(
+                        if (sending) "Sending" else "Send now",
+                        onClick = {
+                            sending = true
+                            sendNote = null
+                            val before = status
+                            scope.launch {
+                                NightscoutSyncWorker.getInstance(context, prefs, sid).syncNow()
+                                // The upload runs in the background. Wait for it to write its answer.
+                                var waited = 0
+                                while (waited < 40 && !inPicture) {
+                                    delay(1000)
+                                    waited++
+                                    val s = NightscoutSyncStatusStore.load(prefs)
+                                    if (s != before) break
+                                }
+                                status = NightscoutSyncStatusStore.load(prefs)
+                                sendNote = if (status == before) "No answer yet. The upload may still be running." else null
+                                sending = false
                             }
-                            status = NightscoutSyncStatusStore.load(prefs)
-                            sendNote = if (status == before) "No answer yet. The upload may still be running." else null
-                            sending = false
-                        }
-                    },
-                    style = CxButtonStyle.TONAL,
-                    enabled = config.enabled && isComplete(config) && !sending,
-                    busy = sending,
-                    icon = Icons.Rounded.Refresh,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                        },
+                        style = CxButtonStyle.TONAL,
+                        enabled = !sending,
+                        busy = sending,
+                        icon = Icons.Rounded.Refresh,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
 
@@ -255,7 +258,7 @@ fun NightscoutSettings(
                 ProcessorType.values().forEachIndexed { i, type ->
                     if (i > 0) CxDivider(inset = 16.dp)
                     CxSwitchRow(
-                        title = type.displayName,
+                        title = titleOf(type),
                         subtitle = describe(type),
                         checked = type in config.enabledProcessors,
                         onCheckedChange = { on ->
