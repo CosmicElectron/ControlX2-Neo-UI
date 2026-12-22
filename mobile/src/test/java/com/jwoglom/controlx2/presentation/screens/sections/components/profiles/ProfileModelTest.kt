@@ -252,6 +252,19 @@ class ProfileModelTest {
     }
 
     @Test
+    fun aSmallerNumberIsMoreInsulinExceptForBasal() {
+        val from = profile.segments[1]
+        fun words(to: SegmentValues) = changes(from, to, MMOL, false).single().effect
+        assertEquals("More background insulin", words(from.copy(basal = 1200)))
+        assertEquals("Less background insulin", words(from.copy(basal = 900)))
+        assertEquals("More insulin for the same carbs", words(from.copy(carbRatio = 7_000)))
+        assertEquals("Less insulin for the same carbs", words(from.copy(carbRatio = 9_000)))
+        assertEquals("More insulin to correct a high", words(from.copy(correction = 40)))
+        assertEquals("Less insulin to correct a high", words(from.copy(target = 126)))
+        assertNull(words(from.copy(start = 400)))
+    }
+
+    @Test
     fun names() {
         assertNull(nameProblem("Sick days"))
         assertNull(nameProblem("sixteen letters."))

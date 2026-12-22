@@ -68,7 +68,25 @@ fun startProblem(profile: PumpProfile, index: Int?, start: Int?, is24h: Boolean)
 }
 
 /** One line of the question before sending. [old] is null for something new. */
-data class ProfileChange(val label: String, val old: ProfileText?, val new: ProfileText, val warning: String? = null)
+data class ProfileChange(
+    val label: String,
+    val old: ProfileText?,
+    val new: ProfileText,
+    /** What it means, because for three of the four values a smaller number gives more insulin. */
+    val effect: String? = null,
+    val warning: String? = null,
+)
+
+/** What going from [old] to [new] does to the insulin. */
+internal fun effect(value: ProfileValue, old: Long, new: Long): String? {
+    if (old <= 0 || old == new) return null
+    val more = if (value == ProfileValue.BASAL) new > old else new < old
+    return (if (more) "More" else "Less") + when (value) {
+        ProfileValue.BASAL -> " background insulin"
+        ProfileValue.CARB_RATIO -> " insulin for the same carbs"
+        ProfileValue.CORRECTION, ProfileValue.TARGET -> " insulin to correct a high"
+    }
+}
 
 /** A change this large is more often a slip than a wish. */
 internal fun bigStep(old: Long, new: Long): String? = when {
@@ -84,13 +102,13 @@ fun changes(from: SegmentValues, to: SegmentValues, unit: GlucoseUnit, is24h: Bo
         add(ProfileChange("Start", ProfileText(null, timeText(from.start, is24h), null), ProfileText(null, timeText(to.start, is24h), null)))
     }
     for (v in ProfileValue.values()) {
-        if (from[v] != to[v]) add(ProfileChange(v.label, profileText(v, from[v], unit), profileText(v, to[v], unit), bigStep(from[v], to[v])))
+        if (from[v] != to[v]) add(ProfileChange(v.label, profileText(v, from[v], unit), profileText(v, to[v], unit), effect(v, from[v], to[v]), bigStep(from[v], to[v])))
     }
 }
 
 /** Everything a new segment sets. [before] is what holds at that time until now, to find a slip of the finger. */
 fun allValues(new: SegmentValues, before: SegmentValues?, unit: GlucoseUnit): List<ProfileChange> = ProfileValue.values().map { v ->
-    ProfileChange(v.label, null, profileText(v, new[v], unit), before?.let { bigStep(it[v], new[v]) })
+    ProfileChange(v.label, null, profileText(v, new[v], unit), warning = before?.let { bigStep(it[v], new[v]) })
 }
 
 // --- A new profile ------------------------------------------------------------------------------------------------------
@@ -105,8 +123,8 @@ fun nameProblem(name: String): String? = when {
 
 /** Insulin duration from its two fields, in minutes. */
 fun readDuration(hours: String, minutes: String): Typed {
-    val outside = Typed.Wrong("Has to be 2 to 8 hours.")
-    if (hours.isBlank() && minutes.isBlank()) return Typed.Empty("Enter a time, 2 to 8 hours.")
+    val outside = Typed.Wrong("Enter 2 to 8 hours")
+    if (hours.isBlank() && minutes.isBlank()) return Typed.Empty("Enter 2 to 8 hours")
     val h = decimal(hours.ifBlank { "0" })
     val m = decimal(minutes.ifBlank { "0" })
     if (h == null || m == null || h.scale() > 0 || m.scale() > 0) return Typed.Wrong("This is not a number.")

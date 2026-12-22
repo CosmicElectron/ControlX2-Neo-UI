@@ -98,9 +98,9 @@ internal fun decimal(text: String): BigDecimal? = text.trim().replace(',', '.').
 
 /** Turns what was typed into the pump's scale, or says in words why that cannot be. Never falls back to anything. */
 fun readValue(value: ProfileValue, text: String, unit: GlucoseUnit): Typed {
-    if (text.isBlank()) return Typed.Empty("Enter a number, ${rangeText(value, unit)}.")
+    if (text.isBlank()) return Typed.Empty("Enter ${rangeText(value, unit)}")
     val number = decimal(text) ?: return Typed.Wrong("This is not a number.")
-    val outside = Typed.Wrong("Has to be ${rangeText(value, unit)}.")
+    val outside = Typed.Wrong("Enter ${rangeText(value, unit)}")
     // Far outside in any unit, and small enough for the sums below to stay exact.
     if (number.signum() < 0 || number > BigDecimal(100_000)) return outside
 

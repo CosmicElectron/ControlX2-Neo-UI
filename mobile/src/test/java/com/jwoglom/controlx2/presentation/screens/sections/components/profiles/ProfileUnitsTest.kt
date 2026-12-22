@@ -116,8 +116,8 @@ class ProfileUnitsTest {
     @Test
     fun aMissingPointIsCaughtAndNotTurnedIntoAnotherRate() {
         // 70 u/h went over the wire as 4.464 u/h: only the last 16 bits of 70000 fit.
-        assertEquals("Has to be 0.1 to 15 u/h.", wrong(BASAL, "70"))
-        assertEquals("Has to be 0.1 to 15 u/h.", wrong(BASAL, "66"))
+        assertEquals("Enter 0.1 to 15 u/h", wrong(BASAL, "70"))
+        assertEquals("Enter 0.1 to 15 u/h", wrong(BASAL, "66"))
     }
 
     @Test
@@ -131,17 +131,17 @@ class ProfileUnitsTest {
         for ((value, text) in listOf(
             BASAL to "0", BASAL to "0.099", BASAL to "15.001", CARB_RATIO to "0", CARB_RATIO to "0.9", CARB_RATIO to "301",
             TARGET to "0", TARGET to "3.8", TARGET to "14.0", CORRECTION to "0", CORRECTION to "33.4",
-        )) assertTrue("$value $text", wrong(value, text).startsWith("Has to be"))
+        )) assertTrue("$value $text", wrong(value, text).startsWith("Enter "))
         for ((value, text) in listOf(TARGET to "69", TARGET to "251", TARGET to "6", CORRECTION to "601", CORRECTION to "0")) {
-            assertTrue("$value $text", wrong(value, text, mmol = false).startsWith("Has to be"))
+            assertTrue("$value $text", wrong(value, text, mmol = false).startsWith("Enter "))
         }
     }
 
     @Test
     fun theRangeIsSaidInTheUsersUnit() {
-        assertEquals("Has to be 3.9 to 13.9 mmol/L.", wrong(TARGET, "110"))
-        assertEquals("Has to be 70 to 250 mg/dL.", wrong(TARGET, "6", mmol = false))
-        assertEquals("Has to be 0.1 to 33.3 mmol/L.", wrong(CORRECTION, "50"))
+        assertEquals("Enter 3.9 to 13.9 mmol/L", wrong(TARGET, "110"))
+        assertEquals("Enter 70 to 250 mg/dL", wrong(TARGET, "6", mmol = false))
+        assertEquals("Enter 0.1 to 33.3 mmol/L", wrong(CORRECTION, "50"))
     }
 
     @Test

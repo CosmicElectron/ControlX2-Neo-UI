@@ -70,14 +70,6 @@ class ComposePreviewSnapshotTests {
     @Test fun snapshot_FillTubingWorkflowScreenPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.FillTubingWorkflowScreenPreview() }
     @Test fun snapshot_FillCannulaWorkflowScreenPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.FillCannulaWorkflowScreenPreview() }
 
-    // Dialogs
-    @Ignore("Flaky under Robolectric: AppNotIdleException")
-    @Test fun snapshot_AddProfileDialogPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.dialogs.AddProfileDialogPreview() }
-    @Ignore("Flaky under Robolectric: AppNotIdleException")
-    @Test fun snapshot_EditSegmentDialogPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.dialogs.EditSegmentDialogPreview() }
-    @Ignore("Flaky under Robolectric: AppNotIdleException")
-    @Test fun snapshot_AddSegmentDialogPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.dialogs.AddSegmentDialogPreview() }
-
     // Status components
     @Test fun snapshot_VersionInfoDefaultPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.VersionInfoDefaultPreview() }
 
