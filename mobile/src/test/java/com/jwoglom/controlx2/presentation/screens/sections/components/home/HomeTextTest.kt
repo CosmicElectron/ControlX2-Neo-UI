@@ -160,8 +160,9 @@ class HomeTextTest {
         assertTrue(clockNoticeIsDue(behind, null))
         assertFalse(clockNoticeIsDue(behind, -180))
         assertTrue("another flight", clockNoticeIsDue(Duration.ofHours(-5), -180))
-        assertEquals("The pump's clock is 3 h behind the phone", clockNotice(behind, true).title)
-        assertTrue(clockNotice(behind, true).text.endsWith("\"Set the pump's clock\" in Settings makes them the same."))
+        assertEquals("The pump's clock is 3 h behind", clockNotice(behind, true).title)
+        assertEquals("The pump's clock is 20 min ahead", clockNotice(Duration.ofMinutes(20), true).title)
+        assertTrue(clockNotice(behind, true).text.endsWith("\"Set the pump's clock\" is in Settings."))
         assertTrue(clockNotice(behind, false).text.endsWith("It can be set on the pump."))
     }
 

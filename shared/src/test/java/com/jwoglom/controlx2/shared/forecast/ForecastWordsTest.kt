@@ -111,8 +111,8 @@ class ForecastWordsTest {
     @Test
     fun nothingIsPromisedWhileTheHistoryIsNotRead() {
         val off = ForecastWords(at(now), zone, historyIsRead = false)
-        assertEquals("Needs the pump's history", off.insulinTile(insulin(null, why = NoEstimate.TOO_LITTLE_HISTORY))?.text)
-        assertEquals("Needs the pump's history", off.batteryTile(BatteryForecast(BatteryNow(50, false, at(now)), why = NoEstimate.TOO_LITTLE_HISTORY))?.text)
+        assertEquals("Needs the history", off.insulinTile(insulin(null, why = NoEstimate.TOO_LITTLE_HISTORY))?.text)
+        assertEquals("Needs the history", off.batteryTile(BatteryForecast(BatteryNow(50, false, at(now)), why = NoEstimate.TOO_LITTLE_HISTORY))?.text)
         assertEquals("basal alone needs none", "Basal alone: 5 days", off.insulinTile(insulin(null, why = NoEstimate.TOO_LITTLE_HISTORY, alone = now.plusHours(130)))?.text)
     }
 

@@ -130,7 +130,7 @@ class HomePageTest {
         clockIs(Duration.ofHours(-3))
         var settings = 0
         rule.setContent { CxPreview { PumpClockNotice { settings++ } } }
-        rule.onNodeWithText("The pump's clock is 3 h behind the phone").assertExists()
+        rule.onNodeWithText("The pump's clock is 3 h behind").assertExists()
         rule.onNodeWithText("Open Settings").performClick()
         assertEquals(1, settings)
         rule.onNodeWithText("Leave it").performClick()

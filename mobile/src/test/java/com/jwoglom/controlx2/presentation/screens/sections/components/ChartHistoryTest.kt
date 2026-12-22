@@ -7,7 +7,9 @@ import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalRateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataFsl3HistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.DateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.TimeChangedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -191,6 +193,27 @@ class ChartHistoryTest {
         val moved = reader.read(next, pump).carbs.last().timestamp
         assertEquals(Instant.parse("2008-01-01T00:00:00Z").epochSecond + 200_000 - 5 * 3600, moved)
         assertEquals(1001, read)
+    }
+
+    /** Three hours behind until half an hour ago, then somebody put it right. The records keep the times they were written with. */
+    @Test
+    fun settingThePumpsClockDoesNotMoveThePast() {
+        fun history(jump: Long, dateToo: Boolean = false): List<Long> {
+            val before = (0L..6L).map { CarbEnteredHistoryLog(100_000 + it * 300, it, 20f) }
+            val change = listOf<HistoryLog>(TimeChangedHistoryLog(101_900 + jump, 7, 0, 0, 0)) +
+                if (dateToo) listOf(DateChangeHistoryLog(101_900 + jump, 8, 0, 0, 0)) else emptyList()
+            val after = (0L..5L).map { CarbEnteredHistoryLog(102_100 + jump + it * 300, 10 + it, 20f) }
+            return ChartReader().read((before + change + after).map(::row), null).carbs.map { it.timestamp }.let { t -> t.map { it - t.last() } }
+        }
+        val real = (0L..6L).map { -3600 + it * 300 } + (0L..5L).map { -1500 + it * 300 }
+        for (jump in listOf(3 * 3600L, -3600L, 2 * 86_400L)) history(jump, dateToo = jump > 86_400).zip(real).forEach { (drawn, happened) ->
+            assertEquals("moved by $jump", happened.toDouble(), drawn.toDouble(), 600.0)
+        }
+        // Five hours that have not been read yet are not a clock that was moved by five hours.
+        val hole = listOf<HistoryLog>(CarbEnteredHistoryLog(99_700, 0, 20f), CarbEnteredHistoryLog(100_000, 1, 20f), TimeChangedHistoryLog(118_000, 400, 0, 0, 0))
+        assertEquals(listOf(0L, 0L, 0L), clockMovedAfter(hole).toList())
+        // A minute is not to be told from the pause between two records, and does not matter.
+        assertEquals(-3660L, history(60).first())
     }
 
     @Test

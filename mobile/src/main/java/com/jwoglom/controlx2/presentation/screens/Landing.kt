@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
@@ -39,6 +40,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
@@ -175,12 +178,16 @@ fun Landing(
                 Column {
                     // A bolus that goes on after its page was closed stays in sight, and in reach, on every tab.
                     BolusMiniBar(bolus, visible = sheet != BottomScaffoldState.BOLUS_WINDOW, onOpen = { openBolus() })
-                    LandingBottomBar(
-                        selected = selectedItem,
-                        alertCount = pumpAlerts(notificationBundle.value).size,
-                        onSelect = { selectedItem = it },
-                        onBolus = { openBolus() },
-                    )
+                    // Five names side by side have no room for larger letters than this. They would be cut off.
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f))) {
+                        LandingBottomBar(
+                            selected = selectedItem,
+                            alertCount = pumpAlerts(notificationBundle.value).size,
+                            onSelect = { selectedItem = it },
+                            onBolus = { openBolus() },
+                        )
+                    }
                 }
             },
         ) { innerPadding ->

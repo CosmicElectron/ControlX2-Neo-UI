@@ -145,7 +145,7 @@ class ForecastWords(
         }
     }
 
-    private fun notEnough() = ForecastLine(if (historyIsRead) "Known after a day" else "Needs the pump's history")
+    private fun notEnough() = ForecastLine(if (historyIsRead) "Known after a day" else "Needs the history")
 
     fun insulinTile(f: InsulinForecast): ForecastLine? {
         val urgency = insulinUrgency(f)

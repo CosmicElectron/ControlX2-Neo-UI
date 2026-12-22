@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -174,7 +176,7 @@ fun GlucoseHero(
                 if (now.trend != null) {
                     Spacer(Modifier.width(12.dp))
                     Box(
-                        Modifier.size(46.dp).clip(CircleShape).background(color.copy(alpha = if (c.isDark) 0.16f else 0.12f)),
+                        Modifier.widthIn(max = 46.dp).aspectRatio(1f).clip(CircleShape).background(color.copy(alpha = if (c.isDark) 0.16f else 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) { CxTrendArrow(now.trend, color) }
                 }
@@ -200,7 +202,7 @@ fun GlucoseHero(
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = c.text,
-                maxLines = 2,
+                maxLines = 4,
             )
             Text(
                 listOfNotNull(now.unit.abbreviation, age.takeIf { current }).joinToString("  ·  "),

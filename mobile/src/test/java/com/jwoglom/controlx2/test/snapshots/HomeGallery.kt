@@ -9,6 +9,8 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
 import com.jwoglom.controlx2.presentation.components.HistorySync
@@ -23,10 +25,18 @@ import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.pumpx2.pump.TandemError
+import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 class HomeGallery : GalleryTest() {
     private fun home(name: String, change: () -> Unit = {}) = shoot("home-$name") {
@@ -69,6 +79,44 @@ class HomeGallery : GalleryTest() {
         dataStore.basalStatus.value = BasalStatus.PUMP_SUSPENDED
         dataStore.basalRate.value = "0.00u"
     }
+
+    private fun large(name: String, scale: Float, down: Boolean = false, change: () -> Unit = {}) {
+        RuntimeEnvironment.setFontScale(scale)
+        shoot("home-$name", act = {
+            if (down) repeat(3) { onNode(hasScrollAction() and hasScrollToIndexAction()).performTouchInput { swipeUp() }; waitForIdle() }
+        }) {
+            setUpPreviewState(dataStore)
+            change()
+            return@shoot { LandingForPreview(chart = previewDay()) }
+        }
+    }
+
+    @Test fun large() = large("large", 1.6f)
+    @Test fun twiceAsLarge() = large("twice-as-large", 2f) { dataStore.controlIQMode.value = UserMode.SLEEP }
+    @Test fun twiceAsLargeDown() = large("twice-as-large-down", 2f, down = true)
+    @Test fun twiceAsLargeOld() = large("twice-as-large-old", 2f) { alarm(); dataStore.cgmReadingTime.value = Instant.now().plusSeconds(3600) }
+
+    private fun alarm() {
+        dataStore.notificationBundle.value = NotificationBundle()
+            .add(AlarmStatusResponse(AlarmStatusResponse.AlarmResponseType.OCCLUSION_ALARM))
+            .add(AlertStatusResponse(AlertStatusResponse.AlertResponseType.LOW_INSULIN_ALERT.withBit()))
+    }
+
+    @Test fun alarmed() = home("alarm") { alarm() }
+
+    @Test fun alerted() = home("alert") {
+        dataStore.notificationBundle.value = NotificationBundle().add(AlertStatusResponse(AlertStatusResponse.AlertResponseType.LOW_INSULIN_ALERT.withBit()))
+    }
+
+    /** The pump is three hours behind. All ages are right. */
+    @Test fun clockOff() = home("clock-off") {
+        Prefs(ApplicationProvider.getApplicationContext()).setPumpClockNoticeSeen(null)
+        val now = Instant.now()
+        dataStore.pumpTime.value = PumpTime(LocalDateTime.ofInstant(now, ZoneId.systemDefault()).minusHours(3).toInstant(ZoneOffset.UTC), now)
+    }
+
+    /** Before the pump has said what its clock shows, or after somebody has set it. */
+    @Test fun timeUnclear() = home("time-unclear") { dataStore.cgmReadingTime.value = Instant.now().plusSeconds(3600) }
 
     @Test fun oldReading() = home("old-reading") {
         dataStore.cgmReadingTime.value = Instant.now().minusSeconds(26 * 60)

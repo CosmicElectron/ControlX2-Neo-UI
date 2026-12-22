@@ -1,6 +1,8 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.home
 
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.runtime.Composable
@@ -10,8 +12,8 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.design.CxBanner
@@ -66,12 +68,13 @@ internal fun clockNoticeIsDue(ahead: Duration?, seen: Int?): Boolean = when {
 
 /** [canSet]: this pump lets the phone set its clock. */
 internal fun clockNotice(ahead: Duration, canSet: Boolean): Notice = Notice(
-    title = "The pump's clock is ${PumpClock.gapWords(ahead.negated())}",
-    text = "The times in this app take that into account. The pump goes by its own clock, also for the basal of each hour. " +
-        if (canSet) "\"${SettingsText.CLOCK_TITLE}\" in Settings makes them the same." else "It can be set on the pump.",
+    title = "The pump's clock is ${PumpClock.gapWords(ahead.negated()).removeSuffix(" the phone").removeSuffix(" of")}",
+    text = "The times in this app are corrected for it. The pump's basal profile still follows the pump's clock. " +
+        if (canSet) "\"${SettingsText.CLOCK_TITLE}\" is in Settings." else "It can be set on the pump.",
     tone = CxTone.ACCENT,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PumpClockNotice(openSettings: () -> Unit) {
     val context = LocalContext.current
@@ -95,15 +98,16 @@ internal fun PumpClockNotice(openSettings: () -> Unit) {
     val canSet = changeBlocker(listOf(ChangeTimeDateRequest()), true, name?.let(::determinePumpModel), true, PumpState.getPumpAPIVersion()) == null
     val notice = clockNotice(ahead, canSet)
     CxBanner(notice.title, text = notice.text, tone = notice.tone, icon = Icons.Rounded.Schedule) {
-        if (canSet) CxButton("Open Settings", openSettings, Modifier.fillMaxWidth(), style = CxButtonStyle.TONAL)
-        CxButton(
-            "Leave it",
-            onClick = {
-                seen = ahead.toMinutes().toInt()
-                prefs.setPumpClockNoticeSeen(seen)
-            },
-            modifier = Modifier.fillMaxWidth(),
-            style = CxButtonStyle.TEXT,
-        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (canSet) CxButton("Open Settings", openSettings, style = CxButtonStyle.TONAL)
+            CxButton(
+                "Leave it",
+                onClick = {
+                    seen = ahead.toMinutes().toInt()
+                    prefs.setPumpClockNoticeSeen(seen)
+                },
+                style = CxButtonStyle.TEXT,
+            )
+        }
     }
 }

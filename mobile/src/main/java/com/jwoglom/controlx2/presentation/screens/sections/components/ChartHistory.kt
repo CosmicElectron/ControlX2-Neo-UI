@@ -35,6 +35,7 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataFsl3HistoryLo
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataGxHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.ControlIQUserModeChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DailyBasalHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.DateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG7CGMHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
@@ -45,6 +46,7 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingResumedHistor
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingSuspendedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateActivatedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateCompletedHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.TimeChangedHistoryLog
 import java.time.Instant
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +73,7 @@ internal fun HistoryLog.toChartTimestampSeconds(pumpTime: PumpTime? = null): Lon
 
 internal fun HistoryLogItem.toCgmDataPoint(): CgmDataPoint? = parse().toCgmDataPoint()
 
-internal fun HistoryLog.toCgmDataPoint(pumpTime: PumpTime? = null): CgmDataPoint? {
+internal fun HistoryLog.toCgmDataPoint(): CgmDataPoint? {
     val parsed = this
     // PumpX2 1.8.8+: FSL2/FSL3 use the same post-header layout as Gx (see parse() in pumpx2-messages).
     val value = when (parsed) {
@@ -87,7 +89,7 @@ internal fun HistoryLog.toCgmDataPoint(pumpTime: PumpTime? = null): CgmDataPoint
         return null
     }
 
-    return CgmDataPoint(timestamp = toChartTimestampSeconds(pumpTime), value = value)
+    return CgmDataPoint(timestamp = toChartTimestampSeconds(), value = value)
 }
 
 data class BolusEvent(
@@ -104,17 +106,17 @@ data class BasalDataPoint(
     val duration: Int?         // Duration in minutes (for temp basal)
 )
 
-internal fun BasalDeliveryHistoryLog.toBasalDataPoint(pumpTime: PumpTime? = null): BasalDataPoint? {
+internal fun BasalDeliveryHistoryLog.toBasalDataPoint(): BasalDataPoint? {
     val commandedRateUnits = commandedRate / 1000f
     return BasalDataPoint(
-        timestamp = toChartTimestampSeconds(pumpTime),
+        timestamp = toChartTimestampSeconds(),
         rate = commandedRateUnits,
         isTemp = tempRate > 0,
         duration = null
     )
 }
 
-internal fun BasalRateChangeHistoryLog.toBasalDataPoint(pumpTime: PumpTime? = null): BasalDataPoint? {
+internal fun BasalRateChangeHistoryLog.toBasalDataPoint(): BasalDataPoint? {
     val effectiveRate = when (getChangeType()) {
         BasalRateChangeHistoryLog.ChangeType.TIMED_SEGMENT,
         BasalRateChangeHistoryLog.ChangeType.NEW_PROFILE,
@@ -135,7 +137,7 @@ internal fun BasalRateChangeHistoryLog.toBasalDataPoint(pumpTime: PumpTime? = nu
     if (effectiveRate < 0f) return null
 
     return BasalDataPoint(
-        timestamp = toChartTimestampSeconds(pumpTime),
+        timestamp = toChartTimestampSeconds(),
         rate = effectiveRate,
         isTemp = getChangeType() == BasalRateChangeHistoryLog.ChangeType.TEMP_RATE_START,
         duration = null
@@ -205,6 +207,9 @@ private val ChartLogs: List<Class<out HistoryLog>> = CgmReadingHistoryLogs + lis
     HypoMinimizerSuspendHistoryLog::class.java,
     HypoMinimizerResumeHistoryLog::class.java,
     DailyBasalHistoryLog::class.java,
+    // Somebody has set the pump's clock
+    TimeChangedHistoryLog::class.java,
+    DateChangeHistoryLog::class.java,
 )
 
 /** What the history says, in real moments. */
@@ -218,6 +223,40 @@ internal data class ChartRecords(
     /** When the pump wrote anything at all, in order. Where that is nothing for long, nothing is known. */
     val heard: List<Long> = emptyList(),
 )
+
+/** What the pump writes in some minutes. Hours of it are many more. */
+private const val A_FEW_RECORDS = 50L
+
+private val HistoryLog.isClockChange: Boolean get() = this is TimeChangedHistoryLog || this is DateChangeHistoryLog
+
+/**
+ * By how many seconds the clock was moved after each of [logs], which are in the order of their numbers. The records from
+ * before that still show the old time, and would otherwise all move by hours the moment somebody puts the clock right.
+ *
+ * How far it was moved is read from the records before and after. Where that could as well be a pause between two records, or
+ * records that are missing, nothing is moved.
+ */
+internal fun clockMovedAfter(logs: List<HistoryLog>): LongArray {
+    val moved = LongArray(logs.size)
+    var sum = 0L
+    var i = logs.lastIndex
+    while (i >= 0) {
+        if (!logs[i].isClockChange) {
+            moved[i--] = sum
+            continue
+        }
+        // Time and day are two records, one after the other.
+        val after = logs.getOrNull(i + 1) ?: logs[i]
+        while (i >= 0 && logs[i].isClockChange) moved[i--] = sum
+        val before = logs.getOrNull(i) ?: break
+        val pause = logs.getOrNull(i - 1)?.let { before.pumpTimeSec - it.pumpTimeSec }
+        val writesOften = pause != null && pause in 0..NOTHING_MISSED_SECONDS
+        val jump = after.pumpTimeSec - before.pumpTimeSec
+        val nothingBetween = after.sequenceNum - before.sequenceNum < A_FEW_RECORDS
+        if (nothingBetween && (jump < 0 || (writesOften && jump > 2 * NOTHING_MISSED_SECONDS))) sum += jump
+    }
+    return moved
+}
 
 /** One row of the history as pumpX2 understands it. Null when it does not. */
 internal fun HistoryLogItem.read(): HistoryLog? = try {
@@ -245,9 +284,10 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
         val basal = mutableListOf<BasalDataPoint>()
         val modes = mutableListOf<ModeEvent>()
         val heard = mutableListOf<Long>()
-        for ((seqId, log) in logs) {
-            if (log == null) continue
-            val at = log.toChartTimestampSeconds(pumpTime)
+        val inOrder = logs.values.filterNotNull().sortedBy { it.sequenceNum }
+        val moved = clockMovedAfter(inOrder)
+        inOrder.forEachIndexed { i, log ->
+            val at = log.toChartTimestampSeconds(pumpTime) + moved[i]
             heard += at
             when (log) {
                 is BolusDeliveryHistoryLog -> if (log.deliveredTotal > 0) boluses += BolusEvent(
@@ -257,8 +297,8 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
                     bolusType = log.bolusTypes.toString(),
                 )
                 is CarbEnteredHistoryLog -> log.carbs.toInt().let { if (it > 0) carbs += CarbEvent(at, it) }
-                is BasalDeliveryHistoryLog -> log.toBasalDataPoint(pumpTime)?.let(basal::add)
-                is BasalRateChangeHistoryLog -> log.toBasalDataPoint(pumpTime)?.let(basal::add)
+                is BasalDeliveryHistoryLog -> log.toBasalDataPoint()?.let { basal += it.copy(timestamp = at) }
+                is BasalRateChangeHistoryLog -> log.toBasalDataPoint()?.let { basal += it.copy(timestamp = at) }
                 // Changes back to standard are kept: they are what ends a sleep or exercise stretch.
                 is ControlIQUserModeChangeHistoryLog -> modes += ModeEvent(
                     timestamp = at,
@@ -268,9 +308,9 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
                         else -> TherapyMode.STANDARD
                     },
                     duration = null,
-                    seqId = seqId,
+                    seqId = log.sequenceNum,
                 )
-                else -> log.toCgmDataPoint(pumpTime)?.let(readings::add)
+                else -> log.toCgmDataPoint()?.let { readings += it.copy(timestamp = at) }
             }
         }
         return ChartRecords(

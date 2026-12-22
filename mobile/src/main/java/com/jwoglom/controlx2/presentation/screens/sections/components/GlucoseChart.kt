@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -174,7 +176,7 @@ fun GlucoseChart(
     Box(
         modifier
             .fillMaxWidth()
-            .height(height)
+            .height(height + textGrowth() * 3)
             .semantics(mergeDescendants = true) { contentDescription = summary }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
@@ -201,6 +203,12 @@ fun GlucoseChart(
     }
 }
 
+/** By how much a line of the chart's small text is taller than it was drawn for. Whatever holds a line grows with it. */
+private fun Density.textGrowth(): Dp = 15.dp * (fontScale - 1).coerceAtLeast(0f)
+
+@Composable
+private fun textGrowth(): Dp = LocalDensity.current.textGrowth()
+
 private fun DrawScope.drawGlucoseChart(
     data: GlucoseChartData,
     unit: GlucoseUnit,
@@ -214,9 +222,10 @@ private fun DrawScope.drawGlucoseChart(
     finger: Float?,
 ) {
     // --- Where things go -------------------------------------------------------------------------------------------
-    val axisHeight = 20.dp.toPx()
-    val laneHeight = 46.dp.toPx()
-    val eventRow = 15.dp.toPx()
+    val growth = textGrowth().toPx()
+    val axisHeight = 20.dp.toPx() + growth
+    val laneHeight = 46.dp.toPx() + growth
+    val eventRow = 15.dp.toPx() + growth
     val hasCarbs = data.carbs.any { it.timestamp in data.start..data.end }
     val laneBottom = size.height - axisHeight
     val laneTop = laneBottom - laneHeight
@@ -269,7 +278,7 @@ private fun DrawScope.drawGlucoseChart(
 
     val boluses = data.boluses.filter { it.timestamp in data.start..data.end }.sortedBy { it.timestamp }
     val largest = max(4f, boluses.maxOfOrNull { it.units } ?: 0f)
-    val barRoom = laneHeight - 13.dp.toPx() // the figure above the bar stays inside the lane
+    val barRoom = laneHeight - 13.dp.toPx() - growth // the figure above the bar stays inside the lane
     var lastLabelEnd = Float.NEGATIVE_INFINITY
     // The highest the basal outline gets under a label, so the figure can stand clear of it.
     fun basalTopBetween(from: Float, to: Float): Float = data.basal
