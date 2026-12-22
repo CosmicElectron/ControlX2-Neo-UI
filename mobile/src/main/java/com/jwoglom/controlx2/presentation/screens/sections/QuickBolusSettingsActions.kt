@@ -1,70 +1,55 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class)
-
 package com.jwoglom.controlx2.presentation.screens.sections
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
-import androidx.compose.material.pullrefresh.pullRefresh
-import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Divider
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.presentation.components.HeaderLine
-import com.jwoglom.controlx2.presentation.components.LoadSpinner
-import com.jwoglom.controlx2.presentation.screens.LandingSection
+import com.jwoglom.controlx2.presentation.design.CxChoiceRow
+import com.jwoglom.controlx2.presentation.design.CxDivider
+import com.jwoglom.controlx2.presentation.design.CxRowCard
+import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxPage
+import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
+import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
+import com.jwoglom.controlx2.presentation.screens.CxPreview
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.Figure
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.HeroCard
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.NoticeBanner
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.QuickBolusDialog
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.QuickBolusCarbSteps
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.QuickBolusNow
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.QuickBolusUnitSteps
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.choiceTitle
+import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest.QuickBolusIncrement
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.StateWord
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.amount
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.missingNote
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.pageNotices
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.quickBolusNow
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.rememberConnected
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.unit
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
-import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
-import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
-import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.pumpx2.pump.messages.Message
-import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import timber.log.Timber
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.PumpGlobalsRequest
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
 
+internal fun pumpGlobalsReads(): List<Message> = listOf(PumpGlobalsRequest())
+
+/**
+ * Quick bolus: whether the pump's buttons can give a bolus, and in what step. The page shows what the pump reports;
+ * one dialog changes the switch and the step together.
+ */
 @Composable
 fun QuickBolusSettingsActions(
     innerPadding: PaddingValues = PaddingValues(),
@@ -73,212 +58,102 @@ fun QuickBolusSettingsActions(
     sendPumpCommands: (SendType, List<Message>) -> Unit,
     navigateBack: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val ds = LocalDataStore.current
+    val connected = rememberConnected()
+    val globals by ds.pumpGlobalsResponse.observeAsState()
+    val refresh = rememberPumpRefresh(listOf(ds.pumpGlobalsResponse), sendPumpCommands) { pumpGlobalsReads() }
+    val change = rememberPumpChange(sendPumpCommands)
+    var editing by remember { mutableStateOf<QuickBolusIncrement?>(null) }
 
-    val refreshScope = rememberCoroutineScope()
-    var refreshing by remember { mutableStateOf(true) }
+    val now = globals?.let(::quickBolusNow)
 
-    fun fetchDataStoreFields(type: SendType) {
-        sendPumpCommands(type, soundSettingsActionsCommands)
-    }
-
-    fun waitForLoaded() = refreshScope.launch {
-        if (!Prefs(context).serviceEnabled()) return@launch
-        var sinceLastFetchTime = 0
-        while (true) {
-            val nullFields = soundSettingsActionsFields.filter { field -> field.value == null }.toSet()
-            if (nullFields.isEmpty()) {
-                break
-            }
-
-            Timber.i("QuickBolusSettingsActions loading: remaining ${nullFields.size}: ${soundSettingsActionsFields.map { it.value }}")
-            if (sinceLastFetchTime >= 2500) {
-                Timber.i("QuickBolusSettingsActions loading re-fetching with cache")
-                fetchDataStoreFields(SendType.CACHED)
-                sinceLastFetchTime = 0
-            }
-
-            delay(250)
-            sinceLastFetchTime += 250
+    @Composable
+    fun ChoiceRow(step: QuickBolusIncrement, now: QuickBolusNow?) {
+        val current = when (now) {
+            QuickBolusNow.Off -> step == QuickBolusIncrement.DISABLED
+            is QuickBolusNow.On -> now.increment == step
+            else -> false
         }
-        Timber.i("QuickBolusSettingsActions loading done: ${soundSettingsActionsFields.map { it.value }}")
-        refreshing = false
+        CxChoiceRow(
+            title = step.choiceTitle(),
+            selected = current,
+            // the choice the pump already has needs no dialog
+            onClick = { if (!current) editing = step },
+            enabled = now != null,
+        )
     }
 
-    fun refresh() = refreshScope.launch {
-        if (!Prefs(context).serviceEnabled()) return@launch
-        Timber.i("reloading QuickBolusSettingsActions with force")
-        refreshing = true
-
-        soundSettingsActionsFields.forEach { field -> field.value = null }
-        fetchDataStoreFields(SendType.BUST_CACHE)
+    @Composable
+    fun StepCard(steps: List<QuickBolusIncrement>, now: QuickBolusNow?) {
+        CxRowCard {
+            steps.forEachIndexed { i, step ->
+                if (i > 0) CxDivider()
+                ChoiceRow(step, now)
+            }
+        }
     }
 
-    val state = rememberPullRefreshState(refreshing, ::refresh)
-
-    LifecycleStateObserver(lifecycleOwner = LocalLifecycleOwner.current, onStop = {
-        refreshScope.cancel()
-    }) {
-        Timber.i("reloading QuickBolusSettingsActions from onStart lifecyclestate")
-        fetchDataStoreFields(SendType.STANDARD)
-    }
-
-    LaunchedEffect(intervalOf(60)) {
-        Timber.i("reloading QuickBolusSettingsActions from interval")
-        fetchDataStoreFields(SendType.STANDARD)
-    }
-
-    LaunchedEffect(refreshing) {
-        waitForLoaded()
-    }
-
-    // Quick Bolus Settings state
-    var showQuickBolusDialog by remember { mutableStateOf(false) }
-    var quickBolusEnabled by remember { mutableStateOf(false) }
-    var quickBolusIncrement by remember { mutableStateOf(SetQuickBolusSettingsRequest.QuickBolusIncrement.DISABLED) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullRefresh(state)
+    CxPage(
+        title = "Quick bolus",
+        onBack = navigateBack,
+        innerPadding = innerPadding,
+        refreshing = refresh.refreshing,
+        onRefresh = refresh::refresh,
     ) {
-        PullRefreshIndicator(
-            refreshing, state,
-            Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(10f)
-        )
-        LazyColumn(
-            contentPadding = innerPadding,
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 0.dp),
-            content = {
-                item {
+        // Quick bolus does not need delivery actions to be changed, so only the link is said.
+        pageNotices(connected, deliveryActions = true, changesDose = false, hasValues = now != null)
+            .forEach { n -> item { NoticeBanner(n) } }
 
-                    HeaderLine("Quick Bolus Settings")
-                    Divider()
-                }
-
-                if (refreshing) {
-                    item {
-                        LoadSpinner("Loading quick bolus settings...")
-                    }
-                }
-
-                item {
-                    ListItem(
-                        headlineContent = { Text("Quick Bolus") },
-                        supportingContent = {
-                            Text("Configure quick bolus mode and increment size")
-                        },
-                        leadingContent = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                        modifier = Modifier.clickable {
-                            showQuickBolusDialog = true
-                        }
-                    )
-                    Divider()
-                }
-
-                item {
-                    ListItem(
-                        headlineContent = { Text("Back") },
-                        leadingContent = { Icon(Icons.Filled.ArrowBack, contentDescription = null) },
-                        modifier = Modifier.clickable(onClick = navigateBack),
-                    )
-                }
-            }
-        )
-    }
-
-    // Quick Bolus Settings Dialog
-    if (showQuickBolusDialog) {
-        var expanded by remember { mutableStateOf(false) }
-
-        AlertDialog(
-            onDismissRequest = { showQuickBolusDialog = false },
-            title = { Text("Quick Bolus Settings") },
-            text = {
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Enabled", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = quickBolusEnabled,
-                            onCheckedChange = { quickBolusEnabled = it }
+        item {
+            HeroCard(
+                icon = Icons.Rounded.TouchApp,
+                label = "Quick bolus",
+                tone = if (now is QuickBolusNow.Off || now == null) CxTone.NEUTRAL else CxTone.ACCENT,
+                sentence = when (now) {
+                    null -> missingNote(connected, refresh.refreshing)
+                    QuickBolusNow.Off -> "The buttons on the pump cannot give a bolus."
+                    is QuickBolusNow.On -> "The buttons on the pump give a bolus in steps of this size, one step for each press."
+                    QuickBolusNow.OnUnknownStep -> "The pump has quick bolus on, with a step this app does not know. Choose one below to replace it."
+                },
+                value = {
+                    when (now) {
+                        null -> StateWord("--", CxTone.NEUTRAL)
+                        QuickBolusNow.Off -> StateWord("Off", CxTone.NEUTRAL)
+                        QuickBolusNow.OnUnknownStep -> StateWord("On, step not known", CxTone.WARNING)
+                        is QuickBolusNow.On -> Figure(
+                            now.increment.amount(),
+                            if (now.increment.unit() == "g") "g of carbs per press" else "u per press",
+                            color = Cx.colors.text,
                         )
                     }
-                    Text("Increment:", modifier = Modifier.padding(top = 8.dp))
-                    ExposedDropdownMenuBox(
-                        expanded = expanded,
-                        onExpandedChange = { expanded = !expanded }
-                    ) {
-                        OutlinedTextField(
-                            value = quickBolusIncrement.name,
-                            onValueChange = {},
-                            readOnly = true,
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                            modifier = Modifier
-                                .menuAnchor()
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = { expanded = false }
-                        ) {
-                            SetQuickBolusSettingsRequest.QuickBolusIncrement.values().forEach { increment ->
-                                DropdownMenuItem(
-                                    text = { Text(increment.name) },
-                                    onClick = {
-                                        quickBolusIncrement = increment
-                                        quickBolusEnabled = increment.enabled
-                                        expanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val message = SetQuickBolusSettingsRequest(quickBolusIncrement)
-                    sendPumpCommands(SendType.STANDARD, listOf(message))
-                    showQuickBolusDialog = false
-                    refreshScope.launch {
-                        delay(500)
-                        refresh()
-                    }
-                }) {
-                    Text("Apply")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showQuickBolusDialog = false }) {
-                    Text("Cancel")
-                }
+                },
+            )
+        }
+        item {
+            CxRowCard {
+                ChoiceRow(QuickBolusIncrement.DISABLED, now)
             }
-        )
+        }
+        item { CxSectionTitle("Insulin per press") }
+        item { StepCard(QuickBolusUnitSteps, now) }
+        item { CxSectionTitle("Carbs per press") }
+        item { StepCard(QuickBolusCarbSteps, now) }
     }
+
+    editing?.let { QuickBolusDialog(it, change, ::pumpGlobalsReads) { editing = null } }
 }
 
 @Preview(showBackground = true)
 @Composable
 internal fun QuickBolusSettingsActionsPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            QuickBolusSettingsActions(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-                navigateBack = {},
-            )
-        }
+    CxPreview {
+        val ds = LocalDataStore.current
+        setUpPreviewState(ds)
+        ds.pumpGlobalsResponse.value = PumpGlobalsResponse(1, 500, 2000, 0, 0, 3, 2, 2, 3, 3, 2, 2)
+        QuickBolusSettingsActions(
+            sendMessage = { _, _ -> },
+            sendPumpCommands = { _, _ -> },
+            navigateBack = {},
+        )
     }
 }
