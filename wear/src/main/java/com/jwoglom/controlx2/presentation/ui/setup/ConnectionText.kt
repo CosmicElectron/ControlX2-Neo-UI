@@ -96,6 +96,9 @@ internal fun nightscoutState(
     pumpKnown: Boolean = true,
 ): ConnectionState {
     val lastOk = status.lastSuccessfulSyncMillis?.let(Instant::ofEpochMilli)
+    // The last time the site was in order. There may have been nothing new to send then.
+    val lastCheck = listOfNotNull(lastOk, status.lastCheckedMillis?.let(Instant::ofEpochMilli)).maxOrNull()
+    val late = Duration.ofMinutes(config.syncIntervalMinutes * 3L)
     return when {
         !config.enabled -> ConnectionState(WxTone.NEUTRAL, "Off", "Nothing is sent.")
         !isComplete(config) -> ConnectionState(
@@ -111,13 +114,17 @@ internal fun nightscoutState(
                 lastOk?.let { "Last good one ${ReadingAge.words(it, now)}." } ?: "Nothing sent yet.",
             ).joinToString(" "),
         )
-        lastOk == null -> ConnectionState(
+        lastCheck == null -> ConnectionState(
             WxTone.WARNING, "Nothing sent yet",
             "First upload within ${config.syncIntervalMinutes} min.",
         )
-        Duration.between(lastOk, now) > Duration.ofMinutes(config.syncIntervalMinutes * 3L) -> ConnectionState(
-            WxTone.WARNING, "Last sent ${ReadingAge.words(lastOk, now)}",
+        Duration.between(lastCheck, now) > late -> ConnectionState(
+            WxTone.WARNING, "Last ${if (lastCheck == lastOk) "sent" else "checked"} ${ReadingAge.words(lastCheck, now)}",
             "Later than ${intervalWords(config.syncIntervalMinutes)}. Is the watch online?",
+        )
+        lastOk == null -> ConnectionState(WxTone.NEUTRAL, "Nothing sent yet", "Checked ${ReadingAge.words(lastCheck, now)}, nothing to send.")
+        Duration.between(lastOk, now) > late -> ConnectionState(
+            WxTone.NEUTRAL, "Last sent ${ReadingAge.words(lastOk, now)}", "Checked ${ReadingAge.words(lastCheck, now)}, nothing new.",
         )
         else -> ConnectionState(WxTone.OK, "Last sent ${ReadingAge.words(lastOk, now)}", "Uploads ${intervalWords(config.syncIntervalMinutes)}.")
     }
@@ -149,19 +156,19 @@ internal object NightscoutText {
 internal data class XdripPayloadInfo(val group: XdripPayloadGroup, val title: String, val line: String)
 
 internal val xdripPayloads: List<XdripPayloadInfo> = listOf(
-    XdripPayloadInfo(XdripPayloadGroup.CGM, "CGM readings", "Glucose readings"),
-    XdripPayloadInfo(XdripPayloadGroup.PUMP_DEVICE_STATUS, "Pump status", "Battery, insulin and basal"),
-    XdripPayloadInfo(XdripPayloadGroup.TREATMENTS, "Boluses and carbs", "Each bolus and its carbs"),
+    XdripPayloadInfo(XdripPayloadGroup.CGM, "CGM readings", "Only when xDrip+ is a Sync Follower"),
+    XdripPayloadInfo(XdripPayloadGroup.PUMP_DEVICE_STATUS, "Pump status", "Battery and insulin left"),
+    XdripPayloadInfo(XdripPayloadGroup.TREATMENTS, "Boluses", "Sent when a bolus has ended. No carbs."),
     XdripPayloadInfo(XdripPayloadGroup.STATUS_LINE, "Status line", "One line of pump text"),
 )
 
 internal const val XDRIP_PACKAGE = "com.eveningoutpost.dexdrip"
 
 internal fun xdripState(config: XdripSyncConfig, installed: Boolean): ConnectionState = when {
-    !config.enabled -> ConnectionState(WxTone.NEUTRAL, "Off", "Nothing is sent to xDrip+.")
+    !config.enabled -> ConnectionState(WxTone.NEUTRAL, "xDrip+ is off", "Nothing is sent to it.")
     !installed -> ConnectionState(WxTone.WARNING, "xDrip+ not installed", "Nothing can arrive on this watch.")
     config.enabledPayloads().isEmpty() -> ConnectionState(WxTone.WARNING, "Nothing selected", "Switch on a kind of data below.")
-    else -> ConnectionState(WxTone.OK, "On", "Sending ${config.enabledPayloads().size} of 4 kinds")
+    else -> ConnectionState(WxTone.OK, "xDrip+ is on", "Sending ${config.enabledPayloads().size} of 4 kinds")
 }
 
 internal object XdripText {
@@ -177,7 +184,7 @@ internal object XdripText {
     const val INSTALLED_NOTE = "Data stays on this watch"
     const val NOT_INSTALLED_NOTE = "Install it here to use this"
     const val UNPROVEN = "Not checked: whether xDrip+ on Wear OS picks these up."
-    const val TWICE = "If xDrip+ also reads the sensor, switch CGM readings off, or readings may show twice."
+    const val BY_HAND = "Do not enter a bolus in xDrip+ by hand as well, or it counts twice."
     const val WHAT_IS_SENT = "What is sent"
 }
 

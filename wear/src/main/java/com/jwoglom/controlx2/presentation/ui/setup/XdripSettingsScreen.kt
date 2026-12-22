@@ -34,6 +34,7 @@ import com.jwoglom.controlx2.presentation.design.WxRow
 import com.jwoglom.controlx2.presentation.design.WxSwitchRow
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.design.WxType
+import com.jwoglom.controlx2.sync.xdrip.XdripPayloadGroup
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
 
 /** Whether xDrip+ is on this watch. The manifest has the `<queries>` entry that lets Android answer. */
@@ -78,7 +79,7 @@ internal fun XdripContent(
     config: XdripSyncConfig,
     installed: Boolean,
     onSwitch: (Boolean) -> Unit,
-    onPayload: (com.jwoglom.controlx2.sync.xdrip.XdripPayloadGroup, Boolean) -> Unit,
+    onPayload: (XdripPayloadGroup, Boolean) -> Unit,
 ) {
     var asking by remember { mutableStateOf<Boolean?>(null) }
     var restarting by remember { mutableStateOf(false) }
@@ -113,7 +114,7 @@ internal fun XdripContent(
         xdripPayloads.forEach { info ->
             item { WxSwitchRow(info.title, config.isPayloadEnabled(info.group), { onPayload(info.group, it) }, note = info.line) }
         }
-        if (config.sendCgmSgv) item { Footnote(XdripText.TWICE) }
+        if (config.isPayloadEnabled(XdripPayloadGroup.TREATMENTS)) item { Footnote(XdripText.BY_HAND) }
     }
 }
 
