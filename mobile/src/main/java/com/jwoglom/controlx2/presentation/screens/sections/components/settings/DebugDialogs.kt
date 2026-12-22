@@ -2,9 +2,7 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
@@ -31,6 +29,7 @@ import com.jwoglom.controlx2.presentation.design.CxDialog
 import com.jwoglom.controlx2.presentation.design.CxSegmented
 import com.jwoglom.controlx2.presentation.design.CxTextField
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.CxValueLine
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.pumpx2.pump.messages.Message
@@ -75,7 +74,7 @@ fun MessageFormDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     spec.fields.forEach { f ->
                         val v = values[f.key].orEmpty().trim()
-                        if (v.isNotEmpty()) SummaryLine(f.label + (f.unit?.let { " ($it)" } ?: ""), f.choiceLabels[v] ?: v)
+                        if (v.isNotEmpty()) CxValueLine(f.label + (f.unit?.let { " ($it)" } ?: ""), f.choiceLabels[v] ?: v)
                     }
                     spec.warning?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = tone.strong()) }
                 }
@@ -126,14 +125,6 @@ fun MessageFormDialog(
             modifier = Modifier.fillMaxWidth(),
         )
         CxButton("Cancel", onClick = onClose, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun SummaryLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

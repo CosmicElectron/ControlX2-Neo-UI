@@ -19,9 +19,17 @@ The pairing machine (`PumpSetupStage` and its transitions, every message and eve
 - SET-D25: "Clear saved PIN" is "Clear"; a code left over from before is called that.
 - SET-D26: the pump's menu names are the same everywhere, taken from Tandem's own pairing sheet.
 - SET-D27: missing permissions and Bluetooth being off have pages of their own, read from the phone itself. The old page for a refused notification permission could never appear, because that stage lies before the first one.
+- Android's questions come only after a tap. They came on every return to the app, so a "no" brought the next one at once. The setup pages and the home page say what is missing and have the button; coming back from Android's settings with a yes starts the service by itself.
+- Location is not asked for from Android 12 on: the manifest says the search is never used for it. Before Android 12 it still is, and the page also says when the phone's location is switched off, because nothing is found then.
+- A "no" to notifications no longer keeps the question for the pump from coming.
+- "Pump isn't ready to pair" leads to a page for the new code. "Retry" sent the old one again. The pump stays picked, the old code and the keys made with it are forgotten first, and "Pair" restarts the link with the new one. "Enter a new code" is also there whenever connecting takes too long.
+- When Android's question was missed, the first time too, the page says that the app has stopped and has "Retry". It used to look as if it was still connecting.
+- A 6-digit code given to a pump that waits for it is sent at once. It was only used after a restart.
+- A code that differs from the saved one does away with the old keys. With them pumpX2 never used the new code.
+- The logs, the shared zip and the HTTP debug API no longer hold the pairing code, the pump's keys or the Nightscout secret, and older logs are cleaned when they are shared. Backups to the cloud leave out the logs and the pump's keys.
 - "Start over" (was "Reset") asks before it forgets the pump. It writes and sends the same as before.
 - "Back" from any Mobi page leads to the pump list. One page back jumped forward again at once.
-- After "Pair" on a pump that is connected already, the page says so when nothing happens for 12 seconds and offers to restart the link. For 6-digit codes the service drops that request, but the code is saved and used after the restart.
+- After "Pair" on a pump that is connected already, the page says so when nothing happens for 12 seconds and offers to restart the link. The code is saved and used after the restart.
 - Advanced pairing: the keys are no longer shown on opening. Copying marks the text as secret for Android. A pairing with parts missing is refused before anything is written; it used to be written halfway.
 - Turning insulin delivery on or off tells the services even if the page is left within a quarter of a second. Before, leaving at once lost the restart that makes "off" certain.
 - The first page no longer checks for updates when its version text is tapped.
@@ -33,7 +41,5 @@ The pairing machine (`PumpSetupStage` and its transitions, every message and eve
 - SET-D10: updates and their link are those of the original project. The text says so; address and server are outside this area.
 - SET-D13, the restart: "Try again" still restarts the app and the pump has to be picked again. That is service code.
 - SET-D23: a check by hand still has no visible outcome (`VersionInfo`, Settings).
-- SET-D28: `MainActivity` still shows the pairing code in a toast for two seconds.
 - SET-D29: a restart still closes the whole screen. The buttons now say it before it happens.
-- `MainActivity` keeps its own dialog about Bluetooth permissions, on top of the new page.
 - Connection sharing with the Tandem app stays hidden: it is switched off at build time (`FeatureFlags.ConnectionSharing`).

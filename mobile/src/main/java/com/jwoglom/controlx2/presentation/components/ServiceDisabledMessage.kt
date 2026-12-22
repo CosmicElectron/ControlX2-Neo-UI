@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,9 +19,7 @@ import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxTone
-import com.jwoglom.controlx2.shared.MessagePaths
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.jwoglom.controlx2.presentation.screens.setup.restartAfterSaving
 
 /** Says so when the background service is off, because then nothing in the app is live, and turns it on again. */
 @Composable
@@ -30,7 +27,6 @@ fun ServiceDisabledMessage(
     sendMessage: (String, ByteArray) -> Unit
 ) {
     if (LocalInspectionMode.current) return
-    val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val ds = LocalDataStore.current
 
@@ -47,14 +43,7 @@ fun ServiceDisabledMessage(
     ServiceDisabledBanner(enabled, onlySnoopEnabled, turningOn) {
         turningOn = true
         Prefs(context).setServiceEnabled(true)
-        coroutineScope.launch {
-            delay(250)
-            // reload service, if running
-            sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
-            delay(250)
-            // reload main activity as fallback
-            sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
-        }
+        restartAfterSaving(sendMessage)
     }
 }
 

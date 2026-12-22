@@ -1,5 +1,7 @@
 package com.jwoglom.controlx2.presentation.screens.setup
 
+import com.jwoglom.controlx2.presentation.components.LinkBlock
+import com.jwoglom.controlx2.presentation.components.linkBlock
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage.*
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
@@ -76,6 +78,38 @@ class PairingStepsTest {
         // The search runs already, so there is nothing to hold up.
         assertEquals(SetupPage.FIND, setupPage(PUMP_FINDER_SEARCHING_FOR_PUMPS, phone))
         assertEquals(SetupPage.CONNECT, setupPage(PUMPX2_SEARCHING_FOR_PUMP, phone))
+    }
+
+    /** Before Android 12 a search finds nothing while the phone's location is off, and nothing else says so. */
+    @Test
+    fun locationSwitchedOffIsSaidWhileTheAppSearches() {
+        val phone = PhoneState(locationNeeded = true, locationOn = false)
+        listOf(WAITING_PUMP_FINDER_INIT, PUMP_FINDER_SEARCHING_FOR_PUMPS, PUMPX2_SEARCHING_FOR_PUMP).forEach {
+            assertEquals(it.name, SetupPage.PERMISSIONS, setupPage(it, phone))
+        }
+        assertEquals(SetupPage.CODE, setupPage(PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE, phone))
+        assertEquals(SetupPage.CONNECT, setupPage(PUMPX2_INITIAL_PUMP_CONNECTION, phone))
+    }
+
+    @Test
+    fun aNewCodeCanBeTypedWhileTheAppGoesOnTrying() {
+        val trying = expected.filterValues { it == SetupPage.CONNECT }.keys + PUMPX2_WAITING_FOR_PAIRING_CODE
+        trying.forEach {
+            assertEquals(it.name, SetupPage.CODE, setupPage(it, typesNewCode = true))
+            assertEquals(it.name, SetupPage.CODE_KIND, setupPage(it, kind = null, typesNewCode = true))
+        }
+        assertEquals(SetupPage.WRONG_CODE, setupPage(PUMPX2_INVALID_PAIRING_CODE, typesNewCode = true))
+        assertEquals(SetupPage.CONNECTED, setupPage(PUMPX2_PUMP_CONNECTED, typesNewCode = true))
+    }
+
+    @Test
+    fun theHomePageNamesWhatThePhoneIsMissing() {
+        assertNull(linkBlock(PhoneState(), holdsLink = true))
+        assertNull(linkBlock(PhoneState(notificationsAllowed = false), holdsLink = true))
+        assertEquals(LinkBlock.BLUETOOTH_OFF, linkBlock(PhoneState(bluetoothOn = false), holdsLink = true))
+        assertNull("the watch talks to the pump", linkBlock(PhoneState(bluetoothOn = false), holdsLink = false))
+        assertEquals(LinkBlock.NOT_ALLOWED, linkBlock(PhoneState(nearbyAllowed = false, bluetoothOn = false), holdsLink = true))
+        assertEquals(LinkBlock.NOT_ALLOWED, linkBlock(PhoneState(locationNeeded = true, locationAllowed = false), holdsLink = false))
     }
 
     @Test

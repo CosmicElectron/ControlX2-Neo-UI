@@ -39,10 +39,17 @@ internal enum class SetupPage(val step: Int) {
 /** What this phone allows right now. The setup machine has no stages for these, so the page looks for itself. */
 internal data class PhoneState(
     val nearbyAllowed: Boolean = true,
+    /** Only before Android 12. Later versions search for Bluetooth devices without it, and are never asked for it. */
+    val locationNeeded: Boolean = false,
     val locationAllowed: Boolean = true,
+    /** The phone's own switch for location, where [locationNeeded]. */
+    val locationOn: Boolean = true,
     val notificationsAllowed: Boolean = true,
     val bluetoothOn: Boolean = true,
-)
+) {
+    /** Android lets the app reach the pump. Without it no service runs. */
+    val pumpAllowed: Boolean get() = nearbyAllowed && locationAllowed
+}
 
 private val beforeThePump = setOf(
     PERMISSIONS_NOT_GRANTED, WAITING_PUMP_FINDER_INIT, PUMP_FINDER_SEARCHING_FOR_PUMPS, PUMP_FINDER_SELECT_PUMP,
@@ -54,6 +61,11 @@ private val servicesNotStarted = setOf(PERMISSIONS_NOT_GRANTED, WAITING_PUMP_FIN
 /** Stages in which the app looks for the pump whose code it has. An old pairing in Android stops it right here. */
 private val beforeContact = setOf(WAITING_PUMP_FINDER_CLEANUP, WAITING_PUMPX2_INIT, PUMPX2_SEARCHING_FOR_PUMP)
 
+/** Everything between the code and the pump's yes. */
+private val connecting = beforeContact + setOf(
+    PUMPX2_PUMP_DISCONNECTED, PUMPX2_PUMP_DISCOVERED, PUMPX2_PUMP_MODEL_METADATA, PUMPX2_INITIAL_PUMP_CONNECTION, PUMPX2_SENDING_PAIRING_CODE,
+)
+
 internal fun setupPage(
     stage: PumpSetupStage,
     phone: PhoneState = PhoneState(),
@@ -63,13 +75,17 @@ internal fun setupPage(
     stillBonded: Boolean = false,
     /** False once a pump and its code are saved: a restarted app then goes straight on to that pump. */
     looksForAnyPump: Boolean = true,
+    /** The user has asked to type a new code while the app is trying to connect. Its attempts must not turn the page. */
+    typesNewCode: Boolean = false,
 ): SetupPage = when {
     stage == PUMPX2_PUMP_CONNECTED -> SetupPage.CONNECTED
     stage == PERMISSIONS_NOT_GRANTED -> SetupPage.PERMISSIONS
     !phone.nearbyAllowed -> SetupPage.PERMISSIONS
     !phone.locationAllowed && stage in servicesNotStarted -> SetupPage.PERMISSIONS
     !phone.bluetoothOn -> SetupPage.BLUETOOTH_OFF
+    !phone.locationOn && (stage in beforeThePump || stage in beforeContact) -> SetupPage.PERMISSIONS
     !phone.notificationsAllowed && !wentOnWithoutNotifications && stage in beforeThePump -> SetupPage.PERMISSIONS
+    typesNewCode && stage in connecting -> if (kind == null) SetupPage.CODE_KIND else SetupPage.CODE
     stillBonded && stage in beforeContact -> SetupPage.STILL_BONDED
     else -> when (stage) {
         PERMISSIONS_NOT_GRANTED -> SetupPage.PERMISSIONS
@@ -169,7 +185,7 @@ internal fun helpFor(waiting: WaitingFor, mobi: Boolean): Help = when (waiting) 
             "If Android asks whether to pair with the pump, tap Pair. The question can hide in the notifications.",
             "If the Tandem app is on this phone, force stop it. The pump talks to one app at a time.",
             "Turn Bluetooth on the phone off and on again.",
-            if (mobi) null else "If the code on the pump is older than five minutes, start over and use a new one.",
+            if (mobi) null else "If the code on the pump is older than five minutes, tap Pair Device there again, then Enter a new code below.",
         ),
     )
 }

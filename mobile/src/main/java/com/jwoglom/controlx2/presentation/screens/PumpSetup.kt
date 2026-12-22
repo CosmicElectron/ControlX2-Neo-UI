@@ -59,6 +59,7 @@ import com.jwoglom.controlx2.presentation.screens.setup.isBondedInAndroid
 import com.jwoglom.controlx2.presentation.screens.setup.mobiChargerPage
 import com.jwoglom.controlx2.presentation.screens.setup.mobiTapPage
 import com.jwoglom.controlx2.presentation.screens.setup.openAppSettings
+import com.jwoglom.controlx2.presentation.screens.setup.openLocationSettings
 import com.jwoglom.controlx2.presentation.screens.setup.permissionsPage
 import com.jwoglom.controlx2.presentation.screens.setup.pickPage
 import com.jwoglom.controlx2.presentation.screens.setup.realPumps
@@ -69,7 +70,9 @@ import com.jwoglom.controlx2.presentation.screens.setup.stillBondedPage
 import com.jwoglom.controlx2.presentation.screens.setup.waitingFor
 import com.jwoglom.controlx2.presentation.screens.setup.words
 import com.jwoglom.controlx2.presentation.screens.setup.wrongCodePage
+import com.jwoglom.controlx2.pump.ErrorAction
 import com.jwoglom.controlx2.pump.Severity
+import com.jwoglom.controlx2.pump.pairing.PairingCodeEntry
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.determinePumpModel
@@ -146,6 +149,7 @@ internal fun PumpSetup(
     var lookedBack by rememberSaveable { mutableStateOf(false) }
     var showMobiSteps by rememberSaveable { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
+    var typesNewCode by rememberSaveable { mutableStateOf(false) }
     var askingStartOver by remember { mutableStateOf(false) }
 
     // After a restart only the preference still knows which kind of code the pump shows.
@@ -160,6 +164,7 @@ internal fun PumpSetup(
         kind = kind.takeUnless { askKindAgain },
         stillBonded = stillBonded != null,
         looksForAnyPump = Prefs(context).pumpFinderServiceEnabled(),
+        typesNewCode = typesNewCode,
     )
 
     var code by remember { mutableStateOf(PumpState.getPairingCode(context).orEmpty()) }
@@ -235,6 +240,16 @@ internal fun PumpSetup(
         sendMessage(path, "".toByteArray())
     }
 
+    /** The code before is of no use any more. It is forgotten at once, so that the service cannot send it meanwhile. */
+    fun enterNewCode() {
+        PairingCodeEntry.forget(context)
+        code = ""
+        codeIsOld = false
+        problem = null
+        ds.pumpCriticalError.value = null
+        typesNewCode = true
+    }
+
     fun chooseKind(choice: PairingCodeType) {
         if (choice != kind) {
             code = ""
@@ -252,9 +267,18 @@ internal fun PumpSetup(
         if (problem != null || codeGiven) return
         try {
             val checked = PumpChallengeRequestBuilder.processPairingCode(code, type)
+            if (typesNewCode && stage != PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE) {
+                // The pump is not waiting for it on an open line. The restarted app begins as for a first pairing, with this
+                // code and the pump picked before.
+                PairingCodeEntry.save(context, checked)
+                Prefs(context).setUnbondOnNextCommInitMac(Prefs(context).pumpFinderPumpMac())
+                restart("new-code", MessagePaths.TO_SERVER_FORCE_RELOAD)
+                return
+            }
             if (stage == PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE) {
                 noAnswer = false
                 codeGiven = true
+                typesNewCode = false
             } else {
                 ds.pumpSetupStage.value = stage.nextStage(PumpSetupStage.WAITING_PUMP_FINDER_CLEANUP)
             }
@@ -288,6 +312,10 @@ internal fun PumpSetup(
     BackHandler(onBack = ::goBack)
 
     val shownError = error?.takeIf { page !in setOf(SetupPage.PERMISSIONS, SetupPage.BLUETOOTH_OFF, SetupPage.CONNECTED) && it.isWorthShowing() }
+        // While the new code is typed the app goes on trying, and may well be refused. "Pair" deals with both of these.
+        ?.takeUnless { typesNewCode && it.presentation.name in setOf("PAIRING_CANNOT_BEGIN", "PAIRING_PROMPT_NOT_ACCEPTED_YET") }
+    // pumpX2 has given up and waits for the user: nothing on the page may look as if it was still going on.
+    val stopped = shownError?.presentation?.let { it.name == "PAIRING_PROMPT_NOT_ACCEPTED_YET" && ErrorAction.Retry in it.actions } == true
     val shownHelp = waiting?.takeIf {
         waited >= it.helpAfterSeconds && (shownError == null || shownError.presentation.severity == Severity.TRANSIENT)
     }
@@ -315,6 +343,7 @@ internal fun PumpSetup(
                     sendMessage(MessagePaths.TO_SERVER_START_PUMP_FINDER, payload.toByteArray())
                 },
                 onSettings = { openAppSettings(context) },
+                onLocation = { openLocationSettings(context) },
                 onWithoutNotifications = {
                     goOnWithoutNotifications = true
                     sendMessage(MessagePaths.TO_SERVER_START_PUMP_FINDER, "skip_notif_permission".toByteArray())
@@ -347,15 +376,22 @@ internal fun PumpSetup(
         SetupPage.CODE_KIND -> if (back == BackTo.Nowhere) ({ StartOverButton() }) else null
         SetupPage.CODE -> ({
             CxButton(
-                if (codeGiven) "Asking the pump" else "Pair",
+                if (restarting == "new-code") "Restarting the app" else if (codeGiven) "Asking the pump" else "Pair",
                 onClick = ::pair,
-                enabled = !codeGiven,
-                busy = codeGiven,
+                enabled = !codeGiven && restarting == null,
+                busy = codeGiven || restarting == "new-code",
                 modifier = Modifier.fillMaxWidth(),
             )
             if (back == BackTo.Nowhere) StartOverButton()
         })
-        SetupPage.MOBI_CHARGER, SetupPage.MOBI_TAP, SetupPage.CONNECT -> ({ StartOverButton() })
+        SetupPage.MOBI_CHARGER, SetupPage.MOBI_TAP -> ({ StartOverButton() })
+        SetupPage.CONNECT -> ({
+            // Only once something is in the way. A card with the same button of its own does not need a second one.
+            if (crowded && !mobi && error?.presentation?.name != "PAIRING_CANNOT_BEGIN") {
+                CxButton("Enter a new code", onClick = ::enterNewCode, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
+            }
+            StartOverButton()
+        })
         SetupPage.WRONG_CODE -> ({
             CxButton(
                 if (restarting == "try-again") "Restarting the app" else "Try again",
@@ -403,7 +439,7 @@ internal fun PumpSetup(
             }
             // An error comes before everything else, except on pages that already say what to do about it.
             val errorItem = shownError?.let { e ->
-                @Composable { PumpErrorCard(e, deviceName?.let(::determinePumpModel), sendMessage) }
+                @Composable { PumpErrorCard(e, deviceName?.let(::determinePumpModel), sendMessage, onNewCode = ::enterNewCode) }
             }
             if (errorItem != null && page != SetupPage.WRONG_CODE && page != SetupPage.CODE) item("error") { errorItem() }
 
@@ -433,6 +469,7 @@ internal fun PumpSetup(
                             problem = problem,
                             savedFromBefore = codeIsOld,
                             noAnswer = noAnswer,
+                            again = typesNewCode,
                         ),
                         onCode = {
                             code = it
@@ -449,9 +486,9 @@ internal fun PumpSetup(
                                 problem = null
                             } else problem = "What you copied is not a code of ${type.words}."
                         },
-                        onOtherKind = when (stage) {
-                            PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE -> ({ askKindAgain = true })
-                            PumpSetupStage.PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE -> ::goBack
+                        onOtherKind = when {
+                            stage == PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE || typesNewCode -> ({ askKindAgain = true })
+                            stage == PumpSetupStage.PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE -> ::goBack
                             else -> null
                         },
                         onRestartLink = { restart("link", MessagePaths.TO_SERVER_FORCE_RELOAD) },
@@ -460,13 +497,14 @@ internal fun PumpSetup(
                 SetupPage.MOBI_CHARGER -> mobiChargerPage()
                 SetupPage.MOBI_TAP -> mobiTapPage()
                 SetupPage.CONNECT -> {
-                    if (shownHelp != null) item("help") { Help(shownHelp, mobi) }
-                    connectPage(
+                    if (shownHelp != null && !stopped) item("help") { Help(shownHelp, mobi) }
+                    if (!stopped) connectPage(
                         pumpName,
                         connectProgress(stage),
                         dropped = stage == PumpSetupStage.PUMPX2_PUMP_DISCONNECTED,
                         starting = waiting == WaitingFor.SERVICE,
                         picture = !crowded,
+                        mobi = mobi,
                     )
                 }
                 SetupPage.STILL_BONDED -> stillBondedPage(stillBonded?.substringBeforeLast("=")?.let(::prettyPumpName), stillThere)

@@ -11,12 +11,10 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
-import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,7 +22,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.core.app.ActivityCompat
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.common.base.Strings
@@ -117,7 +114,6 @@ import kotlinx.coroutines.SupervisorJob
 import timber.log.Timber
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import java.util.Objects
 import java.util.function.Supplier
 import kotlin.system.exitProcess
 import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
@@ -139,6 +135,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_TEMP_RATE_HOURS = "hours"
         const val EXTRA_TEMP_RATE_MINUTES = "minutes"
 
+        private const val REQUEST_ENABLE_BT = 1
         private const val REQUEST_BT_PERMISSIONS = 2
     }
 
@@ -232,15 +229,9 @@ class MainActivity : ComponentActivity() {
 //            mApiClient.connect()
 //        }
 
-        if (!Prefs(applicationContext).tosAccepted()) {
-            Timber.i("BTPermissionsCheck not started because TOS not accepted")
-        } else if (!Prefs(applicationContext).serviceEnabled()) {
-            Timber.i("BTPermissionsCheck not started because service not enabled")
-        } else if (notificationPermissionRequestInFlight || btPermissionsRequestInFlight) {
-            Timber.i("BTPermissionsCheck not started because a permission request is already in flight")
-        } else {
-            startBTPermissionsCheck()
-        }
+        // Never ask anything here: Android's own questions close with a resume, so a "no" would bring the next question at
+        // once. The pages say what is missing. Whoever comes back from Android's settings with a yes gets the service.
+        startCommServiceWithPreconditions()
 
         // Request service status when resuming, in case app was started in background
         if (dataStore.pumpSetupStage.value == PumpSetupStage.WAITING_PUMP_FINDER_INIT &&
@@ -273,31 +264,16 @@ class MainActivity : ComponentActivity() {
             Timber.i("commService not started because notification permission request is in flight")
         } else if (!hasCommServicePermissions()) {
             Timber.i("commService not started because required permissions are not granted yet")
-            startBTPermissionsCheck()
         } else {
             startCommService()
         }
     }
 
-    private fun hasCommServicePermissions(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return true
-        }
+    /** Without these the service would only fail: the library refuses to search, and Android refuses to keep it running. */
+    private fun hasCommServicePermissions(): Boolean = missingPermissions().isEmpty() &&
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            checkSelfPermission(Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE) == PackageManager.PERMISSION_GRANTED)
 
-        val hasConnectedDevicePermission =
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED ||
-                checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED ||
-                checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED
-        if (!hasConnectedDevicePermission) {
-            return false
-        }
-
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            checkSelfPermission(Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-    }
     private fun startCommService() {
         val role = Prefs(applicationContext).deviceRole()
         when (role) {
@@ -416,14 +392,14 @@ class MainActivity : ComponentActivity() {
             MessagePaths.TO_SERVER_START_COMM -> {
                 when (String(data)) {
                     "skip_notif_permission" -> {
-                        startBTPermissionsCheck()
+                        askForBluetooth()
                         dataStore.pumpSetupStage.value =
                             dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.WAITING_PUMPX2_INIT)
                     }
                     else -> {
                         launchNotificationPermissionRequest { isGranted ->
+                            askForBluetooth() // the pump can be reached without notifications
                             if (isGranted) {
-                                startBTPermissionsCheck()
                                 dataStore.pumpSetupStage.value =
                                     dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.WAITING_PUMPX2_INIT)
                             } else {
@@ -448,14 +424,14 @@ class MainActivity : ComponentActivity() {
             MessagePaths.TO_SERVER_START_PUMP_FINDER -> {
                 when (String(data)) {
                     "skip_notif_permission" -> {
-                        startBTPermissionsCheck()
+                        askForBluetooth()
                         dataStore.pumpSetupStage.value =
                             dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.WAITING_PUMP_FINDER_INIT)
                     }
                     else -> {
                         launchNotificationPermissionRequest { isGranted ->
+                            askForBluetooth() // the pump can be reached without notifications
                             if (isGranted) {
-                                startBTPermissionsCheck()
                                 dataStore.pumpSetupStage.value =
                                     dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.WAITING_PUMP_FINDER_INIT)
                             } else {
@@ -575,7 +551,7 @@ class MainActivity : ComponentActivity() {
             }
 
             MessagePaths.FROM_PUMP_INVALID_PAIRING_CODE -> {
-                Timber.w("invalid-pairing-code with code: ${PumpState.getPairingCode(applicationContext)}")
+                Timber.w("invalid-pairing-code")
                 PumpState.setPairingCode(applicationContext, "")
                 dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE)
                 sendMessage(MessagePaths.TO_SERVER_STOP_COMM, "invalid_pairing_code".toByteArray())
@@ -980,145 +956,34 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
-    /**
-     * BT permissions
-     */
-
-    private fun startBTPermissionsCheck() {
+    /** The first thing that is missing: what Android has not allowed yet, or Bluetooth itself. Only ever after a tap. */
+    private fun askForBluetooth() {
         if (btPermissionsRequestInFlight) {
-            Timber.i("startBTPermissionsCheck skipped because a Bluetooth permission request is already in flight")
+            Timber.i("askForBluetooth skipped because a Bluetooth permission request is already in flight")
             return
         }
-
-        val missingPermissions = getMissingPermissions(getRequiredPermissions())
-        if (missingPermissions.isNotEmpty()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val missing = missingPermissions()
+        val adapter = (getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        when {
+            missing.isNotEmpty() -> {
                 btPermissionsRequestInFlight = true
-                requestPermissions(missingPermissions, REQUEST_BT_PERMISSIONS)
+                requestPermissions(missing, REQUEST_BT_PERMISSIONS)
             }
-            return
-        }
-
-        if (getBluetoothManager().getAdapter() != null) {
-            if (!isBluetoothEnabled()) {
-                val enableBtIntent = Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
-                if (ActivityCompat.checkSelfPermission(
-                        this,
-                        Manifest.permission.BLUETOOTH_CONNECT
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    return
-                }
-                val REQUEST_ENABLE_BT = 1
-                startActivityForResult(
-                    enableBtIntent,
-                    REQUEST_ENABLE_BT
-                )
-            } else {
-                checkPermissions()
+            adapter == null -> Timber.e("This device has no Bluetooth hardware")
+            !adapter.isEnabled -> {
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), REQUEST_ENABLE_BT)
             }
-        } else {
-            Timber.e("This device has no Bluetooth hardware")
+            else -> startCommServiceWithPreconditions()
         }
     }
 
-    private fun getBluetoothManager(): BluetoothManager {
-        return Objects.requireNonNull(
-            getSystemService(BLUETOOTH_SERVICE) as BluetoothManager,
-            "cannot get BluetoothManager"
-        )
-    }
-
-    private fun isBluetoothEnabled(): Boolean {
-        val bluetoothAdapter = getBluetoothManager().adapter ?: return false
-        return bluetoothAdapter.isEnabled
-    }
-
-    private fun checkPermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val missingPermissions = getMissingPermissions(getRequiredPermissions())
-            if (missingPermissions.size > 0) {
-                val ACCESS_LOCATION_REQUEST = 2
-                requestPermissions(
-                    missingPermissions,
-                    ACCESS_LOCATION_REQUEST
-                )
-            } else {
-                permissionsGranted()
-            }
-        }
-    }
-
-    private fun getMissingPermissions(requiredPermissions: Array<String>): Array<String> {
-        val missingPermissions: MutableList<String> = ArrayList()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            for (requiredPermission in requiredPermissions) {
-                if (applicationContext.checkSelfPermission(requiredPermission) != PackageManager.PERMISSION_GRANTED) {
-                    missingPermissions.add(requiredPermission)
-                }
-            }
-        }
-        return missingPermissions.toTypedArray()
-    }
-
-    private fun getRequiredPermissions(): Array<String> =
+    private fun missingPermissions(): Array<String> =
         BluetoothPermissions.required(Build.VERSION.SDK_INT, applicationInfo.targetSdkVersion)
+            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            .toTypedArray()
 
-    private fun permissionsGranted() {
-        // Check if Location services are on because they are required to make scanning work for SDK < 31
-        val targetSdkVersion = applicationInfo.targetSdkVersion
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && targetSdkVersion < Build.VERSION_CODES.S) {
-            if (checkLocationServices()) {
-                startCommServiceWithPreconditions()
-            }
-        } else {
-            startCommServiceWithPreconditions()
-        }
-    }
-
-    private fun areLocationServicesEnabled(): Boolean {
-        val locationManager =
-            applicationContext.getSystemService(LOCATION_SERVICE) as LocationManager
-        if (locationManager == null) {
-            Timber.e("could not get location manager")
-            return false
-        }
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            locationManager.isLocationEnabled
-        } else {
-            val isGpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-            val isNetworkEnabled =
-                locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-            isGpsEnabled || isNetworkEnabled
-        }
-    }
-
-    private fun checkLocationServices(): Boolean {
-        return if (!areLocationServicesEnabled()) {
-            AlertDialog.Builder(this)
-                .setTitle("Location services are not enabled")
-                .setMessage("Scanning for Bluetooth peripherals requires locations services to be enabled.") // Want to enable?
-                .setPositiveButton(
-                    "Enable"
-                ) { dialogInterface, i ->
-                    dialogInterface.cancel()
-                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-                }
-                .setNegativeButton(
-                    "Cancel"
-                ) { dialog, which -> // if this button is clicked, just close
-                    // the dialog box and do nothing
-                    dialog.cancel()
-                }
-                .create()
-                .show()
-            false
-        } else {
-            true
-        }
-    }
-
-    @Deprecated("This method has been deprecated in favor of using the Activity Result API\n      which brings increased type safety via an {@link ActivityResultContract} and the prebuilt\n      contracts for common intents available in\n      {@link androidx.activity.result.contract.ActivityResultContracts}, provides hooks for\n      testing, and allow receiving results in separate, testable classes independent from your\n      activity. Use\n      {@link #registerForActivityResult(ActivityResultContract, ActivityResultCallback)} passing\n      in a {@link RequestMultiplePermissions} object for the {@link ActivityResultContract} and\n      handling the result in the {@link ActivityResultCallback#onActivityResult(Object) callback}.")
+    @Deprecated("The Activity Result API replaces it. ComponentActivity still calls it for requestPermissions.")
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
@@ -1130,32 +995,9 @@ class MainActivity : ComponentActivity() {
             Timber.i("Ignoring onRequestPermissionsResult for unrelated requestCode=$requestCode")
             return
         }
-
+        // A "no" is an answer too: the page underneath says what is missing, and has the button to ask again.
         btPermissionsRequestInFlight = false
-
-        // Check if all permission were granted
-        var allGranted = true
-        for (result in grantResults) {
-            if (result != PackageManager.PERMISSION_GRANTED) {
-                allGranted = false
-                break
-            }
-        }
-        if (allGranted) {
-            permissionsGranted()
-        } else {
-            AlertDialog.Builder(this)
-                .setTitle("Permissions required for Bluetooth scanning")
-                .setMessage("This app requires Nearby Devices and Location permissions to scan for Bluetooth devices. Please grant all requested permissions.")
-                .setPositiveButton(
-                    "Retry"
-                ) { dialogInterface, i ->
-                    dialogInterface.cancel()
-                    checkPermissions()
-                }
-                .create()
-                .show()
-        }
+        startCommServiceWithPreconditions()
     }
 
     /**

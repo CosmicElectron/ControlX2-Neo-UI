@@ -45,7 +45,6 @@ class ManifestPermissionsTest {
         private val ALWAYS = setOf(
             "android.permission.BLUETOOTH_SCAN",
             "android.permission.BLUETOOTH_CONNECT",
-            "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
             "android.permission.POST_NOTIFICATIONS",
@@ -59,12 +58,13 @@ class ManifestPermissionsTest {
         )
 
         // Only present on API <= 30. BLUETOOTH and BLUETOOTH_ADMIN are
-        // auto-stripped by the platform past API 30; ACCESS_FINE_LOCATION
-        // is gated via android:maxSdkVersion="30" in our manifest.
+        // auto-stripped by the platform past API 30; location is
+        // gated via android:maxSdkVersion="30" in our manifest.
         private val LEGACY_ONLY = setOf(
             "android.permission.BLUETOOTH",
             "android.permission.BLUETOOTH_ADMIN",
             "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
         )
 
         private data class Case(val deviceSdk: Int, val expected: Set<String>)

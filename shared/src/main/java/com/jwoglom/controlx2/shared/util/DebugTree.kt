@@ -44,20 +44,22 @@ class DebugTree(
         }
     }
     override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+        val safe = LogSecrets.hide(message)
         // HACK: a bug in timber / Android 13 does not properly notify for characteristic write failures
         if (tag == "BluetoothPeripheral") {
             if (message.startsWith(failedForCharacteristicMsg)) {
                 writeCharacteristicFailedCallback(message.removePrefix(failedForCharacteristicMsg).trim())
             }
         }
-        super.log(priority, "CX2:${prefix}:$tag", message, t)
+        super.log(priority, "CX2:${prefix}:$tag", safe, t)
+        val thrown = t?.let { LogSecrets.hide(it.toString()) }
         tag?.let {
             val isPumpx2Tag = it.startsWith("L:")
             if (shouldLog(priority, it) || isPumpx2Tag) {
-                appendLogLine("${Instant.now()},$prefix,$tag,$priority,$message,$t\n")
+                appendLogLine("${Instant.now()},$prefix,$tag,$priority,$safe,$thrown\n")
             }
             if (isPumpx2Tag) {
-                appendLogLine("${Instant.now()},$prefix,$tag,$priority,$message,$t\n", pumpx2LogFile)
+                appendLogLine("${Instant.now()},$prefix,$tag,$priority,$safe,$thrown\n", pumpx2LogFile)
             }
         }
     }

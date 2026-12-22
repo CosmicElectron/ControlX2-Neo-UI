@@ -36,6 +36,7 @@ import com.jwoglom.controlx2.presentation.design.CxNumberField
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitch
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.CxValueLine
 import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.pumpx2.pump.messages.Message
@@ -55,9 +56,9 @@ private fun SentSummary(plan: CiqPlan.Ready, now: CiqNow) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("The pump will be told", style = MaterialTheme.typography.labelMedium, color = Cx.colors.textMuted)
-        SummaryLine("Control-IQ", if (plan.enabled) "On" else "Off")
-        SummaryLine("Weight", "${plan.weightLb} lb")
-        SummaryLine("Total daily insulin", "${plan.tdi} units")
+        CxValueLine("Control-IQ", if (plan.enabled) "On" else "Off")
+        CxValueLine("Weight", "${plan.weightLb} lb")
+        CxValueLine("Total daily insulin", "${plan.tdi} units")
         if (plan.converted) {
             Spacer(Modifier.height(2.dp))
             Text(
@@ -67,14 +68,6 @@ private fun SentSummary(plan: CiqPlan.Ready, now: CiqNow) {
                 color = Cx.colors.textSecondary,
             )
         }
-    }
-}
-
-@Composable
-private fun SummaryLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
-        Text(value, style = MaterialTheme.typography.titleSmall, color = Cx.colors.text)
     }
 }
 
