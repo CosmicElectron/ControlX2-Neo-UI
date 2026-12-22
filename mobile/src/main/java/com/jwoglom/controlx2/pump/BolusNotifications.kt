@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
 import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
 import com.jwoglom.controlx2.MainActivity
 import com.jwoglom.controlx2.R
@@ -38,7 +39,12 @@ internal const val BOLUS_NOTIFICATION_ID = 1000
 
 /** Its name for Android stays as it was, so that what the user has set for it stays too. */
 internal const val BOLUS_QUESTIONS_CHANNEL = "Confirm Bolus"
-internal const val BOLUS_PROGRESS_CHANNEL = "Bolus Progress"
+internal const val BOLUS_PROGRESS_CHANNEL = "Bolus Under Way"
+
+// Android 16 keeps a notification with the first one open at the top, and puts the second one into the status bar. The names
+// are those of Notification.EXTRA_REQUEST_PROMOTED_ONGOING and NotificationCompat.EXTRA_SHORT_CRITICAL_TEXT.
+internal const val STAYS_OPEN = "android.requestPromotedOngoing"
+internal const val IN_STATUS_BAR = "android.shortCriticalText"
 
 private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -49,8 +55,12 @@ private fun channel(context: Context, isUrgent: Boolean): String {
             enableVibration(true)
         }
     } else {
-        NotificationChannel(BOLUS_PROGRESS_CHANNEL, "Bolus progress", NotificationManager.IMPORTANCE_LOW).apply {
+        // Without a sound, but not among the silent ones: there Android folds it up together with the notification of the
+        // service, and "Stop" is three taps away.
+        NotificationChannel(BOLUS_PROGRESS_CHANNEL, "Bolus progress", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Follows a bolus without a sound, and lets you stop it"
+            setSound(null, null)
+            enableVibration(false)
             setShowBadge(false)
         }
     }
@@ -70,7 +80,7 @@ private fun builder(context: Context, title: String, text: String?, isUrgent: Bo
         .setContentText(text)
         .setStyle(NotificationCompat.BigTextStyle().bigText(text))
         .setContentIntent(PendingIntent.getActivity(context, if (action == null) 2020 else 2021, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-        .setPriority(if (isUrgent) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
+        .setPriority(if (isUrgent) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_DEFAULT)
 }
 
 private fun show(context: Context, notification: Notification) = manager(context).notify(BOLUS_NOTIFICATION_ID, notification)
@@ -199,6 +209,7 @@ internal class BolusNotifier(private val context: Context, private val now: () -
         val units = stage.order()?.units
         val bolusId = PhoneBolus.session.flow.bolusId
         if (notice.isUnderWay && units != null && bolusId != null) {
+            builder.addExtras(bundleOf(STAYS_OPEN to true, IN_STATUS_BAR to "${unitsText(units)} u"))
             notice.stop?.let {
                 val stop = PendingIntent.getBroadcast(context, 2003, BolusNotificationBroadcastReceiver.stop(context, bolusId, units), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 builder.addAction(R.drawable.decline, it, stop)

@@ -81,6 +81,7 @@ threshold from Settings.
   the pump is out of reach it does not wait: a stuck link is what it is for, and the bolus is picked up again after it.
 - There is one bolus notification. It asks, follows, stops, and gives the result. It makes a sound only for a question or
   when something did not go as planned. A question goes away by itself when a yes would come too late.
+- While a bolus runs, its notification stands open with the Stop button, and Android 16 shows the dose in the status bar.
 - "Approve" while the pump is out of reach says that nothing was sent. It said that the bolus "will be delivered".
 - Approving twice, in the app and in the notification, sends the bolus once.
 - The question about a bolus from the watch comes before the result of the last one, and goes away when the bolus is

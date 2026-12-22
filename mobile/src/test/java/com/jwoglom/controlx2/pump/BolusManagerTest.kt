@@ -284,6 +284,22 @@ class BolusManagerTest {
         tap("Approve")
     }
 
+    /** Among the silent notifications Android folds it up with that of the service, and "Stop" was three taps away. */
+    @Test
+    fun stopIsOneTapAway() {
+        approved()
+        running(11)
+        val channel = (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).getNotificationChannel(shown!!.channelId)
+        assertEquals("not among the silent ones", NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
+        assertNull("and still without a sound", channel.sound)
+        assertTrue("open at the top on Android 16", shown!!.extras.getBoolean(STAYS_OPEN))
+        assertEquals("4.10 u", shown!!.extras.getString(IN_STATUS_BAR))
+        nothingRunning()
+        last(11, 4100, BolusStatus.COMPLETE)
+        assertEquals("4.10 units delivered", title)
+        assertFalse("once it is over it is a notification like any other", shown!!.extras.getBoolean(STAYS_OPEN))
+    }
+
     @Test
     fun theNotificationFollowsTheBolusToItsEnd() {
         approved()
