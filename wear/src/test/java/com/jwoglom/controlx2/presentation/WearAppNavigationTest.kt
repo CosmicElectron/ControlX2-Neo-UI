@@ -27,6 +27,7 @@ import com.jwoglom.controlx2.presentation.pump.WatchBolus
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.test.PretendPhone
+import com.jwoglom.controlx2.test.StateChangesArrive
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.enums.BasalStatus
@@ -51,7 +52,10 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w240dp-h240dp-small-notlong-round-watch-xhdpi")
 class WearAppNavigationTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val changes = StateChangesArrive()
+
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
     private lateinit var nav: NavHostController

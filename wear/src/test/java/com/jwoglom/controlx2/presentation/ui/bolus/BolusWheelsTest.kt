@@ -24,6 +24,7 @@ import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.test.PretendPhone
+import com.jwoglom.controlx2.test.StateChangesArrive
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,7 +43,10 @@ private const val SMALL = "w192dp-h192dp-small-notlong-round-watch-xhdpi"
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w240dp-h240dp-small-notlong-round-watch-xhdpi")
 class BolusWheelsTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val changes = StateChangesArrive()
+
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
     private val phone = PretendPhone()

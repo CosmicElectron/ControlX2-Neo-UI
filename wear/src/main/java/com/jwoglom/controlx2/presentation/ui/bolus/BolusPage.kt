@@ -117,10 +117,12 @@ fun BolusPage(
                     Box(Modifier.fillMaxSize()) {
                         if (isBehind) BolusForm(bridge, link, gate, onChoose)
                         else (session.flow.stage as? BolusStage.Confirming)?.let {
+                            val plan = bridge.plan(unit, gate)
                             BolusQuestion(
                                 stage = it,
                                 unit = unit,
-                                calculated = bridge.plan(unit, gate)?.takeIf { plan -> plan.isTyped }?.calculated?.total,
+                                calculated = plan?.takeIf { p -> p.isTyped }?.calculated?.total,
+                                ignoresLow = plan?.ignoresLow == true,
                                 onConfirm = session.flow::confirm,
                                 onAskAgain = session.flow::askPermissionAgain,
                                 onBack = back,

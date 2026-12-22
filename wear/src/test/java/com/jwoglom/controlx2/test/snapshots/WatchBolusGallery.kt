@@ -125,6 +125,7 @@ class WatchBolusGallery : WatchGalleryTest() {
     @Test fun questionAsking() { ready(); phone.bridge.session.deliver(phone.form(carbs = "45")); page("question-asking") }
     @Test fun questionTyped() { ready(); phone.question(units = "4.1", carbs = "45", glucose = "12.4"); page("question-typed") }
     @Test fun questionLittleLeft() { ready(left = 3); phone.question(); page("question-little-left") }
+    @Test fun questionLow() { ready(cgm = 61); phone.form(carbs = "60"); phone.bridge.session.useCorrection(CorrectionKind.LESS, false); phone.bridge.session.deliver(phone.plan()); phone.moment(); page("question-low") }
     @Test fun questionRefused() { ready(); phone.pump.refuses = true; phone.question(); page("question-refused") }
     @Test fun questionSilent() { ready(); phone.form(carbs = "45").let { phone.pumpIsThere = false; phone.bridge.session.deliver(it) }; phone.wait(12); page("question-silent") }
 

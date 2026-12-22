@@ -37,6 +37,10 @@ class BolusTextTest {
         assertEquals(Words("Calculated"), line(BolusInput(carbs = "45")))
         assertEquals(Words("Your own dose"), line(BolusInput(units = "4.1", carbs = "45")))
         assertEquals("what the user has left out is said", Words("Without correction"), line(BolusInput(carbs = "45"), setOf(CorrectionKind.MORE)))
+        val low = snapshot(cgm = 61)
+        val ignored = plan(BolusInput(carbs = "60"), low, setOf(CorrectionKind.LESS))
+        assertEquals("against a low it is a warning", Words("Without correction", WxTone.WARNING), doseLine(ignored, ignored.problem, low, PumpLink.CONNECTED))
+        assertEquals("Glucose is below target", warning(BolusOrder.from(ignored, answers(low))!!, null, ignored.ignoresLow))
         assertEquals(Words("Must be below 10 u", WxTone.WARNING), line(BolusInput(units = "10")))
         assertEquals(Words("Asking the pump"), doseLine(null, BolusProblem.WAITING_FOR_PUMP, null, PumpLink.CONNECTED))
         // WBL-D12: a missing phone is not a missing pump.

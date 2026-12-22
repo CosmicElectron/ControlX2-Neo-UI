@@ -10,6 +10,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusPhase
 import com.jwoglom.controlx2.shared.bolus.BolusPlan
 import com.jwoglom.controlx2.shared.bolus.BolusProblem
 import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.bolus.CorrectionKind
 import com.jwoglom.controlx2.shared.bolus.shortWords
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -36,6 +37,9 @@ internal fun BolusGate.problemWithoutPlan(): BolusProblem = when {
 
 internal data class Words(val text: String, val tone: WxTone = WxTone.NEUTRAL)
 
+/** The user has decided to take as much as if the glucose were not below target. */
+internal val BolusPlan.ignoresLow: Boolean get() = !isTyped && correction?.declined == true && correction?.kind != CorrectionKind.MORE
+
 /** The line under the dose: where it is from, or why it cannot be given. */
 internal fun doseLine(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusCalcDataSnapshotResponse?, link: PumpLink): Words = when {
     problem == BolusProblem.NOT_CONNECTED && link == PumpLink.NO_PHONE -> Words("No phone link", WxTone.WARNING)
@@ -43,7 +47,7 @@ internal fun doseLine(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusC
     problem == BolusProblem.WAITING_FOR_PUMP || problem == BolusProblem.NOTHING_ENTERED -> Words(problem.shortWords(snapshot))
     problem != null -> Words(problem.shortWords(snapshot), WxTone.WARNING)
     plan?.isTyped == true -> Words("Your own dose")
-    plan?.correction?.declined == true -> Words("Without correction")
+    plan?.correction?.declined == true -> Words("Without correction", if (plan.ignoresLow) WxTone.WARNING else WxTone.NEUTRAL)
     else -> Words("Calculated")
 }
 
@@ -98,10 +102,11 @@ internal fun facts(order: BolusOrder, unit: GlucoseUnit): List<Fact> = buildList
 }
 
 /** The one thing to think about before the yes. [calculated]: what the calculator says, when the dose is the user's own. */
-internal fun warning(order: BolusOrder, calculated: Double?): String? {
+internal fun warning(order: BolusOrder, calculated: Double?, ignoresLow: Boolean = false): String? {
     val left = order.snapshot.cartridgeRemainingInsulin
     return when {
         order.units > left -> "Only $left u left in the pump"
+        ignoresLow -> "Glucose is below target"
         calculated != null && abs(calculated - order.units) >= 0.005 -> "Calculated is ${unitsText(calculated)} u"
         else -> null
     }

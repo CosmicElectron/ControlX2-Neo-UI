@@ -108,6 +108,7 @@ internal fun BolusQuestion(
     unit: GlucoseUnit,
     /** What the calculator says, when the dose is the user's own. */
     calculated: Double?,
+    ignoresLow: Boolean,
     onConfirm: () -> Unit,
     onAskAgain: () -> Unit,
     onBack: () -> Unit,
@@ -152,7 +153,7 @@ internal fun BolusQuestion(
                                 Text(fact.name, style = WxType.Body, color = c.textMuted, modifier = Modifier.weight(1f), maxLines = 1)
                                 Text(fact.value, style = WxType.Body.copy(fontWeight = FontWeight.SemiBold), color = c.text, maxLines = 1)
                             }
-                            warning(order, calculated)?.let {
+                            warning(order, calculated, ignoresLow)?.let {
                                 Text(it, style = WxType.Note, color = WxTone.WARNING.strong, textAlign = TextAlign.Center, modifier = Modifier.padding(top = if (small) 3.dp else 7.dp))
                             }
                         }
