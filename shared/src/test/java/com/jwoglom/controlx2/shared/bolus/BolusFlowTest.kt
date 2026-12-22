@@ -696,6 +696,59 @@ class BolusFlowTest {
         assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
     }
 
+    /** Connected, but silent for 20 seconds. Then the pump says that it has been at it all the time. */
+    @Test
+    fun aBolusThatWasGivenUpOnTooEarlyIsFollowedAgain() = test {
+        toSending()
+        wait(20)
+        assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
+        assertTrue(flow.wantsToKnow)
+        val asked = port.count("current?")
+        wait(BolusFlow.ASK_ON_EVERY_SECONDS)
+        assertTrue("nobody else asks", port.count("current?") > asked)
+        flow.onCurrent(running(id = 78))
+        assertEquals("another one", BolusOutcome.Unknown(stopped = false), outcome)
+        flow.onCurrent(running())
+        assertEquals(4.1, (flow.stage as BolusStage.Running).order.units, 0.0)
+        assertFalse(flow.wantsToKnow)
+        flow.stop()
+        assertEquals("cancel 77", port.log.last())
+        flow.onCancelled(cancelled()); flow.onCurrent(nothingRunning()); flow.onLast(last(given = 900))
+        assertEquals(0.9, (outcome as BolusOutcome.StoppedEarly).units, 0.0)
+    }
+
+    @Test
+    fun whatCameOfOneThatWasGivenUpOnIsSaidWhenThePumpSaysIt() = test {
+        toSending()
+        wait(20)
+        flow.onLast(last(given = 1000))
+        assertEquals("it may still be running, and this only a part of it", BolusOutcome.Unknown(stopped = false), outcome)
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(given = 0))
+        flow.onLast(last(id = 76))
+        flow.onLast(last(id = 78, given = 500))
+        assertEquals("nor does the record of another one", BolusOutcome.Unknown(stopped = false), outcome)
+        flow.onLast(last())
+        assertEquals(BolusOutcome.Delivered(4.1), outcome)
+        val asked = port.count("current?")
+        wait(60)
+        assertEquals("and that is that", asked, port.count("current?"))
+    }
+
+    /** A pump that allowed number 77 has given some before, so an answer of zeros is none. */
+    @Test
+    fun aLastBolusWithoutANumberProvesNothing() = test {
+        toSending()
+        flow.stop()
+        flow.onCancelled(notCancelled())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 0, given = 0))
+        wait(10)
+        assertNull("$outcome", outcome)
+        wait(40)
+        assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
+    }
+
     @Test
     fun aLaterBolusAfterThisOneRan() = test {
         toRunning()
@@ -752,19 +805,6 @@ class BolusFlowTest {
         flow.onCurrent(nothingRunning())
         flow.onLast(last(given = 700, status = BolusStatus.STOPPED_WIRELESS))
         assertEquals(BolusOutcome.StoppedEarly(0.7, BolusStatus.STOPPED_WIRELESS), outcome)
-    }
-
-    @Test
-    fun aLateResultTakesThePlaceOfLookAtThePump() = test {
-        toUnknown()
-        flow.onLast(last(id = 78, given = 500))
-        assertEquals("the record of a later one says nothing about it", BolusOutcome.Unknown(stopped = false), outcome)
-        flow.onCurrent(nothingRunning())
-        flow.onLast(last())
-        assertEquals(BolusOutcome.Delivered(4.1), outcome)
-        port.log.clear()
-        wait(60)
-        assertEquals("and then nobody asks any more", emptyList<String>(), port.log)
     }
 
     @Test
