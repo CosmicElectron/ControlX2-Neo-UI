@@ -64,6 +64,10 @@ class ProfilesReader(
         ask(type)
     }
 
+    fun readUnlessReading() {
+        if (phase != Phase.READING) read(SendType.STANDARD)
+    }
+
     /** Once a minute: tries again what went unanswered, and reads anew what has become old. */
     fun tick() {
         val age = readAt?.let { Duration.between(it, clock()) }

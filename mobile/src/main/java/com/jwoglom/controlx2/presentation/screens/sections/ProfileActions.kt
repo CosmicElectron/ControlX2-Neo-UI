@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,22 +89,26 @@ fun ProfileActions(
             connected = { ds.pumpConnected.value == true && (preview || Prefs(context).serviceEnabled()) },
         )
     }
-    val change = rememberPumpChange(sendPumpCommands)
+    var changesSent by remember { mutableIntStateOf(0) }
+    val change = rememberPumpChange { type, messages ->
+        changesSent++
+        send(type, messages)
+    }
 
-    LifecycleStateObserver(onStop = reader::stop) { reader.read(SendType.STANDARD) }
+    // On opening, on coming back to the front and after a reconnect. Two of these at once still read only once.
+    LifecycleStateObserver(onStop = reader::stop) { reader.readUnlessReading() }
+    LaunchedEffect(connected) { if (connected == true) reader.readUnlessReading() }
     LaunchedEffect(stored) { reader.onStoreChanged() }
-    LaunchedEffect(connected) { if (connected == true && reader.phase != Phase.READING) reader.read(SendType.STANDARD) }
     LaunchedEffect(intervalOf(60)) { reader.tick() }
 
     // Whatever came of a change, the pump is asked what it holds now.
-    var readingBack by remember { mutableStateOf(false) }
-    LaunchedEffect(change.busy) {
-        if (change.busy) {
-            readingBack = true
-        } else if (readingBack) {
+    var changesReadBack by remember { mutableIntStateOf(0) }
+    val readingBack = changesSent > changesReadBack
+    LaunchedEffect(changesSent, change.busy) {
+        if (readingBack && !change.busy) {
             delay(300) // the pump needs a moment before it reports the new value
             reader.read(SendType.BUST_CACHE)
-            readingBack = false
+            changesReadBack = changesSent
         }
     }
     var expected by remember { mutableStateOf<Expected?>(null) }
