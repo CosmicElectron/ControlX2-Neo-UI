@@ -51,6 +51,7 @@ import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.rememberPickerState
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.WearPrefs
+import com.jwoglom.controlx2.presentation.design.CapFontScale
 import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxButton
 import com.jwoglom.controlx2.presentation.design.WxButtonStyle
@@ -150,13 +151,7 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
     var accepted by remember { mutableStateOf(false) }
 
     if (!heard) {
-        if (wait == TempRateWait.NO_ANSWER) WxResult(
-            Icons.Rounded.Refresh, "No answer", text = "The pump has not said whether a temp rate is running. Nothing is offered until it does.",
-            tone = WxTone.WARNING,
-        ) {
-            WxButton("Try again", { round++ })
-            com.jwoglom.controlx2.presentation.design.WxTextButton("Close", onClose)
-        } else WxLoading("Asking the pump")
+        TempRateWaiting(wait, onTryAgain = { round++ }, onClose = onClose)
         return
     }
 
@@ -200,6 +195,18 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
     }
 }
 
+/** Before the pump has said whether a temp rate is running: asking, or no answer with a way to ask again. */
+@Composable
+internal fun TempRateWaiting(wait: TempRateWait, onTryAgain: () -> Unit, onClose: () -> Unit) {
+    if (wait == TempRateWait.NO_ANSWER) WxResult(
+        Icons.Rounded.Refresh, "No answer", text = "The pump has not said whether a temp rate is running. Nothing is offered until it does.",
+        tone = WxTone.WARNING,
+    ) {
+        WxButton("Try again", onTryAgain)
+        com.jwoglom.controlx2.presentation.design.WxTextButton("Close", onClose)
+    } else WxLoading("Asking the pump")
+}
+
 private fun TempRateObstacle.icon() = when (this) {
     TempRateObstacle.ON_THE_PUMP -> Icons.Rounded.Timelapse
     TempRateObstacle.ACTIONS_OFF -> Icons.Rounded.Lock
@@ -215,7 +222,7 @@ internal fun RunningContent(running: com.jwoglom.controlx2.shared.pump.TempRateN
         item { WxRow("Running", side, Icons.Rounded.Timelapse, row.percent, "%", row.note, WxTone.WARNING) }
         row.figures?.let { item { WxRow("Rate", side, value = null, note = it) } }
         item { WxButton("Stop temp rate", onStop, side, style = WxButtonStyle.DANGER) }
-        item { WxRow("Set a different one", side, quiet = true, note = "The pump may refuse a second one.", onClick = onNew) }
+        item { WxRow("Set a new one", side, quiet = true, onClick = onNew) }
     }
 }
 
@@ -249,6 +256,9 @@ internal fun TempWheelsFrame(
     val small = isSmallScreen()
     val bandHeight = if (small) 40.dp else 48.dp
     val buttonHeight = if (small) 46.dp else 54.dp
+    // The wheels and the lines around them have a fixed place. Their words grow a little with the text size, and the
+    // meaning line is read out in full by the page's description.
+    CapFontScale(1.15f) {
     Box(Modifier.fillMaxSize().background(c.background)) {
         // Where the chosen line is.
         Box(
@@ -276,6 +286,7 @@ internal fun TempWheelsFrame(
         )
         WxEdgeButton("Continue", onConfirm, Modifier.align(Alignment.BottomCenter), height = buttonHeight)
     }
+    }
 }
 
 @Composable
@@ -298,6 +309,8 @@ private fun Wheel(
             readOnly = focused != index,
             onSelected = { onFocus(index) },
             gradientColor = Color.Black,
+            // Short, so that it fades only what lies outside the band of the chosen line.
+            gradientRatio = 0.2f,
         ) { option(it) }
     }
 }

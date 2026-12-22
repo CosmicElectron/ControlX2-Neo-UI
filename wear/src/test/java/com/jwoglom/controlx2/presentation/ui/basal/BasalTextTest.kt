@@ -30,8 +30,8 @@ class BasalTextTest {
         val differs = basalView("0.85u", BasalStatus.CONTROLIQ_INCREASED, 800, 850, null).profile!!
         assertEquals("0.80", differs.value)
         assertEquals("u/h", differs.unit)
-        assertEquals("What the profile gives at this hour", differs.note)
-        assertEquals("The same as now", basalView("0.80u", BasalStatus.ON, 800, 800, null).profile!!.note)
+        assertEquals("At this hour", differs.note)
+        assertEquals("Same as now", basalView("0.80u", BasalStatus.ON, 800, 800, null).profile!!.note)
         assertNull(basalView("0.80u", BasalStatus.ON, null, null, null).profile)
     }
 

@@ -60,6 +60,7 @@ import com.jwoglom.controlx2.LocalHistoryLogRepo
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModelFactory
+import com.jwoglom.controlx2.presentation.design.CapFontScale
 import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxClock
 import com.jwoglom.controlx2.presentation.design.WxEmpty
@@ -232,16 +233,20 @@ internal fun ChartContent(
             ) { onWindow(nextWindow(window, offered)) }
             .semantics(mergeDescendants = true) { contentDescription = spokenChart(data, unit, headline) },
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(top = if (small) 21.dp else 28.dp, bottom = if (small) 15.dp else 17.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (headline != null) Headline(headline, small)
-            Chart(
-                data, unit, is24h, zone,
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = screenSize() * 0.085f).padding(top = 3.dp),
-            )
-            Caption(coverage, more)
+        // A chart has a fixed height to spend. Its words grow a little with the user's text size, and the whole of it is
+        // read out by the page's description, so it cannot grow into the axis.
+        CapFontScale(1.15f) {
+            Column(
+                Modifier.fillMaxSize().padding(top = if (small) 21.dp else 28.dp, bottom = if (small) 15.dp else 17.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (headline != null) Headline(headline, small)
+                Chart(
+                    data, unit, is24h, zone,
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = screenSize() * 0.085f).padding(top = 3.dp),
+                )
+                Caption(coverage, more)
+            }
         }
         WxClock()
     }
@@ -311,12 +316,17 @@ private fun DrawScope.drawChart(
     for (limit in listOf(bandTop, bandBottom)) drawLine(c.glucoseInRange.copy(alpha = 0.34f), Offset(0f, limit), Offset(size.width, limit), 1.dp.toPx())
 
     // The hours.
+    var labelsEnd = -1f
     for (t in data.ticks) {
         val tx = x(t)
         drawLine(c.hairline, Offset(tx, top), Offset(tx, bottom), 1.dp.toPx())
         val words = text(hourText(t, zone, is24h), c.textMuted)
         val lx = tx - words.size.width / 2f
-        if (lx >= 0f && lx + words.size.width <= size.width) drawText(words, topLeft = Offset(lx, bottom + 3.dp.toPx()))
+        // A label that would touch the one before it is left out: the hairline still marks the hour.
+        if (lx >= 0f && lx + words.size.width <= size.width && lx >= labelsEnd + 6.dp.toPx()) {
+            drawText(words, topLeft = Offset(lx, bottom + 3.dp.toPx()))
+            labelsEnd = lx + words.size.width
+        }
     }
 
     // The line, coloured by the range it is in, the way the phone draws it.
@@ -358,8 +368,16 @@ private fun DrawScope.drawChart(
 
     // The limits are written over the line's start, so that they are never hidden by it.
     val (lowText, highText) = bandLimits(unit)
-    text(highText, c.glucoseInRange).let { drawText(it, topLeft = Offset(2.dp.toPx(), bandTop - it.size.height - 1.dp.toPx())) }
-    text(lowText, c.glucoseInRange).let { drawText(it, topLeft = Offset(2.dp.toPx(), bandBottom + 1.dp.toPx())) }
+    // On a dim patch of the background, so that a line passing behind never makes them hard to read.
+    fun limitLabel(words: String, topY: (Float) -> Float) {
+        val t = text(words, c.glucoseInRange)
+        val at = Offset(2.dp.toPx(), topY(t.size.height.toFloat()))
+        val pad = 1.5.dp.toPx()
+        drawRoundRect(c.background.copy(alpha = 0.72f), at - Offset(pad, 0f), Size(t.size.width + 2 * pad, t.size.height.toFloat()), CornerRadius(3.dp.toPx()))
+        drawText(t, topLeft = at)
+    }
+    limitLabel(highText) { h -> bandTop - h - 1.dp.toPx() }
+    limitLabel(lowText) { h -> bandBottom - h - 1.dp.toPx() }
 
     // The newest reading: a dot with a halo, in the colour of its range.
     val latest = data.latest ?: return

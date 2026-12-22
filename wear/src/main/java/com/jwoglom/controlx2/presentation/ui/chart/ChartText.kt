@@ -160,8 +160,8 @@ fun chartEmpty(readings: Int, link: PumpLink, asking: Boolean): ChartEmpty? = wh
 
 fun chartEmptyWords(reason: ChartEmpty): Pair<String, String> = when (reason) {
     ChartEmpty.WAITING -> "Asking the pump" to "The chart fills as readings come in."
-    ChartEmpty.NO_READINGS -> "No readings yet" to "The watch keeps the readings it hears. A new one comes about every 5 minutes."
-    ChartEmpty.OUT_OF_REACH -> "Pump out of reach" to "No readings kept yet. The chart shows them once the pump is back."
+    ChartEmpty.NO_READINGS -> "No readings yet" to "They appear as they arrive."
+    ChartEmpty.OUT_OF_REACH -> "Pump out of reach" to "They appear once the pump is back."
 }
 
 /** What TalkBack says for the chart: the newest reading, and the range of the others. */

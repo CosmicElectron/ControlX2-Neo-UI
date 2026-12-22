@@ -63,7 +63,7 @@ class AlertsTextTest {
         // Out of reach: what was last read is not a fact about now.
         val old = alertsEmpty(AlertsMode.OFFLINE, complete, "9 min ago")!!
         assertFalse(old.sure)
-        assertEquals("No alerts when last read", old.title)
+        assertEquals("None when last read", old.title)
         val unknown = alertsEmpty(AlertsMode.OFFLINE, none, null)!!
         assertFalse(unknown.sure)
         assertEquals("Nothing to show", unknown.title)
@@ -73,14 +73,13 @@ class AlertsTextTest {
     fun aSlowPumpSaysWhatItHasNotAnswered() {
         val b = alertsBanner(AlertsMode.SLOW, partial, null)!!
         assertTrue(b.askAgain)
-        assertTrue(b.text, b.text.startsWith("Still waiting for "))
-        assertTrue(b.text.contains("may be incomplete"))
+        assertTrue(b.text, b.text.startsWith("The pump has not answered everything"))
         assertEquals(WxTone.WARNING, b.tone)
     }
 
     @Test
     fun anOfflinePageSaysWhenItWasRead() {
-        assertTrue(alertsBanner(AlertsMode.OFFLINE, complete, "9 min ago")!!.text.contains("last read 9 min ago"))
+        assertTrue(alertsBanner(AlertsMode.OFFLINE, complete, "9 min ago")!!.text.contains("Last read 9 min ago"))
         assertTrue(alertsBanner(AlertsMode.OFFLINE, none, null)!!.text.contains("Nothing has been read"))
         assertNull(alertsBanner(AlertsMode.LIVE, complete, null))
         assertNull(alertsBanner(AlertsMode.ASKING, none, null))
@@ -89,7 +88,7 @@ class AlertsTextTest {
     @Test
     fun aT_slimX2ClearsOnThePumpAndSaysItOnce() {
         assertEquals(CLEAR_ON_PUMP, alertsFootnote(false, AlertsMode.OFFLINE, null))
-        assertEquals("$CLEAR_ON_PUMP Checked 2 min ago", alertsFootnote(false, AlertsMode.LIVE, "2 min ago"))
+        assertEquals("$CLEAR_ON_PUMP\nChecked 2 min ago", alertsFootnote(false, AlertsMode.LIVE, "2 min ago"))
         assertEquals("Checked 2 min ago", alertsFootnote(true, AlertsMode.LIVE, "2 min ago"))
         assertNull(alertsFootnote(true, AlertsMode.ASKING, "2 min ago"))
     }
@@ -99,7 +98,7 @@ class AlertsTextTest {
         val q = clearQuestion(low())
         assertEquals("Clear low insulin?", q.title)
         assertEquals("Clear on pump", q.confirm)
-        assertTrue(q.text.contains("only when the pump no longer reports it"))
+        assertTrue(q.text.contains("when the pump stops reporting it"))
         assertEquals("CGM error", "CGM error".lowercaseFirstLetter())
         assertEquals("occlusion", "Occlusion".lowercaseFirstLetter())
     }

@@ -108,7 +108,7 @@ class TempRateTextTest {
         assertEquals("Set temp rate", q.confirm)
         assertFalse(q.zero)
         assertTrue(q.text, q.text.startsWith("120 % for 1 h 30 min. 0.85 becomes 1.02 u/h until 4:30 pm."))
-        assertTrue(q.text.contains("Control-IQ is on and may still change the rate."))
+        assertTrue(q.text.contains("Control-IQ may still change the rate."))
     }
 
     @Test
@@ -124,7 +124,7 @@ class TempRateTextTest {
         val q = askTempRate(TempRateChoice(10, 30), 850, false, insulinStopped = true, running = true, now = now, zone = zone)
         assertTrue(q.text.contains("less than 0.10 u/h"))
         assertTrue(q.text.contains("Insulin is stopped"))
-        assertTrue(q.text.contains("A temp rate is running. The pump may refuse a second one."))
+        assertTrue(q.text.contains("One is running. The pump may refuse a second."))
         assertFalse(askTempRate(TempRateChoice(100, 30), 850, false, false, false, now, zone).text.contains("Control-IQ"))
     }
 
@@ -162,7 +162,7 @@ class TempRateTextTest {
         val o = tempRateObstacle(mobi = false, deliveryActions = null, link = PumpLink.CONNECTED)!!
         assertEquals(TempRateObstacle.ON_THE_PUMP, o)
         assertEquals("Set it on the pump", o.title)
-        assertTrue(o.text.contains("Options, then Activity, then Temp Rate"))
+        assertTrue(o.text.contains("Set it on the pump itself"))
         assertEquals(TempRateObstacle.ON_THE_PUMP, tempRateObstacle(false, true, PumpLink.NO_PHONE))
     }
 

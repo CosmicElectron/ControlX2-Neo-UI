@@ -50,7 +50,7 @@ fun historyEventOf(log: HistoryLog): HistoryEvent? {
                 HistoryTopic.BOLUS, at, WxTone.WARNING,
             ) else null
         is CarbEnteredHistoryLog -> HistoryEvent("Carbs ${if (log.carbs % 1f == 0f) log.carbs.toInt().toString() else "%.1f".format(java.util.Locale.US, log.carbs)} g", HistoryTopic.CARBS, at)
-        is TempRateActivatedHistoryLog -> HistoryEvent("Temp rate started, ${log.percent.roundToInt()} %", HistoryTopic.TEMP_RATE, at, WxTone.WARNING)
+        is TempRateActivatedHistoryLog -> HistoryEvent("Temp rate started, ${log.percent.roundToInt()}\u00A0%", HistoryTopic.TEMP_RATE, at, WxTone.WARNING)
         is TempRateCompletedHistoryLog -> HistoryEvent("Temp rate ended", HistoryTopic.TEMP_RATE, at)
         is PumpingSuspendedHistoryLog -> HistoryEvent("Insulin stopped", HistoryTopic.STOPPED, at, WxTone.DANGER)
         is PumpingResumedHistoryLog -> HistoryEvent("Insulin started", HistoryTopic.STARTED, at)

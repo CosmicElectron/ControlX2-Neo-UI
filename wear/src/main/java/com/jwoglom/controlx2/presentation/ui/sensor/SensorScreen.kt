@@ -42,7 +42,6 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.ui.components.rememberRemoteTextInputLauncher
 import com.jwoglom.controlx2.shared.cgm.CgmAction
 import com.jwoglom.controlx2.shared.cgm.ON_THE_PUMP
-import com.jwoglom.controlx2.shared.cgm.STOP_WARNING
 import com.jwoglom.controlx2.shared.cgm.SensorCodeChoice
 import com.jwoglom.controlx2.shared.cgm.cleanDigits
 import com.jwoglom.controlx2.shared.cgm.cleanTransmitterId
@@ -111,7 +110,7 @@ fun SensorScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, initial: I
             onClose = { leave() },
         )
         Step.ASK_STOP -> WxChangeQuestion(
-            change, title = "Stop the sensor?", text = STOP_WARNING,
+            change, title = "Stop the sensor?", text = STOP_WARNING_WATCH,
             confirmText = "Stop sensor", doneText = "Sensor stopped", icon = Icons.Rounded.SensorsOff,
             tone = WxTone.DANGER, confirmStyle = WxButtonStyle.DANGER,
             onConfirm = { change.send(stopRequests(), thenRead = read(), readTimes = 3) },
@@ -161,13 +160,14 @@ private fun FormList(
     fields: androidx.wear.compose.foundation.lazy.ScalingLazyListScope.() -> Unit,
 ) {
     WxList(title = title) {
-        fields()
+        // At the top, where it is seen at once: a button that answers with something off-screen looks like a dead button.
         if (check.problem != null) item {
             Text(
                 check.problem, style = WxType.Note, color = Wx.colors.glucoseHigh, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }
+        fields()
         item { WxButton(button, onReview, Modifier.padding(horizontal = screenSize() * 0.055f)) }
     }
 }
@@ -191,7 +191,7 @@ internal fun SensorContent(
     }
     WxList(title = "Sensor") {
         if (away) item {
-            WxRow("Pump out of reach", side, Icons.Rounded.BluetoothDisabled, note = if (unknown) "The sensor shows once the pump is back." else "This was so when last read.", tone = WxTone.WARNING)
+            WxRow("Out of reach", side, Icons.Rounded.BluetoothDisabled, note = if (unknown) "The sensor shows once the pump is back." else "This was so when last read.", tone = WxTone.WARNING)
         }
         if (!unknown || !away) {
             item { WxRow("Sensor", side, Icons.Rounded.Sensors, view.day.value, view.day.unit, view.day.note, view.day.tone, dimmed = away) }

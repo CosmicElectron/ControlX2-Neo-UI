@@ -87,9 +87,9 @@ fun askTempRate(
         "${choice.percent} % for ${durationWords(choice.minutes.toLong())}.",
         tempRateMeaning(choice, profileRate, now, zone) + ".",
         tempRateCaveat(choice.percent, profileRate, null),
-        "Insulin is stopped, so a temp rate gives nothing until it is started.".takeIf { insulinStopped },
-        "A temp rate is running. The pump may refuse a second one.".takeIf { running },
-        "Control-IQ is on and may still change the rate.".takeIf { controlIqOn },
+        "Insulin is stopped, so nothing is given until it starts.".takeIf { insulinStopped },
+        "One is running. The pump may refuse a second.".takeIf { running },
+        "Control-IQ may still change the rate.".takeIf { controlIqOn },
     ).joinToString(" ")
     return AskTempRate(
         title = if (zero) "Set basal to zero?" else "Set this temp rate?",
@@ -135,7 +135,7 @@ fun runningRow(running: TempRateNow, profileRate: Long?, now: Instant, zone: Zon
 enum class TempRateObstacle(val title: String, val text: String, val tone: WxTone) {
     ON_THE_PUMP(
         "Set it on the pump",
-        "A t:slim X2 does not take a temp rate from a watch or phone. Nothing is sent from here. On the pump: Options, then Activity, then Temp Rate.",
+        "A t:slim X2 does not take a temp rate from a watch or phone. Nothing is sent from here. Set it on the pump itself.",
         WxTone.ACCENT,
     ),
     ACTIONS_OFF(

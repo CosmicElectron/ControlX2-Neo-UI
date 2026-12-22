@@ -85,3 +85,6 @@ fun g7Check(digits: String, shown: Boolean): FormCheck {
 
 /** The value a form row shows: what was entered, or a call to enter it. */
 fun enteredOrAsk(entered: String, ask: String): String = entered.ifEmpty { ask }
+
+/** The question before a sensor is stopped, short enough for the whole of it and its button to be seen. */
+const val STOP_WARNING_WATCH = "The readings stop. A stopped sensor can usually not be started again."

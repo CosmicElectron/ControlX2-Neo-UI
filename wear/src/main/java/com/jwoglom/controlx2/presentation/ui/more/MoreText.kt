@@ -24,7 +24,7 @@ fun moreGroups(mobi: Boolean, host: Boolean, roleSwitch: Boolean): List<MoreGrou
     MoreGroup(
         null,
         listOfNotNull(
-            MoreEntry(MoreId.CHART, "Glucose chart"),
+            MoreEntry(MoreId.CHART, "Chart"),
             MoreEntry(MoreId.ALERTS, "Alerts"),
             MoreEntry(MoreId.BASAL, "Basal"),
             MoreEntry(MoreId.SENSOR, "Sensor"),

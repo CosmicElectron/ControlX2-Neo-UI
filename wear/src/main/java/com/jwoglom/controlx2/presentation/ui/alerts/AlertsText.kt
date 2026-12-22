@@ -8,7 +8,6 @@ import com.jwoglom.controlx2.shared.alerts.AlertsKnowledge
 import com.jwoglom.controlx2.shared.alerts.AlertsMode
 import com.jwoglom.controlx2.shared.alerts.CLEAR_ON_PUMP
 import com.jwoglom.controlx2.shared.alerts.alertCountWords
-import com.jwoglom.controlx2.shared.alerts.missingWords
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
@@ -56,13 +55,13 @@ data class AlertsBanner(val title: String, val text: String, val tone: WxTone, v
 
 fun alertsBanner(mode: AlertsMode, knowledge: AlertsKnowledge, lastRead: String?): AlertsBanner? = when (mode) {
     AlertsMode.OFFLINE -> AlertsBanner(
-        "Pump out of reach",
-        if (lastRead != null) "What is below was last read $lastRead and may have changed." else "Nothing has been read from the pump yet.",
+        "Out of reach",
+        if (lastRead != null) "Last read $lastRead. It may have changed." else "Nothing has been read from the pump yet.",
         WxTone.WARNING,
     )
     AlertsMode.SLOW -> AlertsBanner(
-        "Not all answered",
-        "Still waiting for ${missingWords(knowledge.missing)}. This list may be incomplete.",
+        "Incomplete",
+        "The pump has not answered everything yet.",
         WxTone.WARNING,
         askAgain = true,
     )
@@ -74,7 +73,7 @@ data class AlertsEmpty(val title: String, val text: String?, val sure: Boolean)
 
 fun alertsEmpty(mode: AlertsMode, knowledge: AlertsKnowledge, lastRead: String?): AlertsEmpty? = when {
     mode == AlertsMode.LIVE -> AlertsEmpty("No alerts", lastRead?.let { "Checked $it" }, sure = true)
-    mode == AlertsMode.OFFLINE && knowledge.complete -> AlertsEmpty("No alerts when last read", "The pump is out of reach, so this may have changed.", sure = false)
+    mode == AlertsMode.OFFLINE && knowledge.complete -> AlertsEmpty("None when last read", "The pump is out of reach.", sure = false)
     mode == AlertsMode.OFFLINE -> AlertsEmpty("Nothing to show", "Alerts appear here once the pump is connected.", sure = false)
     else -> null
 }
@@ -83,14 +82,14 @@ fun alertsEmpty(mode: AlertsMode, knowledge: AlertsKnowledge, lastRead: String?)
 fun alertsFootnote(mobi: Boolean, mode: AlertsMode, lastRead: String?): String? = listOfNotNull(
     if (!mobi) CLEAR_ON_PUMP else null,
     if (mode == AlertsMode.LIVE && lastRead != null) "Checked $lastRead" else null,
-).takeIf { it.isNotEmpty() }?.joinToString(" ")
+).takeIf { it.isNotEmpty() }?.joinToString("\n")
 
 /** What the question before a clear says. What is shown is what is sent. */
 data class ClearQuestion(val title: String, val text: String, val confirm: String, val done: String)
 
 fun clearQuestion(entry: AlertEntry): ClearQuestion = ClearQuestion(
     title = "Clear ${entry.title.lowercaseFirstLetter()}?",
-    text = "The pump is asked to clear it. It leaves the list only when the pump no longer reports it.",
+    text = "It leaves the list when the pump stops reporting it.",
     confirm = "Clear on pump",
     done = "The pump accepted. Checking the list.",
 )

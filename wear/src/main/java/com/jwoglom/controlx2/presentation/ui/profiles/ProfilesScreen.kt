@@ -152,7 +152,7 @@ internal fun ProfilesContent(
     val side = Modifier.padding(horizontal = screenSize() * 0.055f)
     WxList(title = "Profiles") {
         if (!connected) item {
-            WxRow("Pump out of reach", side, Icons.Rounded.BluetoothDisabled, note = "This was so when last read.", tone = WxTone.WARNING)
+            WxRow("Out of reach", side, Icons.Rounded.BluetoothDisabled, note = "This was so when last read.", tone = WxTone.WARNING)
         } else if (reading) item {
             WxRow("Checking the pump", side, Icons.Rounded.HourglassEmpty, dimmed = true)
         } else if (noAnswer) item {
@@ -161,7 +161,7 @@ internal fun ProfilesContent(
         if (active != null) {
             val line = profileLine(active, is24h)
             item { WxGroupTitle("In use") }
-            item { WxRow(line.name, side, Icons.Rounded.Person, tone = WxTone.ACCENT, note = "${line.perDay} u of basal a day") }
+            item { WxRow(line.name, side, Icons.Rounded.Person, tone = WxTone.ACCENT, note = "${line.perDay} u a day") }
             line.segments.forEach { s ->
                 item { WxRow(s.range, side, value = s.rate, unit = "u/h", dimmed = !connected) }
             }

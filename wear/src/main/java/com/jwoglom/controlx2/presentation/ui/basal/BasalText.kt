@@ -35,7 +35,7 @@ fun basalView(rateText: String?, status: BasalStatus?, profileRate: Long?, curre
     val now = basalText(rateText, status)
     val profile = profileRate?.let {
         val same = currentRate != null && currentRate == it
-        RowText(twoDecimalPlaces1000Unit(it), "u/h", note = if (same) "The same as now" else "What the profile gives at this hour")
+        RowText(twoDecimalPlaces1000Unit(it), "u/h", note = if (same) "Same as now" else "At this hour")
     }
     val tempRow = temp?.let {
         RowText("${it.percent}", "%", note = it.leftWords().replaceFirstChar { c -> c.uppercase() }, tone = WxTone.WARNING)

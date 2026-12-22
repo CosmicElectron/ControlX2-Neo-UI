@@ -61,7 +61,7 @@ class HistoryTextTest {
     fun stoppedInsulinAndSuppliesAndTempRates() {
         assertEquals("Insulin stopped", historyEventOf(PumpingSuspendedHistoryLog(sec, 6, 0, 1))!!.words)
         assertEquals("Cartridge filled", historyEventOf(CartridgeFilledHistoryLog(sec, 7, 150, 150f))!!.words)
-        assertEquals("Temp rate started, 150 %", historyEventOf(TempRateActivatedHistoryLog(sec, 8, 150f, 60f, 1))!!.words)
+        assertEquals("Temp rate started, 150\u00A0%", historyEventOf(TempRateActivatedHistoryLog(sec, 8, 150f, 60f, 1))!!.words)
     }
 
     @Test

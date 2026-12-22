@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.HourglassEmpty
+import com.jwoglom.controlx2.presentation.design.WxButton
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.wear.compose.material.Text
@@ -118,24 +120,28 @@ fun BasalScreen(sendPumpCommands: (SendType, List<Message>) -> Unit) {
     }
     val now = Instant.now()
     val view = basalView(rateText, status, answer?.profileBasalRate, answer?.currentBasalRate, tempRateNow(tempActive, tempDetails, now))
-    BasalContent(view, link, refresh.refreshing, events, now)
+    BasalContent(view, link, refresh.refreshing, events, now, onAskAgain = { refresh.refresh() })
 }
 
 /** The page, given everything: the part that is drawn in pictures. */
 @Composable
-internal fun BasalContent(view: BasalView, link: PumpLink, asking: Boolean, events: List<BasalEvent>?, now: Instant) {
+internal fun BasalContent(view: BasalView, link: PumpLink, asking: Boolean, events: List<BasalEvent>?, now: Instant, onAskAgain: () -> Unit = {}) {
     val away = link != PumpLink.CONNECTED
     if (view.rate == null && view.shape == null) {
         if (away) WxStill {
             WxEmpty(Icons.Rounded.BluetoothDisabled, "Pump out of reach", text = "The basal rate shows once the pump is back.", tone = WxTone.WARNING)
-        } else WxLoading(if (asking) "Asking the pump" else "No answer yet")
+        } else if (asking) WxLoading("Asking the pump") else WxStill(bottomSpace = 8.dp) {
+            // Nothing turns for ever: when the pump has not answered, the page says so and offers to ask again.
+            WxEmpty(Icons.Rounded.HourglassEmpty, "No answer yet", text = "The pump has not sent the basal rate.", tone = WxTone.WARNING)
+            WxButton("Ask again", onAskAgain, Modifier.padding(top = 6.dp))
+        }
         return
     }
     val side = Modifier.padding(horizontal = screenSize() * 0.055f)
     WxList(title = "Basal") {
         item { Hero(view, away) }
         if (away) item {
-            WxRow("Pump out of reach", side, Icons.Rounded.BluetoothDisabled, note = "This was the rate when last read. It may have changed.", tone = WxTone.WARNING)
+            WxRow("Out of reach", side, Icons.Rounded.BluetoothDisabled, note = "This was the rate when last read. It may have changed.", tone = WxTone.WARNING)
         }
         view.temp?.let { t ->
             item { WxRow("Temp rate", side, Icons.Rounded.Timelapse, t.value, t.unit, t.note, t.tone, dimmed = away) }

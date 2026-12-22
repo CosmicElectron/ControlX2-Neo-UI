@@ -50,6 +50,7 @@ import com.jwoglom.controlx2.presentation.design.WxLoading
 import com.jwoglom.controlx2.presentation.design.WxRow
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.design.WxType
+import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.isMobi
@@ -57,6 +58,7 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.shared.alerts.AlertEntry
+import com.jwoglom.controlx2.shared.alerts.AlertKind
 import com.jwoglom.controlx2.shared.alerts.AlertTopic
 import com.jwoglom.controlx2.shared.alerts.AlertsMode
 import com.jwoglom.controlx2.shared.alerts.alertEntries
@@ -186,11 +188,13 @@ internal fun AlertsList(
     val old = mode == AlertsMode.OFFLINE
     val empty = alertsEmpty(mode, knowledge, lastRead)
     WxList(title = "Alerts") {
-        alertsBanner(mode, knowledge, lastRead)?.let { b ->
+        // With nothing to list, the empty state says it all, and a banner above it would only say it twice.
+        alertsBanner(mode, knowledge, lastRead)?.takeIf { entries.isNotEmpty() || empty == null }?.let { b ->
             item {
                 WxRow(
                     b.title, side,
-                    icon = if (mode == AlertsMode.OFFLINE) Icons.Rounded.BluetoothDisabled else Icons.Rounded.HelpOutline,
+                    // On the small watch the words need all the width there is.
+                    icon = if (isSmallScreen()) null else if (mode == AlertsMode.OFFLINE) Icons.Rounded.BluetoothDisabled else Icons.Rounded.HelpOutline,
                     note = b.text, tone = b.tone,
                 )
             }
@@ -205,8 +209,10 @@ internal fun AlertsList(
                 empty.title, text = empty.text, tone = if (empty.sure) WxTone.OK else WxTone.NEUTRAL,
             )
         }
-        alertsByKind(entries).forEach { (kind, group) ->
-            item(key = "title-${kind.name}") { WxGroupTitle(kind.watchHeading()) }
+        val kinds = alertsByKind(entries)
+        kinds.forEach { (kind, group) ->
+            // The page is called Alerts: a lone group of them needs no second title.
+            if (kinds.size > 1 || kind != AlertKind.ALERT) item(key = "title-${kind.name}") { WxGroupTitle(kind.watchHeading()) }
             group.forEach { entry ->
                 val canClear = canClearFromPhone(mobi, entry) && !old
                 item(key = "${entry.kind.name}-${entry.title}") {
