@@ -6,6 +6,17 @@ import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.forecast.BatteryNow
+import com.jwoglom.controlx2.shared.forecast.BatteryUse
+import com.jwoglom.controlx2.shared.forecast.ForecastLine
+import com.jwoglom.controlx2.shared.forecast.ForecastWords
+import com.jwoglom.controlx2.shared.forecast.InsulinForecast
+import com.jwoglom.controlx2.shared.forecast.InsulinNow
+import com.jwoglom.controlx2.shared.forecast.LevelPath
+import com.jwoglom.controlx2.shared.forecast.LevelPoint
+import com.jwoglom.controlx2.shared.forecast.Urgency
+import com.jwoglom.controlx2.shared.forecast.forecastBattery
+import com.jwoglom.controlx2.shared.forecast.forecastInsulin
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
@@ -17,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 
 /** What the home page says. A wrong word here is as bad as a wrong number. */
 class HomeTextTest {
@@ -123,5 +135,45 @@ class HomeTextTest {
         assertEquals(LinkHelp.ERROR, linkHelp(away, Severity.TRANSIENT, 3))
         assertEquals("general tips help more with a hiccup than its name", LinkHelp.TIPS, linkHelp(away, Severity.TRANSIENT, 60))
         assertEquals(LinkHelp.CODE_REFUSED, linkHelp(PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE, Severity.FATAL, 60))
+    }
+
+    @Test
+    fun howLongItLastsStandsBackBehindWhatHasToBeDone() {
+        val line = ForecastLine("About 3 days")
+        assertEquals("About 3 days", reservoirText(34, false).lasting(line).note)
+        assertEquals("a quiet line, although the level is getting low", CxTone.NEUTRAL, reservoirText(34, false).lasting(line).noteTone)
+        assertEquals(CxTone.DANGER, reservoirText(150, false).lasting(ForecastLine("About 3 h, until 8 pm", Urgency.TONIGHT)).noteTone)
+        assertEquals("Change the cartridge", reservoirText(0, false).lasting(line).note)
+        assertEquals("Charging", batteryText(50, true).lasting(line).note)
+        assertNull(batteryText(50, false).lasting(null).note)
+    }
+
+    @Test
+    fun withoutAnEstimateThePageSaysWhy() {
+        val words = ForecastWords(now, ZoneOffset.UTC)
+        fun insulin(units: Int?, stopped: Boolean = false, at: Instant = now) =
+            insulinNoAnswer(forecastInsulin(InsulinNow(units, false, at, 0.8, stopped), null, ZoneOffset.UTC, now), words, now)
+        assertEquals("Change the cartridge.", insulin(0)!!.text)
+        assertEquals("Insulin is stopped", insulin(80, stopped = true)!!.title)
+        assertEquals("The last level is from 20 h ago. The estimate comes back with the pump.", insulin(80, at = now.minusSeconds(20 * 3600))!!.text)
+        assertEquals("Your usual boluses are learned from the pump's history. Nothing is known yet.", insulin(80)!!.text)
+        fun battery(percent: Int?, use: BatteryUse?, isMobi: Boolean = false) = batteryNoAnswer(forecastBattery(BatteryNow(percent, false, now), use), words, now, isMobi)
+        assertNull(battery(50, BatteryUse(14.0, knownHours = 100.0)))
+        assertTrue(battery(50, BatteryUse(null, knownHours = 30.0))!!.text.endsWith("It has hardly fallen so far."))
+        assertTrue(battery(4, null)!!.text.startsWith("Under 5 % the pump warns for the last time."))
+        assertEquals("what a Mobi does at 5 % is not known here", "The battery is almost empty.", battery(4, null, isMobi = true)!!.text)
+        assertEquals("until 8\u00A0pm, 5\u00A0% of 180+\u00A0u, 2 people", glued("until 8 pm, 5 % of 180+ u, 2 people"))
+    }
+
+    @Test
+    fun theDrawingShowsTheNightsAndLeavesRoomForTheAnswer() {
+        val evening = Instant.parse("2026-12-22T23:00:00Z")
+        val nights = nightsBetween(evening, evening.plus(Duration.ofHours(30)), ZoneOffset.UTC)
+        assertEquals(listOf(evening to Instant.parse("2026-12-23T06:00:00Z"), Instant.parse("2026-12-23T22:00:00Z") to Instant.parse("2026-12-24T05:00:00Z")), nights)
+        // Basal alone lasts ten times longer here. It runs out of the picture instead of squeezing the answer.
+        fun path(hours: Long) = LevelPath(listOf(LevelPoint(now, 100.0), LevelPoint(now.plus(Duration.ofHours(hours)), 0.0)), now.plus(Duration.ofHours(hours)))
+        val chart = insulinChart(InsulinForecast(InsulinNow(100, false, now, 1.0, false), smart = path(24), basalAlone = path(240)))!!
+        assertEquals(63, Duration.between(chart.start, chart.stop).toHours())
+        assertNull(insulinChart(InsulinForecast(InsulinNow(null, false, now, null, false))))
     }
 }

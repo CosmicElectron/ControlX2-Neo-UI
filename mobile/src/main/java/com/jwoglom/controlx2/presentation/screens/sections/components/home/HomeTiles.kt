@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.home
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Percent
@@ -23,12 +25,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +61,8 @@ import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
+import com.jwoglom.controlx2.shared.forecast.ForecastLine
+import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
@@ -63,7 +74,14 @@ import java.time.Instant
 import kotlin.math.roundToInt
 
 /** A figure with its name, and one line that explains it. */
-data class TileText(val value: String, val unit: String? = null, val note: String? = null, val tone: CxTone = CxTone.NEUTRAL)
+data class TileText(
+    val value: String,
+    val unit: String? = null,
+    val note: String? = null,
+    val tone: CxTone = CxTone.NEUTRAL,
+    /** What the note means, when that is not what the figure means. */
+    val noteTone: CxTone = tone,
+)
 
 private val NoValue = TileText("--")
 
@@ -187,6 +205,10 @@ internal fun sensorText(session: CGMSessionState?, started: Instant?, transmitte
     }
 }
 
+/** Adds how long it lasts. What the tile has to say already, "Change the cartridge" or "Charging", is more important. */
+internal fun TileText.lasting(line: ForecastLine?): TileText =
+    if (note != null || line == null) this else copy(note = line.text, noteTone = line.urgency.tone())
+
 // --- Drawing ----------------------------------------------------------------------------------------------------------
 
 @Composable
@@ -197,19 +219,28 @@ fun StatTile(
     modifier: Modifier = Modifier,
     dimmed: Boolean = false,
     level: Float? = null,
+    /** Opens more about it. The tile then shows a small arrow. */
+    onClick: (() -> Unit)? = null,
 ) {
     val c = Cx.colors
+    val noteTone = if (dimmed) CxTone.NEUTRAL else text.noteTone
     val tone = if (dimmed) CxTone.NEUTRAL else text.tone
     CxCard(
         modifier.clearAndSetSemantics {
-            contentDescription = listOfNotNull(label, text.value + (text.unit?.let { " $it" } ?: ""), text.note).joinToString(", ")
+            contentDescription = listOfNotNull(label, text.value + (text.unit?.let { " $it" } ?: ""), text.note?.takeIf { it.isNotEmpty() }).joinToString(", ")
+            if (onClick != null) {
+                role = Role.Button
+                onClick(label = "How long it lasts") { onClick(); true }
+            }
         },
+        onClick = onClick,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = if (tone == CxTone.NEUTRAL) c.textMuted else tone.strong(), modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (onClick != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textMuted, modifier = Modifier.size(17.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -237,8 +268,8 @@ fun StatTile(
             Text(
                 text.note ?: "",
                 style = MaterialTheme.typography.bodySmall,
-                color = if (!dimmed && (tone == CxTone.DANGER || tone == CxTone.WARNING)) tone.strong() else c.textMuted,
-                maxLines = 1,
+                color = if (noteTone == CxTone.DANGER || noteTone == CxTone.WARNING) noteTone.strong() else c.textMuted,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -260,6 +291,7 @@ fun HomeTiles(
     connected: Boolean,
     modifier: Modifier = Modifier,
     previewReadings: List<CgmDataPoint>? = null,
+    previewRecords: PumpRecords? = null,
 ) {
     val ds = LocalDataStore.current
     intervalOf(30)
@@ -283,16 +315,31 @@ fun HomeTiles(
         (previewReadings ?: logs?.value.orEmpty().mapNotNull { it.toCgmDataPoint() }).map { it.timestamp to it.value }
     }
 
-    val full = cartridgeSize(determinePumpModel(deviceName ?: ""))
+    val model = determinePumpModel(deviceName ?: "")
+    val full = cartridgeSize(model)
+    val forecast = rememberPumpForecast(historyLogViewModel, connected, previewRecords)
+    val context = LocalContext.current
+    val is24h = remember(context) { DateFormat.is24HourFormat(context) }
+    val words = forecastWords(now, is24h)
+    // While the history is being looked at, an empty line keeps the place.
+    val insulinLine = forecast?.insulin.let { if (it == null) ForecastLine("") else words.insulinTile(it) }
+    val batteryLine = forecast?.battery.let { if (it == null) ForecastLine("") else words.batteryTile(it) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val tile = Modifier.fillMaxHeight()
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(CxSpace.Cards)) {
         TileRow(
-            { StatTile(Icons.Rounded.WaterDrop, "Insulin left", reservoirText(units, estimate), tile, !connected, level = (units ?: 0) / full.toFloat()) },
+            {
+                StatTile(
+                    Icons.Rounded.WaterDrop, "Insulin left", reservoirText(units, estimate).lasting(insulinLine), tile, !connected,
+                    level = (units ?: 0) / full.toFloat(), onClick = { opened = "insulin" },
+                )
+            },
             {
                 StatTile(
                     if (charging == true) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-                    "Pump battery", batteryText(battery, charging), tile, !connected, level = (battery ?: 0) / 100f,
+                    "Pump battery", batteryText(battery, charging).lasting(batteryLine), tile, !connected,
+                    level = (battery ?: 0) / 100f, onClick = { opened = "battery" },
                 )
             },
         )
@@ -303,6 +350,13 @@ fun HomeTiles(
         TileRow(
             { StatTile(Icons.Rounded.Percent, "Time in range", timeInRangeText(readings, now), tile) },
             { StatTile(Icons.Rounded.Sensors, "Sensor", sensorText(session, sensorStarted, transmitter, now), tile, !connected) },
+        )
+    }
+
+    if (opened != null) {
+        ForecastDialog(
+            forecast, connected, isMobi = model == KnownDeviceModel.MOBI, words, now, is24h,
+            batteryFirst = opened == "battery", onClose = { opened = null },
         )
     }
 }

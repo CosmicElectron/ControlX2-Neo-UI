@@ -121,6 +121,7 @@ fun Dashboard(
                     historyLogViewModel, connected,
                     Modifier.padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp),
                     previewReadings = chartPreview?.cgmDataPoints,
+                    previewRecords = chartPreview?.pumpRecords,
                 )
             }
 

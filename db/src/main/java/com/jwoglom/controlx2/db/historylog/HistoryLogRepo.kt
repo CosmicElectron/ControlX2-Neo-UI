@@ -54,6 +54,10 @@ class HistoryLogRepo(private val historyLogDao: HistoryLogDao) {
         return historyLogDao.getItemsForTypesSince(pumpSid, typeIds, minPumpTimeSec)
     }
 
+    suspend fun getHolesSince(pumpSid: Int, minSeqId: Long): List<HistoryLogHole> {
+        return historyLogDao.getHolesSince(pumpSid, minSeqId)
+    }
+
     @Suppress("RedundantSuspendModifier")
     @WorkerThread
     suspend fun insert(historyLogItem: HistoryLogItem) {

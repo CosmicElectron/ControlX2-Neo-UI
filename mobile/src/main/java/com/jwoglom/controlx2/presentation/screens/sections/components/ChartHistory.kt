@@ -11,6 +11,7 @@ import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoAbstractResponse.UserModeType
@@ -188,7 +189,9 @@ data class ChartPreviewData(
     val basalDataPoints: List<BasalDataPoint> = emptyList(),
     val carbEvents: List<CarbEvent> = emptyList(),
     val modeEvents: List<ModeEvent> = emptyList(),
-    val currentTimeSeconds: Long? = null
+    val currentTimeSeconds: Long? = null,
+    /** What the tiles learn from, to say how long insulin and battery last. */
+    val pumpRecords: PumpRecords? = null
 )
 
 data class BasalInterval(
