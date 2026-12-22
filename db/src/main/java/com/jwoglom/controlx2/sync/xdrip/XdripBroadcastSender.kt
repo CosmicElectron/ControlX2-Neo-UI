@@ -8,13 +8,11 @@ import com.jwoglom.controlx2.sync.xdrip.models.XdripTreatmentPayload
 import timber.log.Timber
 
 interface XdripBroadcaster {
-    fun sendSgv(sgvsJsonArrayString: String, minimumIntervalSeconds: Int? = null): Boolean
+    fun sendSgv(sgvsJsonArrayString: String): Boolean
     fun sendDeviceStatus(deviceStatusJsonString: String, minimumIntervalSeconds: Int? = null): Boolean
-    fun sendTreatments(
-        treatmentsJsonString: String,
-        minimumIntervalSeconds: Int? = null,
-        alsoSendNewFood: Boolean = true
-    ): Boolean
+
+    /** Goes out always and at once: insulin that is held back here is insulin xDrip+ does not count. */
+    fun sendTreatments(treatmentsJsonString: String)
 
     fun sendExternalStatusline(statusline: String, minimumIntervalSeconds: Int? = null): Boolean
 }
@@ -40,7 +38,6 @@ class XdripBroadcastSender(
         const val ACTION_NEW_SGV = "info.nightscout.client.NEW_SGV"
         const val ACTION_NEW_DEVICE_STATUS = "info.nightscout.client.NEW_DEVICESTATUS"
         const val ACTION_NEW_TREATMENT = "info.nightscout.client.NEW_TREATMENT"
-        const val ACTION_NEW_FOOD = "info.nightscout.client.NEW_FOOD"
         const val ACTION_EXTERNAL_STATUSLINE = "com.eveningoutpost.dexdrip.ExternalStatusline"
 
         private const val EXTRA_SGVS = XdripSgvPayload.EXTRA_KEY
@@ -56,13 +53,13 @@ class XdripBroadcastSender(
 
     private val cache: MutableMap<String, LastSentState> = mutableMapOf()
 
-    override fun sendSgv(sgvsJsonArrayString: String, minimumIntervalSeconds: Int?): Boolean {
+    override fun sendSgv(sgvsJsonArrayString: String): Boolean {
         return sendWithCache(
             cacheKey = "sgv",
             action = ACTION_NEW_SGV,
             extraKey = EXTRA_SGVS,
             payload = sgvsJsonArrayString,
-            minimumIntervalSeconds = minimumIntervalSeconds
+            minimumIntervalSeconds = null
         )
     }
 
@@ -76,24 +73,8 @@ class XdripBroadcastSender(
         )
     }
 
-    override fun sendTreatments(
-        treatmentsJsonString: String,
-        minimumIntervalSeconds: Int?,
-        alsoSendNewFood: Boolean
-    ): Boolean {
-        val sentTreatment = sendWithCache(
-            cacheKey = "treatments",
-            action = ACTION_NEW_TREATMENT,
-            extraKey = EXTRA_TREATMENTS,
-            payload = treatmentsJsonString,
-            minimumIntervalSeconds = minimumIntervalSeconds
-        )
-
-        if (alsoSendNewFood && sentTreatment) {
-            sendBroadcast(ACTION_NEW_FOOD, EXTRA_TREATMENTS, treatmentsJsonString)
-        }
-
-        return sentTreatment
+    override fun sendTreatments(treatmentsJsonString: String) {
+        sendBroadcast(ACTION_NEW_TREATMENT, EXTRA_TREATMENTS, treatmentsJsonString)
     }
 
     override fun sendExternalStatusline(statusline: String, minimumIntervalSeconds: Int?): Boolean {

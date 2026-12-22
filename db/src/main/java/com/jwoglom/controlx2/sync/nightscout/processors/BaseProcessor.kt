@@ -42,6 +42,7 @@ abstract class BaseProcessor(
      * @param logs The history log items to process (already filtered by supportedTypeIds)
      * @param config The Nightscout sync configuration
      * @return The number of items successfully uploaded
+     * @throws Exception when the upload failed. It must not look like "nothing to upload": the same logs are tried again.
      */
     abstract suspend fun process(
         logs: List<HistoryLogItem>,

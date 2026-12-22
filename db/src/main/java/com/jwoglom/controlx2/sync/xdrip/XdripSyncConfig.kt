@@ -15,7 +15,8 @@ data class XdripSyncConfig(
     val sendTreatments: Boolean = true,
     val sendStatusLine: Boolean = true,
 
-    // Optional rate limits (seconds)
+    // Optional rate limits (seconds). The two for readings and treatments are kept as they were stored, but nothing is
+    // held back any more: a message inside the wait was lost, and with it a reading or a bolus.
     val cgmSgvMinimumIntervalSeconds: Int? = null,
     val pumpDeviceStatusMinimumIntervalSeconds: Int? = null,
     val treatmentsMinimumIntervalSeconds: Int? = null,

@@ -87,12 +87,8 @@ class ProcessDeviceStatus(
         )
 
         val result = nightscoutApi.uploadDeviceStatus(deviceStatus)
-        return if (result.isSuccess && result.getOrNull() == true) {
-            Timber.d("${processorName()}: Uploaded composite device status")
-            1
-        } else {
-            Timber.e("${processorName()}: Upload failed: ${result.exceptionOrNull()}")
-            0
-        }
+        check(result.getOrThrow()) { "the device status was not taken" }
+        Timber.d("${processorName()}: Uploaded composite device status")
+        return 1
     }
 }

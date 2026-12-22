@@ -125,10 +125,7 @@ class ProcessBasal(
         }
 
         val result = nightscoutApi.uploadTreatments(treatments)
-        return result.getOrElse {
-            Timber.e(it, "${processorName()}: Upload failed")
-            0
-        }
+        return result.getOrThrow()
     }
 
     private fun basalToNightscoutTreatment(item: HistoryLogItem, durationMinutes: Int): NightscoutTreatment? {

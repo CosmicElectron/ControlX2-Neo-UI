@@ -8,11 +8,15 @@ import android.os.Looper
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncStateDatabase
+import com.jwoglom.controlx2.sync.nightscout.api.NightscoutAuthException
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutClient
+import com.jwoglom.controlx2.sync.nightscout.api.NightscoutHttpException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -34,6 +38,9 @@ class NightscoutSyncWorker(
     private val handler = Handler(Looper.getMainLooper())
     private var syncRunnable: Runnable? = null
     private var isRunning = false
+
+    /** "Send now" can come while the regular upload runs. */
+    private val oneAtATime = Mutex()
 
     /**
      * Start periodic sync
@@ -144,7 +151,7 @@ class NightscoutSyncWorker(
     /**
      * Perform a sync operation
      */
-    private suspend fun performSync() {
+    private suspend fun performSync(): Unit = oneAtATime.withLock {
         try {
             val config = NightscoutSyncConfig.load(prefs)
 
@@ -155,24 +162,25 @@ class NightscoutSyncWorker(
 
             if (!config.isValid()) {
                 Timber.e("Nightscout configuration is invalid, skipping sync")
-                NightscoutSyncStatusStore.recordFailure(prefs, "Nightscout configuration is invalid")
+                NightscoutSyncStatusStore.recordFailure(prefs, "The address or the API secret is missing.")
                 return
             }
 
             val normalizedUrl = normalizeNightscoutUrl(config.nightscoutUrl)
             if (normalizedUrl == null) {
                 Timber.e("Nightscout URL is invalid, skipping sync")
-                NightscoutSyncStatusStore.recordFailure(prefs, "Nightscout URL is invalid")
+                NightscoutSyncStatusStore.recordFailure(prefs, "The address is not a web address.")
                 return
             }
 
             val connectivityCheck = checkNightscoutConnection(normalizedUrl, config.apiSecret)
             if (connectivityCheck.isFailure) {
-                val message = connectivityCheck.exceptionOrNull()?.message ?: "Connection test failed"
-                Timber.e("Nightscout connection check failed: $message")
-                NightscoutSyncStatusStore.recordFailure(prefs, "Connection failed: $message")
+                Timber.e(connectivityCheck.exceptionOrNull(), "Nightscout connection check failed")
+                NightscoutSyncStatusStore.recordFailure(prefs, nightscoutFailureWords(connectivityCheck.exceptionOrNull()))
                 return
             }
+
+            val isSecretKnown = connectivityCheck.getOrThrow()
 
             // Create coordinator with dependencies
             val historyLogRepo = HistoryLogRepo(
@@ -207,7 +215,7 @@ class NightscoutSyncWorker(
             // Perform sync
             when (val result = coordinator.syncAll()) {
                 is SyncResult.Success -> {
-                    NightscoutSyncStatusStore.recordSuccess(prefs)
+                    if (result.uploadedCount > 0) NightscoutSyncStatusStore.recordSuccess(prefs) else recordNothingSent(isSecretKnown)
                     Timber.i(
                         "Nightscout sync completed: " +
                         "processed ${result.processedCount}, " +
@@ -216,27 +224,38 @@ class NightscoutSyncWorker(
                     )
                 }
                 is SyncResult.NoData -> {
-                    NightscoutSyncStatusStore.recordSuccess(prefs)
+                    recordNothingSent(isSecretKnown)
                     Timber.d("No new data to sync")
+                }
+                is SyncResult.Failed -> {
+                    NightscoutSyncStatusStore.recordFailure(prefs, nightscoutFailureWords(result.cause))
+                    Timber.e(result.cause, "Nightscout sync failed, uploaded ${result.uploadedCount}")
                 }
                 is SyncResult.Disabled -> {
                     Timber.d("Nightscout sync is disabled")
                 }
                 is SyncResult.InvalidConfig -> {
-                    NightscoutSyncStatusStore.recordFailure(prefs, "Nightscout configuration is invalid")
+                    NightscoutSyncStatusStore.recordFailure(prefs, "The address or the API secret is missing.")
                     Timber.e("Nightscout configuration is invalid")
                 }
             }
         } catch (e: Exception) {
-            NightscoutSyncStatusStore.recordFailure(
-                prefs,
-                e.message ?: "Unexpected Nightscout sync error"
-            )
+            NightscoutSyncStatusStore.recordFailure(prefs, nightscoutFailureWords(e))
             Timber.e(e, "Error during Nightscout sync")
         }
     }
 
-    private fun checkNightscoutConnection(baseUrl: String, apiSecret: String): Result<Unit> {
+    /** Nothing was sent, so no upload has shown whether the site takes the secret. */
+    private fun recordNothingSent(isSecretKnown: Boolean) {
+        if (isSecretKnown) NightscoutSyncStatusStore.recordNothingNew(prefs)
+        else NightscoutSyncStatusStore.recordFailure(prefs, NIGHTSCOUT_SECRET_REFUSED)
+    }
+
+    /**
+     * @return whether the site knows the secret. Nightscout answers 200 to a wrong one too, and says so only in the text.
+     * That alone does not stop the upload, since a site can be open to everyone.
+     */
+    private fun checkNightscoutConnection(baseUrl: String, apiSecret: String): Result<Boolean> {
         return runCatching {
             val statusUrl = URL("$baseUrl/api/v1/verifyauth")
             val connection = (statusUrl.openConnection() as HttpURLConnection).apply {
@@ -253,8 +272,11 @@ class NightscoutSyncWorker(
                     val errorBody = connection.errorStream?.use { stream ->
                         BufferedReader(InputStreamReader(stream)).readText()
                     } ?: ""
-                    throw IllegalStateException("HTTP $responseCode $errorBody".trim())
+                    val message = "HTTP $responseCode $errorBody".trim()
+                    throw if (responseCode == 401 || responseCode == 403) NightscoutAuthException(message)
+                    else NightscoutHttpException(responseCode, message)
                 }
+                "\"UNAUTHORIZED\"" !in connection.inputStream.bufferedReader().use { it.readText() }
             } finally {
                 connection.disconnect()
             }

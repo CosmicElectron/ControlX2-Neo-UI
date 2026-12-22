@@ -131,6 +131,9 @@ fun nightscoutState(
 ): ConnectionState {
     val lastOk = status.lastSuccessfulSyncMillis?.let(Instant::ofEpochMilli)
     val lastFail = status.lastErrorMillis?.let(Instant::ofEpochMilli)
+    // The last time the site was in order. There may have been nothing new to send then.
+    val lastCheck = listOfNotNull(lastOk, status.lastCheckedMillis?.let(Instant::ofEpochMilli)).maxOrNull()
+    val late = Duration.ofMinutes(config.syncIntervalMinutes * 3L)
     return when {
         !config.enabled -> ConnectionState(CxTone.NEUTRAL, "Off", "Nothing is sent to Nightscout.")
         !isComplete(config) -> ConnectionState(
@@ -146,13 +149,21 @@ fun nightscoutState(
                 lastOk?.let { "The last upload that worked was ${ReadingAge.words(it, now)}." } ?: "Nothing has been sent yet.",
             ).joinToString(" "),
         )
-        lastOk == null -> ConnectionState(
+        lastCheck == null -> ConnectionState(
             CxTone.WARNING, "Nothing sent yet",
             "The first upload happens within ${config.syncIntervalMinutes} min. \"Send now\" does it straight away.",
         )
-        Duration.between(lastOk, now) > Duration.ofMinutes(config.syncIntervalMinutes * 3L) -> ConnectionState(
-            CxTone.WARNING, "Last sent ${ReadingAge.words(lastOk, now)}",
-            "That is longer than expected for ${intervalWords(config.syncIntervalMinutes)}. Check the phone's internet.",
+        Duration.between(lastCheck, now) > late -> ConnectionState(
+            CxTone.WARNING, "Last ${if (lastCheck == lastOk) "sent" else "checked"} ${ReadingAge.words(lastCheck, now)}",
+            "That is longer than expected for ${intervalWords(config.syncIntervalMinutes)}. Check that the pump is connected and the phone has internet.",
+        )
+        lastOk == null -> ConnectionState(
+            CxTone.NEUTRAL, "Nothing sent yet",
+            "The site is in order. Checked ${ReadingAge.words(lastCheck, now)}, and there was nothing to send. What is sent comes from the pump's history, so \"Read the pump's history\" must be on in Settings.",
+        )
+        Duration.between(lastOk, now) > late -> ConnectionState(
+            CxTone.NEUTRAL, "Last sent ${ReadingAge.words(lastOk, now)}",
+            "The site is in order. Checked ${ReadingAge.words(lastCheck, now)}, and there was nothing new from the pump.",
         )
         else -> ConnectionState(CxTone.OK, "Last sent ${ReadingAge.words(lastOk, now)}", "Uploads run ${intervalWords(config.syncIntervalMinutes)}.")
     }
@@ -171,10 +182,10 @@ fun nightscoutRowSubtitle(config: NightscoutSyncConfig, status: NightscoutSyncSt
 data class XdripPayloadInfo(val group: XdripPayloadGroup, val title: String, val line: String)
 
 val xdripPayloads: List<XdripPayloadInfo> = listOf(
-    XdripPayloadInfo(XdripPayloadGroup.CGM, "CGM readings", "Glucose readings, so xDrip+ can show them. Leave this off if xDrip+ already gets them from the sensor."),
-    XdripPayloadInfo(XdripPayloadGroup.PUMP_DEVICE_STATUS, "Pump status", "Pump battery, insulin on board, insulin left and the basal rate."),
-    XdripPayloadInfo(XdripPayloadGroup.TREATMENTS, "Boluses and carbs", "Each bolus, and the carbs entered with it."),
-    XdripPayloadInfo(XdripPayloadGroup.STATUS_LINE, "Status line", "One line of pump text, for xDrip+'s status line and watch faces."),
+    XdripPayloadInfo(XdripPayloadGroup.CGM, "CGM readings", "xDrip+ takes these only when its Hardware Data Source is xDrip+ Sync Follower. With a sensor or any other source it ignores them."),
+    XdripPayloadInfo(XdripPayloadGroup.PUMP_DEVICE_STATUS, "Pump status", "Pump battery and insulin left."),
+    XdripPayloadInfo(XdripPayloadGroup.TREATMENTS, "Boluses", "Each bolus once it has ended, with the insulin that was really given. The two parts of an extended bolus come one by one. Carbs are not sent."),
+    XdripPayloadInfo(XdripPayloadGroup.STATUS_LINE, "Status line", "One line of text with the time, insulin on board, basal rate, insulin left, battery and glucose."),
 )
 
 /** How the phone knows about xDrip+. */
@@ -183,8 +194,10 @@ enum class XdripPresence { INSTALLED, NOT_INSTALLED }
 const val XDRIP_PACKAGE = "com.eveningoutpost.dexdrip"
 
 const val XDRIP_OFF_LINE = "Nothing is sent to xDrip+. It stays off until you switch it on below."
-const val XDRIP_DOUBLE_LINE = "If xDrip+ gets glucose straight from the sensor, switch \"CGM readings\" off here. Otherwise each reading may show up twice."
-const val XDRIP_ACCEPT_LINE = "In xDrip+, open Settings, then Inter-app settings, and allow it to accept glucose and treatments. The names differ a little between xDrip+ versions."
+const val XDRIP_ACCEPT_LINE = "In xDrip+, open Settings, then Inter-app settings. \"Accept Treatments\" lets in boluses and the pump status, \"Accept External Status\" the status line, and \"Accept Glucose\" readings. They are on unless someone switched them off."
+const val XDRIP_SHOW_LINE = "To see the status line, open Settings, Less common settings, Extra Status Line. Switch it on and tick \"External Status\". \"Pump Status\" there shows battery and insulin left."
+const val XDRIP_BY_HAND_LINE = "xDrip+ works out insulin on board from the boluses it knows. Do not enter one there by hand as well, or it counts twice."
+const val XDRIP_NIGHTSCOUT_LINE = "This app sends boluses to Nightscout too. If xDrip+ also uploads treatments to that site, each bolus can appear there twice. Then switch boluses off in one of the two."
 const val XDRIP_RESTART_LINE = "Switching this on or off restarts the app, and the link to the pump reconnects."
 
 fun xdripPresenceWords(p: XdripPresence): Pair<String, String?> = when (p) {

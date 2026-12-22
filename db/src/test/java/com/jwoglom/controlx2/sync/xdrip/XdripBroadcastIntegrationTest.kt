@@ -1,13 +1,13 @@
 package com.jwoglom.controlx2.sync.xdrip
 
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
-import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusV2Response
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -31,7 +31,8 @@ class XdripBroadcastIntegrationTest {
     private data class CapturedBroadcast(val action: String, val extraKey: String, val payload: String)
 
     private val broadcasts = mutableListOf<CapturedBroadcast>()
-    private var nowMillis = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+    private val startMillis = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+    private var nowMillis = startMillis
 
     private val VALID_XDRIP_DIRECTIONS = setOf(
         "DoubleDown", "SingleDown", "FortyFiveDown", "Flat",
@@ -52,7 +53,7 @@ class XdripBroadcastIntegrationTest {
     @Before
     fun setUp() {
         broadcasts.clear()
-        nowMillis = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+        nowMillis = startMillis
         config = XdripSyncConfig(
             enabled = true,
             sendCgmSgv = true,
@@ -71,7 +72,12 @@ class XdripBroadcastIntegrationTest {
             configProvider = { config },
             nowProvider = { Instant.ofEpochMilli(nowMillis) }
         )
+        dispatcher.onReceiveMessage(TimeSinceResetResponse(1710000000, 1))
     }
+
+    /** A bolus that ends now. The pump's clock showed 1710000000 at the start. */
+    private fun bolus(id: Int) =
+        LastBolusStatusV2Response(1, id, 1710000000 + (nowMillis - startMillis) / 1000, 2300, 3, 1, 8, 0, 2300)
 
     // ---------------------------------------------------------------
     // Helpers that replicate xDrip's JSON field-access patterns
@@ -125,7 +131,7 @@ class XdripBroadcastIntegrationTest {
     @Test
     fun fullPipeline_sgvBroadcast_allTrendRatesProduceValidDirections() {
         // Test the full range of trend rates through the entire pipeline
-        for (trendRate in -5..5) {
+        for (trendRate in -50..50 step 10) {
             broadcasts.clear()
             // Reset sender cache by creating fresh instances
             val localSender = XdripBroadcastSender(
@@ -140,6 +146,7 @@ class XdripBroadcastIntegrationTest {
                 nowProvider = { Instant.ofEpochMilli(nowMillis) }
             )
 
+            localDispatcher.onReceiveMessage(TimeSinceResetResponse(1710000000, 1))
             localDispatcher.onReceiveMessage(CurrentEGVGuiDataResponse(1710000000, 100 + trendRate, 1, trendRate))
 
             val sgvBroadcasts = broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_SGV)
@@ -159,44 +166,11 @@ class XdripBroadcastIntegrationTest {
     // ---------------------------------------------------------------
 
     @Test
-    fun fullPipeline_treatmentInitiatedBroadcast_matchesXdripSchema() {
-        config = config.copy(sendCgmSgv = false, sendPumpDeviceStatus = false, sendStatusLine = false)
-        dispatcher.onReceiveMessage(InitiateBolusResponse(0, 42, 0))
-
-        // xDrip receives both NEW_TREATMENT and NEW_FOOD
-        val treatmentBroadcasts = broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_TREATMENT)
-        val foodBroadcasts = broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_FOOD)
-        assertEquals("one treatment broadcast", 1, treatmentBroadcasts.size)
-        assertEquals("one food broadcast", 1, foodBroadcasts.size)
-
-        val bc = treatmentBroadcasts.single()
-        assertEquals("treatments", bc.extraKey)
-
-        // xDrip parses: JSONArray(extras.getString("treatments")).getJSONObject(i)
-        val arr = JSONArray(bc.payload)
-        assertTrue("payload must be non-empty array", arr.length() > 0)
-        val trtMap = jsonToMap(arr.getJSONObject(0).toString())
-
-        // xDrip reads mills or date: if neither is present, timestamp=0 → treatment rejected
-        val mills = trtMap["mills"] ?: trtMap["date"]
-        assertNotNull("xDrip reads 'mills'/'date' for timestamp — null causes rejection", mills)
-        assertTrue("timestamp must be > 0 or treatment rejected", (mills as Number).toLong() > 0)
-
-        // xDrip reads eventType
-        assertNotNull("eventType required", trtMap["eventType"])
-        assertEquals("Bolus", trtMap["eventType"].toString())
-
-        // Food broadcast has same extra key
-        assertEquals("treatments", foodBroadcasts.single().extraKey)
-    }
-
-    @Test
     fun fullPipeline_treatmentStatusBroadcast_matchesXdripSchema() {
         config = config.copy(sendCgmSgv = false, sendPumpDeviceStatus = false, sendStatusLine = false)
 
-        // Send a status update (bolus in progress with insulin amount)
-        nowMillis += 1000 // advance time to avoid dedup
-        dispatcher.onReceiveMessage(CurrentBolusStatusResponse(0, 77, 1710001234, 2300, 0, 0))
+        nowMillis += 60_000
+        dispatcher.onReceiveMessage(bolus(77))
 
         val treatmentBroadcasts = broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_TREATMENT)
         assertEquals("one treatment broadcast", 1, treatmentBroadcasts.size)
@@ -219,65 +193,17 @@ class XdripBroadcastIntegrationTest {
     }
 
     // ---------------------------------------------------------------
-    // 2b. Basal treatment broadcast — xDrip draws basal bar/graph
+    // 2b. Basal rate — xDrip reads it from the status line
     // ---------------------------------------------------------------
 
+    /** xDrip+ skips "Temp Basal" treatments. It takes the basal rate from the status line. */
     @Test
-    fun fullPipeline_basalTreatmentBroadcast_matchesXdripSchema() {
-        config = config.copy(sendCgmSgv = false, sendPumpDeviceStatus = false, sendStatusLine = false)
-        dispatcher.onReceiveMessage(CurrentBasalStatusResponse(0, 900, 0))
-
-        val treatmentBroadcasts = broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_TREATMENT)
-        assertEquals("one treatment broadcast for basal", 1, treatmentBroadcasts.size)
-
-        val bc = treatmentBroadcasts.single()
-        assertEquals("treatments", bc.extraKey)
-
-        val arr = JSONArray(bc.payload)
-        assertTrue("payload must be non-empty array", arr.length() > 0)
-        val trtMap = jsonToMap(arr.getJSONObject(0).toString())
-
-        // mills must exist and be positive
-        val mills = trtMap["mills"] ?: trtMap["date"]
-        assertNotNull("mills/date required for xDrip treatment timestamp", mills)
-        assertTrue("timestamp > 0", (mills as Number).toLong() > 0)
-
-        // eventType must be "Temp Basal" for xDrip to render basal bars
-        assertNotNull("eventType required", trtMap["eventType"])
-        assertEquals("Temp Basal", trtMap["eventType"].toString())
-
-        // duration must be present and positive for xDrip to draw basal segment
-        assertNotNull("duration required for basal segment rendering", trtMap["duration"])
-        assertTrue("duration > 0", (trtMap["duration"] as Number).toInt() > 0)
-
-        // rate and absolute must be present for xDrip basal rate display
-        assertNotNull("rate required for basal treatment", trtMap["rate"])
-        assertTrue("rate > 0", (trtMap["rate"] as Number).toDouble() > 0)
-        assertNotNull("absolute required for basal treatment", trtMap["absolute"])
-        assertTrue("absolute > 0", (trtMap["absolute"] as Number).toDouble() > 0)
-
-        // created_at should be an ISO string
-        assertNotNull("created_at expected", trtMap["created_at"])
-
-        // Food broadcast should also be sent
-        val foodBroadcasts = broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_FOOD)
-        assertEquals("one food broadcast for basal", 1, foodBroadcasts.size)
-    }
-
-    @Test
-    fun fullPipeline_basalTreatmentBroadcast_alsoTriggersDeviceStatus() {
-        config = config.copy(sendCgmSgv = false, sendStatusLine = false)
+    fun fullPipeline_basalIsNotATreatment() {
         dispatcher.onReceiveMessage(CurrentBasalStatusResponse(0, 850, 0))
 
-        // Basal should trigger BOTH treatment and device status
-        val treatmentBroadcasts = broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_TREATMENT)
-        val dsBroadcasts = broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_DEVICE_STATUS)
-        assertEquals("one treatment broadcast", 1, treatmentBroadcasts.size)
-        assertEquals("one device status broadcast", 1, dsBroadcasts.size)
-
-        // Verify device status has the basal value
-        val dsObj = JSONObject(dsBroadcasts.single().payload)
-        assertTrue("device status has pump object", dsObj.has("pump"))
+        assertTrue(broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_TREATMENT).isEmpty())
+        assertTrue(broadcastsWithAction(XdripBroadcastSender.ACTION_EXTERNAL_STATUSLINE).single().payload.contains("0.85U/h"))
+        val dsObj = JSONObject(broadcastsWithAction(XdripBroadcastSender.ACTION_NEW_DEVICE_STATUS).single().payload)
         assertTrue("pump has basal field", dsObj.getJSONObject("pump").has("basal"))
     }
 
@@ -389,22 +315,19 @@ class XdripBroadcastIntegrationTest {
         nowMillis += 1000
         dispatcher.onReceiveMessage(CurrentEGVGuiDataResponse(1710000000, 120, 1, 0))
         nowMillis += 1000
-        dispatcher.onReceiveMessage(InitiateBolusResponse(0, 99, 0))
+        dispatcher.onReceiveMessage(bolus(99))
 
         // Verify all expected broadcast actions were sent
         val actions = broadcasts.map { it.action }.toSet()
         assertTrue("SGV broadcast sent", XdripBroadcastSender.ACTION_NEW_SGV in actions)
         assertTrue("Device status broadcast sent", XdripBroadcastSender.ACTION_NEW_DEVICE_STATUS in actions)
         assertTrue("Treatment broadcast sent", XdripBroadcastSender.ACTION_NEW_TREATMENT in actions)
-        assertTrue("Food broadcast sent", XdripBroadcastSender.ACTION_NEW_FOOD in actions)
         assertTrue("Statusline broadcast sent", XdripBroadcastSender.ACTION_EXTERNAL_STATUSLINE in actions)
 
         // Verify correct extra keys for each action
         broadcasts.filter { it.action == XdripBroadcastSender.ACTION_NEW_SGV }
             .forEach { assertEquals("sgvs", it.extraKey) }
         broadcasts.filter { it.action == XdripBroadcastSender.ACTION_NEW_TREATMENT }
-            .forEach { assertEquals("treatments", it.extraKey) }
-        broadcasts.filter { it.action == XdripBroadcastSender.ACTION_NEW_FOOD }
             .forEach { assertEquals("treatments", it.extraKey) }
         broadcasts.filter { it.action == XdripBroadcastSender.ACTION_NEW_DEVICE_STATUS }
             .forEach { assertEquals("devicestatus", it.extraKey) }
@@ -422,7 +345,7 @@ class XdripBroadcastIntegrationTest {
 
         dispatcher.onReceiveMessage(CurrentEGVGuiDataResponse(1710000000, 145, 1, 2))
         dispatcher.onReceiveMessage(CurrentBatteryV2Response(0, 55, 0, 0, 0, 0, 0))
-        dispatcher.onReceiveMessage(InitiateBolusResponse(0, 42, 0))
+        dispatcher.onReceiveMessage(bolus(42))
 
         assertTrue("no broadcasts when disabled", broadcasts.isEmpty())
     }
@@ -463,7 +386,7 @@ class XdripBroadcastIntegrationTest {
         nowMillis += 1000
         dispatcher.onReceiveMessage(CurrentBatteryV2Response(0, 55, 0, 0, 0, 0, 0))
         nowMillis += 1000
-        dispatcher.onReceiveMessage(InitiateBolusResponse(0, 42, 0))
+        dispatcher.onReceiveMessage(bolus(42))
 
         val actions = broadcasts.map { it.action }.toSet()
         assertTrue("SGV enabled → sent", XdripBroadcastSender.ACTION_NEW_SGV in actions)

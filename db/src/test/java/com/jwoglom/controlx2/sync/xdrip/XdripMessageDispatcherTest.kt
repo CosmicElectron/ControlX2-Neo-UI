@@ -1,34 +1,30 @@
 package com.jwoglom.controlx2.sync.xdrip
 
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
-import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
-import java.util.TimeZone
 
 class XdripMessageDispatcherTest {
     private data class SentValue<T>(val payload: T, val minimumIntervalSeconds: Int?)
 
     private class FakeBroadcaster : XdripBroadcaster {
-        val sgvPayloads = mutableListOf<SentValue<String>>()
+        val sgvPayloads = mutableListOf<String>()
         val deviceStatusPayloads = mutableListOf<SentValue<String>>()
-        val treatmentPayloads = mutableListOf<SentValue<String>>()
-        val treatmentFoodFlags = mutableListOf<Boolean>()
+        val treatmentPayloads = mutableListOf<String>()
         val statuslinePayloads = mutableListOf<SentValue<String>>()
 
-        override fun sendSgv(sgvsJsonArrayString: String, minimumIntervalSeconds: Int?): Boolean {
-            sgvPayloads.add(SentValue(sgvsJsonArrayString, minimumIntervalSeconds))
+        override fun sendSgv(sgvsJsonArrayString: String): Boolean {
+            sgvPayloads.add(sgvsJsonArrayString)
             return true
         }
 
@@ -37,14 +33,8 @@ class XdripMessageDispatcherTest {
             return true
         }
 
-        override fun sendTreatments(
-            treatmentsJsonString: String,
-            minimumIntervalSeconds: Int?,
-            alsoSendNewFood: Boolean
-        ): Boolean {
-            treatmentPayloads.add(SentValue(treatmentsJsonString, minimumIntervalSeconds))
-            treatmentFoodFlags.add(alsoSendNewFood)
-            return true
+        override fun sendTreatments(treatmentsJsonString: String) {
+            treatmentPayloads.add(treatmentsJsonString)
         }
 
         override fun sendExternalStatusline(statusline: String, minimumIntervalSeconds: Int?): Boolean {
@@ -62,7 +52,6 @@ class XdripMessageDispatcherTest {
             configProvider = {
                 XdripSyncConfig(
                     enabled = true,
-                    cgmSgvMinimumIntervalSeconds = 42,
                     sendPumpDeviceStatus = false,
                     sendTreatments = false,
                     sendStatusLine = false
@@ -71,10 +60,10 @@ class XdripMessageDispatcherTest {
             nowProvider = { now }
         )
 
-        dispatcher.onReceiveMessage(CurrentEGVGuiDataResponse(1710000000, 145, 1, 2))
+        dispatcher.onReceiveMessage(TimeSinceResetResponse(1710000000, 1))
+        dispatcher.onReceiveMessage(CurrentEGVGuiDataResponse(1710000000, 145, 1, 22))
 
-        val sgvJson = JSONArray(broadcaster.sgvPayloads.single().payload).getJSONObject(0)
-        assertEquals(42, broadcaster.sgvPayloads.single().minimumIntervalSeconds)
+        val sgvJson = JSONArray(broadcaster.sgvPayloads.single()).getJSONObject(0)
         assertEquals(145, sgvJson.getInt("mgdl"))
         assertEquals(now.toEpochMilli(), sgvJson.getLong("mills"))
         assertEquals("SingleUp", sgvJson.getString("direction"))
@@ -124,86 +113,16 @@ class XdripMessageDispatcherTest {
     }
 
     @Test
-    fun onReceiveMessage_mapsTreatmentResponsesWithMillsTimestamp() {
-        val broadcaster = FakeBroadcaster()
-        val now = Instant.parse("2026-01-02T03:04:05Z")
-        val dispatcher = XdripMessageDispatcher(
-            broadcaster = broadcaster,
-            configProvider = {
-                XdripSyncConfig(
-                    enabled = true,
-                    sendCgmSgv = false,
-                    sendPumpDeviceStatus = false,
-                    sendStatusLine = false,
-                    treatmentsMinimumIntervalSeconds = 11
-                )
-            },
-            nowProvider = { now }
-        )
-
-        dispatcher.onReceiveMessage(InitiateBolusResponse(0, 77, 0))
-        dispatcher.onReceiveMessage(CurrentBolusStatusResponse(0, 77, 1710001234, 2300, 0, 0))
-
-        assertEquals(2, broadcaster.treatmentPayloads.size)
-        assertTrue(broadcaster.treatmentFoodFlags.all { it })
-        assertTrue(broadcaster.treatmentPayloads.all { it.minimumIntervalSeconds == 11 })
-
-        val initiated = JSONArray(broadcaster.treatmentPayloads[0].payload).getJSONObject(0)
-        assertEquals("Bolus", initiated.getString("eventType"))
-        assertTrue(initiated.getString("notes").contains("bolusId=77"))
-        assertEquals(now.toEpochMilli(), initiated.getLong("mills"))
-
-        val status = JSONArray(broadcaster.treatmentPayloads[1].payload).getJSONObject(0)
-        assertEquals(InsulinUnit.from1000To1(2300), status.getDouble("insulin"), 0.0001)
-        assertTrue(status.getLong("mills") > 0)
-        assertTrue(status.getString("notes").contains("status="))
-    }
-
-    @Test
-    fun onReceiveMessage_mapsBasalStatusToTreatmentAndDeviceStatus() {
-        val broadcaster = FakeBroadcaster()
-        val now = Instant.parse("2026-01-01T00:00:00Z")
-        val dispatcher = XdripMessageDispatcher(
-            broadcaster = broadcaster,
-            configProvider = {
-                XdripSyncConfig(
-                    enabled = true,
-                    sendCgmSgv = false,
-                    sendStatusLine = false
-                )
-            },
-            nowProvider = { now }
-        )
-
-        dispatcher.onReceiveMessage(CurrentBasalStatusResponse(0, 900, 0))
-
-        // Should trigger both device status and treatment broadcasts
-        assertEquals(1, broadcaster.deviceStatusPayloads.size)
-        assertEquals(1, broadcaster.treatmentPayloads.size)
-
-        // Verify treatment payload has basal fields
-        val treatment = JSONArray(broadcaster.treatmentPayloads.single().payload).getJSONObject(0)
-        assertEquals("Temp Basal", treatment.getString("eventType"))
-        assertEquals(InsulinUnit.from1000To1(900), treatment.getDouble("rate"), 0.0001)
-        assertEquals(InsulinUnit.from1000To1(900), treatment.getDouble("absolute"), 0.0001)
-        assertEquals(XdripMessageDispatcher.BASAL_TREATMENT_DURATION_MINUTES, treatment.getInt("duration"))
-        assertEquals(now.toEpochMilli(), treatment.getLong("mills"))
-
-        // Verify device status also updated
-        val deviceStatus = JSONObject(broadcaster.deviceStatusPayloads.single().payload)
-        assertEquals(InsulinUnit.from1000To1(900), deviceStatus.getJSONObject("pump").getDouble("basal"), 0.0001)
-    }
-
-    @Test
-    fun onEvent_disabledConfigSkipsAllBroadcasts() {
+    fun onReceiveMessage_disabledConfigSkipsAllBroadcasts() {
         val broadcaster = FakeBroadcaster()
         val dispatcher = XdripMessageDispatcher(
             broadcaster = broadcaster,
             configProvider = { XdripSyncConfig(enabled = false) }
         )
 
-        dispatcher.onEvent(DispatchEvent.CgmSgv(120, 0))
-        dispatcher.onEvent(DispatchEvent.PumpBattery(55))
+        dispatcher.onReceiveMessage(TimeSinceResetResponse(1710000000, 1))
+        dispatcher.onReceiveMessage(CurrentEGVGuiDataResponse(1710000000, 120, 1, 0))
+        dispatcher.onReceiveMessage(CurrentBatteryV2Response(0, 55, 0, 0, 0, 0, 0))
 
         assertTrue(broadcaster.sgvPayloads.isEmpty())
         assertTrue(broadcaster.deviceStatusPayloads.isEmpty())
@@ -212,7 +131,7 @@ class XdripMessageDispatcherTest {
     }
 
     @Test
-    fun onEvent_readsLatestConfigProviderValuesWithoutRestart() {
+    fun onReceiveMessage_readsLatestConfigProviderValuesWithoutRestart() {
         val broadcaster = FakeBroadcaster()
         var config = XdripSyncConfig(enabled = true, sendCgmSgv = false)
         val dispatcher = XdripMessageDispatcher(
@@ -221,96 +140,13 @@ class XdripMessageDispatcherTest {
             nowProvider = { Instant.parse("2026-01-01T00:00:00Z") }
         )
 
-        dispatcher.onEvent(DispatchEvent.CgmSgv(120, 0))
+        dispatcher.onReceiveMessage(TimeSinceResetResponse(1710000600, 1))
+        dispatcher.onReceiveMessage(CurrentEGVGuiDataResponse(1710000000, 120, 1, 0))
         assertTrue(broadcaster.sgvPayloads.isEmpty())
 
-        config = config.copy(sendCgmSgv = true, cgmSgvMinimumIntervalSeconds = 15)
-        dispatcher.onEvent(DispatchEvent.CgmSgv(121, 1))
+        config = config.copy(sendCgmSgv = true)
+        dispatcher.onReceiveMessage(CurrentEGVGuiDataResponse(1710000300, 121, 1, 1))
 
         assertEquals(1, broadcaster.sgvPayloads.size)
-        assertEquals(15, broadcaster.sgvPayloads.single().minimumIntervalSeconds)
-    }
-
-    @Test
-    fun onReceiveMessage_repeatedIdenticalBolusStatusPolls_onlyBroadcastOnce() {
-        // Regression test for https://github.com/jwoglom/controlX2/issues/137:
-        // CurrentBolusStatusResponse is polled repeatedly while a bolus is DELIVERING.
-        // Each identical poll must not create a separate xDrip "Bolus" treatment.
-        val broadcaster = FakeBroadcaster()
-        val dispatcher = XdripMessageDispatcher(
-            broadcaster = broadcaster,
-            configProvider = {
-                XdripSyncConfig(
-                    enabled = true,
-                    sendCgmSgv = false,
-                    sendPumpDeviceStatus = false,
-                    sendStatusLine = false
-                )
-            },
-            nowProvider = { Instant.parse("2026-01-01T00:00:00Z") }
-        )
-
-        // statusId=1 -> DELIVERING, bolusId=77, polled three times with the same status.
-        dispatcher.onReceiveMessage(CurrentBolusStatusResponse(1, 77, 1710001234, 2300, 0, 0))
-        dispatcher.onReceiveMessage(CurrentBolusStatusResponse(1, 77, 1710001240, 2300, 0, 0))
-        dispatcher.onReceiveMessage(CurrentBolusStatusResponse(1, 77, 1710001250, 2300, 0, 0))
-
-        assertEquals(1, broadcaster.treatmentPayloads.size)
-
-        // statusId=0 -> ALREADY_DELIVERED_OR_INVALID: a real state transition, so it should
-        // still produce a second (final) broadcast.
-        dispatcher.onReceiveMessage(CurrentBolusStatusResponse(0, 77, 1710001260, 2300, 0, 0))
-        assertEquals(2, broadcaster.treatmentPayloads.size)
-
-        // A different bolusId is a distinct physical bolus and must always broadcast.
-        dispatcher.onReceiveMessage(CurrentBolusStatusResponse(1, 78, 1710001300, 1000, 0, 0))
-        assertEquals(3, broadcaster.treatmentPayloads.size)
-    }
-
-    @Test
-    fun onReceiveMessage_bolusStatusTimestamp_correctedForLocalUtcOffset() {
-        // Regression test for https://github.com/jwoglom/controlX2/issues/137:
-        // CurrentBolusStatusResponse.timestampInstant is the pump's wall-clock reading
-        // encoded as if it were UTC (Dates.fromJan12008EpochSecondsToDate), so it must be
-        // shifted by the local UTC offset before being uploaded to xDrip, or treatments
-        // show up shifted forward by that offset (e.g. an hour ahead in UTC+1/UTC+2).
-        val original = TimeZone.getDefault()
-        try {
-            TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin")) // always ahead of UTC
-            val offsetMillis = TimeZone.getDefault().getOffset(java.util.Date().time)
-            assertTrue("Test zone must be ahead of UTC for this assertion to be meaningful", offsetMillis > 0)
-
-            val broadcaster = FakeBroadcaster()
-            val dispatcher = XdripMessageDispatcher(
-                broadcaster = broadcaster,
-                configProvider = {
-                    XdripSyncConfig(
-                        enabled = true,
-                        sendCgmSgv = false,
-                        sendPumpDeviceStatus = false,
-                        sendStatusLine = false
-                    )
-                }
-            )
-
-            // pumpTimeSec=1710001234 encoded as fake-UTC: the pump's raw wall-clock reading,
-            // uncorrected for the local UTC offset.
-            val rawFakeUtcInstant = java.time.Instant.ofEpochSecond(1710001234L + 1199145600L)
-            dispatcher.onReceiveMessage(CurrentBolusStatusResponse(1, 90, 1710001234, 2300, 0, 0))
-
-            val status = JSONArray(broadcaster.treatmentPayloads.single().payload).getJSONObject(0)
-            val uploadedMills = status.getLong("mills")
-
-            assertTrue(
-                "Expected uploaded timestamp to be shifted earlier than the raw pump clock reading",
-                uploadedMills < rawFakeUtcInstant.toEpochMilli()
-            )
-            assertEquals(
-                rawFakeUtcInstant.toEpochMilli() - offsetMillis,
-                uploadedMills
-            )
-        } finally {
-            TimeZone.setDefault(original)
-        }
     }
 }

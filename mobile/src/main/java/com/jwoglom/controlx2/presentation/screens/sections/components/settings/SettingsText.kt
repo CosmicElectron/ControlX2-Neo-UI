@@ -145,7 +145,7 @@ object SettingsText {
     const val DEBUG_BANNER = "These tools talk straight to the pump or erase data. You do not need them to use the app."
 
     const val XDRIP_TEST_TITLE = "Send a made-up reading to xDrip+?"
-    const val XDRIP_TEST_TEXT = "This puts a reading of 6.8 mmol/L (123 mg/dL) into xDrip+ as if it came from your sensor, and xDrip+ cannot tell the difference. It may show it, alert on it, draw it on the graph or upload it. Use it only to try the link, and remove the reading in xDrip+ afterwards."
+    const val XDRIP_TEST_TEXT = "This puts a reading of 6.8 mmol/L (123 mg/dL) into xDrip+ as if it came from your sensor, and xDrip+ cannot tell the difference. xDrip+ takes it only when its Hardware Data Source is xDrip+ Sync Follower. Then it may show it, alert on it, draw it on the graph or upload it. Use it only to try the link, and remove the reading in xDrip+ afterwards."
     const val XDRIP_TEST_CONFIRM = "Send the made-up reading"
 
     const val PUMP_STATE_TITLE = "Show the pump's pairing details?"

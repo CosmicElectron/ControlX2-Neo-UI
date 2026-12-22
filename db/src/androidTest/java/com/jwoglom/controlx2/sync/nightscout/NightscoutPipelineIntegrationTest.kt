@@ -1212,8 +1212,8 @@ class NightscoutPipelineIntegrationTest {
         val coordinator = buildCoordinator(config)
         val result = coordinator.syncAll()
 
-        // Sync should still succeed (CGM worked)
-        assertTrue("Expected Success, got $result", result is SyncResult.Success)
+        // A part that failed makes the whole a failure, though CGM worked
+        assertTrue("Expected Failed, got $result", result is SyncResult.Failed)
 
         // CGM entries should have been uploaded
         val entryRequests = server.requestsForPath("/api/v1/entries")
@@ -1232,8 +1232,8 @@ class NightscoutPipelineIntegrationTest {
         assertNotNull("CGM cursor should exist", cgmCursor)
         assertEquals("CGM cursor should be at latest seqId", 30002L, cgmCursor!!.lastProcessedSeqId)
 
-        // Bolus cursor should NOT have been created (processor threw on HTTP 500)
-        assertNull("Bolus cursor should not advance on failure", bolusCursor)
+        // Bolus cursor stays before the bolus, and is written down because the common position moves on
+        assertEquals("Bolus cursor should not advance on failure", 30000L, bolusCursor!!.lastProcessedSeqId)
 
         // --- Second sync: fix the server, bolus should retry ---
         server.failingPaths.clear()

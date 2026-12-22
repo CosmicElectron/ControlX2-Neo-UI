@@ -8,6 +8,7 @@ import com.jwoglom.controlx2.db.nightscout.NightscoutSyncState
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutProfile
 import com.jwoglom.controlx2.sync.nightscout.processors.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
 import java.time.LocalDateTime
@@ -84,10 +85,32 @@ class NightscoutSyncCoordinator(
             Timber.i("Initialized Nightscout sync state with ${config.initialLookbackHours}h lookback")
         }
 
-        // Determine the sequence ID range to process
-        val (startSeqId, endSeqId) = determineSeqIdRange(syncState)
+        val enabled = processorOrder.mapNotNull(processorMap::get).filter { it.isEnabled(config) }
 
-        if (startSeqId >= endSeqId) {
+        // Sequence numbers only go up, so positions beyond the newest log are those of another pump. Start anew with this one.
+        val latestLog = historyLogRepo.getLatest(pumpSid).first()
+        var positions = processorStateDao.getAll()
+        if (latestLog != null && maxOf(syncState.lastProcessedSeqId, positions.maxOfOrNull { it.lastProcessedSeqId } ?: 0) > latestLog.seqId) {
+            Timber.i("The positions are beyond seqId ${latestLog.seqId} of pump $pumpSid, starting anew")
+            syncState = syncState.copy(lastProcessedSeqId = 0)
+            syncStateDao.upsert(syncState)
+            positions = positions.map { it.copy(lastProcessedSeqId = 0) }
+            positions.forEach { processorStateDao.upsert(it) }
+        }
+
+        // Determine the sequence ID range to process
+        val (commonStart, endSeqId) = determineSeqIdRange(syncState)
+
+        // Each processor goes on from its own position. One that failed stays behind the others, so the range starts at the
+        // lowest of them. The common position is only for a processor that has none yet.
+        val cursors = enabled.associateWith { processor ->
+            positions.firstOrNull { it.processorType == processor.processorType().name }?.lastProcessedSeqId
+                ?.let { if (syncState.lastProcessedSeqId == 0L) maxOf(it, commonStart - 1) else it }
+                ?: (commonStart - 1)
+        }
+        val startSeqId = minOf(commonStart, (cursors.values.minOrNull() ?: Long.MAX_VALUE - 1) + 1)
+
+        if (startSeqId > endSeqId) {
             Timber.d("No new data to sync (startSeqId=$startSeqId, endSeqId=$endSeqId)")
             return SyncResult.NoData
         }
@@ -103,23 +126,22 @@ class NightscoutSyncCoordinator(
         Timber.i("Syncing ${allLogs.size} history logs (seqId $startSeqId..$endSeqId)")
 
         var totalUploaded = 0
+        var failure: Exception? = null
         val latestSeqId = allLogs.maxOf { it.seqId }
 
         // SEQUENTIAL processing (not parallel!) with per-processor cursors
         for (processorType in processorOrder) {
             val processor = processorMap[processorType] ?: continue
 
-            if (!processor.isEnabled(config)) {
+            if (processor !in cursors) {
+                // It moves along, so that switching it on later does not send everything since it was switched off.
                 Timber.d("Processor ${processorType.name} is disabled, skipping")
+                savePosition(processorType, maxOf(latestSeqId, syncState.lastProcessedSeqId))
                 continue
             }
 
-            // Get this processor's individual cursor, falling back to global cursor
-            val processorState = processorStateDao.getByType(processorType.name)
-            val processorLastSeqId = processorState?.lastProcessedSeqId
-                ?: syncState.lastProcessedSeqId
-
             // Filter logs for this processor's supported types AND above its cursor
+            val processorLastSeqId = cursors.getValue(processor)
             val relevantLogs = allLogs.filter { log ->
                 processor.supportedTypeIds().contains(log.typeId) &&
                     log.seqId > processorLastSeqId
@@ -128,13 +150,7 @@ class NightscoutSyncCoordinator(
             if (relevantLogs.isEmpty()) {
                 Timber.d("No logs for processor ${processorType.name}")
                 // Still advance cursor to latest so it doesn't re-scan
-                processorStateDao.upsert(
-                    NightscoutProcessorState(
-                        processorType = processorType.name,
-                        lastProcessedSeqId = latestSeqId,
-                        lastSuccessTime = LocalDateTime.now()
-                    )
-                )
+                savePosition(processorType, maxOf(latestSeqId, processorLastSeqId))
                 continue
             }
 
@@ -143,23 +159,21 @@ class NightscoutSyncCoordinator(
                 totalUploaded += uploadedCount
 
                 // Success: advance this processor's cursor
-                processorStateDao.upsert(
-                    NightscoutProcessorState(
-                        processorType = processorType.name,
-                        lastProcessedSeqId = latestSeqId,
-                        lastSuccessTime = LocalDateTime.now()
-                    )
-                )
+                savePosition(processorType, latestSeqId)
 
                 Timber.i("${processorType.name}: processed ${relevantLogs.size} logs, uploaded $uploadedCount items")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error processing ${processorType.name}")
-                // Do NOT advance this processor's cursor -- it will retry next sync
+                failure = failure ?: e
+                // Written down even if it had none, because the common position moves on below. It is tried again from here.
+                savePosition(processorType, processorLastSeqId, succeeded = false)
             }
         }
 
-        // Update global sync state (used as fallback minimum for new processors)
-        syncStateDao.updateLastProcessed(latestSeqId, LocalDateTime.now())
+        // Update global sync state (used as fallback for new processors)
+        syncStateDao.updateLastProcessed(maxOf(latestSeqId, syncState.lastProcessedSeqId), LocalDateTime.now())
         Timber.i("Updated sync state: lastProcessedSeqId=$latestSeqId")
 
         // Clear retroactive range if it was set
@@ -168,11 +182,17 @@ class NightscoutSyncCoordinator(
             Timber.i("Cleared retroactive sync range")
         }
 
+        failure?.let { return SyncResult.Failed(it, uploadedCount = totalUploaded) }
         return SyncResult.Success(
             processedCount = allLogs.size,
             uploadedCount = totalUploaded,
             seqIdRange = startSeqId to latestSeqId
         )
+    }
+
+    private suspend fun savePosition(type: ProcessorType, seqId: Long, succeeded: Boolean = true) {
+        val lastSuccess = if (succeeded) LocalDateTime.now() else processorStateDao.getByType(type.name)?.lastSuccessTime
+        processorStateDao.upsert(NightscoutProcessorState(type.name, seqId, lastSuccess))
     }
 
     /**
@@ -236,10 +256,10 @@ class NightscoutSyncCoordinator(
         // Case 3: First-time sync - use lookbackHours
         val lookbackTime = LocalDateTime.now().minusHours(syncState.lookbackHours.toLong())
         val logs = historyLogRepo.getAll(pumpSid).first()
-        val startSeqId = logs.firstOrNull { it.pumpTimeLocal() >= lookbackTime }?.seqId ?: 0L
-
         val latestLog = historyLogRepo.getLatest(pumpSid).first()
         val endSeqId = latestLog?.seqId ?: Long.MAX_VALUE
+        // Nothing that recent means nothing to send, not everything there is.
+        val startSeqId = logs.firstOrNull { it.pumpTimeLocal() >= lookbackTime }?.seqId ?: ((latestLog?.seqId ?: -1L) + 1)
 
         Timber.d("First-time sync with ${syncState.lookbackHours}h lookback from $lookbackTime")
         return startSeqId to endSeqId
@@ -274,4 +294,7 @@ sealed class SyncResult {
         val uploadedCount: Int,
         val seqIdRange: Pair<Long, Long>
     ) : SyncResult()
+
+    /** At least one kind of data did not get through. It is tried again next time. [cause] is the first failure. */
+    data class Failed(val cause: Exception, val uploadedCount: Int) : SyncResult()
 }

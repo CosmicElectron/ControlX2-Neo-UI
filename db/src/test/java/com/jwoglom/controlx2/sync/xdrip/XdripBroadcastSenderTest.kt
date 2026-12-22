@@ -46,33 +46,19 @@ class XdripBroadcastSenderTest {
         assertEquals(XdripDeviceStatusPayload.EXTRA_KEY, sent[0].second)
     }
 
+    /** xDrip+ takes NEW_FOOD for the same thing as NEW_TREATMENT, so sending both was sending twice. */
     @Test
-    fun sendTreatments_sendsNewFoodWhenEnabled() {
+    fun sendTreatments_goesOutOnceAndAtOnce() {
         val sent = mutableListOf<Triple<String, String, String>>()
         val sender = XdripBroadcastSender(
-            sendBroadcastFn = { action, extra, payload -> sent.add(Triple(action, extra, payload)) }
+            sendBroadcastFn = { action, extra, payload -> sent.add(Triple(action, extra, payload)) },
+            nowMillisFn = { 1000L }
         )
 
-        assertTrue(sender.sendTreatments("[{\"eventType\":\"Bolus\"}]", alsoSendNewFood = true))
+        sender.sendTreatments("[{\"mills\":1}]")
+        sender.sendTreatments("[{\"mills\":2}]")
 
-        assertEquals(2, sent.size)
-        assertEquals(XdripBroadcastSender.ACTION_NEW_TREATMENT, sent[0].first)
-        assertEquals(XdripBroadcastSender.ACTION_NEW_FOOD, sent[1].first)
-        assertEquals(XdripTreatmentPayload.EXTRA_KEY, sent[0].second)
-        assertEquals(XdripTreatmentPayload.EXTRA_KEY, sent[1].second)
-    }
-
-    @Test
-    fun sendTreatments_doesNotSendNewFoodWhenDisabled() {
-        val sent = mutableListOf<Triple<String, String, String>>()
-        val sender = XdripBroadcastSender(
-            sendBroadcastFn = { action, extra, payload -> sent.add(Triple(action, extra, payload)) }
-        )
-
-        assertTrue(sender.sendTreatments("[{\"eventType\":\"Bolus\"}]", alsoSendNewFood = false))
-
-        assertEquals(1, sent.size)
-        assertEquals(XdripBroadcastSender.ACTION_NEW_TREATMENT, sent[0].first)
-        assertEquals(XdripTreatmentPayload.EXTRA_KEY, sent[0].second)
+        assertEquals(listOf("[{\"mills\":1}]", "[{\"mills\":2}]"), sent.map { it.third })
+        assertTrue(sent.all { it.first == XdripBroadcastSender.ACTION_NEW_TREATMENT && it.second == XdripTreatmentPayload.EXTRA_KEY })
     }
 }
