@@ -78,7 +78,7 @@ fun AppSetup(
         },
     ) {
         item("head") {
-            Headline("A few choices", "Each one counts at once. You find them again under Settings.")
+            Headline("A few choices", "They are saved as you make them. You can change them later in Settings.")
         }
         if (!Prefs(context).serviceEnabled()) item("service") { ServiceDisabledMessage(sendMessage = sendMessage) }
         item("unit") { GlucoseUnitOption(sendMessage, askNow = unitMissing) }

@@ -146,8 +146,8 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
             title = "Insulin delivery actions",
             subtitle = when {
                 restarting -> "Off. The app restarts now."
-                allowed -> "On. This phone and your watch can give boluses and change insulin settings. Turning it off restarts the app."
-                else -> "Off. This phone and your watch only show what the pump does. Turn it on to give boluses from here."
+                allowed -> "On. Boluses and insulin settings can be sent from this phone and your watch. Turning it off restarts the app."
+                else -> "Off. No bolus can be sent from this phone or your watch."
             },
             icon = CxIcons.Drop,
             tone = if (allowed) CxTone.ACCENT else CxTone.NEUTRAL,
@@ -175,7 +175,7 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
             )
             CxDivider(inset = CxRowTextInset)
             CxRow(
-                title = "Approve watch boluses by itself",
+                title = "Auto-approve watch boluses",
                 subtitle = watchWaitSubtitle(watchWait),
                 icon = Icons.Rounded.Watch,
                 value = watchWaitName(watchWait),
@@ -224,7 +224,7 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
 private fun TurnOnDeliveryDialog(onTurnOn: () -> Unit, onClose: () -> Unit) {
     CxDialog(
         onDismissRequest = onClose,
-        title = "Allow insulin to be given from here?",
+        title = "Allow insulin from here?",
         text = "This software is unofficial and experimental. With this on, your phone and your watch can send boluses to " +
             "your pump from a distance, and change its insulin settings.",
         icon = CxIcons.Drop,
@@ -305,7 +305,7 @@ private fun AskFromDialog(now: Double, pumpMaxUnits: Double?, onSave: (Double) -
 private fun WatchWaitDialog(now: Int, onChoose: (Int) -> Unit, onClose: () -> Unit) {
     CxDialog(
         onDismissRequest = onClose,
-        title = "Approve watch boluses by itself",
+        title = "Auto-approve watch boluses",
         text = "The phone asks you to approve a bolus from the watch. If you set a time here and do nothing, the bolus " +
             "is given when it runs out.",
         icon = Icons.Rounded.Timelapse,

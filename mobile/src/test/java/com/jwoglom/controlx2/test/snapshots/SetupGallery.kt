@@ -181,8 +181,8 @@ class SetupGallery : GalleryTest() {
         onNodeWithContentDescription("Ask from, units").performTextReplacement("100")
     }) { setInsulinDeliveryActions(true); setBolusConfirmationInsulinThreshold(2.0) }
     @Test fun appWatchWait() = app("watch-wait-dialog", act = {
-        scrollTo("Approve watch boluses by itself")
-        onNodeWithText("Approve watch boluses by itself").performClick()
+        scrollTo("Auto-approve watch boluses")
+        onNodeWithText("Auto-approve watch boluses").performClick()
     }) { setInsulinDeliveryActions(true); setWearBolusAutoApproveTimeoutSeconds(60) }
     @Test fun appUpdates() = app("updates-dialog", act = {
         scrollTo("Look for updates")

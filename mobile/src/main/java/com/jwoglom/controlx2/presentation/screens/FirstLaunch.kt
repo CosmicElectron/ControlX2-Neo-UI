@@ -71,7 +71,7 @@ fun FirstLaunch(
             Text("ControlX2", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(4.dp))
             Text(
-                "Your Tandem insulin pump, on your phone and watch",
+                "Your Tandem pump, on phone and watch",
                 style = MaterialTheme.typography.bodyLarge,
                 color = Cx.colors.textSecondary,
                 textAlign = TextAlign.Center,

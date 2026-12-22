@@ -38,7 +38,7 @@ internal fun askFromConsequence(units: Double, pumpMaxUnits: Double?): String = 
 }
 
 internal fun askFromSubtitle(units: Double): String =
-    if (units <= 0.0) "The phone asks again before any bolus is given."
+    if (units <= 0.0) "Every bolus sent from the app waits for one more approval."
     else "From ${twoDecimalPlaces(units)} u the phone asks again. Smaller ones go straight to the pump."
 
 internal fun askFromValue(units: Double): String = if (units <= 0.0) "Always" else "${twoDecimalPlaces(units)} u"

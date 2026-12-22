@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.setup
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.LocationOn
@@ -28,7 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -38,12 +43,14 @@ import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxCard
 import com.jwoglom.controlx2.presentation.design.CxDivider
+import com.jwoglom.controlx2.presentation.design.CxIconTile
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxPill
 import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSegmented
+import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
@@ -53,7 +60,7 @@ import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 internal fun LazyListScope.permissionsPage(phone: PhoneState) {
     item("head") {
         Headline(
-            "What the app needs from Android",
+            if (phone.nearbyAllowed && phone.locationAllowed) "Notifications are off" else "Android has to allow this",
             if (phone.nearbyAllowed && phone.locationAllowed) "The pump can be paired without notifications, but you would miss what the app has to tell you."
             else "Without these the app cannot reach the pump. Android asks you about each of them.",
         )
@@ -101,8 +108,19 @@ internal fun PermissionsButtons(phone: PhoneState, onAllow: () -> Unit, onSettin
     }
 }
 
-internal fun LazyListScope.findPage(mobi: Boolean, onMobi: (Boolean) -> Unit, starting: Boolean, known: Int) {
-    item("picture") { SearchingPicture() }
+internal fun LazyListScope.bluetoothOffPage() {
+    item("picture") {
+        Box(Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 22.dp), contentAlignment = Alignment.Center) {
+            CxIconTile(Icons.Rounded.BluetoothDisabled, tone = CxTone.WARNING, size = 72.dp)
+        }
+    }
+    item("head") {
+        Headline("Bluetooth is off", "The app talks to the pump over Bluetooth. It goes on by itself once Bluetooth is on.", centered = true)
+    }
+}
+
+internal fun LazyListScope.findPage(mobi: Boolean, onMobi: (Boolean) -> Unit, starting: Boolean, known: Int, picture: Boolean) {
+    if (picture) item("picture") { SearchingPicture() }
     item("head") {
         Headline(
             "Get your pump ready",
@@ -217,7 +235,7 @@ internal fun LazyListScope.codePage(
         )
     }
     item("code") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 6.dp)) {
             PairingCodeBoxes(entry.kind, entry.code, onCode, onDone = onPair, isError = entry.problem != null)
             val note = entry.problem ?: when {
                 entry.savedFromBefore -> "This code was saved earlier. Clear it if the pump shows another one."
@@ -273,8 +291,8 @@ internal fun LazyListScope.mobiTapPage() {
     item("head") { Headline("Pick it up and tap twice", "The pump was found. Take it off the pad, wait a second, then double-tap its T button.", centered = true) }
 }
 
-internal fun LazyListScope.connectPage(pumpName: String?, progress: List<Pair<String, Progress>>, dropped: Boolean, starting: Boolean) {
-    item("picture") { LinkPicture(dropped) }
+internal fun LazyListScope.connectPage(pumpName: String?, progress: List<Pair<String, Progress>>, dropped: Boolean, starting: Boolean, picture: Boolean) {
+    if (picture) item("picture") { LinkPicture(dropped) }
     item("head") {
         Headline(
             when {
@@ -381,6 +399,9 @@ internal fun HelpBanner(help: Help, waiting: WaitingFor, onBluetooth: () -> Unit
 @Composable
 internal fun AdvancedLink(onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
-        CxButton("Advanced pairing", onClick = onClick, style = CxButtonStyle.TEXT)
+        Box(
+            Modifier.clip(CxSpace.InnerShape).clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("Advanced pairing", style = MaterialTheme.typography.labelMedium, color = Cx.colors.textMuted) }
     }
 }

@@ -61,6 +61,8 @@ internal fun setupPage(
     pumpsFound: Boolean = true,
     kind: PairingCodeType? = PairingCodeType.SHORT_6CHAR,
     stillBonded: Boolean = false,
+    /** False once a pump and its code are saved: a restarted app then goes straight on to that pump. */
+    looksForAnyPump: Boolean = true,
 ): SetupPage = when {
     stage == PUMPX2_PUMP_CONNECTED -> SetupPage.CONNECTED
     stage == PERMISSIONS_NOT_GRANTED -> SetupPage.PERMISSIONS
@@ -71,7 +73,8 @@ internal fun setupPage(
     stillBonded && stage in beforeContact -> SetupPage.STILL_BONDED
     else -> when (stage) {
         PERMISSIONS_NOT_GRANTED -> SetupPage.PERMISSIONS
-        WAITING_PUMP_FINDER_INIT, PUMP_FINDER_SEARCHING_FOR_PUMPS -> SetupPage.FIND
+        WAITING_PUMP_FINDER_INIT -> if (looksForAnyPump) SetupPage.FIND else SetupPage.CONNECT
+        PUMP_FINDER_SEARCHING_FOR_PUMPS -> SetupPage.FIND
         PUMP_FINDER_SELECT_PUMP -> if (pumpsFound) SetupPage.PICK else SetupPage.FIND
         PUMP_FINDER_TSLIM_CHOOSE_PAIRING_CODE_TYPE -> SetupPage.CODE_KIND
         // Without a known kind there would be no boxes to type into.
@@ -130,7 +133,7 @@ internal enum class WaitingFor(val helpAfterSeconds: Int) {
 
 internal fun waitingFor(page: SetupPage, stage: PumpSetupStage): WaitingFor? = when (page) {
     SetupPage.FIND -> if (stage == WAITING_PUMP_FINDER_INIT) WaitingFor.SERVICE else WaitingFor.ANY_PUMP
-    SetupPage.CONNECT -> if (stage == WAITING_PUMPX2_INIT) WaitingFor.SERVICE else WaitingFor.THIS_PUMP
+    SetupPage.CONNECT -> if (stage == WAITING_PUMPX2_INIT || stage == WAITING_PUMP_FINDER_INIT) WaitingFor.SERVICE else WaitingFor.THIS_PUMP
     else -> null
 }
 

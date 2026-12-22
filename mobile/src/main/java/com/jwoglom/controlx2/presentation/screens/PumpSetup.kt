@@ -38,12 +38,12 @@ import com.jwoglom.controlx2.presentation.screens.setup.CodeEntry
 import com.jwoglom.controlx2.presentation.screens.setup.HelpBanner
 import com.jwoglom.controlx2.presentation.screens.setup.PermissionsButtons
 import com.jwoglom.controlx2.presentation.screens.setup.PhoneState
-import com.jwoglom.controlx2.presentation.screens.setup.Headline
 import com.jwoglom.controlx2.presentation.screens.setup.SetupPage
 import com.jwoglom.controlx2.presentation.screens.setup.WaitingFor
 import com.jwoglom.controlx2.presentation.screens.setup.WizardPage
 import com.jwoglom.controlx2.presentation.screens.setup.afterSaving
 import com.jwoglom.controlx2.presentation.screens.setup.backTo
+import com.jwoglom.controlx2.presentation.screens.setup.bluetoothOffPage
 import com.jwoglom.controlx2.presentation.screens.setup.cleanCode
 import com.jwoglom.controlx2.presentation.screens.setup.clipboardText
 import com.jwoglom.controlx2.presentation.screens.setup.codeFromClipboard
@@ -159,6 +159,7 @@ internal fun PumpSetup(
         pumpsFound = pumps.isNotEmpty(),
         kind = kind.takeUnless { askKindAgain },
         stillBonded = stillBonded != null,
+        looksForAnyPump = Prefs(context).pumpFinderServiceEnabled(),
     )
 
     var code by remember { mutableStateOf(PumpState.getPairingCode(context).orEmpty()) }
@@ -291,6 +292,9 @@ internal fun PumpSetup(
         waited >= it.helpAfterSeconds && (shownError == null || shownError.presentation.severity == Severity.TRANSIENT)
     }
 
+    // With something to read at the top, the picture would only push the rest off the screen.
+    val crowded = shownError != null || shownHelp != null
+
     @Composable
     fun StartOverButton(text: String = "Start over") = CxButton(
         if (restarting == "start-over") "Starting over" else text,
@@ -405,12 +409,10 @@ internal fun PumpSetup(
 
             when (page) {
                 SetupPage.PERMISSIONS -> permissionsPage(phone)
-                SetupPage.BLUETOOTH_OFF -> item("head") {
-                    Headline("Bluetooth is off", "The app talks to the pump over Bluetooth. It goes on by itself once Bluetooth is on.")
-                }
+                SetupPage.BLUETOOTH_OFF -> bluetoothOffPage()
                 SetupPage.FIND -> {
                     if (shownHelp != null) item("help") { Help(shownHelp, showMobiSteps) }
-                    findPage(showMobiSteps, { showMobiSteps = it }, starting = stage == PumpSetupStage.WAITING_PUMP_FINDER_INIT, known = pumps.size)
+                    findPage(showMobiSteps, { showMobiSteps = it }, starting = stage == PumpSetupStage.WAITING_PUMP_FINDER_INIT, known = pumps.size, picture = !crowded)
                 }
                 SetupPage.PICK -> pickPage(pumps, Prefs(context).pumpFinderPumpMac()) { pump ->
                     Prefs(context).setPumpFinderPumpMac(pump.second)
@@ -463,7 +465,8 @@ internal fun PumpSetup(
                         pumpName,
                         connectProgress(stage),
                         dropped = stage == PumpSetupStage.PUMPX2_PUMP_DISCONNECTED,
-                        starting = stage == PumpSetupStage.WAITING_PUMPX2_INIT,
+                        starting = waiting == WaitingFor.SERVICE,
+                        picture = !crowded,
                     )
                 }
                 SetupPage.STILL_BONDED -> stillBondedPage(stillBonded?.substringBeforeLast("=")?.let(::prettyPumpName), stillThere)
