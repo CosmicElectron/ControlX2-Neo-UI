@@ -150,7 +150,7 @@ fun Notifications(
                         title = "Alerts cannot be read now",
                         text = when {
                             // Then the page under it says what is known.
-                            entries.isEmpty() -> "The app is not connected to the pump." + (lastRead?.let { " It last read alerts $it." } ?: "")
+                            entries.isEmpty() -> "The app is not connected to the pump." + if (knowledge.everythingRead) " It last read alerts $lastRead." else ""
                             knowledge.everythingRead -> "The app is not connected to the pump. What is below was last read $lastRead and may have changed."
                             else -> "The app is not connected to the pump. Never read: ${missingWords(knowledge.neverRead)}. What is below was last read $lastRead and may have changed."
                         },
