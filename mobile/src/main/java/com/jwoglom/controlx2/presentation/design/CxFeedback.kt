@@ -154,7 +154,7 @@ fun CxSteps(step: Int, total: Int, modifier: Modifier = Modifier) {
         for (i in 1..total) {
             Box(
                 Modifier.weight(1f).height(5.dp).clip(CircleShape)
-                    .background(if (i <= step) Cx.colors.accent else Cx.colors.surfaceInput)
+                    .background(if (i <= step) Cx.colors.accent else Cx.colors.textMuted.copy(alpha = 0.28f))
             )
         }
     }

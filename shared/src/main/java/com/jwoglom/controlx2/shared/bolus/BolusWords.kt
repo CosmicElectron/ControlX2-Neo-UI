@@ -41,9 +41,26 @@ fun BolusProblem.words(snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUn
     BolusProblem.PROFILE_INCOMPLETE -> "The profile on the pump has no usable target, correction factor or carb ratio. You can type the dose yourself."
     BolusProblem.CARBS_OFF_ON_PUMP -> "The profile on the pump does not count carbs. You can type the dose yourself."
     BolusProblem.NOTHING_ENTERED -> "Enter carbs, or type a dose."
-    BolusProblem.NOTHING_NEEDED -> "Your glucose is below target, so no insulin is suggested."
+    BolusProblem.NOTHING_NEEDED -> "With this glucose and the insulin on board, no insulin is suggested."
     BolusProblem.TOO_SMALL -> "The smallest bolus is $MIN_BOLUS_UNITS units."
     BolusProblem.TOO_LARGE -> "The limit on the pump is ${shortNumber(maxBolusUnits(snapshot))} units. A bolus from here must stay below it."
+}
+
+/** The same in a few words, for the one line a watch has. [BolusProblem.words] says it in full. */
+fun BolusProblem.shortWords(snapshot: BolusCalcDataSnapshotResponse?): String = when (this) {
+    BolusProblem.PUMP_TOO_OLD -> "Pump software too old"
+    BolusProblem.DELIVERY_ACTIONS_OFF -> "Switched off on the phone"
+    BolusProblem.NOT_CONNECTED -> "Pump out of reach"
+    BolusProblem.WAITING_FOR_PUMP -> "Asking the pump"
+    BolusProblem.CARBS_UNREADABLE -> "Check the carbs"
+    BolusProblem.GLUCOSE_UNREADABLE -> "Check the glucose"
+    BolusProblem.UNITS_UNREADABLE -> "Check the dose"
+    BolusProblem.PROFILE_INCOMPLETE -> "Profile is incomplete"
+    BolusProblem.CARBS_OFF_ON_PUMP -> "Pump counts no carbs"
+    BolusProblem.NOTHING_ENTERED -> "Enter carbs or a dose"
+    BolusProblem.NOTHING_NEEDED -> "No insulin suggested"
+    BolusProblem.TOO_SMALL -> "Smallest is $MIN_BOLUS_UNITS u"
+    BolusProblem.TOO_LARGE -> "Must be below ${shortNumber(maxBolusUnits(snapshot))} u"
 }
 
 /** Said when the carbs that count are not the ones that were typed. */
@@ -105,10 +122,31 @@ fun CorrectionKind.title(): String = when (this) {
 /** What a bolus is doing at this moment. */
 data class StageWords(val title: String, val text: String?)
 
-/** Null while nothing has been sent. */
-fun BolusStage.words(clock: (Instant) -> String): StageWords? = when (this) {
+/** The second yes, as the watch sees it: it is given on the phone. */
+data class PhoneApproval(
+    /** The phone has the request. */
+    val heard: Boolean,
+    /** Someone is asked. False for a bolus below the limit that is set on the phone. */
+    val asksUser: Boolean,
+    /** Until a yes comes too late. */
+    val secondsLeft: Int,
+    /** Until it goes ahead without a yes. Null when it never does. */
+    val goesAheadIn: Int?,
+)
+
+private fun PhoneApproval.words(): StageWords = when {
+    !heard -> StageWords("Asking the phone", "No insulin is given before it agrees.")
+    !asksUser -> StageWords("The phone passes it on", null)
+    goesAheadIn != null && goesAheadIn > 0 -> StageWords("Goes ahead by itself in $goesAheadIn s", "Reject it on the phone, or cancel it here.")
+    goesAheadIn != null -> StageWords("Going ahead", "Waiting for the phone.")
+    else -> StageWords("Approve it on your phone", if (secondsLeft > 0) "$secondsLeft s left" else "The time is up.")
+}
+
+/** Null while nothing has been sent. [onPhone]: on a watch, how far the question on the phone is. */
+fun BolusStage.words(clock: (Instant) -> String, onPhone: PhoneApproval? = null): StageWords? = when (this) {
     BolusStage.Editing, is BolusStage.Confirming -> null
     is BolusStage.Sending -> when {
+        isWaitingForApproval && onPhone != null -> onPhone.words()
         isWaitingForApproval -> StageWords("Waiting for your approval", "Approve it here or in the notification. No insulin is given before that.")
         resumed -> StageWords("Asking the pump", "The app was restarted. The bolus may still be running.")
         else -> StageWords("Sending to the pump", "The pump has not confirmed it yet.")
@@ -132,7 +170,11 @@ data class BolusAdvice(val title: String, val text: String, val isSerious: Boole
 /** How long a request to stop may go without an answer before the user is sent to the pump. */
 const val STOP_ANSWER_SECONDS = 8
 
-fun BolusStage.advice(connected: Boolean, now: Instant): BolusAdvice? = when {
+/** [phoneSilent]: on a watch, when it is not the pump but the phone in between that does not answer. */
+fun BolusStage.advice(connected: Boolean, now: Instant, phoneSilent: Boolean = false): BolusAdvice? =
+    pumpAdvice(connected, now)?.let { if (phoneSilent && !connected) it.copy(title = "The phone does not answer") else it }
+
+private fun BolusStage.pumpAdvice(connected: Boolean, now: Instant): BolusAdvice? = when {
     this is BolusStage.Running && stopRefused ->
         BolusAdvice("The pump did not stop it", "Stop it on the pump's own screen. You can also try again here.", isSerious = true)
     this is BolusStage.Stopping && answered == null && (!connected || Duration.between(since, now).seconds >= STOP_ANSWER_SECONDS) ->
@@ -155,6 +197,10 @@ fun BolusOutcome.title(): String = when (this) {
         NotGivenReason.NOT_APPROVED -> "Not approved"
         NotGivenReason.NOT_APPROVED_IN_TIME -> "Not approved in time"
         NotGivenReason.OUT_OF_REACH -> "Nothing was sent"
+        NotGivenReason.PHONE_SILENT -> "The phone did not answer"
+        NotGivenReason.SWITCHED_OFF -> "Boluses are switched off"
+        NotGivenReason.BLOCKED -> "The phone blocked it"
+        NotGivenReason.DIFFERENT -> "Not what you asked for"
         NotGivenReason.CANCELLED -> "Cancelled"
     }
     is BolusOutcome.Unknown -> "Look at the pump"
@@ -166,6 +212,10 @@ fun BolusOutcome.text(asked: Double): String? = when (this) {
     is BolusOutcome.NotGiven -> when (reason) {
         NotGivenReason.CANCELLED -> "It had not started. No insulin was delivered."
         NotGivenReason.OUT_OF_REACH -> "The pump is out of reach. No insulin was delivered."
+        NotGivenReason.PHONE_SILENT -> "No insulin was delivered. Bring the phone near and start again."
+        NotGivenReason.SWITCHED_OFF -> "No insulin was delivered. You can switch them on in the phone app, in Settings."
+        NotGivenReason.BLOCKED -> "It did not recognise the bolus from this watch. No insulin was delivered."
+        NotGivenReason.DIFFERENT -> "The phone sent back a different bolus, so it was stopped here. No insulin was delivered."
         else -> "No insulin was delivered."
     }
     is BolusOutcome.Unknown ->

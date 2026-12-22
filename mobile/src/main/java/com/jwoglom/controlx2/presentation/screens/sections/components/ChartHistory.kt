@@ -40,6 +40,7 @@ import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
 
 // Reads the pump's history log and shapes it for the glucose chart. The drawing is in GlucoseChart.kt.
 
@@ -50,11 +51,6 @@ val CgmReadingHistoryLogs = listOf(
     CgmDataGxHistoryLog::class.java,
     CgmDataFsl2HistoryLog::class.java,
     CgmDataFsl3HistoryLog::class.java
-)
-
-data class CgmDataPoint(
-    val timestamp: Long,
-    val value: Float
 )
 
 internal fun HistoryLog.toChartTimestampSeconds(): Long {

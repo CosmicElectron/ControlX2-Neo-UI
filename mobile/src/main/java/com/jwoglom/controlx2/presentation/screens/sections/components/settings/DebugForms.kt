@@ -492,15 +492,6 @@ fun isSupportedDebugConstructorType(type: Class<*>): Boolean {
         type == Byte::class.javaPrimitiveType || type == Byte::class.java
 }
 
-fun debugTypeHint(type: Class<*>): String {
-    if (type == Instant::class.java) return "Instant (epoch seconds or ISO-8601)"
-    if (type.isEnum) {
-        val values = type.enumConstants?.joinToString("|") { (it as Enum<*>).name } ?: ""
-        return "${type.simpleName} [$values]"
-    }
-    return type.simpleName
-}
-
 fun parseBoolInput(text: String): Boolean = text == "1" || text.equals("true", ignoreCase = true)
 
 fun parseDebugConstructorArg(raw: String, type: Class<*>): Any = when {

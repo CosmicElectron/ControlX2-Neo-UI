@@ -10,9 +10,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.presentation.design.CxNotices
 import com.jwoglom.controlx2.presentation.screens.CxPreview
+import org.junit.Before
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,6 +38,13 @@ import java.io.File
 abstract class GalleryTest {
     @get:Rule
     val rule: ComposeContentTestRule = createComposeRule()
+
+    /** What an earlier picture left behind must not show up in this one. */
+    @Before
+    fun startClean() {
+        CxNotices.current = null
+        Prefs(ApplicationProvider.getApplicationContext()).setServiceEnabled(true)
+    }
 
     /**
      * @param prepare fills the store, then returns what to draw. It runs once for each theme.

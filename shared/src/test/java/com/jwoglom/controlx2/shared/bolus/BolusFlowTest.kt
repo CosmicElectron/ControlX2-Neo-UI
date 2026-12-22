@@ -637,6 +637,34 @@ class BolusFlowTest {
     }
 
     @Test
+    fun aNoAfterTheYesIsCheckedWithThePump() = test {
+        toSending(approval = true)
+        flow.turnedDownLate(NotGivenReason.SWITCHED_OFF)
+        assertEquals("before the yes it is certain at once", BolusOutcome.NotGiven(NotGivenReason.SWITCHED_OFF), outcome)
+        flow.done()
+
+        toSending(approval = true, id = 78)
+        flow.approved()
+        flow.onCurrent(nothingRunning())
+        port.log.clear()
+        flow.turnedDownLate(NotGivenReason.BLOCKED)
+        assertEquals(listOf("current?", "last?"), port.log)
+        flow.onLast(last(id = 77))
+        assertTrue("what the pump said before the no does not count", flow.stage is BolusStage.Sending)
+        flow.onCurrent(nothingRunning())
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.BLOCKED), outcome)
+        flow.done()
+
+        toSending(approval = true, id = 79)
+        flow.approved()
+        flow.turnedDownLate(NotGivenReason.BLOCKED)
+        flow.onCurrent(running(id = 79))
+        assertTrue("the no was about another bolus", flow.stage is BolusStage.Running)
+        flow.turnedDownLate(NotGivenReason.BLOCKED)
+        assertTrue(flow.stage is BolusStage.Running)
+    }
+
+    @Test
     fun everyChangeIsTold() = test {
         val told = mutableListOf<String>()
         flow.onStage = {

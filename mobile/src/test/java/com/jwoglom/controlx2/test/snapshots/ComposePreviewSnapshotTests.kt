@@ -60,17 +60,12 @@ class ComposePreviewSnapshotTests {
     @Test fun snapshot_SafetyLimitsActionsPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.SafetyLimitsActionsPreview() }
     @Test fun snapshot_SoundSettingsActionsPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.SoundSettingsActionsPreview() }
 
-    // Cards
-
     // Cartridge workflow screens
     @Test fun snapshot_CartridgeActionsMenuScreenPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.CartridgeActionsMenuScreenPreview() }
     @Test fun snapshot_CartridgeWorkflowScreenPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.CartridgeWorkflowScreenPreview() }
     @Test fun snapshot_ChangeCartridgeWorkflowScreenPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.ChangeCartridgeWorkflowScreenPreview() }
     @Test fun snapshot_FillTubingWorkflowScreenPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.FillTubingWorkflowScreenPreview() }
     @Test fun snapshot_FillCannulaWorkflowScreenPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.FillCannulaWorkflowScreenPreview() }
-
-    // Status components
-    @Test fun snapshot_VersionInfoDefaultPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.components.VersionInfoDefaultPreview() }
 
     // Pump critical-error UI — Layer A (bare PumpSetupStageDescription)
     @Test fun snapshot_PumpCriticalError_SetMtu_BelowThreshold_Preview() = snapshot { com.jwoglom.controlx2.presentation.preview.PumpCriticalError_SetMtu_BelowThreshold_Preview() }

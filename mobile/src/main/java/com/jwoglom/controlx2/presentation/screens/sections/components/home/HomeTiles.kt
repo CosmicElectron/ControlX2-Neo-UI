@@ -52,7 +52,6 @@ import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.strong
-import com.jwoglom.controlx2.presentation.screens.sections.components.CgmDataPoint
 import com.jwoglom.controlx2.presentation.screens.sections.components.CgmReadingHistoryLogs
 import com.jwoglom.controlx2.presentation.screens.sections.components.toCgmDataPoint
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -72,6 +71,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAb
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.roundToInt
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
 
 /** A figure with its name, and one line that explains it. */
 data class TileText(

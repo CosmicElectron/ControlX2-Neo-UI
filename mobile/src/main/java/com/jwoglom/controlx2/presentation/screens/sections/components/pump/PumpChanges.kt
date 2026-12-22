@@ -56,6 +56,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
+import com.jwoglom.controlx2.shared.pump.clockWords
+import com.jwoglom.controlx2.shared.pump.TempRateNow
+import com.jwoglom.controlx2.shared.pump.tempRateNow
 
 // What a Tandem Mobi takes from the phone: insulin off and on, a temp rate, exercise and sleep.
 

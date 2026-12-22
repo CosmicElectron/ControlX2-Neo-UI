@@ -13,6 +13,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetRes
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.pump.ErrorPresentation
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -94,13 +95,16 @@ class DataStore {
     val cgmSetupG6SensorCode = MutableLiveData<String>()
     val cgmSetupG7SensorCode = MutableLiveData<String>()
     val savedG7PairingCode = MutableLiveData<Int>()
-    val idpManager = MutableLiveData<IDPManager>(IDPManager())
+    val idpManager = MutableLiveData<IDPManager?>(IDPManager())
 
     val tempRatePercentRawValue = MutableLiveData<String?>()
     val tempRateMinutesRawValue = MutableLiveData<String?>()
     val tempRateHoursRawValue = MutableLiveData<String?>()
 
     val timeSinceResetResponse = MutableLiveData<TimeSinceResetResponse>()
+
+    /** What the pump's clock showed when it was last asked. Turns the pump's times into real ones, see [PumpTime]. */
+    val pumpTime = MutableLiveData<PumpTime?>()
     val loadStatusResponse = MutableLiveData<LoadStatusResponse>()
 
     val inChangeCartridgeMode = MutableLiveData<Boolean>()

@@ -46,6 +46,9 @@ import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
 import java.time.Instant
+import com.jwoglom.controlx2.shared.pump.durationWords
+import com.jwoglom.controlx2.shared.pump.clockWords
+import com.jwoglom.controlx2.shared.pump.changedRate
 
 // The parts of the temp rate screen.
 

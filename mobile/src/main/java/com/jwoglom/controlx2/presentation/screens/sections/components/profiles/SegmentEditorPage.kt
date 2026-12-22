@@ -42,6 +42,9 @@ import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.pumpx2.pump.messages.request.control.SetIDPSegmentRequest
+import com.jwoglom.controlx2.shared.profiles.SegmentValues
+import com.jwoglom.controlx2.shared.profiles.PumpProfile
+import com.jwoglom.controlx2.shared.profiles.timeText
 
 /** A request that is ready, and the lines that say what it does. */
 private data class Review(val request: SetIDPSegmentRequest, val changes: List<ProfileChange>)

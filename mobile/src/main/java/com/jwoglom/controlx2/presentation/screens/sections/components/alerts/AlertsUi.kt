@@ -60,6 +60,9 @@ import com.jwoglom.controlx2.presentation.design.soft
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.shared.alerts.AlertEntry
+import com.jwoglom.controlx2.shared.alerts.AlertKind
+import com.jwoglom.controlx2.shared.alerts.AlertTopic
 
 internal fun AlertTopic.icon(): ImageVector = when (this) {
     AlertTopic.INSULIN -> Icons.Rounded.WaterDrop
@@ -129,13 +132,14 @@ fun AlertCard(
                 Text(entry.line, style = MaterialTheme.typography.bodyMedium, color = lineColor)
             }
         }
-        if (entry.code != null) {
+        val code = entry.code
+        if (code != null) {
             Spacer(Modifier.height(14.dp))
             Column(
                 Modifier.fillMaxWidth().clip(CxSpace.InnerShape).background(Cx.colors.background.copy(alpha = if (Cx.colors.isDark) 0.35f else 0.55f)).padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Text("Code for Tandem support", style = MaterialTheme.typography.labelMedium, color = tone.onSoft().copy(alpha = 0.85f))
-                Text(entry.code, style = CxNumbers.Medium, color = tone.onSoft(), fontFamily = FontFamily.Monospace)
+                Text(code, style = CxNumbers.Medium, color = tone.onSoft(), fontFamily = FontFamily.Monospace)
             }
         }
         }
