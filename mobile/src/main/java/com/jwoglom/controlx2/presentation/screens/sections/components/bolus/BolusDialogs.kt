@@ -37,9 +37,9 @@ import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.bolus.BolusGlucose
 import com.jwoglom.controlx2.shared.bolus.BolusPermission
 import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.bolus.trouble
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.bolus.unitsWords
-import com.jwoglom.controlx2.shared.bolus.words
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.util.GlucoseConverter
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
@@ -72,7 +72,7 @@ private fun Fact(label: String, value: String) {
 
 /**
  * First question: is this the bolus? All figures are the frozen ones that will be sent. The button works once the pump
- * has said that it allows a bolus now.
+ * has said that it allows a bolus now. If it does not, the only way is back to the form, which then works the dose out anew.
  */
 @Composable
 internal fun BolusConfirmDialog(
@@ -81,11 +81,10 @@ internal fun BolusConfirmDialog(
     /** What the calculator says, when the user has typed a dose of their own. */
     calculated: Double?,
     onConfirm: () -> Unit,
-    onAskAgain: () -> Unit,
     onBack: () -> Unit,
 ) {
     val order = stage.order
-    val permission = stage.permission
+    val trouble = stage.permission.trouble()
     val left = order.snapshot.cartridgeRemainingInsulin
     CxDialog(
         onDismissRequest = onBack,
@@ -117,24 +116,19 @@ internal fun BolusConfirmDialog(
                 Spacer(Modifier.height(10.dp))
                 CxBanner(warning, tone = CxTone.WARNING)
             }
-            val refusal = when (permission) {
-                is BolusPermission.Refused -> permission.words()
-                BolusPermission.NoAnswer -> "The pump has not answered. Nothing has been sent."
-                else -> null
-            }
-            if (refusal != null) {
+            if (trouble != null) {
                 Spacer(Modifier.height(10.dp))
-                CxBanner("Not possible now", text = refusal, tone = CxTone.DANGER)
+                CxBanner(trouble.title, text = trouble.text, tone = if (stage.permission == BolusPermission.Outdated) CxTone.WARNING else CxTone.DANGER)
             }
         },
     ) {
         val wide = Modifier.fillMaxWidth()
-        when (permission) {
+        when (stage.permission) {
             BolusPermission.Asking -> CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide)
             is BolusPermission.Granted -> CxButton("Deliver ${unitsWords(order.units)}", onClick = onConfirm, modifier = wide)
-            is BolusPermission.Refused, BolusPermission.NoAnswer -> CxButton("Ask the pump again", onClick = onAskAgain, style = CxButtonStyle.TONAL, modifier = wide)
+            else -> {}
         }
-        CxButton("Go back", onClick = onBack, style = CxButtonStyle.TEXT, modifier = wide)
+        CxButton("Go back", onClick = onBack, style = if (trouble == null) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
     }
 }
 

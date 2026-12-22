@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.real
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionReleaseResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
@@ -27,7 +29,8 @@ import java.time.Instant
  * The bolus page's memory: what is typed, what the pump has answered, and the bolus that follows from it.
  *
  * Nothing is worked out from old numbers. The pump is asked for insulin on board, glucose and settings every time the
- * page opens or comes back, and every minute while it stays open.
+ * page opens or comes back, every minute while it stays open, once more when the user taps Deliver, and again after a
+ * question that did not lead to a bolus.
  *
  * @param askPump asks for the three answers in [BolusAnswers]. True for the first time, when nothing from a cache will
  * do, false for a repeat.
@@ -39,7 +42,10 @@ class BolusSession(
     private val now: () -> Instant = Instant::now,
     private val askPump: (first: Boolean) -> Unit,
 ) {
-    val flow = BolusFlow(scope, port, now)
+    /** What the pump's clock shows, so that its times can be read. */
+    private var pumpTime: PumpTime? = null
+
+    val flow = BolusFlow(scope, port, now, realTime = { pumpTime.real(it) }).also { it.onEditing = ::onEditing }
 
     var isOpen by mutableStateOf(false)
         private set
@@ -94,6 +100,11 @@ class BolusSession(
         flow.backToEditing()
     }
 
+    /** A question was closed without a bolus, or a bolus is over. Either way the numbers from before it no longer count. */
+    private fun onEditing() {
+        if (loader?.isActive == true) load()
+    }
+
     /** What was typed survives a look at another app, but not half an afternoon. The pump is asked again either way. */
     fun appBack() {
         if (!isOpen) return
@@ -119,7 +130,10 @@ class BolusSession(
         planBolus(input, unit, answers, declined, gate.copy(fresh = fresh), now())
 
     fun deliver(plan: BolusPlan?) {
-        BolusOrder.from(plan, answers)?.let(flow::deliver)
+        val order = BolusOrder.from(plan, answers) ?: return
+        // What it was worked out from can be a minute and a half old. If insulin was given since, the question says so.
+        askPump(true)
+        flow.deliver(order)
     }
 
     /** Something the dose depends on has changed. Asks again behind the scenes; the numbers on screen stay until then. */
@@ -135,9 +149,17 @@ class BolusSession(
      */
     fun onPumpMessage(message: Message): Boolean {
         when (message) {
-            is BolusCalcDataSnapshotResponse -> got(Part.SNAPSHOT) { it.copy(snapshot = message) }
+            is BolusCalcDataSnapshotResponse -> {
+                val counted = (flow.stage as? BolusStage.Confirming)?.order?.snapshot
+                if (counted != null && message.iob - counted.iob > MORE_ON_BOARD) flow.outdated()
+                got(Part.SNAPSHOT) { it.copy(snapshot = message) }
+            }
             is LastBGResponse -> got(Part.GLUCOSE) { it.copy(lastGlucose = message) }
-            is TimeSinceResetResponse -> got(Part.CLOCK) { it.copy(timeSinceReset = message) }
+            is TimeSinceResetResponse -> {
+                val time = PumpTime(message, now())
+                pumpTime = time
+                got(Part.CLOCK) { it.copy(timeSinceReset = message, pumpTime = time) }
+            }
             is CurrentBolusStatusResponse -> flow.onCurrent(message)
             is LastBolusStatusAbstractResponse -> flow.onLast(message)
             is CancelBolusResponse -> flow.onCancelled(message)
@@ -165,34 +187,41 @@ class BolusSession(
         if (missing.isEmpty() && loader?.isActive == true) fresh = true
     }
 
+    /** How old the oldest answer is. */
+    private fun age(): Duration = answeredAt.values.minOrNull()?.let { Duration.between(it, now()) } ?: Duration.ZERO
+
+    /** A dose from numbers like these must not even be shown: with the pump out of reach it could be typed into the pump by hand. */
+    private fun forgetOldAnswers() {
+        if (age() < STALE_AFTER) return
+        answers = BolusAnswers()
+        answeredAt.clear()
+        missing += Part.values()
+        fresh = false
+    }
+
     private fun load() {
         fresh = false
         missing += Part.values()
+        forgetOldAnswers()
         loader?.cancel()
         loader = scope.launch {
             askPump(true)
             var sinceAsked = 0
-            var wasBusy = false
             while (isActive) {
                 delay(STEP_MS)
                 sinceAsked += STEP_MS.toInt()
-                if (flow.stage != BolusStage.Editing) {
-                    wasBusy = true
-                    continue
-                }
-                val age = answeredAt.values.minOrNull()?.let { Duration.between(it, now()) } ?: Duration.ZERO
+                if (flow.stage != BolusStage.Editing) continue
+                forgetOldAnswers()
                 when {
                     missing.isNotEmpty() -> if (sinceAsked >= RETRY_MS) {
                         askPump(false)
                         sinceAsked = 0
                     }
-                    wasBusy || (age >= RENEW_AFTER && sinceAsked >= RENEW_RETRY_MS) -> {
+                    age() >= RENEW_AFTER && sinceAsked >= RENEW_RETRY_MS -> {
                         askPump(true)
                         sinceAsked = 0
-                        wasBusy = false
                     }
                 }
-                if (missing.isEmpty()) fresh = age < STALE_AFTER
             }
         }
     }
@@ -204,5 +233,8 @@ class BolusSession(
         private val RENEW_AFTER: Duration = Duration.ofSeconds(60)
         private val STALE_AFTER: Duration = Duration.ofSeconds(100)
         private val KEEP_TYPED_FOR: Duration = Duration.ofMinutes(5)
+
+        /** In thousandths of a unit. What Control-IQ adds to the basal within a minute or two is less. */
+        private const val MORE_ON_BOARD = 200
     }
 }

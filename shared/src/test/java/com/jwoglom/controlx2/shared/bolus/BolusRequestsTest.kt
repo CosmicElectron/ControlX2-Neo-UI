@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.shared.bolus
 
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.RemoteCarbEntryRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
@@ -10,6 +11,8 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.time.ZoneOffset
 
 /** What is sent is what was shown. */
 class BolusRequestsTest {
@@ -87,6 +90,21 @@ class BolusRequestsTest {
         val sent = requests(BolusInput(carbs = "10", glucose = "9.0"), cgm = 126)
         assertEquals(false, (sent.entries.first() as RemoteBgEntryRequest).getIsAutopopBg())
         assertEquals(162, sent.bolus.bolusBG)
+    }
+
+    @Test
+    fun aGlucoseEnteredEarlierIsNotWrittenDownAgain() {
+        // Each bolus made it new again, so that its fifteen minutes never ended
+        val now = Instant.now()
+        val snapshot = BolusCalcDataSnapshotResponse(false, 0, 0, 180, 110, 36, true, 10_000, 25_000, 0, false, false, true)
+        val typed = LastBGResponse(Dates.fromInstantToJan12008EpochSeconds(now.minusSeconds(14 * 60)), 270, 0)
+        val answers = BolusAnswers(snapshot, typed, TimeSinceResetResponse(1000, 1000))
+        val plan = planBolus(BolusInput(carbs = "20"), GlucoseUnit.MMOL, answers, emptySet(), BolusGate(connected = true, deliveryActions = true), now, ZoneOffset.UTC)
+        val order = BolusOrder.from(plan, answers)!!
+        assertTrue(order.glucose is BolusGlucose.Earlier)
+        val sent = order.toRequests(77)
+        assertEquals(listOf(RemoteCarbEntryRequest::class), sent.entries.map { it::class })
+        assertEquals("the bolus still says what it was worked out from", 270, sent.bolus.bolusBG)
     }
 
     @Test

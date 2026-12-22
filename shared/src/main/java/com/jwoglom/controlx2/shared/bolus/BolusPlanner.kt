@@ -2,7 +2,8 @@ package com.jwoglom.controlx2.shared.bolus
 
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.util.GlucoseConverter
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.real
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcCondition
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcDecision
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
@@ -30,6 +31,9 @@ private val CLOCK_SLACK: Duration = Duration.ofMinutes(5)
 
 /** What a glucose meter can show, in mg/dL. Anything else is a slip of the finger. */
 private val PLAUSIBLE_GLUCOSE = 20..600
+
+/** The library takes a glucose from the pump only in this range. Outside of it, it gives no dose at all, not even for the carbs. */
+private val USABLE_EARLIER_GLUCOSE = 40..400
 
 /**
  * What the user has typed, letter for letter as it stands on the screen. Blank means "not typed".
@@ -85,6 +89,8 @@ data class BolusAnswers(
     val snapshot: BolusCalcDataSnapshotResponse? = null,
     val lastGlucose: LastBGResponse? = null,
     val timeSinceReset: TimeSinceResetResponse? = null,
+    /** What the pump's clock showed when it answered. */
+    val pumpTime: PumpTime? = null,
 ) {
     val complete: Boolean get() = snapshot != null && lastGlucose != null && timeSinceReset != null
 }
@@ -159,15 +165,15 @@ data class BolusPlan(
 }
 
 /**
- * The last glucose the pump knows of, made fit for the library, or an empty one when it is too old to count.
+ * The last glucose the pump knows of, made fit for the library, or an empty one when it is too old to count or not of use.
  *
  * The library compares the pump's clock with real time, but the pump sends its wall clock. In Singapore that made a value
  * from eight hours ago look current.
  */
-private fun fitLastGlucose(response: LastBGResponse, now: Instant, zone: ZoneId): Pair<LastBGResponse, Instant?> {
+private fun fitLastGlucose(response: LastBGResponse, pumpTime: PumpTime?, now: Instant, zone: ZoneId): Pair<LastBGResponse, Instant?> {
     val none = LastBGResponse(0, 0, 0) to null
-    if (response.bgValue <= 0) return none
-    val at = pumpTimeToLocalTz(response.bgTimestampInstant, zone)
+    if (response.bgValue !in USABLE_EARLIER_GLUCOSE) return none
+    val at = pumpTime.real(response.bgTimestampInstant, zone)
     val age = Duration.between(at, now)
     if (age >= ENTERED_GLUCOSE_COUNTS_FOR || age < CLOCK_SLACK.negated()) return none
     // The library looks at the real clock itself, so the age is what has to survive, not the time.
@@ -189,7 +195,7 @@ fun planBolus(
     zone: ZoneId = ZoneId.systemDefault(),
 ): BolusPlan? {
     val snapshot = answers.snapshot ?: return null
-    val (lastGlucose, lastGlucoseAt) = fitLastGlucose(answers.lastGlucose ?: return null, now, zone)
+    val (lastGlucose, lastGlucoseAt) = fitLastGlucose(answers.lastGlucose ?: return null, answers.pumpTime, now, zone)
 
     val units = readUnits(input.units)
     val carbs = readCarbs(input.carbs)

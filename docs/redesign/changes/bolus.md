@@ -18,8 +18,16 @@ threshold from Settings.
 - Correcting for a glucose is a switch with its own number, and can be changed at any time. It was a question in between.
 - A dose typed by hand stands next to what the calculator says, also in the question.
 - Every reason why a dose cannot be given is written on the page. The button was grey without a word.
-- The pump is asked for insulin on board, glucose and settings again whenever the page opens or comes back, and every
-  minute while it is open. Nothing is worked out from older numbers.
+- The pump is asked for insulin on board, glucose and settings again whenever the page opens or comes back, every minute
+  while it is open, and once more with the tap on Deliver. After 100 seconds without an answer the dose disappears: it
+  could be typed into the pump by hand. If insulin was given while the question was open, the question says so and has no
+  "yes" any more.
+- When the pump refuses, or does not answer, the way on is back to the form, which works the dose out anew. The refusal
+  asks the user to finish the bolus on the pump first, and that is just what makes the old dose wrong.
+- How old a glucose from the pump is comes from the pump's own clock, even when that clock is set wrong.
+- A glucose that was entered earlier is not written into the pump again. Each bolus made it new, so its 15 minutes never
+  ended. One the calculator does not take (above 400 or below 40 mg/dL) no longer looks like a fault of the profile.
+- "No insulin is suggested" gives the true reason: below target, covered by insulin on board, or left out by the user.
 - The keyboard's Done key only closes the keyboard. It started the bolus.
 - What was typed is kept for five minutes when the app is left. It was thrown away, except for the dose.
 - A comma works as a decimal sign, in the fields and in links that open the page with numbers. "1,5" became 15.
@@ -34,11 +42,18 @@ threshold from Settings.
 - The result is what the pump says it gave: "4.10 units delivered" or "Stopped at 1.20 units". A bolus that was stopped
   early was called completed.
 - "No insulin was delivered" is only said when it is certain. When the pump has not said what came of a bolus, the app says
-  so and sends the user to the pump's own screen.
+  so and sends the user to the pump's own screen. A bolus that was stopped right after the app was started again is not
+  called "never started", and neither is one the pump says it has stopped.
+- What has not left the phone yet is over at once when it is cancelled, turned down or left waiting, also while the pump is
+  out of reach.
+- "Delivering since" is the time the pump gives, not the moment the app noticed.
 - A refusal by the pump ends the bolus at once, with the reason. The page stayed "In progress" for ever.
 - A bolus is followed by its number. Another one that starts later no longer appears under its name, and an old attempt to
   cancel can no longer hit the next bolus.
-- A permission of the pump that is not used is given back, so the pump is free again at once.
+- A permission of the pump that is not used is given back, so the pump is free again at once: also after a "no", and after a
+  question that ran out.
+- Carbs and glucose are written into the pump's log together with the bolus they belong to, after the second question. They
+  went out before it, so a bolus that was turned down left its carbs in the log, and in everything that is fed from it.
 
 ## Service and notification
 
@@ -49,12 +64,12 @@ threshold from Settings.
   when something did not go as planned. A question goes away by itself when a yes would come too late.
 - "Approve" while the pump is out of reach says that nothing was sent. It said that the bolus "will be delivered".
 - Approving twice, in the app and in the notification, sends the bolus once.
+- The question about a bolus from the watch comes before the result of the last one, and goes away when the bolus is
+  cancelled on the watch.
 - The notification that stands while the service runs shows insulin on board, insulin left and battery, with the age of the
   numbers. "Temp rate" is left out on a t:slim X2, which does not take one from an app.
 - The messages that popped up over other apps when the service started, ended or lost the pump are gone.
 
 ## Left as it was
 
-- Carbs and glucose are written into the pump's log when the first question is answered, before the second one. A bolus
-  that is then rejected leaves them there. Changing the order could not be tried on a pump.
 - An extended bolus cannot be given.

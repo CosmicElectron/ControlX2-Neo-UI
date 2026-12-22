@@ -149,7 +149,7 @@ internal fun BolusForm(
             DoseField(
                 plan = plan,
                 typed = input.units,
-                isWaiting = plan == null,
+                connected = gate.connected,
                 hasProblem = problem == BolusProblem.TOO_LARGE || problem == BolusProblem.UNITS_UNREADABLE,
                 onType = { text -> session.type { it.copy(units = text) } },
             )
@@ -164,7 +164,7 @@ internal fun BolusForm(
                     unit = "g",
                     decimals = 1,
                     hint = if (problem == BolusProblem.CARBS_OFF_ON_PUMP) "Not counted by the pump" else carbsNote(input.carbs),
-                    isError = problem == BolusProblem.CARBS_UNREADABLE || problem == BolusProblem.CARBS_OFF_ON_PUMP,
+                    isError = problem == BolusProblem.CARBS_UNREADABLE,
                     valueColor = Cx.colors.carbs,
                     imeAction = ImeAction.Next,
                     keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }),
@@ -206,7 +206,7 @@ private fun BolusGate.problemWithoutPlan(): BolusProblem = when {
 
 /** The dose. It shows the calculated one until the user types another; emptying the field brings the calculated one back. */
 @Composable
-private fun DoseField(plan: BolusPlan?, typed: String, isWaiting: Boolean, hasProblem: Boolean, onType: (String) -> Unit) {
+private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasProblem: Boolean, onType: (String) -> Unit) {
     val c = Cx.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -283,9 +283,16 @@ private fun DoseField(plan: BolusPlan?, typed: String, isWaiting: Boolean, hasPr
             }
         } else {
             Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isWaiting) "Asking the pump" else "Calculated", style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+                Text(
+                    when {
+                        plan != null -> "Calculated"
+                        connected -> "Asking the pump"
+                        else -> "Needs the pump's numbers"
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = c.textMuted,
+                )
                 Spacer(Modifier.width(7.dp))
-                if (!isWaiting) Icon(Icons.Rounded.Edit, "Tap the number to type your own", tint = c.textMuted, modifier = Modifier.size(15.dp))
+                if (plan != null) Icon(Icons.Rounded.Edit, "Tap the number to type your own", tint = c.textMuted, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -395,7 +402,7 @@ private fun DeliverBar(plan: BolusPlan?, problem: BolusProblem?, snapshot: Bolus
     if (problem != null && !waiting && problem != BolusProblem.PUMP_TOO_OLD && problem != BolusProblem.DELIVERY_ACTIONS_OFF) {
         val quiet = problem == BolusProblem.NOTHING_ENTERED
         Text(
-            problem.words(snapshot, unit),
+            problem.words(snapshot, unit, plan),
             style = MaterialTheme.typography.bodyMedium,
             color = if (quiet) c.textMuted else CxTone.WARNING.strong(),
             textAlign = TextAlign.Center,

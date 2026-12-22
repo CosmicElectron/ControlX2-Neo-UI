@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.pump.BolusManager
 import com.jwoglom.controlx2.pump.ErrorPresentation
+import com.jwoglom.controlx2.pump.clearBolusNotification
 import com.jwoglom.controlx2.shared.bolus.BolusOrder
 import com.jwoglom.controlx2.shared.bolus.BolusPort
 import com.jwoglom.controlx2.shared.bolus.BolusSession
@@ -83,10 +85,16 @@ object PhoneBolus {
         override fun askPermission() = send(SendType.BUST_CACHE, BolusPermissionRequest())
         override fun releasePermission(bolusId: Int) = send(SendType.BUST_CACHE, BolusPermissionReleaseRequest(bolusId))
         override fun request(order: BolusOrder, bolusId: Int) {
-            val requests = order.toRequests(bolusId)
-            Timber.i("bolus request: %s after %s", requests.bolus, requests.entries)
-            if (requests.entries.isNotEmpty()) line?.send(SendType.STANDARD, requests.entries)
-            line?.requestBolus(requests.bolus)
+            val bolus = order.toRequests(bolusId).bolus
+            Timber.i("bolus request: %s", bolus)
+            // The watch holds the connection and takes it from here.
+            if (!isGate) sendEntries(order, bolusId)
+            line?.requestBolus(bolus)
+        }
+        override fun sendEntries(order: BolusOrder, bolusId: Int) {
+            val entries = order.toRequests(bolusId).entries
+            Timber.i("before bolus %d: %s", bolusId, entries)
+            if (entries.isNotEmpty()) line?.send(SendType.STANDARD, entries)
         }
         override fun cancel(bolusId: Int) = send(SendType.BUST_CACHE, CancelBolusRequest(bolusId))
         override fun forgetRequest(bolusId: Int) {
@@ -101,8 +109,16 @@ object PhoneBolus {
             return threshold == 0.0 || units >= threshold
         }
         override val approvalSeconds: Int get() = context?.let(::approvalSeconds) ?: 60
-        override fun isRequestWaiting(): Boolean? =
-            context?.getSharedPreferences("WearX2", Context.MODE_PRIVATE)?.let { !it.getString("initiateBolusRequest", null).isNullOrEmpty() }
+        override fun isRequestWaiting(): Boolean? = isWaiting(session.flow.bolusId)
+
+        // The service of this phone sends a bolus only after BolusNotificationBroadcastReceiver has reported it here.
+        override val isGate: Boolean get() = service != null
+    }
+
+    /** Whether this bolus is the one that is stored and waits. Null when it is not this phone that keeps it. */
+    private fun isWaiting(bolusId: Int?): Boolean? {
+        val context = context ?: return null
+        return if (service == null) null else BolusManager.waitingBolusId(context) == bolusId
     }
 
     val session: BolusSession by lazy {
@@ -204,7 +220,11 @@ object PhoneBolus {
     fun askApproval(request: InitiateBolusRequest, fromWatch: Boolean, autoApproveSeconds: Int) {
         if (approval?.request?.bolusID == request.bolusID) return
         approval = BolusApproval(request, fromWatch, autoApproveSeconds, port.approvalSeconds)
+        tellNotification()
     }
+
+    /** Question and result share one place in the notification, so it has to know when a question comes or goes. */
+    private fun tellNotification() = session.flow.onStage(session.flow.stage)
 
     /** The answer given in the app. It takes the same way as the buttons of the notification, with the same checks. */
     fun answerApproval(yes: Boolean) {
@@ -217,8 +237,11 @@ object PhoneBolus {
 
     /** The question has been settled elsewhere, or has run out. */
     fun isApprovalOver(asked: BolusApproval, now: Instant = Instant.now()): Boolean =
-        asked.secondsLeft(now) <= 0 || port.isRequestWaiting() == false ||
+        asked.secondsLeft(now) <= 0 || isWaiting(asked.request.bolusID) == false ||
             (!asked.fromWatch && session.flow.stage !is BolusStage.Sending)
+
+    /** The question that stands at this moment, on the screen or in the notification. */
+    fun openQuestion(now: Instant = Instant.now()): BolusApproval? = approval?.takeUnless { isApprovalOver(it, now) }
 
     /** Approved and about to be sent. One from the watch is followed from here on. */
     fun approved(request: InitiateBolusRequest) {
@@ -231,6 +254,15 @@ object PhoneBolus {
     fun notSent(bolusId: Int, reason: NotGivenReason = NotGivenReason.NOT_APPROVED) {
         if (approval?.request?.bolusID == bolusId) approval = null
         if (session.flow.bolusId == bolusId) session.flow.rejected(reason)
+        else tellNotification()
+    }
+
+    /** Nobody wants it any more: it was cancelled on the watch, or here. There is nothing left to ask. */
+    fun withdrawn(bolusId: Int) {
+        if (approval?.request?.bolusID != bolusId) return
+        approval = null
+        context?.let(::clearBolusNotification)
+        tellNotification()
     }
 
     /** From the notification. It may be from before the app was restarted, so this bolus need not be known here. */

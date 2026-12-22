@@ -66,6 +66,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusPhase
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.bolus.advice
 import com.jwoglom.controlx2.shared.bolus.order
+import com.jwoglom.controlx2.shared.bolus.trouble
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.bolus.unitsWords
 import com.jwoglom.controlx2.shared.bolus.words
@@ -105,11 +106,7 @@ internal fun BolusQuestion(
     val c = Wx.colors
     val small = isSmallScreen()
     val order = stage.order
-    val refusal = when (val p = stage.permission) {
-        is BolusPermission.Refused -> p.words()
-        BolusPermission.NoAnswer -> "The pump has not answered. Nothing has been sent."
-        else -> null
-    }
+    val refusal = stage.permission.trouble()?.text
     val inPicture = LocalInspectionMode.current
     var ready by remember { mutableStateOf(inPicture) }
     LaunchedEffect(Unit) { delay(NOT_BEFORE_MS); ready = true }
@@ -151,7 +148,7 @@ internal fun BolusQuestion(
                 when (stage.permission) {
                     BolusPermission.Asking -> WxEdgeButton("Asking the pump", {}, bottom, style = WxButtonStyle.QUIET, enabled = false)
                     is BolusPermission.Granted -> WxEdgeButton("Deliver ${unitsText(order.units)} u", { if (ready) onConfirm() }, bottom)
-                    is BolusPermission.Refused, BolusPermission.NoAnswer -> WxEdgeButton("Ask again", onAskAgain, bottom, style = WxButtonStyle.QUIET)
+                    else -> WxEdgeButton("Go back", onAskAgain, bottom, style = WxButtonStyle.QUIET)
                 }
             }
         }

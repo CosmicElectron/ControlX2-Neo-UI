@@ -176,13 +176,15 @@ internal class BolusNotifier(private val context: Context, private val now: () -
     fun refresh() {
         main.removeCallbacks(later)
         val stage = stage
-        if (stage is BolusStage.Sending && stage.isWaitingForApproval) {
+        // A question stands in the same place, about this bolus or about one from the watch. It comes first, and it is not ours to clear.
+        val question = PhoneBolus.openQuestion(now())
+        if (question != null || stage is BolusStage.Sending && stage.isWaitingForApproval) {
             shown = null
+            if (question != null) main.postDelayed(later, question.secondsLeft(now()) * 1000L + 500)
             return
         }
         val notice = bolusNotice(stage, isConnected(), now(), phoneClock(context))
         if (notice == null) {
-            // With the form open there may still be a question from the watch, which is not ours to clear.
             if (shown != null || stage is BolusStage.Finished) clearBolusNotification(context)
         } else if (notice != shown) {
             if (shown?.isUrgent != notice.isUrgent) clearBolusNotification(context)

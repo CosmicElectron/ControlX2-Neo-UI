@@ -25,8 +25,10 @@ import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
+import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionReleaseRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.RemoteCarbEntryRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
@@ -248,6 +250,22 @@ class BolusManagerTest {
     }
 
     @Test
+    fun cancelledOnTheWatchThereIsNothingLeftToAnswer() {
+        // The question stood on, and with approval by itself "Nothing was sent" came half a minute later
+        Prefs(app).setWearBolusAutoApproveTimeoutSeconds(30)
+        fromWatch(2000, 11)
+        shadowOf(app).clearBroadcastIntents()
+        manager.forget(12)
+        assertEquals("another one", "Approve 2.00 units from your watch?", title)
+        manager.forget(11)
+        assertNull(shown)
+        assertNull(PhoneBolus.approval)
+        later(60)
+        assertEquals(0, shadowOf(app).broadcastIntents.size)
+        assertNull(shown)
+    }
+
+    @Test
     fun aTimerOfTheWatchNeverApprovesALaterBolus() {
         Prefs(app).setWearBolusAutoApproveTimeoutSeconds(30)
         fromWatch(2000, 11)
@@ -447,9 +465,100 @@ class BolusManagerTest {
     fun aBolusOfTheWatchIsNotForgottenWithAnOlderOneOfThePage() {
         // Both were in the same place, so the end of the first threw the second away.
         deliveredOnThePage(4.1, 11)
-        later(50)
         fromWatch(2000, 12)
-        later(12)
+        later(3)
+        assertEquals("the page does not go on waiting for an answer that can no longer come", BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
         assertTrue(manager.isStillWanted(request(2000, 12)))
+        assertEquals("Approve 2.00 units from your watch?", title)
+    }
+
+    private val outcome get() = (PhoneBolus.session.flow.stage as? BolusStage.Finished)?.outcome
+
+    @Test
+    fun aSmallBolusThatCouldNotBeSentSaysThatNothingWasSent() {
+        // The notification said "Nothing was sent", the page "Check its screen or history before you give another one"
+        Prefs(app).setBolusConfirmationInsulinThreshold(5.0)
+        deliveredOnThePage(4.1, 11)
+        val yes = shadowOf(app).broadcastIntents.single { it.getStringExtra("action") == "INITIATE" }
+        line.connected = false // the link is lost in the moment of the tap
+        answer(yes)
+        assertTrue(sentToService.isEmpty())
+        assertEquals("Nothing was sent", title)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.OUT_OF_REACH), outcome)
+    }
+
+    @Test
+    fun aSmallBolusGoesOutWithoutAQuestion() {
+        Prefs(app).setBolusConfirmationInsulinThreshold(5.0)
+        deliveredOnThePage(4.1, 11)
+        assertNull(PhoneBolus.approval)
+        answer(shadowOf(app).broadcastIntents.single { it.getStringExtra("action") == "INITIATE" })
+        assertEquals(1, sentToService.size)
+        assertTrue((PhoneBolus.session.flow.stage as BolusStage.Sending).approved)
+    }
+
+    @Test
+    fun aYesThatNoLongerCountsIsExplained() {
+        // The words were cleared again in the same moment, by the end of the bolus they were about
+        deliveredOnThePage(4.1, 11)
+        val yes = intent("Approve")
+        manager.forget(11)
+        answer(yes)
+        assertTrue(sentToService.isEmpty())
+        assertEquals("Nothing was sent", title)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
+    }
+
+    @Test
+    fun carbsAreWrittenDownOnlyWithTheirBolus() {
+        // A bolus that was turned down left its carbs in the pump's log
+        fun carbs() = line.sent.filterIsInstance<RemoteCarbEntryRequest>().map { it.bolusId }
+        fun deliver(id: Int) {
+            val flow = PhoneBolus.session.flow
+            flow.deliver(BolusOrder(BolusParameters(4.1, 45, 0), BolusCalcUnits.fromUser(4.1), null, BolusCalcDataSnapshotResponse(), TimeSinceResetResponse(1000, 1000)))
+            PhoneBolus.fromService(BolusPermissionResponse(0, id, 0))
+            flow.confirm()
+        }
+        deliver(11)
+        tap("Reject")
+        assertEquals(emptyList<Int>(), carbs())
+        assertEquals("the pump is free for a bolus of its own", listOf(11), line.sent.filterIsInstance<BolusPermissionReleaseRequest>().map { it.bolusID })
+        PhoneBolus.session.flow.done()
+
+        deliver(12)
+        assertTrue(carbs().isEmpty())
+        tap("Approve")
+        assertEquals(listOf(12), carbs())
+        assertEquals(1, sentToService.size)
+    }
+
+    @Test
+    fun aResultLeavesTheQuestionOfTheWatchAlone() {
+        deliveredOnThePage(4.1, 11)
+        tap("Approve")
+        taken(11); running(11); nothingRunning()
+        fromWatch(1000, 12)
+        last(11, 4100, BolusStatus.COMPLETE)
+        assertEquals("the question comes first", "Approve 1.00 unit from your watch?", title)
+        PhoneBolus.session.flow.done() // the bar above the tabs does this by itself after ten seconds
+        assertEquals("Approve 1.00 unit from your watch?", title)
+        tap("Reject")
+        assertNull(shown)
+    }
+
+    @Test
+    fun aResultHasNotBeenLostWhenTheQuestionIsOver() {
+        deliveredOnThePage(4.1, 11)
+        tap("Approve")
+        taken(11); running(11); nothingRunning()
+        fromWatch(1000, 12)
+        last(11, 1200, BolusStatus.STOPPED_ALARM)
+        tap("Reject")
+        assertEquals("Stopped at 1.20 units", title)
+
+        fromWatch(1000, 13)
+        assertEquals("Approve 1.00 unit from your watch?", title)
+        later(62)
+        assertEquals("nobody answered", "Stopped at 1.20 units", title)
     }
 }

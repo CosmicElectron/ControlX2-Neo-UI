@@ -83,7 +83,6 @@ fun BolusScreen(
                     unit = glucose.unit,
                     calculated = session.plan(glucose.unit, gate)?.takeIf { plan -> plan.isTyped }?.calculated?.total,
                     onConfirm = session.flow::confirm,
-                    onAskAgain = session.flow::askPermissionAgain,
                     onBack = session.flow::backToEditing,
                 )
             }

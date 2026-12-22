@@ -30,7 +30,8 @@ fun BolusOrder.toRequests(bolusId: Int): BolusRequests {
 
     val at = timeSinceReset.pumpTimeSecondsSinceReset
     val entries = buildList<Message> {
-        if (mgdl > 0 && at > 0) {
+        // One that was entered earlier is in the pump already. Written again it would count as new for another 15 minutes.
+        if (mgdl > 0 && at > 0 && glucose !is BolusGlucose.Earlier) {
             val fromSensor = snapshot.isAutopopAllowed && snapshot.correctionFactor != 0 && mgdl == snapshot.correctionFactor
             add(RemoteBgEntryRequest(mgdl, false, fromSensor, at, bolusId))
         }

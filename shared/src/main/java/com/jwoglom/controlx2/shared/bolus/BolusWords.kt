@@ -29,7 +29,8 @@ fun signedUnits(units: Double): String = when {
     else -> unitsText(0.0)
 }
 
-fun BolusProblem.words(snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUnit): String = when (this) {
+/** @param plan the dose in question. With it, "no insulin" can say why. */
+fun BolusProblem.words(snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUnit, plan: BolusPlan? = null): String = when (this) {
     BolusProblem.PUMP_TOO_OLD -> "The software on this pump does not take a bolus from an app. That needs version 7.6 or later."
     BolusProblem.DELIVERY_ACTIONS_OFF -> "Boluses from this app are switched off. You can switch them on in Settings."
     BolusProblem.NOT_CONNECTED -> "The pump is out of reach, so nothing can be sent."
@@ -41,9 +42,20 @@ fun BolusProblem.words(snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUn
     BolusProblem.PROFILE_INCOMPLETE -> "The profile on the pump has no usable target, correction factor or carb ratio. You can type the dose yourself."
     BolusProblem.CARBS_OFF_ON_PUMP -> "The profile on the pump does not count carbs. You can type the dose yourself."
     BolusProblem.NOTHING_ENTERED -> "Enter carbs, or type a dose."
-    BolusProblem.NOTHING_NEEDED -> "With this glucose and the insulin on board, no insulin is suggested."
+    BolusProblem.NOTHING_NEEDED -> nothingNeeded(plan, snapshot)
     BolusProblem.TOO_SMALL -> "The smallest bolus is $MIN_BOLUS_UNITS units."
     BolusProblem.TOO_LARGE -> "The limit on the pump is ${shortNumber(maxBolusUnits(snapshot))} units. A bolus from here must stay below it."
+}
+
+private fun nothingNeeded(plan: BolusPlan?, snapshot: BolusCalcDataSnapshotResponse?): String {
+    val glucose = plan?.glucose?.mgdl
+    return when {
+        glucose == null || snapshot == null -> "No insulin is suggested."
+        glucose < snapshot.targetBg -> "Your glucose is below target, so no insulin is suggested."
+        plan.correction?.declined == true -> "The correction is left out, so there is nothing to give."
+        snapshot.iob > 0 -> "The insulin on board covers it, so no more is suggested."
+        else -> "Your glucose is on target, so no insulin is suggested."
+    }
 }
 
 /** The same in a few words, for the one line a watch has. [BolusProblem.words] says it in full. */
@@ -68,6 +80,16 @@ fun carbsNote(typed: String): String? {
     val counted = readCarbs(typed).orNull() ?: return null
     return if (typed.trim().replace(',', '.').toDouble() == counted.toDouble()) null else "Counts as $counted g"
 }
+
+/** Why the question cannot be answered with yes. Null as long as it can, or may soon. */
+fun BolusPermission.trouble(): BolusTrouble? = when (this) {
+    BolusPermission.Asking, is BolusPermission.Granted -> null
+    is BolusPermission.Refused -> BolusTrouble("Not possible now", words())
+    BolusPermission.NoAnswer -> BolusTrouble("The pump has not answered", "Nothing has been sent.")
+    BolusPermission.Outdated -> BolusTrouble("This dose no longer holds", "There is more insulin on board now than when it was worked out. Go back for the new dose.")
+}
+
+data class BolusTrouble(val title: String, val text: String)
 
 fun BolusPermission.Refused.words(): String = when (reason) {
     NackReason.PUMP_HAS_PERMISSION -> "A bolus is open on the pump itself. Finish or close it there, then try again."

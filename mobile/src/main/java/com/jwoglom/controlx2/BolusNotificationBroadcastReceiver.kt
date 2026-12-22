@@ -47,8 +47,9 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
         val secret = prefs.getString("initiateBolusSecret", null)
         if (request == null || secret.isNullOrEmpty() || !BolusManager.isStored(context, request)) {
             Timber.w("bolus not sent, it is not the one that is waiting: %s", request)
-            showBolusProblem(context, "Nothing was sent", "This request no longer counts. Start again if you still need the bolus.")
             request?.let { PhoneBolus.notSent(it.bolusID) }
+            // Last, because the end of the bolus clears the notification.
+            showBolusProblem(context, "Nothing was sent", "This request no longer counts. Start again if you still need the bolus.")
             return
         }
         // The question stands in the app and in the notification. The second yes to it must not send the bolus again.
@@ -91,9 +92,10 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
 
     private fun reject(context: Context, bolusId: Int) {
         BolusManager.cancelAutoApproveStatic(context)
+        // First, because after that the notification may have something else to say.
+        clearBolusNotification(context)
         BolusManager.forget(context, bolusId)
         PhoneBolus.notSent(bolusId)
-        clearBolusNotification(context)
         send(context, MessagePaths.TO_CLIENT_BOLUS_REJECTED, "from_phone".toByteArray())
     }
 

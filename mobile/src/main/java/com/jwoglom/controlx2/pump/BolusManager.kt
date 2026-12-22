@@ -105,13 +105,19 @@ class BolusManager(
 
         fun isStored(context: Context, message: Message): Boolean = stored(context)?.cargo?.contentEquals(message.cargo) == true
 
+        /** Which bolus is stored and has not been withdrawn. */
+        fun waitingBolusId(context: Context): Int? = (stored(context) as? InitiateBolusRequest)?.bolusID
+
         fun forget(context: Context, bolusId: Int?) {
-            val waiting = (stored(context) as? InitiateBolusRequest)?.bolusID
+            val waiting = waitingBolusId(context)
             if (bolusId != null && waiting != null && waiting != bolusId) {
                 Timber.i("bolus %d is not forgotten: another one, %d, is waiting", bolusId, waiting)
                 return
             }
+            // With the request go the timer that would approve it by itself and the question about it.
+            cancelAutoApproveStatic(context)
             prefs(context).edit().remove("initiateBolusRequest").remove("initiateBolusTime").remove("initiateBolusApproved").apply()
+            if (waiting != null) PhoneBolus.withdrawn(waiting)
         }
     }
 }

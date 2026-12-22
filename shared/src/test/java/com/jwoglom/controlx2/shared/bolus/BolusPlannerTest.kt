@@ -116,6 +116,18 @@ class BolusPlannerTest {
     }
 
     @Test
+    fun anEntryTheCalculatorDoesNotTakeIsNoFaultOfTheProfile() {
+        // 25 mmol/L from five minutes ago: "The profile on the pump has no usable target", and 0.00 u for 50 g
+        for (mgdl in listOf(450, 401, 39, 20)) {
+            val plan = plan(carbs = "50", snapshot = snapshot(cgm = 0), last = entered(mgdl, ago = Duration.ofMinutes(5)))
+            assertNull("$mgdl", plan.problem)
+            assertNull(plan.glucose)
+            assertEquals(5.0, plan.units, 0.0)
+        }
+        assertTrue(plan(carbs = "50", snapshot = snapshot(cgm = 0), last = entered(400, ago = Duration.ofMinutes(5))).glucose is BolusGlucose.Earlier)
+    }
+
+    @Test
     fun theSensorWinsOverAnEntryAndTypingOverBoth() {
         val last = entered(270, Duration.ofMinutes(5))
         assertEquals(BolusGlucose.Sensor(126), plan(last = last).glucose)

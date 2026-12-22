@@ -98,6 +98,8 @@ class BolusGallery : GalleryTest() {
     @Test fun carbsOff() = page("carbs-off") { session(meal, carbs = false) }
     @Test fun waiting() = page("waiting") { session(meal, answered = false) }
     @Test fun disconnected() = page("disconnected", open.copy(connected = false)) { session(meal, cgm = 182) }
+    @Test fun disconnectedForLong() = page("disconnected-long", open.copy(connected = false)) { session(meal, answered = false) }
+    @Test fun coveredGlucose() = page("covered-glucose") { session(BolusInput(glucose = "10"), iob = 3000) }
     @Test fun switchedOff() = page("switched-off", open.copy(deliveryActions = false)) { session(meal) }
 
     @Test fun largeFont() {
@@ -111,6 +113,13 @@ class BolusGallery : GalleryTest() {
     @Test fun confirm() = page("confirm") { session(meal, cgm = 182, iob = 850) { deliver(); granted() } }
     @Test fun confirmOwnDose() = page("confirm-own-dose") { session(meal.copy(units = "7.5"), cgm = 182, iob = 850) { deliver(); granted() } }
     @Test fun confirmRefused() = page("confirm-refused") { session(meal) { deliver(); onPumpMessage(BolusPermissionResponse(1, 0, 3)) } }
+    @Test fun confirmOutdated() = page("confirm-outdated") {
+        session(meal) { deliver(); granted(); onPumpMessage(BolusCalcDataSnapshotResponse(false, 130, 2000, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true)) }
+    }
+    @Test fun confirmLargeFont() {
+        RuntimeEnvironment.setFontScale(1.6f)
+        page("confirm-large-font") { session(meal, cgm = 182, iob = 850) { deliver(); onPumpMessage(BolusPermissionResponse(1, 0, 3)) } }
+    }
 
     private fun approval(name: String, watch: Boolean, auto: Int) = shoot("bolus-$name") {
         setUpPreviewState(dataStore)

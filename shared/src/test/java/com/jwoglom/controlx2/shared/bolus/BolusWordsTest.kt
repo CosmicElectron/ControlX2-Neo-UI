@@ -19,6 +19,32 @@ class BolusWordsTest {
         planBolus(input, GlucoseUnit.MMOL, BolusAnswers(s, LastBGResponse(0, 0, 0), TimeSinceResetResponse(1, 1)), declined, BolusGate(true, true))!!
 
     @Test
+    fun noInsulinSaysWhy() {
+        fun words(glucose: String, iob: Long = 0, declined: Set<CorrectionKind> = emptySet()): String {
+            val s = snapshot(cgm = 0, iob = iob)
+            val plan = plan(s, BolusInput(glucose = glucose), declined)
+            assertEquals("$glucose: $plan", BolusProblem.NOTHING_NEEDED, plan.problem)
+            return BolusProblem.NOTHING_NEEDED.words(s, GlucoseUnit.MMOL, plan)
+        }
+        assertEquals("Your glucose is below target, so no insulin is suggested.", words("5"))
+        // The same was said in these cases, with a glucose of 10 and of 14
+        assertEquals("The insulin on board covers it, so no more is suggested.", words("10", iob = 3000))
+        assertEquals("The correction is left out, so there is nothing to give.", words("14", declined = setOf(CorrectionKind.MORE)))
+        assertEquals("Your glucose is on target, so no insulin is suggested.", words("6.1"))
+        assertEquals("No insulin is suggested.", BolusProblem.NOTHING_NEEDED.words(null, GlucoseUnit.MMOL))
+    }
+
+    @Test
+    fun aQuestionWithoutAYesSaysWhatIsWrong() {
+        assertNull(BolusPermission.Asking.trouble())
+        assertNull(BolusPermission.Granted(77).trouble())
+        for (p in listOf(BolusPermission.Refused(null), BolusPermission.NoAnswer, BolusPermission.Outdated)) {
+            val trouble = p.trouble()!!
+            assertTrue(trouble.title.isNotBlank() && trouble.text.endsWith("."))
+        }
+    }
+
+    @Test
     fun numbers() {
         assertEquals("4.10", unitsText(4.1))
         assertEquals("4.10 units", unitsWords(4.1))

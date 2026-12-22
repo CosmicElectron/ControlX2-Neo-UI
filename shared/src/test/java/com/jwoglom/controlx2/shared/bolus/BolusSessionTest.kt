@@ -115,7 +115,95 @@ class BolusSessionTest {
         wait(99.0)
         assertTrue(session.fresh)
         wait(1.5)
-        assertEquals(BolusProblem.WAITING_FOR_PUMP, plan()?.problem)
+        assertFalse(session.fresh)
+        assertNull("not even to look at: it could be typed into the pump by hand", plan())
+        assertEquals("what was typed stays", "2", session.input.units)
+        answerAll()
+        assertNull(plan()!!.problem)
+    }
+
+    @Test
+    fun noDoseFromNumbersOfHoursAgo() = test {
+        // Out of reach of the pump it said "7.00 u, Calculated" from the insulin on board of three hours before
+        session.open()
+        runCurrent()
+        answerAll()
+        session.appLeft()
+        wait(3 * 3600.0)
+        session.appBack()
+        session.type { it.copy(carbs = "50") }
+        assertNull(session.plan(GlucoseUnit.MMOL, gate.copy(connected = false)))
+    }
+
+    @Test
+    fun aRefusedDoseIsWorkedOutAgain() = test {
+        // "Finish or close it there, then try again", and trying again sent the dose from before the bolus on the pump
+        session.open()
+        runCurrent()
+        answerAll()
+        session.type { it.copy(carbs = "50", glucose = "10") }
+        val before = plan()!!
+        session.deliver(before)
+        session.onPumpMessage(BolusPermissionResponse(1, 0, 3))
+        wait(30.0)
+        session.flow.backToEditing()
+        assertFalse(session.fresh)
+        session.deliver(plan())
+        assertEquals("not from the numbers of before", BolusStage.Editing, session.flow.stage)
+        answerAll(iob = 2000)
+        val after = plan()!!
+        assertTrue("${after.units} instead of ${before.units}", after.units < before.units)
+        session.deliver(after)
+        assertEquals(after.units, session.flow.stage.order()!!.units, 0.0)
+    }
+
+    @Test
+    fun insulinGivenJustBeforeTheTapIsNoticed() = test {
+        session.open()
+        runCurrent()
+        answerAll()
+        session.type { it.copy(carbs = "50") }
+        wait(40.0)
+        asked.clear()
+        session.deliver(plan())
+        assertEquals("the pump is asked once more", listOf(true), asked)
+        answerAll(iob = 100)
+        assertEquals("a tenth of a unit is what the basal adds", BolusPermission.Asking, (session.flow.stage as BolusStage.Confirming).permission)
+        answerAll(iob = 2000)
+        assertEquals(BolusPermission.Outdated, (session.flow.stage as BolusStage.Confirming).permission)
+        session.flow.backToEditing()
+        assertFalse(session.fresh)
+    }
+
+    @Test
+    fun afterABolusTheFormStartsFromNewNumbers() = test {
+        session.open()
+        runCurrent()
+        answerAll()
+        session.type { it.copy(units = "2") }
+        session.deliver(plan())
+        session.onPumpMessage(BolusPermissionResponse(0, 77, 0))
+        session.flow.confirm()
+        session.flow.rejected()
+        session.flow.done()
+        assertFalse(session.fresh)
+    }
+
+    @Test
+    fun thePumpsClockDecidesHowOldAnEarlierGlucoseIs() = test {
+        // The pump's clock is an hour behind the phone's: ten minutes old, and it looked like seventy
+        session.open()
+        runCurrent()
+        val clock = 600_000_000L
+        session.onPumpMessage(snapshot(cgm = 0))
+        session.onPumpMessage(LastBGResponse(clock - 600, 180, 0))
+        session.onPumpMessage(TimeSinceResetResponse(clock, 1000))
+        session.type { it.copy(carbs = "20") }
+        val glucose = plan()!!.glucose as BolusGlucose.Earlier
+        assertEquals(600L, java.time.Duration.between(glucose.at, Instant.parse("2026-12-22T04:00:00Z")).seconds)
+
+        session.onPumpMessage(LastBGResponse(clock - 1200, 180, 0))
+        assertNull("twenty minutes are too many", plan()!!.glucose)
     }
 
     @Test
