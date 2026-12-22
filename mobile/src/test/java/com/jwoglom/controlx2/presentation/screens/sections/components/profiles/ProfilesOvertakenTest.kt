@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,11 +37,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Review: each of these fails and shows a defect. */
+/** What the profile pages do when the pump moves on under them: a question that names something is locked, a late reading counts. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h923dp-420dpi")
-class ReviewProfilesTest {
+class ProfilesOvertakenTest {
     @get:Rule
     val rule = createComposeRule()
 
@@ -48,12 +49,13 @@ class ReviewProfilesTest {
 
     private lateinit var thePump: FakeProfilePump
 
-    private fun page(pump: FakeProfilePump = FakeProfilePump(), deliveryActions: Boolean = true) {
+    private fun page(pump: FakeProfilePump = FakeProfilePump(), deliveryActions: Boolean = true, mobi: Boolean = false) {
         thePump = pump
         val prefs = Prefs(ApplicationProvider.getApplicationContext())
         prefs.setServiceEnabled(true)
         prefs.setInsulinDeliveryActions(deliveryActions)
         setUpPreviewState(dataStore)
+        if (mobi) dataStore.setupDeviceName.value = "Tandem Mobi ***123"
         dataStore.glucoseUnitPreference.value = GlucoseUnit.MMOL
         dataStore.idpManager.value = IDPManager()
         CxNotices.current = null
@@ -148,5 +150,42 @@ class ReviewProfilesTest {
         assertEquals("the app knows that index 1 starts at 3:00 am now", 3 * 60, dataStore.idpManager.value!!.toProfiles()!![0].segments[1].start)
         confirm("Change segment")
         assertEquals("sent: " + changes().map { "index ${it.segmentIndex}, basal ${it.profileBasalRate}, mask ${it.statusId}" }, 0, changes().size)
+    }
+
+    /** A new segment names the profile and all its segments: a start time that was free may not be any more. */
+    @Test
+    fun aQuestionForANewSegmentIsLockedWhenTheSegmentsChange() {
+        val pump = FakeProfilePump()
+        page(pump)
+        tap("Weekday")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Add a time segment"))
+        tap("Add a time segment")
+        tap("Starts at")
+        tap("Set to 8:00 pm")
+        type("Carb ratio", "10")
+        type("Target", "6")
+        type("Correction", "3")
+        tap("Check and add")
+        assertTrue("the question is open", rule.onAllNodesWithText("Add segment").fetchSemanticsNodes().isNotEmpty())
+        pump.answer(FakeProfilePump.weekday.addSegment(SegmentValues(3 * 60, 400, 12_000, 110, 54)))
+        reconnect()
+        rule.onNodeWithText("This profile has changed on the pump").assertExists()
+        confirm("Add segment")
+        assertEquals("sent: " + changes(), 0, changes().size)
+    }
+
+    /** Another profile became active on the pump while "Make active" was open. */
+    @Test
+    fun aQuestionAboutAProfileIsLockedWhenTheProfileChanges() {
+        val pump = FakeProfilePump()
+        page(pump, mobi = true)
+        tap("Weekend")
+        tap("Make active")
+        rule.onNodeWithText("Make Weekend active?").assertExists()
+        pump.activate(1)
+        reconnect()
+        rule.onNodeWithText("Out of date").assertExists()
+        confirm("Make active")
+        assertEquals("nothing was sent", emptyList<Message>(), sent.map { it.second }.filter { it.props().signed })
     }
 }
