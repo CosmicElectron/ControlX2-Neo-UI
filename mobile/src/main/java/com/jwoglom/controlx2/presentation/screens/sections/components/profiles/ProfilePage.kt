@@ -48,6 +48,9 @@ import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 
+/** What is known about the last change after the pump said yes to it. */
+internal enum class Aftermath { NONE, CHECKING, MISSING }
+
 private enum class Question { ACTIVATE, DELETE }
 
 /** One profile: the shape of its day, its time segments, and what holds for every bolus. */
@@ -59,8 +62,9 @@ internal fun ProfilePage(
     possible: ChangesPossible,
     mobi: Boolean,
     change: PumpChange,
-    /** The pump said yes to a change that then was not there when the profile was read back. */
-    changeMissing: Boolean,
+    aftermath: Aftermath,
+    /** Set when the pump did not answer the last reading: when the values on this page were read. */
+    unansweredSince: String?,
     innerPadding: PaddingValues,
     onRefresh: () -> Unit,
     onEdit: (Int) -> Unit,
@@ -74,12 +78,19 @@ internal fun ProfilePage(
     var question by remember { mutableStateOf<Question?>(null) }
 
     CxPage(profile.name, onBack = onBack, innerPadding = innerPadding, refreshing = refreshing, onRefresh = onRefresh) {
-        if (changeMissing) item {
-            CxBanner(
-                "The change is not there", tone = CxTone.DANGER,
-                text = "The pump said yes, but the profile it sent back does not show the change. Look at the profile on the pump.",
-            )
+        when (aftermath) {
+            Aftermath.NONE -> {}
+            Aftermath.CHECKING -> item {
+                CxBanner("The pump said yes", text = "The profile is read back to make sure the change is in it. Until then you see the old values.")
+            }
+            Aftermath.MISSING -> item {
+                CxBanner(
+                    "The change is not there", tone = CxTone.DANGER,
+                    text = "The pump said yes, but the profile it sent back does not show the change. Look at the profile on the pump.",
+                )
+            }
         }
+        if (unansweredSince != null) item { NoAnswer(unansweredSince, onRefresh) }
         item { DayCard(profile, now, is24h) }
         if (possible == ChangesPossible.DELIVERY_ACTIONS_OFF || possible == ChangesPossible.NOT_CONNECTED) {
             item { ChangesBlockedBanner(possible) }

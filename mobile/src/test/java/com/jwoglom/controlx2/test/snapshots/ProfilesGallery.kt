@@ -187,7 +187,21 @@ class ProfilesGallery : GalleryTest() {
         runOnUiThread { dataStore.idpManager.value = FakeProfilePump(weekday.copy(segments = weekday.segments.map { it.copy(basal = 600) })).manager() }
         wait(500)
     }
-    @Test fun editNotThere() = profiles("edit-not-there") {
+    @Test fun editNotThere() = profiles("edit-not-there", pump = { FakeProfilePump(*x2).apply { keepsChanges = false } }) {
+        openSegment()
+        type("Basal", "1.1")
+        tap("Check the change")
+        onAllNodesWithTextLast("Change segment")
+        wait(2_000)
+    }
+    @Test fun editChecking() = profiles("edit-checking") {
+        openSegment()
+        type("Basal", "1.1")
+        tap("Check the change")
+        onAllNodesWithTextLast("Change segment")
+        wait(100)
+    }
+    @Test fun editDone() = profiles("edit-done") {
         openSegment()
         type("Basal", "1.1")
         tap("Check the change")

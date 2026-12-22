@@ -131,8 +131,23 @@ class ProfilesFlowTest {
         assertEquals(1, request.segmentIndex)
         assertEquals("only the basal rate is named", 1, request.statusId)
         assertEquals(FakeProfilePump.weekday.segments[1].copy(basal = 1100), request.values())
-        // This made-up pump says yes and keeps the old rate. The page notices.
+        assertEquals("Segment changed", CxNotices.current?.text)
+        rule.onNodeWithContentDescription("5:00 am to 10:30 am, Basal 1.10", substring = true).assertExists()
+    }
+
+    @Test
+    fun aYesWithoutTheChangeIsNoSuccess() {
+        page(FakeProfilePump().apply { keepsChanges = false })
+        openSegment("5:00 am to 10:30 am")
+        type("Basal", "1.1")
+        tap("Check the change")
+        confirm("Change segment")
+        pass(100)
+        rule.onNodeWithText("The pump said yes").assertExists()
+        assertEquals(null, CxNotices.current)
+        pass()
         rule.onNodeWithText("The change is not there").assertExists()
+        assertEquals(null, CxNotices.current)
     }
 
     @Test

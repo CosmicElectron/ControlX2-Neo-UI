@@ -19,6 +19,15 @@ class FakeProfilePump(vararg profiles: PumpProfile = arrayOf(weekday, weekend)) 
     /** What the pump says to a change: 0 is yes. Null says nothing at all. */
     var changeStatus: Int? = 0
 
+    /** False for a pump that says yes and does nothing. */
+    var keepsChanges = true
+
+    private fun PumpProfile.after(m: SetIDPSegmentRequest): PumpProfile {
+        val changed = if (m.operation == SetIDPSegmentRequest.IDPSegmentOperation.CREATE_SEGMENT) segments + m.values()
+        else segments.mapIndexed { i, s -> if (i == m.segmentIndex) m.values() else s }
+        return copy(segments = changed.sortedBy { it.start })
+    }
+
     fun activate(id: Int) {
         slots = slots.sortedBy { it.id != id }
     }
@@ -37,7 +46,10 @@ class FakeProfilePump(vararg profiles: PumpProfile = arrayOf(weekday, weekend)) 
                 IDPSegmentResponse(message.cargo[0].toInt(), index, it.start, it.basal, it.carbRatio, it.target, it.correction, 15)
             }
         }
-        is SetIDPSegmentRequest -> changeStatus?.let { SetIDPSegmentResponse(byteArrayOf(it.toByte(), 2)) }
+        is SetIDPSegmentRequest -> changeStatus?.let { status ->
+            if (status == 0 && keepsChanges) slots = slots.map { if (it.id == message.idpId) it.after(message) else it }
+            SetIDPSegmentResponse(byteArrayOf(status.toByte(), 2))
+        }
         else -> null
     }
 

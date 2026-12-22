@@ -19,9 +19,11 @@ import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
+import com.jwoglom.controlx2.presentation.design.CxNotices
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.screens.CxPreview
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.Aftermath
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ChangesPossible
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.NewProfilePage
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilePage
@@ -31,6 +33,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.P
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.SegmentEditorPage
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.SegmentValues
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.idpManagerAfter
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.is24h
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.readAtText
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -54,7 +58,7 @@ private sealed interface Place {
 }
 
 /** A change the pump said yes to, which has to be there when the profile is read back. */
-private data class Expected(val profileId: Int, val segment: SegmentValues)
+private data class Expected(val profileId: Int, val segment: SegmentValues, val doneText: String)
 
 /**
  * The insulin profiles: a list, one profile, and the forms that change it.
@@ -117,7 +121,7 @@ fun ProfileActions(
         val e = expected ?: return@LaunchedEffect
         expected = null
         val there = reader.profiles?.firstOrNull { it.id == e.profileId }?.segments?.contains(e.segment) == true
-        missing = e.takeIf { !there }
+        if (there) CxNotices.show(e.doneText) else missing = e
     }
 
     val possible = when {
@@ -153,7 +157,7 @@ fun ProfileActions(
         here is Place.Segment && profile != null -> SegmentEditorPage(
             profile, here.index, unit, possible, mobi, change, innerPadding,
             onAccepted = { segment ->
-                expected = Expected(profile.id, segment)
+                expected = Expected(profile.id, segment, if (here.index == null) "Segment added" else "Segment changed")
                 missing = null
                 place = Place.Profile(profile.id)
             },
@@ -162,7 +166,12 @@ fun ProfileActions(
 
         here is Place.Profile && profile != null -> ProfilePage(
             profile, unit, refreshing, possible, mobi, change,
-            changeMissing = missing?.profileId == profile.id,
+            aftermath = when (profile.id) {
+                expected?.profileId -> Aftermath.CHECKING
+                missing?.profileId -> Aftermath.MISSING
+                else -> Aftermath.NONE
+            },
+            unansweredSince = if (reader.phase == Phase.NO_ANSWER) readAtText(reader.readAt, is24h()) ?: "earlier" else null,
             innerPadding = innerPadding,
             onRefresh = { reader.read(SendType.BUST_CACHE) },
             onEdit = { place = Place.Segment(profile.id, it) },

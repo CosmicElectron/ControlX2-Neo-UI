@@ -152,7 +152,7 @@ internal fun Note(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NoAnswer(old: String?, onRetry: () -> Unit) {
+internal fun NoAnswer(old: String?, onRetry: () -> Unit) {
     CxBanner(
         "The pump did not send its profiles", tone = CxTone.WARNING,
         text = if (old == null) "It is connected but did not answer. This can happen when the pump is busy." else "What you see here was read $old.",

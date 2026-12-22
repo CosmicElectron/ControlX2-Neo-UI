@@ -144,7 +144,7 @@ internal fun SegmentEditorPage(
         } else {
             item { ValueFields(draft, unit, showMissing = tried, enabled = possible != ChangesPossible.DELIVERY_ACTIONS_OFF) { value, text -> edited = edited.type(value, text) } }
             if (!mobi) item {
-                Note("It is not certain that a t:slim X2 takes this from a phone. You will see its answer, and nothing counts as changed before that.")
+                Note("It is not certain that a t:slim X2 takes this from a phone. Nothing counts as changed before it says yes.")
             }
         }
     }
@@ -164,7 +164,7 @@ internal fun SegmentEditorPage(
             title = if (index == null) "Add a segment at $from?" else "Change the $from segment?",
             text = "${profile.name}, " + if (profile.isActive) "the profile the pump is using now." else "not the active profile.",
             confirmText = if (index == null) "Add segment" else "Change segment",
-            doneText = if (index == null) "Segment added" else "Segment changed",
+            // No "it worked" yet: that comes when the pump has sent the profile back with the change in it.
             // Adding twice could leave two of them. Changing twice comes to the same thing.
             mayRepeat = index != null,
             onConfirm = { change.send(r.request, onDone = { accepted = sends }) },
