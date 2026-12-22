@@ -1,262 +1,245 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3Api::class,
-    ExperimentalMaterialApi::class
-)
-
 package com.jwoglom.controlx2.presentation.screens.sections
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
-import androidx.compose.material.pullrefresh.pullRefresh
-import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.Divider
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import androidx.lifecycle.Observer
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
-import com.jwoglom.controlx2.presentation.components.HeaderLine
-import com.jwoglom.controlx2.presentation.components.Line
-import com.jwoglom.controlx2.presentation.components.LoadSpinner
-import com.jwoglom.controlx2.presentation.screens.sections.components.NotificationItem
+import com.jwoglom.controlx2.presentation.design.CxBanner
+import com.jwoglom.controlx2.presentation.design.CxChangeDialog
+import com.jwoglom.controlx2.presentation.design.CxLoading
+import com.jwoglom.controlx2.presentation.design.CxRefreshBox
+import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.isMobi
+import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
+import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
+import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
-import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
-import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.AlertCard
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.AlertEntry
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.AlertsFootnote
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.AlertsMode
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.AlertsUnknown
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.CLEAR_ON_PUMP
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.NoAlerts
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.alertEntries
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.alertsByKind
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.alertsKnowledge
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.alertsMode
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.canClearFromPhone
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.clearRequests
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.mayCallItEmpty
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.missingWords
+import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.controlx2.shared.util.determinePumpModel
-import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.PumpState
+import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
-import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ReminderStatusRequest
 import kotlinx.coroutines.delay
-import timber.log.Timber
+import java.time.Duration
+import java.time.Instant
 
+/**
+ * The Alerts tab: what the pump reports now, most serious first. The frame draws the title.
+ *
+ * "No alerts" is said only after the pump has answered every question in this visit. Before that the page says it is
+ * asking, and when the pump is out of reach it says so and keeps the last list, marked as old.
+ */
 @Composable
 fun Notifications(
     innerPadding: PaddingValues = PaddingValues(),
     navController: NavHostController? = null,
     sendMessage: (String, ByteArray) -> Unit,
     sendPumpCommands: (SendType, List<Message>) -> Unit,
-    historyLogViewModel: HistoryLogViewModel? = null
+    historyLogViewModel: HistoryLogViewModel? = null,
+    /** For pictures: act as if the pump has been silent for a while. */
+    waitedLongPreview: Boolean = false,
 ) {
-    val coroutineScope = rememberCoroutineScope()
-
-    val context = LocalContext.current
     val ds = LocalDataStore.current
-    val deviceName = ds.setupDeviceName.observeAsState()
+    val bundle by ds.notificationBundle.observeAsState()
+    val connected by ds.pumpConnected.observeAsState()
+    val mobi = isMobi()
+    val picture = LocalInspectionMode.current
+    val isConnected = connected == true
 
-    val refreshScope = rememberCoroutineScope()
-    var refreshing by remember { mutableStateOf(true) }
+    val refresh = rememberPumpRefresh(notificationsFields, sendPumpCommands) { notificationsCommands() }
 
-    fun fetchDataStoreFields(type: SendType) {
-        sendPumpCommands(type, notificationsCommands)
-    }
-
-    fun waitForLoaded() = refreshScope.launch {
-        if (!Prefs(context).serviceEnabled()) return@launch
-        var sinceLastFetchTime = 0
-        while (true) {
-            val nullFields = notificationsFields.filter { field -> field.value == null }.toSet()
-            if (nullFields.isEmpty()) {
-                break
-            }
-
-            Timber.i("Notifications loading: remaining ${nullFields.size}: ${notificationsFields.map { it.value }}")
-            if (sinceLastFetchTime >= 2500) {
-                Timber.i("Notifications loading re-fetching with cache")
-                fetchDataStoreFields(SendType.CACHED)
-                sinceLastFetchTime = 0
-            }
-
-            delay(250)
-            sinceLastFetchTime += 250
+    // Time does not pass in a picture, so a picture counts every answer as given in this visit.
+    val openedAt = remember { if (picture) Instant.EPOCH else Instant.now() }
+    val knowledge = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), openedAt)
+    // In a picture the wait is not lived through: some answers in and some missing means it was long.
+    var waited by remember { mutableStateOf(if (waitedLongPreview || (picture && knowledge.heardAnything)) Duration.ofSeconds(30) else Duration.ZERO) }
+    LaunchedEffect(knowledge.complete, isConnected) {
+        if (picture) return@LaunchedEffect
+        waited = Duration.ZERO
+        while (!knowledge.complete && isConnected) {
+            delay(1000)
+            waited = waited.plusSeconds(1)
         }
-        Timber.i("Notifications loading done: ${notificationsFields.map { it.value }}")
-        refreshing = false
     }
+    val mode = alertsMode(isConnected, knowledge, waited)
 
-    fun refresh() = refreshScope.launch {
-        if (!Prefs(context).serviceEnabled()) return@launch
-        Timber.i("reloading Notifications with force")
-        refreshing = true
+    val entries = remember(bundle) { alertEntries(bundle?.get().orEmpty()) }
+    intervalOf(30)
+    val now = Instant.now()
 
-        notificationsFields.forEach { field -> field.value = null }
-        fetchDataStoreFields(SendType.BUST_CACHE)
-    }
+    val change = rememberPumpChange(sendPumpCommands)
+    var clearing by remember { mutableStateOf<Pair<AlertEntry, List<Message>>?>(null) }
 
-    val state = rememberPullRefreshState(refreshing, ::refresh)
-
-    LifecycleStateObserver(lifecycleOwner = LocalLifecycleOwner.current, onStop = {
-        refreshScope.cancel()
-    }) {
-        Timber.i("reloading Notifications from onStart lifecyclestate")
-        fetchDataStoreFields(SendType.STANDARD)
-    }
-
-    LaunchedEffect(intervalOf(60)) {
-        Timber.i("reloading Notifications from interval")
-        fetchDataStoreFields(SendType.STANDARD)
-    }
-
-    LaunchedEffect(refreshing) {
-        waitForLoaded()
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullRefresh(state)
+    CxRefreshBox(
+        refreshing = refresh.refreshing && isConnected,
+        onRefresh = { refresh.refresh() },
+        topInset = innerPadding.calculateTopPadding(),
     ) {
-        PullRefreshIndicator(
-            refreshing, state,
-            Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(10f)
-        )
-
-        val notifications = remember { mutableStateListOf<Any>()}
-        ds.notificationBundle.observe(LocalLifecycleOwner.current, Observer {
-            ds.notificationBundle.value?.let {
-                notifications.clear()
-                notifications.addAll(it.get().toTypedArray())
-            }
-        })
-
         LazyColumn(
-            contentPadding = innerPadding,
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 0.dp),
-            content = {
-                item {
-                    HeaderLine("Notifications")
-                    Divider()
+            contentPadding = PaddingValues(
+                start = CxSpace.Screen,
+                end = CxSpace.Screen,
+                top = 4.dp,
+                bottom = innerPadding.calculateBottomPadding() + 20.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(CxSpace.Cards),
+            // The list starts under the title line, so what scrolls up is cut off there and never runs through the title.
+            modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding()),
+        ) {
+            val lastRead = knowledge.oldestAnswer?.let { ReadingAge.words(it, now) }
 
-                    val model = determinePumpModel(deviceName.value ?: "")
-                    if (model == KnownDeviceModel.TSLIM_X2) {
-                        Line("Notifications cannot be dismissed on this device model (${model}).")
-                        Line("")
-                    }
+            when (mode) {
+                AlertsMode.OFFLINE -> item("offline") {
+                    CxBanner(
+                        title = "Alerts cannot be read now",
+                        text = if (lastRead != null) "The app is not connected to the pump. What is below was last read $lastRead and may have changed."
+                        else "The app is not connected to the pump, and nothing has been read from it yet.",
+                        tone = CxTone.WARNING,
+                    )
                 }
+                AlertsMode.SLOW -> item("slow") {
+                    CxBanner(
+                        title = "The pump has not answered everything",
+                        text = "Still waiting for: ${missingWords(knowledge.missing)}. What is listed may be incomplete. Pull down to ask again.",
+                        tone = CxTone.WARNING,
+                    )
+                }
+                AlertsMode.ASKING -> if (entries.isEmpty()) item("asking") {
+                    Box(Modifier.fillMaxWidth().fillParentMaxHeight(0.6f), contentAlignment = Alignment.Center) { CxLoading("Asking the pump") }
+                } else item("asking") { CxLoading("Asking the pump", Modifier.padding(vertical = 4.dp)) }
+                AlertsMode.LIVE -> {}
+            }
 
-                Timber.i("Notifications fetched: ${notifications}")
-                if (refreshing) {
-                    item {
-                        LoadSpinner("Loading notifications...")
-                    }
-                } else if (notifications.isEmpty()) {
-                    item {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
-                            Spacer(Modifier.height(64.dp))
-                            Line("No notifications", style = TextStyle(textAlign = TextAlign.Center))
-                        }
-                    }
-                }
-                notifications.forEach {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .wrapContentSize(Alignment.TopStart)
-                        ) {
-                            NotificationItem(it, sendPumpCommands=sendPumpCommands, ::refresh)
-                        }
+            if (mayCallItEmpty(mode, entries)) {
+                item("none") { NoAlerts(lastRead?.let { "Checked $it" }, Modifier.fillParentMaxHeight(0.75f)) }
+            } else if (entries.isEmpty() && mode == AlertsMode.OFFLINE) {
+                item("none-old") {
+                    if (knowledge.complete || knowledge.heardAnything) {
+                        AlertsUnknown("No alerts when last read", "The app cannot reach the pump now, so this may have changed.", Modifier.fillParentMaxHeight(0.6f))
+                    } else {
+                        AlertsUnknown("Nothing to show", "Alerts appear here once the pump is connected.", Modifier.fillParentMaxHeight(0.6f))
                     }
                 }
             }
+
+            alertsByKind(entries).forEach { (kind, group) ->
+                item("title-${kind.name}") { CxSectionTitle(kind.heading) }
+                items(group, key = { "${it.kind.name}-${it.title}" }) { entry ->
+                    AlertCard(
+                        entry,
+                        old = mode == AlertsMode.OFFLINE,
+                        onClear = if (canClearFromPhone(mobi, entry) && mode != AlertsMode.OFFLINE) {
+                            {
+                                // What the dialog shows is what is sent: worked out once, here.
+                                clearRequests(entry)?.let { clearing = entry to it }
+                            }
+                        } else null,
+                    )
+                }
+            }
+
+            if (entries.isNotEmpty()) {
+                item("footnote") {
+                    AlertsFootnote(
+                        listOfNotNull(
+                            if (!mobi) CLEAR_ON_PUMP else null,
+                            if (mode == AlertsMode.LIVE && lastRead != null) "Checked $lastRead" else null,
+                        ).joinToString("\n"),
+                    )
+                }
+            }
+        }
+    }
+
+    clearing?.let { (entry, requests) ->
+        CxChangeDialog(
+            change,
+            title = "Clear ${entry.title.lowercaseFirstLetter()}?",
+            text = "The pump is asked to clear it. It leaves this list only when the pump no longer reports it.",
+            confirmText = "Clear on pump",
+            doneText = "The pump accepted. Checking the list.",
+            onConfirm = { change.send(requests, thenRead = notificationsCommands()) },
+            onClose = { clearing = null },
         )
     }
 }
 
-fun notificationsApiVersion(): ApiVersion {
-    var apiVersion = PumpState.getPumpAPIVersion()
-    if (apiVersion == null) {
-        apiVersion = KnownApiVersion.API_V2_5.get()
-    }
-    return apiVersion
+/** "Occlusion" to "occlusion" for a sentence, but "CGM error" stays as it is. */
+private fun String.lowercaseFirstLetter(): String =
+    if (length > 1 && this[1].isUpperCase()) this else replaceFirstChar { it.lowercase() }
+
+fun notificationsApiVersion(): ApiVersion = PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()
+
+/**
+ * What the Alerts page asks. As before, plus the reminders. A request this pump's software does not know is left out,
+ * and asked again each time because the software version is known only once the pump has answered.
+ */
+fun notificationsCommands(): List<Message> {
+    val api = notificationsApiVersion()
+    return listOf(
+        HomeScreenMirrorRequest(),
+        *NotificationBundle.allRequests().toTypedArray(),
+        ReminderStatusRequest(),
+    ).filter { msg -> !msg.props().minApi.get().greaterThan(api) }
 }
 
-val notificationsCommands = listOf(
-    HomeScreenMirrorRequest(),
-    *NotificationBundle.allRequests().toTypedArray()
-).filter { msg ->
-    !msg.props().minApi.get().greaterThan(notificationsApiVersion())
-}
-
+/** Written whenever the pump answers, so the page counts as loaded once the first answer arrived. */
 val notificationsFields = listOf(
     dataStore.notificationBundle
 )
 
 @Preview(showBackground = true)
 @Composable
-internal fun NotificationsDefaultPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            Notifications(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-            )
-        }
-    }
+internal fun NotificationsDefaultPreview() = CxPreview {
+    setUpPreviewState(LocalDataStore.current)
+    Notifications(sendMessage = { _, _ -> }, sendPumpCommands = { _, _ -> })
 }
 
 @Preview(showBackground = true)
 @Composable
-internal fun NotificationsDefaultPreview_WithNotifications() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            LocalDataStore.current.cgmSetupG6TxId.value = "ABC123"
-            LocalDataStore.current.cgmSetupG6SensorCode.value = "1234"
-            Notifications(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-            )
-        }
-    }
+internal fun NotificationsDefaultPreview_WithNotifications() = CxPreview {
+    setUpPreviewState(LocalDataStore.current)
+    Notifications(sendMessage = { _, _ -> }, sendPumpCommands = { _, _ -> })
 }
