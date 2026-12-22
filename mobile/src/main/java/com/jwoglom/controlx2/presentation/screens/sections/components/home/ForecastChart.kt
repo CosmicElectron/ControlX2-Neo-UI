@@ -115,7 +115,7 @@ fun ForecastChart(
     val marks = remember(data, zone, is24h) { timeMarks(data.start, data.stop, days, zone, is24h) }
 
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = summary }) {
-        val axis = measurer.measure("Mg", label).size.height + 6.dp.toPx()
+        val axis = measurer.measure("Mg", label).size.height + 9.dp.toPx()
         val plotTop = measurer.measure("Mg", label).size.height + 8.dp.toPx()
         val plotBottom = size.height - axis
         val left = 2.dp.toPx()
@@ -134,7 +134,7 @@ fun ForecastChart(
             val text = measurer.measure(m.text, label.copy(color = c.textMuted), maxLines = 1)
             val tx = x(m.at) - text.size.width / 2
             if (tx >= left && tx + text.size.width <= size.width && tx > lastEnd + 6.dp.toPx()) {
-                drawText(text, topLeft = Offset(tx, plotBottom + 5.dp.toPx()))
+                drawText(text, topLeft = Offset(tx, plotBottom + 8.dp.toPx()))
                 lastEnd = tx + text.size.width
             }
         }

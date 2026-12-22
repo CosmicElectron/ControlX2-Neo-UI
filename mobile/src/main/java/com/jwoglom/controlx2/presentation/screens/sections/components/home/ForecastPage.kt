@@ -150,12 +150,16 @@ private fun CardHead(icon: ImageVector, tone: CxTone, title: String, level: Stri
     }
 }
 
-/** The answer, how far away it is, and what else is likely. */
+/** Keeps a number and its unit on one line. */
+internal fun glued(text: String): String = text.replace(Regex("""(\d\+?) (?=(am|pm|u|h|hours?|days?|units)\b|%)"""), "$1\u00A0")
+
+/** The answer, how far away it is, and what else is likely. [name] says what the answer is about. */
 @Composable
-private fun Answer(title: String, urgency: Urgency, vararg lines: String?) {
+private fun Answer(name: String?, title: String, urgency: Urgency, vararg lines: String?) {
     Spacer(Modifier.height(16.dp))
+    if (name != null) Text(name, style = MaterialTheme.typography.labelMedium, color = Cx.colors.textMuted)
     Text(
-        title,
+        glued(title),
         style = MaterialTheme.typography.headlineMedium,
         color = when (urgency) {
             Urgency.NONE -> Cx.colors.text
@@ -164,13 +168,13 @@ private fun Answer(title: String, urgency: Urgency, vararg lines: String?) {
     )
     lines.filterNotNull().forEachIndexed { i, line ->
         Spacer(Modifier.height(if (i == 0) 4.dp else 2.dp))
-        Text(line, style = MaterialTheme.typography.bodyMedium, color = if (i == 0) Cx.colors.text else Cx.colors.textSecondary)
+        Text(glued(line), style = MaterialTheme.typography.bodyMedium, color = if (i == 0) Cx.colors.text else Cx.colors.textSecondary)
     }
 }
 
 @Composable
 private fun Quiet(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted, modifier = modifier)
+    Text(glued(text), style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted, modifier = modifier)
 }
 
 private enum class Sample { LINE, BAND, DASHES }
@@ -207,34 +211,33 @@ private fun InsulinCard(f: InsulinForecast, connected: Boolean, words: ForecastW
     val c = Cx.colors
     val level = f.now.units?.let { if (f.now.atLeast) "$it+ u" else "$it u" }
     val atLeast = f.now.atLeast
-    CardHead(Icons.Rounded.WaterDrop, CxTone.ACCENT, "Insulin", level)
+    CardHead(Icons.Rounded.WaterDrop, reservoirText(f.now.units, atLeast).tone, "Insulin", level)
 
     val smart = f.smart
     if (smart != null) {
         Answer(
-            words.headline(smart, f.range, atLeast), words.insulinUrgency(f),
+            "Runs out".takeIf { smart.end != null && smart.end!! > now }, words.headline(smart, f.range, atLeast), words.insulinUrgency(f),
             words.inHowLong(smart, atLeast),
             if (atLeast) "The pump only knows that at least ${f.now.units} units are left. It knows better once 10 units have been given."
             else words.range(f.range),
         )
         OldLevel(f.now.at, now, connected)
-    } else insulinNoAnswer(f, words, now)?.let { Answer(it.title, if (f.why == NoEstimate.EMPTY) Urgency.TONIGHT else Urgency.NONE, it.text) }
+    } else insulinNoAnswer(f, words, now)?.let { Answer(null, it.title, if (f.why == NoEstimate.EMPTY) Urgency.TONIGHT else Urgency.NONE, it.text) }
 
-    insulinChart(f)?.let { chart ->
+    // How wide the likely part is says nothing while the level itself is only a "more than".
+    val chart = insulinChart(if (atLeast) f.copy(range = null, band = emptyList()) else f)
+    if (smart != null && chart != null) {
         Spacer(Modifier.height(18.dp))
-        val said = if (smart != null) words.headline(smart, f.range, atLeast) else ""
-        ForecastChart(chart, if (smart != null) c.accent else c.textSecondary, level.orEmpty(), "Insulin from now to empty. $said", is24h)
+        ForecastChart(chart, c.accent, level.orEmpty(), "Insulin from now to empty. ${words.headline(smart, f.range, atLeast)}", is24h)
         Spacer(Modifier.height(10.dp))
-        if (smart != null) {
-            val entries = listOfNotNull(
-                Triple(Sample.LINE, c.accent, "Your usual use"),
-                Triple(Sample.BAND, c.accent, "Most likely").takeIf { f.band.isNotEmpty() },
-                Triple(Sample.DASHES, c.textMuted, "Basal alone").takeIf { f.basalAlone != null },
-            )
-            Legend(*entries.toTypedArray())
-        }
+        val entries = listOfNotNull(
+            Triple(Sample.LINE, c.accent, "Your usual use"),
+            Triple(Sample.BAND, c.accent, "Most likely").takeIf { chart.band.isNotEmpty() },
+            Triple(Sample.DASHES, c.textMuted, "Basal alone").takeIf { f.basalAlone != null },
+        )
+        Legend(*entries.toTypedArray())
+        f.basis?.let { Quiet(words.insulinBasis(it), Modifier.padding(top = 12.dp)) }
     }
-    if (smart != null) f.basis?.let { Quiet(words.insulinBasis(it), Modifier.padding(top = 12.dp)) }
 
     f.basalAlone?.let { alone ->
         CxDivider(Modifier.padding(vertical = 16.dp))
@@ -242,10 +245,13 @@ private fun InsulinCard(f: InsulinForecast, connected: Boolean, words: ForecastW
             Text("With basal alone", style = MaterialTheme.typography.titleSmall, color = c.textSecondary, modifier = Modifier.semantics { heading() })
         }
         Spacer(Modifier.height(4.dp))
-        Text(words.headline(alone, null, atLeast), style = MaterialTheme.typography.titleLarge)
+        Text(glued(words.headline(alone, null, atLeast)), style = MaterialTheme.typography.titleLarge)
         words.inHowLong(alone, atLeast)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary) }
-        words.basalAloneBasis(f)?.let { Quiet(it, Modifier.padding(top = 8.dp)) }
         if (smart == null) OldLevel(f.now.at, now, connected)
+        words.basalAloneBasis(f)?.let { Quiet(it, Modifier.padding(top = 8.dp)) }
+        if (smart == null && chart != null) {
+            ForecastChart(chart, c.textSecondary, level.orEmpty(), "Insulin from now to empty with basal alone. ${words.headline(alone, null, atLeast)}", is24h, Modifier.padding(top = 18.dp), height = 150.dp)
+        }
     }
 }
 
@@ -253,7 +259,7 @@ private fun InsulinCard(f: InsulinForecast, connected: Boolean, words: ForecastW
 private fun ColumnScope.BatteryAnswer(f: BatteryForecast, connected: Boolean, isMobi: Boolean, words: ForecastWords, now: Instant, is24h: Boolean) {
     val path = f.path ?: return
     val c = Cx.colors
-    Answer(words.headline(path, f.range), words.batteryUrgency(f), words.inHowLong(path), words.range(f.range))
+    Answer("Down to $BATTERY_LAST_WARNING %".takeIf { path.end != null && path.end!! > now }, words.headline(path, f.range), words.batteryUrgency(f), words.inHowLong(path), words.range(f.range))
     OldLevel(f.now.at, now, connected)
     batteryChart(f)?.let { chart ->
         Spacer(Modifier.height(18.dp))
@@ -266,9 +272,9 @@ private fun ColumnScope.BatteryAnswer(f: BatteryForecast, connected: Boolean, is
 
 @Composable
 private fun BatteryCard(f: BatteryForecast, connected: Boolean, isMobi: Boolean, words: ForecastWords, now: Instant, is24h: Boolean) = CxCard {
-    CardHead(if (f.now.charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd, CxTone.OK, "Pump battery", f.now.percent?.let { "$it %" })
+    CardHead(if (f.now.charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd, batteryText(f.now.percent, f.now.charging).tone, "Pump battery", f.now.percent?.let { "$it %" })
     val none = batteryNoAnswer(f, words, now, isMobi)
-    if (none != null) Answer(none.title, if (f.why == NoEstimate.CHARGE_NOW) Urgency.TONIGHT else Urgency.NONE, none.text)
+    if (none != null) Answer(null, none.title, if (f.why == NoEstimate.CHARGE_NOW) Urgency.TONIGHT else Urgency.NONE, none.text)
     else BatteryAnswer(f, connected, isMobi, words, now, is24h)
 }
 

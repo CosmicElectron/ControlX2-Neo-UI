@@ -23,7 +23,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.LocalDateTime
-import java.time.LocalDateTime.ofEpochSecond
 import java.time.ZoneId
 import java.time.ZoneOffset
 
@@ -40,7 +39,7 @@ class ForecastStateTest {
     fun close() = db.close()
 
     private fun item(log: HistoryLog, pump: Int = sid) =
-        HistoryLogItem(log.sequenceNum, pump, log.typeId(), log.cargo, log.pumpTimeSec, ofEpochSecond(0, 0, ZoneOffset.UTC))
+        HistoryLogItem(log.sequenceNum, pump, log.typeId(), log.cargo, log.pumpTimeSec, LocalDateTime.ofEpochSecond(0, 0, ZoneOffset.UTC))
 
     /** Plain hourly records at 0.5 u/h, and 6 units at one in the afternoon, for five days. */
     private fun fiveDays(): List<HistoryLog> {
@@ -99,20 +98,17 @@ class ForecastStateTest {
     @Test
     fun twoWeeksAreReadInAMoment() = runBlocking<Unit> {
         val pumpNow = clockOf(now, zone) - Dates.JANUARY_1_2008_UNIX_EPOCH
-        db.runInTransaction {
-            runBlocking {
-                (0 until 14 * 288).forEach { i ->
-                    val time = pumpNow - i * 300L
-                    db.historyLogDao().insert(item(DailyBasalHistoryLog(time, 500_000L - i * 7, Math.floorMod(time, 86_400L) / 7200f, 0.5f, 0f, false, 50, 3900)))
-                }
-            }
+        // Every fourth record number, so there are four thousand small holes to look through as well.
+        (0 until 14 * 288).forEach { i ->
+            val time = pumpNow - i * 300L
+            db.historyLogDao().insert(item(DailyBasalHistoryLog(time, 500_000L - i * 4, Math.floorMod(time, 86_400L) / 7200f, 0.5f, 0f, false, 50, 3900)))
         }
         habits()
         val start = System.nanoTime()
         val habits = habits()
         val ms = (System.nanoTime() - start) / 1e6
         println("reading and learning from ${14 * 288} records takes $ms ms")
-        assertTrue(habits.insulin.basis.knownHours == 0.0 || ms < 3000)
+        assertEquals(336.0, habits.insulin.basis.knownHours, 1.0)
         assertTrue("$ms ms", ms < 3000)
     }
 

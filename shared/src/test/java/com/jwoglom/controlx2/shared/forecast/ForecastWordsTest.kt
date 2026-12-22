@@ -38,7 +38,7 @@ class ForecastWordsTest {
         assertEquals(ForecastLine("About 14 h, until 6 am", Urgency.TONIGHT), tile(now.plusHours(14).plusMinutes(30)))
         assertEquals(ForecastLine("Less than an hour", Urgency.TONIGHT), tile(now.plusMinutes(50)))
         assertEquals(ForecastLine("May be empty by now", Urgency.TONIGHT), tile(now.minusMinutes(5)))
-        assertEquals("At least 3 days", tile(now.plusHours(80), atLeast = true).text)
+        assertEquals("3 days or more", tile(now.plusHours(80), atLeast = true).text)
     }
 
     @Test
@@ -67,7 +67,7 @@ class ForecastWordsTest {
         assertEquals("tonight, about midnight", say(now.plusDays(1).withHour(0)))
         assertEquals("tomorrow, about 9 am", say(now.plusDays(1).withHour(9)))
         assertEquals("this evening", say(now.withHour(20), false))
-        assertEquals("a week on, the day alone would mislead", "Tuesday 29 December, about 8 am", say(now.plusDays(7).withHour(8)))
+        assertEquals("a week on, the day alone would mislead", "Tuesday 29 December", say(now.plusDays(7).withHour(8), false))
         assertEquals("Friday, about 14:00", words(is24h = true).moment(at(friday), true))
         assertEquals("Friday, about 00:00", words(is24h = true).moment(at(friday.withHour(0)), true))
     }
@@ -81,9 +81,12 @@ class ForecastWordsTest {
         assertEquals("Friday, about 2 pm", words().headline(path, narrow))
         assertEquals("Friday afternoon", words().headline(path, wide))
         assertEquals("Friday afternoon", words().headline(path, null))
-        assertEquals("Not before Friday afternoon", words().headline(path, null, atLeast = true))
+        assertEquals("Friday afternoon or later", words().headline(path, null, atLeast = true))
         assertEquals("In about 2 days", words().inHowLong(path))
-        assertEquals("Most likely between Friday, 10 am and Friday, 8 pm", words().range(narrow))
+        assertEquals("In about 2 days or more", words().inHowLong(path, atLeast = true))
+        assertEquals("Most likely between 10 am and 8 pm on Friday", words().range(narrow))
+        assertEquals("Most likely between 6 pm and 11 pm today", words().range(range(now.withHour(18), now.withHour(22))))
+        assertEquals("Most likely between Thursday, 10 pm and Friday, 4 am", words().range(range(end.withHour(22).minusDays(1), end.withHour(3))))
         assertEquals("Most likely between Thursday evening and Saturday morning", words().range(wide))
         assertEquals("Hardly before Thursday evening", words().range(wide.copy(to = null)))
         assertNull(words().range(null))
@@ -110,6 +113,10 @@ class ForecastWordsTest {
         assertEquals("$usual the last 9 days. Recent days count more.", words().insulinBasis(UseBasis(9 * 24.0, 10)))
         assertEquals("$usual the last day. It gets surer with every day.", words().insulinBasis(UseBasis(25.0, 2)))
         assertTrue(words().insulinBasis(UseBasis(7 * 24.0, 9)).contains("over 7 of the last 9 days"))
+        assertEquals(
+            "At the basal rate of this moment, 0.85 u/h, that is about 20 u a day. This is about the longest it can last: every bolus makes it shorter.",
+            words().basalAloneBasis(insulin(null, why = NoEstimate.TOO_LITTLE_HISTORY, alone = now.plusDays(5)).copy(basalPerDay = 20.4)),
+        )
         assertEquals("It has been falling about 14 % a day while not charging, seen over 6 days.", words().batteryBasis(BatteryUse(14.4, knownHours = 150.0)))
     }
 }

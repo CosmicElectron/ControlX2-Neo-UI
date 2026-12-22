@@ -65,6 +65,8 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
             return "${dayName(date)}, $about${hour(t)}"
         }
         val day = dayName(date)
+        // More than a week away the time of day is more than anybody can know.
+        if (ChronoUnit.DAYS.between(local.toLocalDate(), date) >= 7) return day
         fun part(name: String) = if (day == "today") "this $name" else "$day $name"
         return when (t.hour) {
             in 0..4 -> "early $day"
@@ -136,7 +138,7 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
             return ForecastLine(
                 when {
                     it.end != null && it.end <= now -> "May be empty by now"
-                    f.now.atLeast && it.end != null -> "At least ${short(it.end)}"
+                    f.now.atLeast && it.end != null -> "${short(it.end).replaceFirstChar { c -> c.uppercase(Locale.ENGLISH) }} or more"
                     else -> tile(it.end, f.range)
                 },
                 urgency,
@@ -147,7 +149,7 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
             NoEstimate.TOO_LITTLE_HISTORY -> when {
                 f.basalAlone == null -> ForecastLine("Known after a day")
                 f.basalAlone.end != null && f.basalAlone.end <= now -> ForecastLine("May be empty by now", urgency)
-                else -> ForecastLine("Basal alone: ${short(f.basalAlone.end)}", urgency)
+                else -> ForecastLine("Basal alone: ${short(f.basalAlone.end)}" + if (f.now.atLeast && f.basalAlone.end != null) " or more" else "", urgency)
             }
             NoEstimate.LEVEL_TOO_OLD -> ForecastLine("Not heard for a while")
             else -> null
@@ -173,15 +175,14 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
     fun headline(path: LevelPath, range: EndRange?, atLeast: Boolean = false): String {
         val end = path.end ?: return "Not in the next 2 weeks"
         if (end <= now) return "May be empty by now"
-        val at = moment(end, precise(end, range))
-        return if (atLeast) "Not before $at" else at.replaceFirstChar { it.uppercase(Locale.ENGLISH) }
+        return moment(end, precise(end, range)).replaceFirstChar { it.uppercase(Locale.ENGLISH) } + if (atLeast) " or later" else ""
     }
 
     /** "In about 3 days". Nothing when the headline has said it all. */
     fun inHowLong(path: LevelPath, atLeast: Boolean = false): String? {
         val end = path.end ?: return null
         if (end <= now) return null
-        return if (atLeast) "That is at least ${howLong(end, about = "")} from now" else "In ${howLong(end)}"
+        return "In ${howLong(end)}" + if (atLeast) " or more" else ""
     }
 
     /** "Most likely between Thursday evening and Saturday morning". */
@@ -192,9 +193,16 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
         var a = moment(from, precise = false)
         var b = moment(to, precise = false)
         if ((width(range) ?: 0.0) <= 12 || a == b) {
-            a = moment(from, precise = true, about = "")
             // Rounded outwards: the later end to the next full hour.
-            b = moment(to.plusSeconds(HOUR - 1), precise = true, about = "")
+            val first = from.atZone(zone)
+            val last = to.plusSeconds(HOUR - 1).atZone(zone)
+            if (first.toLocalDate() == last.toLocalDate() && first.hour != 0) {
+                if (first.hour == last.hour) return null
+                val day = dayName(first.toLocalDate())
+                return "Most likely between ${hour(first)} and ${hour(last)} ${if (day == "today" || day == "tomorrow") day else "on $day"}"
+            }
+            a = moment(from, precise = true, about = "")
+            b = moment(last.toInstant(), precise = true, about = "")
         }
         return if (a == b) null else "Most likely between $a and $b"
     }
@@ -234,6 +242,6 @@ class ForecastWords(private val now: Instant, private val zone: ZoneId, private 
         val from = if (f.basalFromHistory) "Your basal has been about $amount a day." else {
             String.format(Locale.ENGLISH, "At the basal rate of this moment, %.2f u/h, that is about %s a day.", perDay / 24, amount)
         }
-        return "$from If you took no bolus at all, it would last this long. Every bolus makes it shorter."
+        return "$from This is about the longest it can last: every bolus makes it shorter."
     }
 }

@@ -104,12 +104,15 @@ fun learnBatteryUse(records: PumpRecords, nowClock: Long): BatteryUse {
     val perDay = pieces.sumOf { it.weight * it.fall } / weighted * DAY
     if (perDay <= 0) return BatteryUse(null, knownHours = hours)
 
+    // Even days that all look alike do not make it surer than this: the figure in the history is not quite the one on
+    // the pump's screen.
+    val leastDoubt = 0.1
     val daily = pieces.filter { it.seconds >= DAY / 2 }.map { it.fall / it.seconds * DAY }.sorted()
     if (daily.size < DAYS_FOR_RANGE) return BatteryUse(perDay, knownHours = hours)
     return BatteryUse(
         perDay = perDay,
-        slow = minOf(daily[daily.size / 5], perDay).coerceAtLeast(perDay / 3),
-        fast = maxOf(daily[daily.size * 4 / 5], perDay),
+        slow = daily[daily.size / 5].coerceIn(perDay / 3, perDay * (1 - leastDoubt)),
+        fast = maxOf(daily[daily.size * 4 / 5], perDay * (1 + leastDoubt)),
         knownHours = hours,
     )
 }

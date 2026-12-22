@@ -22,9 +22,10 @@ import org.junit.Before
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import java.time.Instant
-import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.SimpleTimeZone
 import java.util.TimeZone
+import kotlin.math.abs
 
 /** How long insulin and battery last: the line in the tiles, and the page behind them. Always at half past four. */
 class ForecastGallery : GalleryTest() {
@@ -36,7 +37,7 @@ class ForecastGallery : GalleryTest() {
         val utc = Instant.now().atZone(ZoneId.of("UTC"))
         val minutes = Math.floorMod(16 * 60 + 30 - (utc.hour * 60 + utc.minute), 24 * 60)
         val offset = if (minutes > 12 * 60) minutes - 24 * 60 else minutes
-        TimeZone.setDefault(java.util.SimpleTimeZone(offset * 60_000, "GMT%s%02d:%02d".format(if (offset < 0) "-" else "+", Math.abs(offset) / 60, Math.abs(offset) % 60)))
+        TimeZone.setDefault(SimpleTimeZone(offset * 60_000, "GMT%s%02d:%02d".format(if (offset < 0) "-" else "+", abs(offset) / 60, abs(offset) % 60)))
     }
 
     @After

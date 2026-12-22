@@ -87,8 +87,9 @@ private fun rememberHabits(history: HistoryLogViewModel?, preview: PumpRecords?)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // The tiles then go on without an estimate, or with the one before.
+                // It goes on with what was learned before, or with basal alone, which needs no history.
                 Timber.e(e, "forecast: the history cannot be read")
+                habits = habits ?: learnHabits(PumpRecords(), Instant.now(), ZoneId.systemDefault())
             }
             delay(LEARN_EVERY_MS)
         }
@@ -113,7 +114,8 @@ fun rememberPumpForecast(history: HistoryLogViewModel?, connected: Boolean, prev
     val charging by ds.batteryCharging.observeAsState()
     val rate by ds.basalRate.observeAsState()
     val status by ds.basalStatus.observeAsState()
-    val heard by ds.pumpLastMessageTimestamp.observeAsState()
+    // It changes with every message, and only matters when no more of them come.
+    val heard = if (connected) null else ds.pumpLastMessageTimestamp.observeAsState().value
     val minute = intervalOf(60)
 
     val today = remember(minute, units, percent, connected) { Instant.now() }
