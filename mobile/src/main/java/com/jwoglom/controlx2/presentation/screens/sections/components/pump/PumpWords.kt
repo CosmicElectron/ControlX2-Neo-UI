@@ -14,6 +14,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import com.jwoglom.controlx2.shared.pump.TempRateNow
+import com.jwoglom.controlx2.shared.pump.leftWords
 
 // What the Pump tab says. Plain functions, so the wording and the arithmetic can be tested without drawing anything.
 
@@ -21,32 +23,6 @@ import java.util.Locale
 internal fun String.glued(): String = replace(Regex("(?<=\\d) (?=\\S)"), "\u00A0")
 
 // --- Times and durations ----------------------------------------------------------------------------------------------
-
-/** "30 min", "2 h", "1 h 30 min". */
-internal fun durationWords(minutes: Long): String {
-    val h = minutes / 60
-    val m = minutes % 60
-    return when {
-        h == 0L -> "$m min"
-        m == 0L -> "$h h"
-        else -> "$h h $m min"
-    }
-}
-
-/** "4:30 pm", with the day in front when it is not today: "tomorrow at 4:30 pm", "Thursday at 4:30 pm". */
-internal fun clockWords(at: Instant, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String {
-    val t = at.atZone(zone)
-    val hour = if (t.hour % 12 == 0) 12 else t.hour % 12
-    val clock = "$hour:${t.minute.toString().padStart(2, '0')} ${if (t.hour < 12) "am" else "pm"}"
-    val days = t.toLocalDate().toEpochDay() - now.atZone(zone).toLocalDate().toEpochDay()
-    return when (days) {
-        0L -> clock
-        1L -> "tomorrow at $clock"
-        -1L -> "yesterday at $clock"
-        in -6L..6L -> "${t.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} at $clock"
-        else -> "${t.dayOfMonth} ${t.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} at $clock"
-    }
-}
 
 // --- What the pump is doing -------------------------------------------------------------------------------------------
 
@@ -129,39 +105,6 @@ internal fun stoppedSince(last: HistoryLogItem?, newestKept: Long?, newestOnPump
     if (last == null || newestKept == null || newestOnPump == null || newestKept < newestOnPump) return null
     if (last.typeId != PumpingSuspendedHistoryLog().typeId()) return null
     return last.pumpTimeLocal().atZone(zone).toInstant()
-}
-
-// --- A running temp rate ----------------------------------------------------------------------------------------------
-
-internal data class TempRateNow(
-    val percent: Int,
-    val start: Instant,
-    val minutes: Long,
-    /** Null when the pump's clock and the phone's do not fit together, so that "left" would be a guess. */
-    val left: Duration?,
-) {
-    val end: Instant get() = start.plusSeconds(minutes * 60)
-
-    /** How much of it is over, 0 to 1. */
-    val over: Float? get() = left?.let { 1f - it.seconds.toFloat() / (minutes * 60).coerceAtLeast(1) }?.coerceIn(0f, 1f)
-}
-
-/** The pump gives the start on its own clock and the whole length, not what is left. */
-internal fun tempRateNow(active: Boolean?, details: TempRateResponse?, now: Instant, zone: ZoneId = ZoneId.systemDefault()): TempRateNow? {
-    if (active != true || details == null) return null
-    val start = pumpTimeToLocalTz(details.startTimeInstant, zone)
-    val end = start.plusSeconds(details.duration)
-    val slack = Duration.ofMinutes(5)
-    val fits = !now.plus(slack).isBefore(start) && !now.minus(slack).isAfter(end)
-    val left = if (!fits) null else Duration.between(maxOf(now, start), end).coerceAtLeast(Duration.ZERO)
-    return TempRateNow(details.percentage, start, details.duration / 60, left)
-}
-
-internal fun TempRateNow.leftWords(): String = when {
-    left == null -> "set for ${durationWords(minutes)}"
-    left.seconds <= 0 -> "ending now"
-    left.seconds < 60 -> "less than a minute left"
-    else -> "${durationWords((left.seconds + 59) / 60)} left"
 }
 
 // --- Rows -------------------------------------------------------------------------------------------------------------

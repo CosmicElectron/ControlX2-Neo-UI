@@ -1,6 +1,5 @@
-package com.jwoglom.controlx2.presentation.screens.sections.components.alerts
+package com.jwoglom.controlx2.shared.alerts
 
-import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.NotificationEnum
 import com.jwoglom.pumpx2.pump.messages.request.control.DismissNotificationRequest
@@ -38,15 +37,17 @@ data class AlertEntry(
     val title get() = text.title
     val line get() = text.line
 
-    /** Red for what stops insulin or needs the pump now, amber for the rest, blue for a reminder. */
-    val tone: CxTone
+    /** How loud it is: red for what stops insulin or needs the pump now, amber for the rest, blue for a reminder. */
+    val severity: AlertSeverity
         get() = when (kind) {
-            AlertKind.MALFUNCTION, AlertKind.ALARM -> CxTone.DANGER
-            AlertKind.ALERT -> CxTone.WARNING
-            AlertKind.CGM_ALERT -> if (text.urgent) CxTone.DANGER else CxTone.WARNING
-            AlertKind.REMINDER -> CxTone.ACCENT
+            AlertKind.MALFUNCTION, AlertKind.ALARM -> AlertSeverity.DANGER
+            AlertKind.ALERT -> AlertSeverity.WARNING
+            AlertKind.CGM_ALERT -> if (text.urgent) AlertSeverity.DANGER else AlertSeverity.WARNING
+            AlertKind.REMINDER -> AlertSeverity.REMINDER
         }
 }
+
+enum class AlertSeverity { DANGER, WARNING, REMINDER }
 
 private fun entryFor(item: NotificationEnum): Pair<AlertKind, AlertText> = when (item) {
     is HighestAamResponse -> AlertKind.MALFUNCTION to malfunctionText()

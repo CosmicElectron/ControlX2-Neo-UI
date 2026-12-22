@@ -1,4 +1,4 @@
-package com.jwoglom.controlx2.presentation.screens.sections.components.profiles
+package com.jwoglom.controlx2.shared.profiles
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -16,13 +16,13 @@ import java.time.Duration
 import java.time.Instant
 
 /** A request without an answer is sent again after this long, and not earlier. */
-internal const val ASK_AGAIN_MS = 4_000L
+const val ASK_AGAIN_MS = 4_000L
 
 /** With nothing new from the pump for this long, the page says so. */
-internal const val GIVE_UP_MS = 20_000L
+const val GIVE_UP_MS = 20_000L
 
 /** While the page stays open it reads everything again after this long, because profiles can be changed on the pump. */
-internal val READ_AGAIN_AFTER: Duration = Duration.ofMinutes(5)
+val READ_AGAIN_AFTER: Duration = Duration.ofMinutes(5)
 
 private const val TICK_MS = 250L
 

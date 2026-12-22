@@ -1,6 +1,5 @@
-package com.jwoglom.controlx2.presentation.screens.sections.components.alerts
+package com.jwoglom.controlx2.shared.alerts
 
-import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.pumpx2.pump.messages.models.NotificationEnum
 import com.jwoglom.pumpx2.pump.messages.request.control.DismissNotificationRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
@@ -106,12 +105,12 @@ class AlertsTextTest {
 
     @Test
     fun colourFollowsTheKind() {
-        assertEquals(CxTone.DANGER, list(AlarmResponseType.OCCLUSION_ALARM)[0].tone)
-        assertEquals(CxTone.DANGER, list(HighestAamResponse(7, 1, byteArrayOf(1, 1, 0)))[0].tone)
-        assertEquals(CxTone.WARNING, list(AlertResponseType.LOW_INSULIN_ALERT)[0].tone)
-        assertEquals(CxTone.DANGER, list(CGMAlert.FIXED_LOW_CGM_ALERT)[0].tone)
-        assertEquals(CxTone.WARNING, list(CGMAlert.HIGH_CGM_ALERT)[0].tone)
-        assertEquals(CxTone.ACCENT, list(ReminderType.SITE_CHANGE_REMINDER)[0].tone)
+        assertEquals(AlertSeverity.DANGER, list(AlarmResponseType.OCCLUSION_ALARM)[0].severity)
+        assertEquals(AlertSeverity.DANGER, list(HighestAamResponse(7, 1, byteArrayOf(1, 1, 0)))[0].severity)
+        assertEquals(AlertSeverity.WARNING, list(AlertResponseType.LOW_INSULIN_ALERT)[0].severity)
+        assertEquals(AlertSeverity.DANGER, list(CGMAlert.FIXED_LOW_CGM_ALERT)[0].severity)
+        assertEquals(AlertSeverity.WARNING, list(CGMAlert.HIGH_CGM_ALERT)[0].severity)
+        assertEquals(AlertSeverity.REMINDER, list(ReminderType.SITE_CHANGE_REMINDER)[0].severity)
     }
 
     // --- Clearing: must match what the old swipe sent (and the library's own test) --------------------------------------

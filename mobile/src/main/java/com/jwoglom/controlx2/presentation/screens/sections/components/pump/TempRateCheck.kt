@@ -7,6 +7,8 @@ import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
+import com.jwoglom.controlx2.shared.pump.clockWords
+import com.jwoglom.controlx2.shared.pump.changedRate
 
 internal enum class TempRateMode(val label: String) { PERCENT("Percent"), UNITS("Units per hour") }
 
@@ -32,9 +34,6 @@ internal data class TempRateCheck(
 
 /** The smallest rate that can be asked for, other than none at all. In thousandths of a unit per hour. */
 private const val MIN_UNITS = 50
-
-/** The least a Tandem pump gives, other than none at all, by its user guide. In thousandths of a unit per hour. */
-private const val PUMP_MIN_RATE = 100L
 
 /**
  * A whole number as typed. Null for an empty field. A number too long to hold becomes the largest one there is, so it
@@ -101,10 +100,6 @@ internal fun checkTempRate(input: TempRateInput, profileRate: Long?): TempRateCh
 private fun maxUnits(profileRate: Long): String =
     BigDecimal(profileRate).multiply(BigDecimal("0.0025")).setScale(2, RoundingMode.DOWN).toPlainString()
 
-/** The rate that comes out, in thousandths of a unit per hour. */
-internal fun changedRate(percent: Int, profileRate: Long): Long =
-    BigDecimal(profileRate).multiply(BigDecimal(percent)).divide(BigDecimal(100), 0, RoundingMode.HALF_UP).toLong()
-
 /** What the temp rate means, for the line above the button. [figures] is the large part and may be missing. */
 internal data class TempRateMeaning(val figures: String?, val words: String)
 
@@ -127,15 +122,4 @@ internal fun tempRateMeaning(check: TempRateCheck, profileRate: Long?, now: Inst
         else -> (if (percent == 100) "Nothing changes, " else "") + "until ${clockWords(now.plusSeconds(minutes * 60L), now, zone)}"
     }
     return TempRateMeaning(figures, words)
-}
-
-/** What the pump may do differently from what was asked. */
-internal fun tempRateCaveat(percent: Int?, profileRate: Long?, basalLimit: Long?): String? {
-    if (percent == null || percent == 0 || profileRate == null || profileRate <= 0) return null
-    val rate = changedRate(percent, profileRate)
-    return when {
-        rate < PUMP_MIN_RATE -> "This is less than ${twoDecimalPlaces1000Unit(PUMP_MIN_RATE)} u/h. The pump may raise it to that."
-        basalLimit != null && basalLimit in 1 until rate -> "This is over the pump's basal limit of ${twoDecimalPlaces1000Unit(basalLimit)} u/h. The pump may hold it there or refuse."
-        else -> null
-    }
 }

@@ -12,7 +12,6 @@ import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.screens.sections.components.BasalDataPoint
 import com.jwoglom.controlx2.presentation.screens.sections.components.BolusEvent
 import com.jwoglom.controlx2.presentation.screens.sections.components.CarbEvent
-import com.jwoglom.controlx2.presentation.screens.sections.components.CgmDataPoint
 import com.jwoglom.controlx2.presentation.screens.sections.components.ChartPreviewData
 import com.jwoglom.controlx2.presentation.screens.sections.components.ModeEvent
 import com.jwoglom.controlx2.presentation.screens.sections.components.TherapyMode
@@ -36,6 +35,7 @@ import java.util.Random
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
 
 /** Fills the store with a calm, connected t:slim X2, for previews and picture tests. Made-up data. */
 fun setUpPreviewState(ds: DataStore) {

@@ -3,7 +3,7 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.profiles
 import androidx.arch.core.executor.ArchTaskExecutor
 import androidx.arch.core.executor.TaskExecutor
 import androidx.lifecycle.MutableLiveData
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilesReader.Phase
+import com.jwoglom.controlx2.shared.profiles.ProfilesReader.Phase
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
@@ -23,6 +23,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.Instant
+import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
+import com.jwoglom.controlx2.shared.profiles.ProfilesReader
+import com.jwoglom.controlx2.shared.profiles.GIVE_UP_MS
 
 /** Reading the profiles is what sends them to the user's own server, so what is asked for has to stay the same. */
 @OptIn(ExperimentalCoroutinesApi::class)
