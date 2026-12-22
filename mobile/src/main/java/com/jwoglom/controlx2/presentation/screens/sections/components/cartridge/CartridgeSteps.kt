@@ -26,11 +26,13 @@ data class ChangeFacts(
     /** Fresh message "ready to change". */
     val ready: Boolean,
     val detecting: Detecting,
+    /** "The cartridge is in" was sent in this run. */
+    val inserted: Boolean = false,
 )
 
 fun changeStep(f: ChangeFacts): ChangeStep = when {
     f.detecting is Detecting.Percent && f.detecting.value >= 100 -> ChangeStep.DONE
-    f.detecting != Detecting.None -> ChangeStep.DETECTING
+    f.detecting != Detecting.None || f.inserted -> ChangeStep.DETECTING
     // The cartridge may only be touched when the pump said "ready" and also said yes to the request.
     f.ready && f.entered -> ChangeStep.SWAP
     f.entered -> ChangeStep.WAITING

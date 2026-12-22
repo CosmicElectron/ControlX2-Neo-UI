@@ -8,7 +8,8 @@ import org.junit.Test
 class CartridgeStepsTest {
     private fun change(
         insulin: Insulin = Insulin.STOPPED, entered: Boolean = false, ready: Boolean = false, detecting: Detecting = Detecting.None,
-    ) = changeStep(ChangeFacts(insulin, entered, ready, detecting))
+        inserted: Boolean = false,
+    ) = changeStep(ChangeFacts(insulin, entered, ready, detecting, inserted))
 
     @Test
     fun cartridgeChangeFollowsThePump() {
@@ -28,6 +29,13 @@ class CartridgeStepsTest {
     fun theCartridgeIsNeverSaidToComeOutWithoutTheModeAnswer() {
         assertEquals(ChangeStep.START, change(ready = true))
         assertEquals(ChangeStep.STOP_INSULIN, change(Insulin.RUNNING, ready = true))
+    }
+
+    // After "the cartridge is in" the page must not tell the user to swap again, even before the pump starts counting.
+    @Test
+    fun afterTheCartridgeIsInTheStepIsNeverSwapAgain() {
+        assertEquals(ChangeStep.DETECTING, change(entered = true, ready = true, inserted = true))
+        assertEquals(ChangeStep.DETECTING, change(entered = false, ready = true, inserted = true))
     }
 
     @Test
