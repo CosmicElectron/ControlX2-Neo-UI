@@ -286,7 +286,9 @@ class PumpGallery : GalleryTest() {
     }
 
     @Test fun windowQuestion() = window("question", percent = "120", hours = "1", minutes = "30", act = { onNodeWithText("Set temp rate").performClick() })
-    @Test fun windowQuestionZero() = window("question-zero", percent = "0", hours = "1", themes = listOf(true), act = { onNodeWithText("Set temp rate").performClick() })
+    @Test fun windowQuestionZero() = window("question-zero", percent = "0", hours = "1", themes = listOf(true), act = { onNodeWithText("Set temp rate").performClick() }) {
+        dataStore.controlIQEnabled.value = true
+    }
     @Test fun windowRefused() = window("refused", percent = "120", hours = "1", themes = listOf(true), act = {
         onNodeWithText("Set temp rate").performClick()
         confirm("Set temp rate")

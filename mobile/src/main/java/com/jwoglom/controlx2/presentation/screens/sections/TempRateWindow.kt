@@ -61,8 +61,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TempR
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TimeCard
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.askedForWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.checkTempRate
-import com.jwoglom.controlx2.presentation.screens.sections.components.pump.clockWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.followUp
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.questionWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.tempRateCaveat
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.tempRateMeaning
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.tempRateNow
@@ -255,7 +255,7 @@ fun TempRateWindow(
             title = if (a.request.percent == 0) "Set basal to zero?" else "Set this temp rate?",
             icon = Icons.Rounded.Timelapse,
             tone = if (a.request.percent == 0) CxTone.DANGER else CxTone.ACCENT,
-            text = if (a.request.percent == 0) "No basal insulin at all until ${clockWords(a.at.plusSeconds(a.request.minutes * 60L), a.at)}." else null,
+            text = questionWords(a, controlIq),
             confirmText = if (a.request.percent == 0) "Set basal to zero" else "Set temp rate",
             confirmStyle = if (a.request.percent == 0) CxButtonStyle.DANGER else CxButtonStyle.PRIMARY,
             doneText = "Temp rate set",

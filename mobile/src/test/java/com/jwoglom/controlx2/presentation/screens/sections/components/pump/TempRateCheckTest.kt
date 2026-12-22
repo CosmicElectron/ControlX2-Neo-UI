@@ -129,6 +129,14 @@ class TempRateCheckTest {
     }
 
     @Test
+    fun controlIqIsNotForgottenInTheQuestion() {
+        val asked = AskedTempRate(percent("120").request!!, profile, now)
+        assertNull(questionWords(asked, false))
+        assertEquals("Control-IQ is on and may still change the rate.", questionWords(asked, true))
+        assertEquals(true, questionWords(AskedTempRate(percent("0").request!!, profile, now), null)!!.startsWith("The rate is zero until "))
+    }
+
+    @Test
     fun whatAnotherAppAskedFor() {
         assertEquals("120 % for 1 h", askedForWords(TempRateInput(percent = "120", hours = "1")))
         assertEquals("120 %", askedForWords(TempRateInput(percent = "120")))

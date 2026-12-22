@@ -224,6 +224,12 @@ internal data class AskedTempRate(val request: SetTempRateRequest, val profileRa
         )
 }
 
+/** What to know before saying yes. With Control-IQ on, the rate that is set is not all that the pump may give. */
+internal fun questionWords(asked: AskedTempRate, controlIq: Boolean?): String? = listOfNotNull(
+    asked.takeIf { it.request.percent == 0 }?.let { "The rate is zero until ${clockWords(it.at.plusSeconds(it.request.minutes * 60L), it.at)}." },
+    "Control-IQ is on and may still change the rate.".takeIf { controlIq == true },
+).takeIf { it.isNotEmpty() }?.joinToString(" ")
+
 @Composable
 internal fun AskedLines(asked: AskedTempRate) {
     val c = Cx.colors
