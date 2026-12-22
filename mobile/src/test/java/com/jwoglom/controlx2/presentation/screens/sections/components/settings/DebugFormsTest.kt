@@ -111,6 +111,16 @@ class DebugFormsTest {
     }
 
     @Test
+    fun aBolusBelowTheLibrarysSmallestIsNamedBeforeSending() {
+        val b = spec("InitiateBolusRequest")
+        val r = b.check(b.initial() + mapOf("units" to "12", "bolusId" to "5")) as FormCheck.Problems
+        assertTrue(r.byField.containsKey("units"))
+        val zero = b.check(b.initial() + mapOf("units" to "100", "bolusId" to "0")) as FormCheck.Problems
+        assertTrue(zero.byField.containsKey("bolusId"))
+        assertTrue(b.check(b.initial() + mapOf("units" to "50", "bolusId" to "1")) is FormCheck.Ready)
+    }
+
+    @Test
     fun numbersOutsideTheirRangeAreNamedNotCut() {
         val t = spec("SetTempRateRequest")
         for (bad in listOf(mapOf("minutes" to "14", "percent" to "50"), mapOf("minutes" to "30", "percent" to "251"), mapOf("minutes" to "-5", "percent" to "50"))) {

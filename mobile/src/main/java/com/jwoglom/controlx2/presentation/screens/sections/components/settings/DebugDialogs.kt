@@ -154,7 +154,7 @@ private fun FieldInput(field: FormField, value: String, error: String?, onChange
         }
         FieldKind.CHOICE -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = MaterialTheme.typography.labelLarge, color = Cx.colors.textSecondary)
-            if (field.choices.size <= 3) {
+            if (field.choices.size <= 3 && field.choices.all { (field.choiceLabels[it] ?: prettyChoice(it)).length <= 9 }) {
                 CxSegmented(
                     options = field.choices,
                     selected = field.choices.firstOrNull { it.equals(value, ignoreCase = true) } ?: "",
@@ -180,7 +180,7 @@ private fun FieldInput(field: FormField, value: String, error: String?, onChange
                 label = label,
                 value = value,
                 onValueChange = onChange,
-                hint = error ?: listOfNotNull(field.hint, extra).joinToString(" ").ifBlank { null },
+                hint = error ?: extra ?: field.hint,
                 isError = error != null,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = when (field.kind) {

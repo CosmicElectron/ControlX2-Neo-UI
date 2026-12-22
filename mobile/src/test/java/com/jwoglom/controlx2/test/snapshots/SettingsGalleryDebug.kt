@@ -40,6 +40,10 @@ class SettingsGalleryDebug : GalleryTest() {
         onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text))
     }
 
+    private fun ComposeContentTestRule.field(label: String, text: String) {
+        onAllNodes(hasSetTextAction() and hasText(label)).onFirst().performTextInput(text)
+    }
+
     private fun ComposeContentTestRule.type(text: String) {
         onAllNodes(hasSetTextAction()).onFirst().performTextInput(text)
     }
@@ -103,8 +107,8 @@ class SettingsGalleryDebug : GalleryTest() {
     @Test fun formTempConfirm() = form(
         "form-temp-confirm", "Set a temporary basal rate", "temp",
         more = {
-            onAllNodes(hasSetTextAction())[0].performTextInput("30")
-            onAllNodes(hasSetTextAction())[1].performTextInput("80")
+            field("Length (min)", "30")
+            field("Rate (%)", "80")
             tap("Review and send")
         },
     )
@@ -112,8 +116,8 @@ class SettingsGalleryDebug : GalleryTest() {
     @Test fun formBolusConfirm() = form(
         "form-bolus-confirm", "Give a bolus", "give",
         more = {
-            onAllNodes(hasSetTextAction())[0].performTextInput("1000")
-            onAllNodes(hasSetTextAction())[1].performTextInput("12")
+            field("Bolus id", "1000")
+            field("Insulin (milli-units)", "250")
             tap("Review and send")
         },
     )

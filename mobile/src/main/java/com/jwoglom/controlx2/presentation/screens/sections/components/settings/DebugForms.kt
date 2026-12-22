@@ -118,7 +118,7 @@ class FormSpec(
         return try {
             FormCheck.Ready(build(values))
         } catch (e: Exception) {
-            FormCheck.Problems(mapOf("" to "The pump library refused these values. ${e.message ?: ""}".trim()))
+            FormCheck.Problems(mapOf("" to "The pump library refused these values. Check each one against the note under it."))
         }
     }
 }
@@ -234,8 +234,8 @@ object FormCatalog {
         FormSpec(
             "InitiateBolusRequest", "Give a bolus", "Starts a bolus of the given size. The pump only accepts it after a bolus permission request, whose id goes in the second field.", Risk.DELIVER,
             listOf(
-                whole("units", "Insulin", "In thousandths of a unit: 1000 is 1 unit and 50 is 0.05 unit, the smallest.", min = 1, unit = "milli-units"),
-                whole("bolusId", "Bolus id", "From the bolus permission request.", min = 0),
+                whole("units", "Insulin", "In thousandths of a unit: 1000 is 1 unit and 50 is 0.05 unit, the smallest.", min = 50, unit = "milli-units"),
+                whole("bolusId", "Bolus id", "From the bolus permission request. 1 or more.", min = 1),
             ),
             warning = "This can give insulin. Check the size before you send it.",
         ) {
@@ -611,9 +611,10 @@ fun historyLogDefaults(first: Long, last: Long): Pair<Long, Long> {
     return start to (minOf(start + 255, last) - start)
 }
 
-/** "= 0.05 u" for a size in thousandths of a unit, or null when the text is not a number. */
+/** "12 milli-units is 0.012 units" for a size in thousandths of a unit, or null when the text is not a number. */
 fun milliUnitsWords(text: String): String? {
     val n = text.trim().toLongOrNull() ?: return null
     if (n < 0) return null
-    return "= " + java.lang.String.format(java.util.Locale.ENGLISH, "%.2f", n / 1000.0) + " u"
+    val units = java.math.BigDecimal(n).movePointLeft(3).stripTrailingZeros().toPlainString()
+    return "$n milli-units is $units " + (if (units == "1") "unit." else "units.")
 }
