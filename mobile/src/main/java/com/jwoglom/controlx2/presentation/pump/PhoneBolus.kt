@@ -210,16 +210,23 @@ object PhoneBolus {
     private val PERMISSION_OP_CODE: Byte = BolusPermissionRequest().opCode()
     private val INITIATE_OP_CODE: Byte = InitiateBolusRequest().opCode()
 
-    /** After a start or a reconnect: is a bolus from this app or the watch still running? The answer goes to the flow. */
+    /**
+     * After a start or a reconnect: is a bolus from this app or the watch still running? And what came of the one that the
+     * pump had said nothing about? The answers go to the flow.
+     */
     fun lookForRunning() {
-        if (session.flow.stage == BolusStage.Editing) port.askCurrent()
+        if (!session.flow.wantsToKnow) return
+        port.askCurrent()
+        port.askLast()
     }
 
     // --- The second yes -----------------------------------------------------------------------------------------------------------
 
     fun askApproval(request: InitiateBolusRequest, fromWatch: Boolean, autoApproveSeconds: Int) {
-        if (approval?.request?.bolusID == request.bolusID) return
+        if (approval?.request?.cargo?.contentEquals(request.cargo) == true) return
         approval = BolusApproval(request, fromWatch, autoApproveSeconds, port.approvalSeconds)
+        // One answer of the pump can reach both devices, and then both use the same number for different doses.
+        if (fromWatch) session.flow.replacedBy(request.bolusID)
         tellNotification()
     }
 

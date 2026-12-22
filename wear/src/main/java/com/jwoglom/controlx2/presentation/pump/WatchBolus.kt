@@ -323,8 +323,12 @@ class WatchBolusBridge(
             MessagePaths.TO_CLIENT_BLOCKED_BOLUS_SIGNATURE, MessagePaths.TO_CLIENT_BOLUS_BLOCKED_SIGNATURE -> onNotSent(NotGivenReason.BLOCKED)
             MessagePaths.TO_CLIENT_GLUCOSE_UNIT -> GlucoseUnit.fromName(String(data))?.let(::useUnit)
             MessagePaths.FROM_PUMP_PUMP_CONNECTED -> {
-                // After a start or a reconnect: is a bolus running? The answer goes to the flow, which picks it up.
-                if (!linkIsUp && flow.stage == BolusStage.Editing) port.askCurrent()
+                // After a start or a reconnect: is a bolus running, and what came of the one the pump had said nothing about?
+                // The answers go to the flow, which picks it up.
+                if (!linkIsUp && flow.wantsToKnow) {
+                    port.askCurrent()
+                    port.askLast()
+                }
                 linkIsUp = true
             }
             MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, MessagePaths.FROM_PUMP_PUMP_NOT_CONNECTED -> linkIsUp = false

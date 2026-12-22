@@ -454,7 +454,10 @@ class CommServiceIntegrationTest {
     @Test
     fun bolus_fromTheWatch_isFollowedInTheNotification() {
         startServiceAndConnectPump()
+        Prefs(context).setInsulinDeliveryActions(true)
         PumpState.enableActionsAffectingInsulinDelivery()
+        mockkObject(capturedPump!!)
+        every { capturedPump!!.sendCommand(any(), any()) } answers { } // it cannot be signed without a paired pump
         fun shown() = shadowOf(context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).getNotification(BOLUS_NOTIFICATION_ID)
         fun title() = shown()?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         fun text() = shown()?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()

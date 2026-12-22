@@ -73,6 +73,8 @@ class BolusSession(
     fun open(prefill: BolusInput? = null) {
         isOpen = true
         leftAt = null
+        // What came of the bolus of this morning must not greet whoever wants to give the next one.
+        if (flow.finishedAt?.let { Duration.between(it, now()) > RESULT_IS_NEWS_FOR } == true) flow.done()
         if (flow.stage.isUnderWay || flow.stage is BolusStage.Finished) return
         flow.backToEditing()
         input = prefill ?: BolusInput()
@@ -233,6 +235,7 @@ class BolusSession(
         private val RENEW_AFTER: Duration = Duration.ofSeconds(60)
         private val STALE_AFTER: Duration = Duration.ofSeconds(100)
         private val KEEP_TYPED_FOR: Duration = Duration.ofMinutes(5)
+        private val RESULT_IS_NEWS_FOR: Duration = Duration.ofHours(1)
 
         /** In thousandths of a unit. What Control-IQ adds to the basal within a minute or two is less. */
         private const val MORE_ON_BOARD = 200

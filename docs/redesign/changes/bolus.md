@@ -29,6 +29,8 @@ threshold from Settings.
   ended. One the calculator does not take (above 400 or below 40 mg/dL) no longer looks like a fault of the profile.
 - "No insulin is suggested" gives the true reason: below target, covered by insulin on board, or left out by the user.
 - The keyboard's Done key only closes the keyboard. It started the bolus.
+- Insulin that is given while a bolus waits for the second yes, by Control-IQ or on the pump, takes the question away: "This
+  dose no longer holds". The dose was worked out without it.
 - What was typed is kept for five minutes when the app is left. It was thrown away, except for the dose.
 - A comma works as a decimal sign, in the fields and in links that open the page with numbers. "1,5" became 15.
 - 12.5 g of carbs can be typed, and the field says that it counts as 13. In every field for whole numbers a point ends the
@@ -44,6 +46,13 @@ threshold from Settings.
 - "No insulin was delivered" is only said when it is certain. When the pump has not said what came of a bolus, the app says
   so and sends the user to the pump's own screen. A bolus that was stopped right after the app was started again is not
   called "never started", and neither is one the pump says it has stopped.
+- "Look at the pump" is not the end. The pump is asked on for a quarter of an hour, and after every reconnect. If it does give
+  the bolus, that is followed again and can be stopped, and once there is a record of it the real result stands there instead.
+- A record of the last bolus that is all zeros proves nothing. It was read as "came before this one", so "Cancelled. No insulin
+  was delivered." could be said of a bolus that may have gone in.
+- The button that stops keeps its place from "Cancel" to "Stop". "Close, let it run" came up exactly where "Cancel" had been, in
+  the second the pump took the bolus.
+- What came of a bolus is not shown any more when the page is opened more than an hour later. It stood in the way of the next one.
 - What has not left the phone yet is over at once when it is cancelled, turned down or left waiting, also while the pump is
   out of reach. The same goes for a bolus from the watch that the watch does not give back after the approval.
 - "Cancel" counts until the very moment the bolus is written to the pump. A bolus that had been approved could wait for seconds,
@@ -54,13 +63,19 @@ threshold from Settings.
   cancel can no longer hit the next bolus.
 - A permission of the pump that is not used is given back, so the pump is free again at once: also after a "no", and after a
   question that ran out.
+- The pump's answers name no question, and the phone and the watch hear the same ones. They are matched in the order the
+  questions were asked, so a late answer no longer counts for the next question, and the watch keeps the permission it asked for.
+  Should both use one number, only the latest request counts, and the other device says that it was replaced.
 - Carbs and glucose are written into the pump's log together with the bolus they belong to, after the second question. They
   went out before it, so a bolus that was turned down left its carbs in the log, and in everything that is fed from it.
 
 ## Service and notification
 
 - The app has one bolus, whether it is looked at on the page, in the bar or in the notification. The service feeds it
-  (`PhoneBolus.serve`), so it goes on with the app closed. After a restart of the app the running bolus is picked up again.
+  (`PhoneBolus.serve`), so it goes on with the app closed. After a restart of the app the running bolus is picked up again. If it
+  was to be stopped, the app goes on trying, as it had said.
+- The buttons of the notification still work right after the app was started again. "Approve" said then that insulin delivery was
+  switched off in the settings.
 - Swiping the app away while a bolus is running no longer restarts the service, which would drop the connection to the pump.
 - There is one bolus notification. It asks, follows, stops, and gives the result. It makes a sound only for a question or
   when something did not go as planned. A question goes away by itself when a yes would come too late.

@@ -225,6 +225,8 @@ fun BolusOutcome.title(): String = when (this) {
         NotGivenReason.BLOCKED -> "The phone blocked it"
         NotGivenReason.DIFFERENT -> "Not what you asked for"
         NotGivenReason.CANCELLED -> "Cancelled"
+        NotGivenReason.OUTDATED -> "This dose no longer holds"
+        NotGivenReason.REPLACED -> "The watch asks for a bolus"
     }
     is BolusOutcome.Unknown -> "Look at the pump"
 }
@@ -234,6 +236,8 @@ fun BolusOutcome.text(asked: Double): String? = when (this) {
     is BolusOutcome.StoppedEarly -> listOfNotNull("${unitsWords(asked)} were asked for.", status?.stopWords()).joinToString(" ")
     is BolusOutcome.NotGiven -> when (reason) {
         NotGivenReason.CANCELLED -> "It had not started. No insulin was delivered."
+        NotGivenReason.OUTDATED -> "The pump gave other insulin while this bolus waited, so it was not sent. Start again for a new dose."
+        NotGivenReason.REPLACED -> "That request took the place of this one, which was not sent."
         NotGivenReason.OUT_OF_REACH -> "The pump is out of reach. No insulin was delivered."
         NotGivenReason.WATCH_SILENT -> "It did not give the approved bolus back. No insulin was delivered."
         NotGivenReason.PHONE_SILENT -> "No insulin was delivered. Bring the phone near and start again."

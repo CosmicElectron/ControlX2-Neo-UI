@@ -704,14 +704,170 @@ class BolusFlowTest {
         assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
     }
 
+    /** Up to six units come from Control-IQ at once. The dose was worked out without them, so a yes to it must not count any more. */
     @Test
-    fun aControlIqBolusDuringTheApprovalChangesNothing() = test {
+    fun insulinGivenDuringTheApprovalTakesTheYesAway() = test {
         toSending(approval = true)
         flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 78, given = 2000))
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.OUTDATED), outcome)
+        assertEquals("the pump is free again", 1, port.count("release 77"))
+        assertEquals(listOf(77), port.forgotten)
+        flow.approved()
+        assertEquals("too late", BolusOutcome.NotGiven(NotGivenReason.OUTDATED), outcome)
+        flow.done()
+
+        toSending(approval = true, id = 80)
+        flow.onLast(last(id = 79))
+        assertTrue("one from before is counted already", flow.stage is BolusStage.Sending)
+        flow.onCurrent(running(id = 81, source = 7))
+        assertEquals("it need not be over", BolusOutcome.NotGiven(NotGivenReason.OUTDATED), outcome)
+        flow.done()
+
+        port.isGate = false
+        toSending(approval = true, id = 85)
+        flow.onLast(last(id = 86))
+        assertTrue("where it may have been approved elsewhere, nothing is certain", flow.stage is BolusStage.Sending)
+    }
+
+    // --- After "Look at the pump" --------------------------------------------------------------------------------------------------
+
+    private suspend fun TestScope.toUnknown() {
+        toSending()
+        wait(21)
+        assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
+    }
+
+    @Test
+    fun aBolusThatStartsLateCanBeStopped() = test {
+        toUnknown()
+        flow.onInitiated(taken(76))
+        assertEquals("another one is none of its business", BolusOutcome.Unknown(stopped = false), outcome)
+        flow.onInitiated(taken())
+        assertTrue("${flow.stage}", flow.stage is BolusStage.Running)
+        flow.onCurrent(running())
+        flow.stop()
+        assertEquals(1, port.count("cancel 77"))
+        flow.onCancelled(cancelled())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(given = 700, status = BolusStatus.STOPPED_WIRELESS))
+        assertEquals(BolusOutcome.StoppedEarly(0.7, BolusStatus.STOPPED_WIRELESS), outcome)
+    }
+
+    @Test
+    fun aLateResultTakesThePlaceOfLookAtThePump() = test {
+        toUnknown()
         flow.onLast(last(id = 78, given = 500))
-        assertTrue(flow.stage is BolusStage.Sending)
-        flow.rejected()
-        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
+        assertEquals("the record of a later one says nothing about it", BolusOutcome.Unknown(stopped = false), outcome)
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last())
+        assertEquals(BolusOutcome.Delivered(4.1), outcome)
+        port.log.clear()
+        wait(60)
+        assertEquals("and then nobody asks any more", emptyList<String>(), port.log)
+    }
+
+    @Test
+    fun thePumpIsAskedOnAfterwardsButNotForEver() = test {
+        toUnknown()
+        port.log.clear()
+        wait(60)
+        assertEquals(6, port.count("current?"))
+        wait(3600)
+        val asked = port.count("last?")
+        assertTrue("$asked", asked in 50..100)
+        wait(3600)
+        assertEquals(asked, port.count("last?"))
+    }
+
+    /** A bolus of Control-IQ came after the permission, so the pump's newest record is a later one, also while ours runs. */
+    @Test
+    fun anotherBolusInBetweenDoesNotLoseThisOne() = test {
+        toSending()
+        flow.onInitiated(taken())
+        wait(3)
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 78, given = 1200))
+        flow.onCurrent(running())
+        assertTrue("the pump is delivering 77, the app shows ${flow.stage}", flow.stage is BolusStage.Running)
+    }
+
+    // --- Phone and watch at the same time --------------------------------------------------------------------------------------------
+
+    @Test
+    fun theFirstOfTwoPermissionsIsGivenBack() = test {
+        flow.deliver(order())
+        wait(5)
+        flow.backToEditing()
+        flow.deliver(order())
+        flow.onPermission(granted(77))
+        assertEquals("the pump answers in order, so this is the answer to the closed question", 1, port.count("release 77"))
+        flow.onPermission(granted(78))
+        assertEquals(BolusPermission.Granted(78), (flow.stage as BolusStage.Confirming).permission)
+        assertEquals(0, port.count("release 78"))
+    }
+
+    /** Else the answer to every new try would be taken for the late one to the try before, for as long as someone tries. */
+    @Test
+    fun aLostAnswerDoesNotCostTheNextOne() = test {
+        flow.deliver(order())
+        wait(10)
+        assertEquals(BolusPermission.NoAnswer, (flow.stage as BolusStage.Confirming).permission)
+        flow.backToEditing()
+        flow.deliver(order())
+        flow.onPermission(granted(78))
+        assertEquals(BolusPermission.Granted(78), (flow.stage as BolusStage.Confirming).permission)
+        flow.backToEditing()
+
+        flow.deliver(order())
+        port.connected = false
+        wait(2)
+        port.connected = true
+        flow.backToEditing()
+        flow.deliver(order())
+        flow.onPermission(granted(80))
+        assertEquals("the link was gone, and the first question with it", BolusPermission.Granted(80), (flow.stage as BolusStage.Confirming).permission)
+    }
+
+    @Test
+    fun theWatchKeepsItsPermission() = test {
+        flow.deliver(order())
+        wait(40)
+        assertEquals(BolusPermission.NoAnswer, (flow.stage as BolusStage.Confirming).permission)
+        flow.onPermission(granted(90))
+        assertEquals("the question here still says that no answer came", 0, port.count("release 90"))
+        flow.backToEditing()
+
+        flow.deliver(order())
+        wait(11)
+        flow.backToEditing()
+        wait(15)
+        flow.onPermission(granted(91))
+        assertEquals("the owner has turned to the watch", 0, port.count("release 91"))
+    }
+
+    /** One answer of the pump reaches both, so both can go on with the same number. Only the latest request counts. */
+    @Test
+    fun aRequestFromTheWatchUnderTheSameNumberTakesOver() = test {
+        toSending(approval = true)
+        flow.replacedBy(77)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.REPLACED), outcome)
+        assertEquals("the stored request is the watch's now", emptyList<Int>(), port.forgotten)
+        assertEquals("and so is the permission", 0, port.count("release 77"))
+        flow.follow(3.0, 77, held = true)
+        assertEquals("what is followed is the watch's dose", 3.0, flow.stage.order()!!.units, 0.0)
+        flow.approved()
+        flow.onLast(last(given = 3000))
+        flow.done()
+
+        flow.deliver(order())
+        flow.onPermission(granted(80))
+        flow.replacedBy(80)
+        assertEquals("a question that is only open closes", BolusStage.Editing, flow.stage)
+        flow.deliver(order())
+        flow.onPermission(granted(81))
+        flow.follow(3.0, 81, held = true)
+        assertEquals(0, port.count("release 80") + port.count("release 81"))
     }
 
     @Test

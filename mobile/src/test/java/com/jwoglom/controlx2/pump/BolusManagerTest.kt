@@ -79,6 +79,7 @@ class BolusManagerTest {
     @Before
     fun setUp() {
         prefs.edit().clear().commit()
+        Prefs(app).setInsulinDeliveryActions(true)
         MessageBusFactory.setInstanceForTesting(bus)
         PumpState.enableActionsAffectingInsulinDelivery()
         notifier = newNotifier()
@@ -578,5 +579,90 @@ class BolusManagerTest {
         assertEquals("Approve 1.00 unit from your watch?", title)
         later(62)
         assertEquals("nobody answered", "Stopped at 1.20 units", title)
+    }
+
+    // --- The second review ----------------------------------------------------------------------------------------------------------
+
+    private fun onThePage(units: Double, id: Int) {
+        val flow = PhoneBolus.session.flow
+        flow.deliver(BolusOrder(BolusParameters(units, 0, 0), BolusCalcUnits.fromUser(units), null, BolusCalcDataSnapshotResponse(), TimeSinceResetResponse()))
+        PhoneBolus.fromService(BolusPermissionResponse(0, id, 0))
+        flow.confirm()
+    }
+
+    /** "The app keeps trying", it said, and then Android ended the process. */
+    @Test
+    fun aStopIsNotForgottenWithTheProcess() {
+        onThePage(4.1, 11)
+        tap("Approve")
+        taken(11)
+        running(11)
+        line.connected = false
+        PhoneBolus.session.flow.stop()
+        notifier.refresh()
+        assertTrue(text, text!!.contains("The app keeps trying"))
+        // The process ends here, as in aRestartOfTheAppLosesNothing.
+        PhoneBolus.session.flow.onStage = {}
+        PhoneBolus.fromService(CancelBolusResponse(0, 11, 0))
+        nothingRunning()
+        last(11, 0, BolusStatus.STOPPED_WIRELESS)
+        PhoneBolus.session.flow.done()
+        line.sent.clear()
+
+        val next = newNotifier()
+        PhoneBolus.serve(app, line, next::onStage)
+        next.pickUp()
+        line.connected = true
+        running(11)
+        later(10)
+        assertTrue("nothing is stopped any more. Cancels: ${line.cancels}, notification: $title / $text", line.cancels > 0)
+    }
+
+    /** One answer of the pump reached the phone and the watch, so both use bolus 11. */
+    @Test
+    fun theDoseOnThePhoneIsTheDoseThatGoesOut() {
+        onThePage(2.0, 11)
+        fromWatch(3000, 11)
+        assertEquals("Approve 3.00 units from your watch?", title)
+        assertEquals("the question in the app is about another dose than the one in the notification", 3.0, PhoneBolus.approval!!.units, 0.0)
+    }
+
+    /** The same with "Auto-approve watch boluses" on, so the watch's 3 units go ahead by themselves. */
+    @Test
+    fun norDoesThePageFollowAnotherDose() {
+        Prefs(app).setWearBolusAutoApproveTimeoutSeconds(30)
+        onThePage(2.0, 11)
+        fromWatch(3000, 11)
+        later(1)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
+        shadowOf(app).broadcastIntents.last { it.getStringExtra("action") == "INITIATE" }.let(::answer)
+        assertEquals("the watch gets its 3 units back and sends them", 1, sentToWatch.size)
+        PhoneBolus.goesOut(11)
+        assertEquals("3 u go to the pump, the phone follows: ", 3.0, (PhoneBolus.session.flow.stage as BolusStage.Sending).order.units, 0.0)
+    }
+
+    @Test
+    fun theYesToTheWatchsRequestCounts() {
+        onThePage(2.0, 11)
+        fromWatch(3000, 11)
+        PhoneBolus.answerApproval(true)
+        shadowOf(app).broadcastIntents.last { it.getStringExtra("action") == "INITIATE" }.let(::answer)
+        assertEquals("$title: $text", 1, sentToWatch.size + sentToService.size)
+    }
+
+    /** The answer in the notification can be what starts the process. The library has not been told yet then that boluses are allowed. */
+    @Test
+    fun afterARestartItDoesNotSayThatBolusesAreSwitchedOff() {
+        Prefs(app).setInsulinDeliveryActions(true)
+        fromPhone(4100, 11)
+        val yes = intent("Approve")
+        PhoneBolus.stopServing(line)
+        PumpState::class.java.getDeclaredField("actionsAffectingInsulinDeliveryEnabled").apply { isAccessible = true }.setBoolean(null, false)
+        try {
+            answer(yes)
+        } finally {
+            PumpState.enableActionsAffectingInsulinDelivery()
+        }
+        assertFalse("the setting is on. Said: $title: $text", text!!.contains("switched off"))
     }
 }

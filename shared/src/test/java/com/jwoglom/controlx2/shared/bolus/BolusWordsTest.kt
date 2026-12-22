@@ -196,7 +196,7 @@ class BolusWordsTest {
     fun everyReasonForNoInsulinHasItsOwnWords() {
         val all = NotGivenReason.values().map { BolusOutcome.NotGiven(it) }
         assertEquals(all.size, all.map { it.title() }.toSet().size)
-        for (o in all) assertTrue("$o", o.text(4.1)!!.contains("No insulin was delivered."))
+        for (o in all) assertTrue("$o", listOf("No insulin was delivered.", "was not sent").any { it in o.text(4.1)!! })
     }
 
     @Test

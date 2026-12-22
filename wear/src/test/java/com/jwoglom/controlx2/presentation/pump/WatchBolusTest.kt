@@ -221,6 +221,27 @@ class WatchBolusTest {
         assertEquals(listOf(Buzz.APPROVED, Buzz.TROUBLE), phone.buzzes)
     }
 
+    /** The phone is slow, so the pump takes the bolus after the watch has given up asking. */
+    @Test
+    fun aBolusThatStartsLateCanStillBeStoppedFromTheWrist() {
+        phone.request()
+        val id = (phone.stage as BolusStage.Sending).bolusId
+        // The yes gets here. What the watch hands back is on its way for a long time.
+        phone.isThere = false
+        phone.bridge.onMessage(MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS, phone.signed(phone.waiting!!))
+        phone.moment()
+        phone.isThere = true
+        phone.wait(22)
+        assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
+        phone.pump.start(id, 5650)
+        phone.tell(InitiateBolusResponse(0, id, 0))
+        phone.wait(5)
+        assertTrue("the pump is giving bolus $id, and the watch shows ${phone.stage}", phone.stage is BolusStage.Running)
+        phone.bridge.stop()
+        phone.wait(5)
+        assertTrue("${phone.stage}", outcome is BolusOutcome.StoppedEarly)
+    }
+
     @Test
     fun thePumpRefuses() {
         phone.pump.refuses = true

@@ -79,6 +79,12 @@ enum class NotGivenReason {
     /** Approved while the pump was out of reach, so it was not even sent. */
     OUT_OF_REACH,
 
+    /** Other insulin was given while it waited for approval, so the dose no longer holds. */
+    OUTDATED,
+
+    /** A request from the watch took its place. */
+    REPLACED,
+
     /** Approved on the phone, but not sent: the watch has to give it back first, and did not. */
     WATCH_SILENT,
 
@@ -225,8 +231,27 @@ class BolusFlow(
     /** A no that came after the approval, see [turnedDownLate]. */
     private var lateNo: NotGivenReason? = null
 
-    /** A question was closed before the pump answered. A yes that comes up to this moment is the answer to it, and has to be given back. */
-    private var owesReleaseUntil: Instant? = null
+    /**
+     * Permissions that were asked for and have not been answered, the oldest first. The pump answers in the order it was
+     * asked and names no question. The watch hears the same answers and asks for permissions of its own.
+     */
+    private val asked = ArrayDeque<Ask>()
+    private class Ask(val at: Instant, val question: Int)
+    private var question = 0
+
+    /** Since when the result stands. */
+    var finishedAt: Instant? = null
+        private set
+
+    /** The one bolus whose messages count: the one under way, or one of which the pump has not said yet what came of it. */
+    private fun BolusStage.followedId(): Int? = id() ?: (this as? BolusStage.Finished)?.takeIf { it.isOpenEnd }?.bolusId
+    private val BolusStage.Finished.isOpenEnd: Boolean get() = outcome is BolusOutcome.Unknown
+
+    /**
+     * Whether the pump's word on what is running is wanted: nothing is followed, or the last one was given up on because the
+     * pump did not say what came of it.
+     */
+    val wantsToKnow: Boolean get() = stage.let { it == BolusStage.Editing || it is BolusStage.Finished && it.isOpenEnd }
 
     private fun enter(next: BolusStage) {
         stage = next
@@ -234,7 +259,8 @@ class BolusFlow(
         connectedTicks = 0
         currentDenies = false
         lastDenies = false
-        if (next is BolusStage.Editing || next is BolusStage.Finished) {
+        finishedAt = if (next is BolusStage.Finished) now() else null
+        if (next is BolusStage.Editing || next is BolusStage.Finished && !next.isOpenEnd) {
             ticker?.cancel()
             ticker = null
         } else if (ticker?.isActive != true) {
@@ -253,8 +279,9 @@ class BolusFlow(
 
     fun deliver(order: BolusOrder) {
         if (stage != BolusStage.Editing || order.units < MIN_BOLUS_UNITS) return
-        owesReleaseUntil = null
         questionTicks = 0
+        question++
+        asked += Ask(now(), question)
         enter(BolusStage.Confirming(order, BolusPermission.Asking, now()))
         port.askPermission()
     }
@@ -269,12 +296,9 @@ class BolusFlow(
         enter(BolusStage.Editing)
     }
 
+    /** One that is still to come is given back when it does, see [onPermission]. */
     private fun giveBack(permission: BolusPermission) {
-        when (permission) {
-            is BolusPermission.Granted -> port.releasePermission(permission.bolusId)
-            BolusPermission.Asking, BolusPermission.NoAnswer -> owesReleaseUntil = now().plusSeconds(OWED_SECONDS)
-            is BolusPermission.Refused, BolusPermission.Outdated -> {}
-        }
+        if (permission is BolusPermission.Granted) port.releasePermission(permission.bolusId)
     }
 
     /** Insulin was given while the question was open, so its dose no longer holds. */
@@ -319,10 +343,26 @@ class BolusFlow(
         if (bolusId <= 0 || s.id() == bolusId) return
         // The newer request has taken the place of one that nobody has approved yet.
         if (s.isUnderWay && (s as? BolusStage.Sending)?.approved != false) return
-        backToEditing()
+        if (!isPermissionOf(bolusId)) backToEditing()
         forgetTheLastOne()
         isFromBefore = resumed
         enter(BolusStage.Sending(BolusOrder.found(units), bolusId, needsApproval = false, approved = !held, since = now(), resumed = resumed))
+    }
+
+    /** The question that is open here has the very permission this bolus uses: one answer of the pump reached the phone and the watch. */
+    private fun isPermissionOf(bolusId: Int) = (stage as? BolusStage.Confirming)?.permission == BolusPermission.Granted(bolusId)
+
+    /**
+     * The watch asks for a bolus of its own under the same number. Only the latest request counts, so what was asked for
+     * here is over. The number and the stored request are the watch's now, so neither is given back.
+     */
+    fun replacedBy(bolusId: Int) {
+        val s = stage
+        when {
+            isPermissionOf(bolusId) -> enter(BolusStage.Editing)
+            s is BolusStage.Sending && !s.approved && s.bolusId == bolusId ->
+                enter(BolusStage.Finished(s.order, bolusId, BolusOutcome.NotGiven(NotGivenReason.REPLACED)))
+        }
     }
 
     /** It goes to the pump next. Where that is not heard of, it is seen by what the pump does then. */
@@ -337,6 +377,11 @@ class BolusFlow(
     fun rejected(reason: NotGivenReason = NotGivenReason.NOT_APPROVED) {
         val s = stage as? BolusStage.Sending ?: return
         if (!s.approved) neverSent(s, reason)
+    }
+
+    /** Insulin was given after this dose was worked out, by Control-IQ or on the pump, and nobody has approved it yet. */
+    private fun outdate(s: BolusStage.Sending) {
+        if (!s.approved && port.isGate) neverSent(s, NotGivenReason.OUTDATED)
     }
 
     /** It is over before it began, so the pump may have its permission back. */
@@ -385,13 +430,21 @@ class BolusFlow(
 
     // --- What the pump says -----------------------------------------------------------------------------------------------------
 
+    /** Which question the pump answers now. Null when nobody has asked here lately: then it is the watch's, and none of our business. */
+    private fun answeredQuestion(): Int? {
+        val now = now()
+        asked.removeAll { it.at < now.minusSeconds(ANSWER_SECONDS) }
+        // One without an answer for so long is lost rather than late, as soon as there is a newer one that can be meant.
+        while (asked.size > 1 && asked.first().at <= now.minusSeconds(PERMISSION_SECONDS.toLong())) asked.removeFirst()
+        return asked.removeFirstOrNull()?.question
+    }
+
     fun onPermission(r: BolusPermissionResponse) {
+        val answered = answeredQuestion() ?: return
         val s = stage as? BolusStage.Confirming
-        if (s == null || s.permission != BolusPermission.Asking) {
-            // The answer to a question that is no longer open. Without one it is the watch's, and none of our business.
-            val isOurs = s?.permission == BolusPermission.NoAnswer || owesReleaseUntil?.let { now() <= it } == true
-            if (isOurs && r.isPermissionGranted) port.releasePermission(r.bolusId)
-            owesReleaseUntil = null
+        if (s == null || answered != question || s.permission != BolusPermission.Asking) {
+            // The answer to a question that is no longer open.
+            if (r.isPermissionGranted) port.releasePermission(r.bolusId)
             return
         }
         enter(s.copy(permission = if (r.isPermissionGranted && r.bolusId > 0) BolusPermission.Granted(r.bolusId) else BolusPermission.Refused(r.nackReason)))
@@ -399,9 +452,9 @@ class BolusFlow(
 
     /** A general error that names the permission request. */
     fun onPermissionError() {
-        owesReleaseUntil = null
+        val answered = answeredQuestion() ?: return
         val s = stage as? BolusStage.Confirming ?: return
-        if (s.permission == BolusPermission.Asking) enter(s.copy(permission = BolusPermission.Refused(null)))
+        if (answered == question && s.permission == BolusPermission.Asking) enter(s.copy(permission = BolusPermission.Refused(null)))
     }
 
     fun onInitiated(r: InitiateBolusResponse) {
@@ -409,6 +462,7 @@ class BolusFlow(
         val (order, id) = when (s) {
             is BolusStage.Sending -> s.order to s.bolusId
             is BolusStage.Stopping -> s.order to s.bolusId
+            is BolusStage.Finished -> if (s.isOpenEnd && r.bolusId == s.bolusId) s.order to s.bolusId else return
             else -> return
         }
         if (r.wasBolusInitiated()) {
@@ -456,8 +510,11 @@ class BolusFlow(
     fun onCurrent(r: CurrentBolusStatusResponse) {
         val s = stage
         if (s == BolusStage.Editing) return adopt(r)
-        val id = s.id() ?: return
-        val active = r.bolusId == id && (r.status == CurrentBolusStatus.REQUESTING || r.status == CurrentBolusStatus.DELIVERING)
+        val id = s.followedId() ?: return
+        val runs = r.status == CurrentBolusStatus.REQUESTING || r.status == CurrentBolusStatus.DELIVERING
+        if (runs && s is BolusStage.Sending && isNewer(r.bolusId, than = id)) outdate(s)
+        if (stage !== s) return
+        val active = r.bolusId == id && runs
         isRunningNow = active
         if (active) {
             started = true
@@ -473,6 +530,8 @@ class BolusFlow(
                     }
                 }
                 is BolusStage.Stopping -> if (s.answered == false) enter(BolusStage.Running(s.order, id, phase, since(r, phase), stopRefused = true))
+                // It began late, after the app had given up on it. Now there is something to stop again.
+                is BolusStage.Finished -> enter(BolusStage.Running(s.order, id, phase, since(r, phase)))
                 else -> {}
             }
             return
@@ -515,19 +574,26 @@ class BolusFlow(
     }
 
     fun onLast(r: LastBolusStatusAbstractResponse) {
+        // Zeros say nothing: a pump that has allowed a bolus has numbered some before.
+        if (r.bolusId == 0) return
         val s = stage
-        val id = s.id() ?: return
+        val id = s.followedId() ?: return
         if (isRunningNow) return // it is going on, so no record can be its result yet
+        if (s is BolusStage.Finished) {
+            // It may still be running, and this be only a part of it. The pump says that first.
+            val saysNothing = r.deliveredVolume == 0L && r.bolusStatus != BolusStatus.REJECTED_WIRELESS
+            if (!currentDenies || saysNothing) return
+        }
         if (r.bolusId != id) {
             when {
+                s is BolusStage.Finished -> {}
                 // The newest bolus the pump has finished came before this one, so this one has not been finished.
                 isOlder(r.bolusId, than = id) -> {
                     lastDenies = true
                     settle()
                 }
-                // Another bolus came after this one and covers its result. What came of this one cannot be told from here,
-                // except while nobody has approved it yet.
-                s is BolusStage.Sending && !s.approved -> {}
+                s is BolusStage.Sending && !s.approved -> outdate(s)
+                // Another bolus came after this one and covers its result. What came of this one cannot be told from here.
                 currentDenies || (s is BolusStage.Running && s.phase == BolusPhase.CHECKING) ->
                     finish(BolusOutcome.Unknown(stopped = (s as? BolusStage.Stopping)?.answered == true))
             }
@@ -553,6 +619,7 @@ class BolusFlow(
         when (val s = stage) {
             is BolusStage.Confirming -> {
                 questionTicks++
+                if (!port.isConnected()) asked.clear() // what is on its way then gets lost, and so do the answers
                 when {
                     isTooOld(s) -> backToEditing()
                     s.permission == BolusPermission.Asking && ticks >= PERMISSION_SECONDS -> enter(s.copy(permission = BolusPermission.NoAnswer))
@@ -578,6 +645,14 @@ class BolusFlow(
                 }
                 // Without an answer it goes on trying as long as the pump may still be giving it.
                 if ((s.answered != null || currentDenies) && connectedTicks >= RESULT_SECONDS) finish(BolusOutcome.Unknown(stopped = s.answered == true))
+            }
+
+            // The user has been sent to the pump. Its own word is better, and may only be late.
+            is BolusStage.Finished -> if (ticks > ASK_ON_SECONDS) {
+                ticker?.cancel()
+            } else if (ticks % ASK_ON_EVERY_SECONDS == 0) {
+                port.askCurrent()
+                port.askLast()
             }
 
             else -> {}
@@ -637,7 +712,7 @@ class BolusFlow(
 
     private fun finish(outcome: BolusOutcome) {
         val order = stage.order() ?: return
-        val id = stage.id() ?: return
+        val id = stage.followedId() ?: return
         if (outcome is BolusOutcome.NotGiven || outcome is BolusOutcome.Unknown) port.forgetRequest(id)
         enter(BolusStage.Finished(order, id, outcome))
     }
@@ -651,6 +726,7 @@ class BolusFlow(
 
     /** The pump counts boluses up, in two bytes, and starts again at the end. */
     private fun isOlder(id: Int, than: Int): Boolean = ((than - id) and 0xFFFF) in 1..0x7FFF
+    private fun isNewer(id: Int, than: Int): Boolean = isOlder(than, than = id)
 
     companion object {
         internal const val PERMISSION_SECONDS = 10
@@ -665,8 +741,12 @@ class BolusFlow(
         /** How long after its end the pump may take to write down a bolus. */
         internal const val RECORD_SECONDS = 5
 
-        /** A permission that comes later than this after the question was closed is not ours. */
-        private const val OWED_SECONDS = 30L
+        /** An answer that comes later than this after a permission was asked for is not the answer to that. */
+        internal const val ANSWER_SECONDS = 15L
+
+        /** After the user has been told to look at the pump, it is asked on. Most boluses are over by then. */
+        internal const val ASK_ON_EVERY_SECONDS = 10
+        private const val ASK_ON_SECONDS = 15 * 60
 
         /** Extended ones included. */
         private val LONGEST_BOLUS: Duration = Duration.ofHours(9)

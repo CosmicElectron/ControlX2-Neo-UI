@@ -14,7 +14,6 @@ import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.bolus.NotGivenReason
 import com.jwoglom.controlx2.shared.messaging.MessageBusSender
-import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import timber.log.Timber
 import java.time.Instant
@@ -62,7 +61,8 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
         when {
             age > PhoneBolus.approvalSeconds(context) * 1000L ->
                 refuse(context, request, source, "Too late to approve", "The request had run out, so nothing was sent. Start again if you still need the bolus.")
-            !PumpState.actionsAffectingInsulinDeliveryEnabled() ->
+            // The setting, and not what the library was told: an answer in the notification can be what starts this process.
+            !Prefs(context).insulinDeliveryActions() ->
                 refuse(context, request, source, "Nothing was sent", "Boluses from this app are switched off. You can switch them on in Settings.", MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED)
             !PhoneBolus.isConnected ->
                 refuse(context, request, source, "Nothing was sent", "The pump is out of reach. No insulin was delivered.", reason = NotGivenReason.OUT_OF_REACH)

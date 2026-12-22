@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
@@ -40,10 +39,6 @@ internal const val BOLUS_NOTIFICATION_ID = 1000
 /** Its name for Android stays as it was, so that what the user has set for it stays too. */
 internal const val BOLUS_QUESTIONS_CHANNEL = "Confirm Bolus"
 internal const val BOLUS_PROGRESS_CHANNEL = "Bolus Progress"
-
-private const val EXTRA_BOLUS_ID = "bolusId"
-private const val EXTRA_UNITS = "units"
-private const val EXTRA_AT = "at"
 
 private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -156,7 +151,8 @@ internal fun bolusNotice(stage: BolusStage, connected: Boolean, now: Instant, cl
 private fun BolusOutcome.isExpected(): Boolean = when (this) {
     is BolusOutcome.Delivered -> true
     is BolusOutcome.StoppedEarly -> status == BolusStatus.STOPPED_USER_TERMINATED || status == BolusStatus.STOPPED_WIRELESS
-    is BolusOutcome.NotGiven -> reason != NotGivenReason.REFUSED_BY_PUMP && reason != NotGivenReason.OUT_OF_REACH && reason != NotGivenReason.WATCH_SILENT
+    is BolusOutcome.NotGiven -> reason != NotGivenReason.REFUSED_BY_PUMP && reason != NotGivenReason.OUT_OF_REACH && reason != NotGivenReason.WATCH_SILENT &&
+        reason != NotGivenReason.OUTDATED
     is BolusOutcome.Unknown -> false
 }
 
@@ -169,6 +165,7 @@ internal class BolusNotifier(private val context: Context, private val now: () -
 
     fun onStage(stage: BolusStage) {
         this.stage = stage
+        remember(stage)
         refresh()
     }
 
@@ -202,11 +199,6 @@ internal class BolusNotifier(private val context: Context, private val now: () -
         val units = stage.order()?.units
         val bolusId = PhoneBolus.session.flow.bolusId
         if (notice.isUnderWay && units != null && bolusId != null) {
-            builder.addExtras(Bundle().apply {
-                putInt(EXTRA_BOLUS_ID, bolusId)
-                putDouble(EXTRA_UNITS, units)
-                putLong(EXTRA_AT, now().toEpochMilli())
-            })
             notice.stop?.let {
                 val stop = PendingIntent.getBroadcast(context, 2003, BolusNotificationBroadcastReceiver.stop(context, bolusId, units), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 builder.addAction(R.drawable.decline, it, stop)
@@ -216,20 +208,42 @@ internal class BolusNotifier(private val context: Context, private val now: () -
         return builder.build()
     }
 
-    /** The app was restarted in the middle of a bolus. The notification from before still stands, and says which one it was. */
+    // --- What outlives the process ----------------------------------------------------------------------------------------------
+
+    private val prefs get() = context.getSharedPreferences("bolus_under_way", Context.MODE_PRIVATE)
+
+    /** Which bolus may be on its way or running, and whether it was to be stopped. While the question stands there is nothing to remember. */
+    private fun remember(stage: BolusStage) {
+        val bolusId = PhoneBolus.session.flow.bolusId
+        val units = stage.order()?.units
+        prefs.edit().apply {
+            if (bolusId == null || units == null || (stage as? BolusStage.Sending)?.isWaitingForApproval == true) clear()
+            else putInt(BOLUS_ID, bolusId).putString(UNITS, "$units").putBoolean(TO_BE_STOPPED, stage is BolusStage.Stopping).putLong(AT, now().toEpochMilli())
+        }.apply()
+    }
+
+    /** The app was restarted in the middle of a bolus. It is followed on, and if it was to be stopped, the app keeps trying as it has said. */
     fun pickUp() {
-        val old = manager(context).activeNotifications.firstOrNull { it.id == BOLUS_NOTIFICATION_ID }?.notification?.extras ?: return
-        val bolusId = old.getInt(EXTRA_BOLUS_ID)
-        if (bolusId <= 0) return
-        if (now().toEpochMilli() - old.getLong(EXTRA_AT) > PICK_UP_FOR_MS) {
-            clearBolusNotification(context)
+        val bolusId = prefs.getInt(BOLUS_ID, 0)
+        val units = prefs.getString(UNITS, null)?.toDoubleOrNull()
+        if (bolusId <= 0 || units == null || now().toEpochMilli() - prefs.getLong(AT, 0) > PICK_UP_FOR_MS) {
+            prefs.edit().clear().apply()
+            // One that follows a bolus follows it no more. A question or a result may stay.
+            val old = manager(context).activeNotifications.firstOrNull { it.id == BOLUS_NOTIFICATION_ID }
+            if (old != null && old.isOngoing) clearBolusNotification(context)
             return
         }
-        Timber.i("picking up bolus %d from before the restart", bolusId)
-        PhoneBolus.session.flow.follow(old.getDouble(EXTRA_UNITS), bolusId, resumed = true)
+        val toBeStopped = prefs.getBoolean(TO_BE_STOPPED, false)
+        Timber.i("picking up bolus %d from before the restart, to be stopped: %s", bolusId, toBeStopped)
+        PhoneBolus.session.flow.follow(units, bolusId, resumed = true)
+        if (toBeStopped) PhoneBolus.session.flow.stop()
     }
 
     private companion object {
+        const val BOLUS_ID = "id"
+        const val UNITS = "units"
+        const val TO_BE_STOPPED = "to_be_stopped"
+        const val AT = "at"
         const val DELIVERED_STAYS_MS = 60 * 60 * 1000L
         const val PICK_UP_FOR_MS = 60 * 60 * 1000L
     }

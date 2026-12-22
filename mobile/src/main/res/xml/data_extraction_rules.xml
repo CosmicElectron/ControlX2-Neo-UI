@@ -3,13 +3,16 @@
    What Android 12 and later must not put into a backup in the cloud or copy to a new phone.
    file: only the debug logs and their zip files are kept there. They are large, and older ones hold the pump's keys.
    PumpState.xml: the pairing code and the keys to the pump. They may go straight to the owner's new phone, not to a cloud.
+   bolus_under_way.xml: the bolus that is running at this moment. Another phone must not follow it, or stop it.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="." />
         <exclude domain="sharedpref" path="PumpState.xml" />
+        <exclude domain="sharedpref" path="bolus_under_way.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="." />
+        <exclude domain="sharedpref" path="bolus_under_way.xml" />
     </device-transfer>
 </data-extraction-rules>

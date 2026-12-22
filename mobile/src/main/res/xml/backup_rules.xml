@@ -3,4 +3,5 @@
 <full-backup-content>
     <exclude domain="file" path="." />
     <exclude domain="sharedpref" path="PumpState.xml" />
+    <exclude domain="sharedpref" path="bolus_under_way.xml" />
 </full-backup-content>

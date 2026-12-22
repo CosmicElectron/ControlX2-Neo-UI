@@ -6,6 +6,8 @@ import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -77,6 +79,25 @@ class BolusSessionTest {
         assertEquals(BolusProblem.WAITING_FOR_PUMP, plan()?.problem)
         session.onPumpMessage(TimeSinceResetResponse(1000, 1000))
         assertNull(plan()?.problem)
+    }
+
+    @Test
+    fun aResultOfThisMorningDoesNotGreetTheNextBolus() = test {
+        fun finish() {
+            session.flow.follow(4.1, 11)
+            session.flow.onLast(LastBolusStatusResponse(1, 11, 100, 4100, LastBolusStatusAbstractResponse.BolusStatus.COMPLETE.id(), 0, 0, 0, byteArrayOf(0, 0)))
+        }
+        finish()
+        wait(60.0)
+        session.open()
+        assertTrue("what came of the last one is still news", session.flow.stage is BolusStage.Finished)
+        session.close()
+        finish()
+        wait(10 * 3600.0)
+        session.open()
+        assertEquals(BolusStage.Editing, session.flow.stage)
+        runCurrent()
+        assertTrue("and the pump is asked for the new one", asked.last())
     }
 
     @Test
