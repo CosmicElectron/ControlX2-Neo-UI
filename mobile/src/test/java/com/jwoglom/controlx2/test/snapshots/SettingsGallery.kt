@@ -108,7 +108,7 @@ class SettingsGallery : GalleryTest() {
     @Test fun dialogClockBigGap() = tab("dialog-clock-big", act = { tap("Set the pump's clock") }, change = { pumpClockBehind(8 * 3600L) })
     @Test fun dialogClockLargeFont() {
         RuntimeEnvironment.setFontScale(1.6f)
-        shoot("settings-dialog-clock-large-font", act = { tap("Set the pump's clock") }) {
+        shoot("settings-dialog-clock-large-font", act = { tap("Set the pump's clock"); onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeUp() } }) {
             clean()
             setUpPreviewState(dataStore)
             pumpClockBehind(8 * 3600L)
