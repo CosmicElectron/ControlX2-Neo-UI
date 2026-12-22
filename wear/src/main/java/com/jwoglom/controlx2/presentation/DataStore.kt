@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.presentation
 
 import androidx.lifecycle.MutableLiveData
 import com.jwoglom.controlx2.presentation.navigation.PumpSetupStage
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
@@ -10,6 +11,7 @@ import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
@@ -42,6 +44,8 @@ class DataStore {
     val controlIQStatus = MutableLiveData<String>()
     val controlIQMode = MutableLiveData<UserMode>()
     val basalRate = MutableLiveData<String>()
+    // The whole answer, for the rate of the profile (the Basal page and the temp rate need it, basalRate does not carry it).
+    val basalStatusResponse = MutableLiveData<CurrentBasalStatusResponse>()
     var basalStatus = MutableLiveData<BasalStatus>()
     // Temp-rate state, populated from TempRateResponse (refreshed on entry to
     // the watch TempBasalScreen + every poll after set/cancel). Mirrors mobile
@@ -60,6 +64,8 @@ class DataStore {
     val cgmReadingTime = MutableLiveData<Instant?>()
     val cgmReadingStatus = MutableLiveData<CurrentEGVGuiDataResponse.EGVStatus?>()
     val cgmDelta = MutableLiveData<Int>()
+    // The readings this watch has heard in the last hours, for the glucose chart. See ui/chart/GlucoseTrace.kt.
+    val cgmTrace = MutableLiveData<List<CgmDataPoint>>()
     val cgmStatusText = MutableLiveData<String>()
     val cgmHighLowState = MutableLiveData<String>()
     val cgmDeltaArrow = MutableLiveData<String>()

@@ -53,6 +53,8 @@ import com.jwoglom.controlx2.util.UpdateComplication
 import com.jwoglom.controlx2.util.WearX2Complication
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
+import com.jwoglom.controlx2.presentation.ui.chart.GlucoseTrace
+import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
@@ -337,13 +339,8 @@ class MainActivity : ComponentActivity() {
         }
         if (IDPManager.isIDPManagerResponse(message)) {
             synchronized(dataStore.idpManager) {
-                // processMessage returns an instance of itself: ensures that watchers get the updated values
-                val isComplete = dataStore.idpManager.value?.isComplete == true
-                dataStore.idpManager.value = (dataStore.idpManager.value ?: IDPManager()).processMessage(message)
-                // re-create self when complete to trigger state update via object change
-                if (isComplete != dataStore.idpManager.value?.isComplete) {
-                    dataStore.idpManager.value = IDPManager(dataStore.idpManager.value)
-                }
+                // Also puts right which profile is the active one: pumpX2's IDPManager gets that wrong on its own.
+                dataStore.idpManager.value = idpManagerAfter(dataStore.idpManager.value, message)
             }
         }
         if (NotificationBundle.isNotificationResponse(message)) {
@@ -418,6 +415,7 @@ class MainActivity : ComponentActivity() {
             }
             is CurrentBasalStatusResponse -> {
                 dataStore.basalRate.value = "${twoDecimalPlaces1000Unit(message.currentBasalRate)}u"
+                dataStore.basalStatusResponse.value = message
             }
             is TempRateResponse -> {
                 dataStore.tempRateActive.value = message.active
@@ -462,6 +460,7 @@ class MainActivity : ComponentActivity() {
                 }
                 dataStore.cgmReadingStatus.value = message.egvStatus
                 dataStore.cgmReading.value = message.cgmReading
+                GlucoseTrace.record(applicationContext, dataStore, message)
                 dataStore.cgmDelta.value = message.trendRate
                 UpdateComplication(applicationContext, WearX2Complication.CGM_READING)
             }
