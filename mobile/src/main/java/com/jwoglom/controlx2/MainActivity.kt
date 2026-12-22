@@ -710,6 +710,10 @@ class MainActivity : ComponentActivity() {
                 sendMessage(MessagePaths.TO_SERVER_STOP_COMM, "invalid_pairing_code".toByteArray())
             }
 
+            MessagePaths.FROM_PUMP_PUMP_BONDED_NEEDS_MANUAL_UNBOND -> {
+                dataStore.pumpStillBonded.value = String(data)
+            }
+
             MessagePaths.FROM_PUMP_PUMP_CRITICAL_ERROR -> {
                 val payload = String(data)
                 Timber.w("pump-critical-error: $payload")

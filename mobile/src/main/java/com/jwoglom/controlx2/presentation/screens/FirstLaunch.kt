@@ -1,91 +1,162 @@
 package com.jwoglom.controlx2.presentation.screens
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.shared.MessagePaths
-import com.jwoglom.controlx2.presentation.components.DialogScreen
+import com.jwoglom.controlx2.presentation.design.CxButton
+import com.jwoglom.controlx2.presentation.design.CxButtonStyle
+import com.jwoglom.controlx2.presentation.design.CxCard
+import com.jwoglom.controlx2.presentation.design.CxIconTile
+import com.jwoglom.controlx2.presentation.design.CxIcons
+import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.navigation.Screen
-import com.jwoglom.controlx2.presentation.screens.sections.components.VersionInfo
-import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
+import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.shared.MessagePaths
+import com.jwoglom.controlx2.util.AppVersionInfo
 import kotlin.system.exitProcess
+import com.jwoglom.controlx2.shared.R as SharedR
 
+/** The first page ever: what this app is, and what the user takes on with it. Nothing starts before the yes. */
 @Composable
 fun FirstLaunch(
     navController: NavHostController? = null,
     sendMessage: (String, ByteArray) -> Unit,
 ) {
     val context = LocalContext.current
+    val version = AppVersionInfo(context)
 
-    DialogScreen(
-        "Health and Safety Warning",
-        buttonContent = {
-            Button(
-                onClick = {
-                    Prefs(context).setTosAccepted(false)
-                    exitProcess(0)
+    Column(Modifier.fillMaxSize().background(Cx.colors.background).safeDrawingPadding()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = CxSpace.Screen),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(36.dp))
+            AppIcon()
+            Spacer(Modifier.height(18.dp))
+            Text("ControlX2", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Your Tandem insulin pump, on your phone and watch",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Cx.colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(26.dp))
+            CxCard {
+                Text("Read this before you start", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                Spacer(Modifier.height(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Warning(
+                        CxIcons.Drop, "It can change your insulin",
+                        "This app is for experimental use only. It can change the insulin your pump is giving you.",
+                    )
+                    Warning(
+                        Icons.Rounded.Science, "It is not from Tandem",
+                        "It is not affiliated with or supported by Tandem, Dexcom or any other manufacturer. It has not been " +
+                            "officially approved for use and is provided as a research tool only.",
+                    )
+                    Warning(
+                        Icons.Rounded.Gavel, "You use it at your own risk",
+                        "There is no warranty, implied or expressed. You take on all risk for any malfunction, any bug and any " +
+                            "insulin delivery action.",
+                    )
                 }
-            ) {
-                Text("Cancel")
             }
-            Button(
+            Text(
+                "Version ${version.version}, with PumpX2 ${version.pumpX2}",
+                style = MaterialTheme.typography.bodySmall,
+                color = Cx.colors.textMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 18.dp),
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 10.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            CxButton(
+                "I understand, continue",
                 onClick = {
                     navController?.navigate(Screen.PumpSetup.route)
                     Prefs(context).setTosAccepted(true)
                     Prefs(context).setServiceEnabled(true)
                     Prefs(context).setPumpFinderServiceEnabled(true)
                     sendMessage(MessagePaths.TO_SERVER_START_PUMP_FINDER, "".toByteArray())
-                }
-            ) {
-                Text("Agree")
-            }
-        }
-    ) {
-        item {
-            Text(
-                text = """
-                            This application is for EXPERIMENTAL USE ONLY and can be used to MODIFY ACTIVE INSULIN DELIVERY ON YOUR INSULIN PUMP.
-
-                            It is NOT AFFILIATED WITH OR SUPPORTED by Tandem, Dexcom, or any other manufacturer. It has not been officially approved for use and is provided as a RESEARCH TOOL ONLY.
-
-                            There is NO WARRANTY IMPLIED OR EXPRESSED DUE TO USE OF THIS SOFTWARE. YOU ASSUME ALL RISK FOR ANY MALFUNCTIONS, BUGS, OR INSULIN DELIVERY ACTIONS. 
-                        """.trimIndent(),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier
-                    .fillMaxWidth()
+                },
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
-        item {
-            Text("")
-        }
-        item {
-            VersionInfo(context)
+            CxButton(
+                "Leave",
+                onClick = {
+                    Prefs(context).setTosAccepted(false)
+                    exitProcess(0)
+                },
+                style = CxButtonStyle.TEXT,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
 
-
-@Preview(showBackground = true)
+/** The launcher icon, put together as Android does it: two layers of which only the middle two thirds show. */
 @Composable
-internal fun FirstLaunchDefaultPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            FirstLaunch(
-                sendMessage = {_, _ -> },
-            )
+private fun AppIcon() {
+    val size = 104.dp
+    Box(Modifier.size(size).clip(RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
+        Image(painterResource(SharedR.drawable.ic_controlx2_background), null, Modifier.requiredSize(size * 1.5f))
+        Image(painterResource(SharedR.drawable.ic_controlx2_foreground), null, Modifier.requiredSize(size * 1.5f))
+    }
+}
+
+@Composable
+private fun Warning(icon: ImageVector, title: String, text: String) {
+    Row {
+        CxIconTile(icon, tone = CxTone.WARNING)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
         }
     }
+}
+
+@Preview
+@Composable
+internal fun FirstLaunchDefaultPreview() = CxPreview {
+    FirstLaunch(sendMessage = { _, _ -> })
 }

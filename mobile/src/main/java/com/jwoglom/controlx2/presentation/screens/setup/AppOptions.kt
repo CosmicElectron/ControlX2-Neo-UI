@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
  * Tells the services about a saved choice a moment later. This outlives the page on purpose: someone who switches
  * insulin delivery off and leaves at once must still get the restart that makes it certain.
  */
-private val afterSaving = MainScope()
+internal val afterSaving = MainScope()
 
 private fun later(sendMessage: (String, ByteArray) -> Unit, path: String) {
     afterSaving.launch {

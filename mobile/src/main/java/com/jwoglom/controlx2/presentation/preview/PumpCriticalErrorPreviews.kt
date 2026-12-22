@@ -14,7 +14,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
-import com.jwoglom.controlx2.presentation.components.PumpSetupStageDescription
+import com.jwoglom.controlx2.presentation.components.PumpErrorCard
+import com.jwoglom.controlx2.presentation.components.isWorthShowing
 import com.jwoglom.controlx2.presentation.screens.PumpSetup
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.sections.Dashboard
@@ -22,6 +23,7 @@ import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
 import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.UserMode
+import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.response.ErrorResponse
 import java.time.Instant
@@ -30,7 +32,7 @@ import java.time.Instant
  * Snapshot previews for the tier-aware pump-critical-error UI.
  *
  * Three layers:
- *   A. Bare component (PumpSetupStageDescription) — one preview per error case.
+ *   A. Bare component (PumpErrorCard) — one preview per error case.
  *   B. Initial-pairing surface (PumpSetup) — embedding inside the setup screen.
  *   C. Dashboard reconnect surface (Dashboard) — embedding alongside populated dashboard.
  *
@@ -112,9 +114,6 @@ private fun seedConnectedState(ds: DataStore) {
 private fun BareCardWrapper(content: @Composable () -> Unit) {
     ControlX2Theme {
         Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
-            // PumpSetupStageDescription emits a flat list of Line()s; needs a Column
-            // container with horizontal padding to render legibly outside the LazyColumn
-            // it normally lives inside.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -128,7 +127,10 @@ private fun BareCardWrapper(content: @Composable () -> Unit) {
 
 @Composable
 private fun bareCard() {
-    PumpSetupStageDescription(initialSetup = false, sendMessage = { _, _ -> })
+    val ds = LocalDataStore.current
+    ds.pumpCriticalError.value?.takeIf { it.isWorthShowing() }?.let {
+        PumpErrorCard(it, ds.setupDeviceName.value?.let(::determinePumpModel), sendMessage = { _, _ -> })
+    }
 }
 
 // =====================================================================================

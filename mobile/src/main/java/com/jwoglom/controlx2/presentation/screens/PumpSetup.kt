@@ -1,429 +1,522 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.jwoglom.controlx2.presentation.screens
 
+import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ClipboardManager
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
 import androidx.navigation.NavHostController
-import com.jwoglom.pumpx2.pump.PumpState
-import com.jwoglom.pumpx2.pump.messages.builders.PumpChallengeRequestBuilder
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.presentation.components.DialogScreen
-import com.jwoglom.controlx2.presentation.components.HeaderLine
-import com.jwoglom.controlx2.presentation.components.Line
-import com.jwoglom.controlx2.presentation.components.PumpSetupStageDescription
-import com.jwoglom.controlx2.presentation.components.PumpSetupStageProgress
+import com.jwoglom.controlx2.presentation.components.PumpErrorCard
 import com.jwoglom.controlx2.presentation.components.ServiceDisabledMessage
-import com.jwoglom.controlx2.presentation.components.input.LongPairingCodeInput
-import com.jwoglom.controlx2.presentation.components.input.ShortPairingCodeInput
+import com.jwoglom.controlx2.presentation.components.isWorthShowing
+import com.jwoglom.controlx2.presentation.components.openBluetoothSettings
+import com.jwoglom.controlx2.presentation.design.CxBanner
+import com.jwoglom.controlx2.presentation.design.CxButton
+import com.jwoglom.controlx2.presentation.design.CxButtonStyle
+import com.jwoglom.controlx2.presentation.design.CxDialog
+import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.navigation.Screen
-import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
+import com.jwoglom.controlx2.presentation.screens.setup.AdvancedLink
+import com.jwoglom.controlx2.presentation.screens.setup.AdvancedPairing
+import com.jwoglom.controlx2.presentation.screens.setup.BackTo
+import com.jwoglom.controlx2.presentation.screens.setup.CodeEntry
+import com.jwoglom.controlx2.presentation.screens.setup.HelpBanner
+import com.jwoglom.controlx2.presentation.screens.setup.PermissionsButtons
+import com.jwoglom.controlx2.presentation.screens.setup.PhoneState
+import com.jwoglom.controlx2.presentation.screens.setup.Headline
+import com.jwoglom.controlx2.presentation.screens.setup.SetupPage
+import com.jwoglom.controlx2.presentation.screens.setup.WaitingFor
+import com.jwoglom.controlx2.presentation.screens.setup.WizardPage
+import com.jwoglom.controlx2.presentation.screens.setup.afterSaving
+import com.jwoglom.controlx2.presentation.screens.setup.backTo
+import com.jwoglom.controlx2.presentation.screens.setup.cleanCode
+import com.jwoglom.controlx2.presentation.screens.setup.clipboardText
+import com.jwoglom.controlx2.presentation.screens.setup.codeFromClipboard
+import com.jwoglom.controlx2.presentation.screens.setup.codeKindPage
+import com.jwoglom.controlx2.presentation.screens.setup.codePage
+import com.jwoglom.controlx2.presentation.screens.setup.codeProblem
+import com.jwoglom.controlx2.presentation.screens.setup.connectPage
+import com.jwoglom.controlx2.presentation.screens.setup.connectProgress
+import com.jwoglom.controlx2.presentation.screens.setup.connectedPage
+import com.jwoglom.controlx2.presentation.screens.setup.findPage
+import com.jwoglom.controlx2.presentation.screens.setup.helpFor
+import com.jwoglom.controlx2.presentation.screens.setup.isBondedInAndroid
+import com.jwoglom.controlx2.presentation.screens.setup.mobiChargerPage
+import com.jwoglom.controlx2.presentation.screens.setup.mobiTapPage
+import com.jwoglom.controlx2.presentation.screens.setup.openAppSettings
+import com.jwoglom.controlx2.presentation.screens.setup.permissionsPage
+import com.jwoglom.controlx2.presentation.screens.setup.pickPage
+import com.jwoglom.controlx2.presentation.screens.setup.realPumps
+import com.jwoglom.controlx2.presentation.screens.setup.rememberPhoneState
+import com.jwoglom.controlx2.presentation.screens.setup.savedCodeKind
+import com.jwoglom.controlx2.presentation.screens.setup.setupPage
+import com.jwoglom.controlx2.presentation.screens.setup.stillBondedPage
+import com.jwoglom.controlx2.presentation.screens.setup.waitingFor
+import com.jwoglom.controlx2.presentation.screens.setup.words
+import com.jwoglom.controlx2.presentation.screens.setup.wrongCodePage
+import com.jwoglom.controlx2.pump.Severity
+import com.jwoglom.controlx2.shared.MessagePaths
+import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.determinePumpModel
-import com.jwoglom.controlx2.shared.util.triggerAppReload
+import com.jwoglom.controlx2.shared.util.prettyPumpName
+import com.jwoglom.pumpx2.pump.PumpState
+import com.jwoglom.pumpx2.pump.messages.builders.PumpChallengeRequestBuilder
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import com.jwoglom.controlx2.shared.MessagePaths
+import kotlinx.coroutines.launch
 import timber.log.Timber
 
+/** How long the pump service gets to do something with a code given to a pump that is connected already. */
+private const val CODE_REACTION_MS = 12_000L
+
+/** A restart takes about a second. When the page is still here after this, it has not happened. */
+private const val RESTART_MS = 8_000L
+
+/** Forgets the pump and its code on this phone, then restarts the app, which looks for pumps again. */
+private fun startOver(context: Context, sendMessage: (String, ByteArray) -> Unit) {
+    Prefs(context).setPumpSetupComplete(false)
+    Prefs(context).setPumpFinderPumpMac("")
+    Prefs(context).setPumpFinderPairingCodeType("")
+    Prefs(context).setPumpFinderServiceEnabled(true)
+    PumpState.setPairingCode(context, "")
+    PumpState.setJpakeDerivedSecret(context, "")
+    PumpState.setJpakeServerNonce(context, "")
+    PumpState.setSavedBluetoothMAC(context, "")
+    afterSaving.launch {
+        delay(500)
+        sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
+    }
+}
+
+/**
+ * Pairs the pump. The services move [PumpSetupStage] on with their messages. This page shows what a stage means to the
+ * user (see `setup/PairingSteps.kt`), and the user's answers go back the same way as ever.
+ *
+ * @param phonePreview for pictures: what Android allows
+ * @param waitedPreview for pictures: how long the app has been waiting
+ */
 @Composable
 fun PumpSetup(
     navController: NavHostController? = null,
     sendMessage: (String, ByteArray) -> Unit,
+) = PumpSetup(navController, sendMessage, phonePreview = null)
+
+@Composable
+internal fun PumpSetup(
+    navController: NavHostController?,
+    sendMessage: (String, ByteArray) -> Unit,
+    phonePreview: PhoneState?,
+    waitedPreview: Int = 0,
 ) {
     val context = LocalContext.current
     val ds = LocalDataStore.current
-    val coroutineScope = rememberCoroutineScope()
-    val clipboardManager: ClipboardManager = LocalClipboardManager.current
 
-    val setupStage = ds.pumpSetupStage.observeAsState()
+    val stage = ds.pumpSetupStage.observeAsState().value ?: PumpSetupStage.WAITING_PUMP_FINDER_INIT
+    val foundPumps by ds.pumpFinderPumps.observeAsState()
+    val deviceName by ds.setupDeviceName.observeAsState()
+    val readyState by ds.pumpReadyState.observeAsState()
+    val chosenKind by ds.setupPairingCodeType.observeAsState()
+    val stillBonded by ds.pumpStillBonded.observeAsState()
+    val error by ds.pumpCriticalError.observeAsState()
+    intervalOf(5) // an error can become worth showing with time alone
 
-    var pairingCodeText by remember { mutableStateOf(when (PumpState.getPairingCode(context)) {
-        null -> ""
-        else -> PumpState.getPairingCode(context)
-    }) }
+    val phone = phonePreview ?: rememberPhoneState()
+    val pumps = remember(foundPumps) { realPumps(foundPumps) }
+    val mobi = deviceName?.let(::determinePumpModel) == KnownDeviceModel.MOBI
+    val pumpName = deviceName?.takeIf { it.isNotBlank() && it != "null" }?.let(::prettyPumpName)
 
-    var showAdvancedPairingSettings by remember { mutableStateOf(false) }
-    var pumpStateStatus by remember { mutableStateOf<String?>(null) }
-    var pumpStateJson by remember { mutableStateOf(PumpState.exportState(context)) }
+    var goOnWithoutNotifications by rememberSaveable { mutableStateOf(false) }
+    var askKindAgain by rememberSaveable { mutableStateOf(false) }
+    var lookedBack by rememberSaveable { mutableStateOf(false) }
+    var showMobiSteps by rememberSaveable { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    var askingStartOver by remember { mutableStateOf(false) }
 
-    fun resetPumpFinder(context: Context) {
-        Prefs(context).setPumpSetupComplete(false)
-        Prefs(context).setPumpFinderPumpMac("")
-        Prefs(context).setPumpFinderPairingCodeType("")
-        Prefs(context).setPumpFinderServiceEnabled(true)
-        PumpState.setPairingCode(context, "")
-        PumpState.setJpakeDerivedSecret(context, "")
-        PumpState.setJpakeServerNonce(context, "")
-        PumpState.setSavedBluetoothMAC(context, "")
-        coroutineScope.launch {
-            delay(500)
-            sendMessage(
-                MessagePaths.TO_SERVER_APP_RELOAD,
-                "".toByteArray()
-            )
-            delay(500)
-            navController?.navigate(Screen.PumpSetup.route)
+    // After a restart only the preference still knows which kind of code the pump shows.
+    val kind = if (stage == PumpSetupStage.PUMP_FINDER_MOBI_ENTER_PAIRING_CODE) PairingCodeType.SHORT_6CHAR
+    else chosenKind ?: remember(stage) { savedCodeKind(Prefs(context).pumpFinderPairingCodeType()) }
+
+    val page = setupPage(
+        stage = stage,
+        phone = phone,
+        wentOnWithoutNotifications = goOnWithoutNotifications,
+        pumpsFound = pumps.isNotEmpty(),
+        kind = kind.takeUnless { askKindAgain },
+        stillBonded = stillBonded != null,
+    )
+
+    var code by remember { mutableStateOf(PumpState.getPairingCode(context).orEmpty()) }
+    var codeIsOld by remember { mutableStateOf(code.isNotEmpty()) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var codeGiven by remember { mutableStateOf(false) }
+    var noAnswer by remember { mutableStateOf(false) }
+    var stillThere by remember { mutableStateOf(false) }
+
+    // Pumps that were found before this page listened, or before the search was announced, count as well.
+    LaunchedEffect(stage, pumps.isNotEmpty(), lookedBack) {
+        if (stage == PumpSetupStage.PUMP_FINDER_SEARCHING_FOR_PUMPS && pumps.isNotEmpty() && !lookedBack) {
+            ds.pumpSetupStage.value = stage.nextStage(PumpSetupStage.PUMP_FINDER_SELECT_PUMP)
         }
     }
-    DialogScreen(
-        "Pump Setup",
-        actionContent = {
-            IconButton(onClick = {
-                showAdvancedPairingSettings = true
-            }) {
-                Icon(
-                    Icons.Filled.Settings,
-                    contentDescription = null,
-                )
-            }
-        },
-        buttonContent = {
-            when (setupStage.value) {
-                PumpSetupStage.PERMISSIONS_NOT_GRANTED -> {
-                    Button(
-                        onClick = {
-                            sendMessage(MessagePaths.TO_SERVER_START_PUMP_FINDER, "skip_notif_permission".toByteArray())
-                        }
-                    ) {
-                        Text("Continue Without Permission")
-                    }
-                }
-                else -> {
-                    val resettableStages = setOf(
-                        PumpSetupStage.PUMP_FINDER_SEARCHING_FOR_PUMPS,
-                        PumpSetupStage.PUMP_FINDER_MOBI_PICK_UP_AND_TAP,
-                        PumpSetupStage.PUMP_FINDER_MOBI_PLACE_ON_CHARGING_PAD,
-                        PumpSetupStage.PUMP_FINDER_MOBI_ENTER_PAIRING_CODE,
-                        PumpSetupStage.WAITING_PUMPX2_INIT,
-                        PumpSetupStage.PUMPX2_SEARCHING_FOR_PUMP,
-                        PumpSetupStage.PUMPX2_PUMP_DISCOVERED,
-                        PumpSetupStage.PUMPX2_INITIAL_PUMP_CONNECTION,
-                        PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE,
-                        PumpSetupStage.PUMPX2_PUMP_MODEL_METADATA,
-                        PumpSetupStage.PUMPX2_SENDING_PAIRING_CODE,
-                        PumpSetupStage.WAITING_PUMP_FINDER_CLEANUP
-                    )
-                    Button(
-                        onClick = {
-                            when (ds.pumpSetupStage.value) {
-                                PumpSetupStage.WAITING_PUMP_FINDER_INIT -> {
-                                    if (navController?.popBackStack() == false) {
-                                        navController.navigate(Screen.FirstLaunch.route)
-                                    }
-                                    Prefs(context).setPumpSetupComplete(false)
-                                }
-                                else -> {
-                                    if (ds.pumpSetupStage.value in resettableStages) {
-                                        resetPumpFinder(context)
-                                    } else {
-                                        ds.pumpSetupStage.value = setupStage.value?.previousStage()
-                                    }
-                                }
-                            }
-                        }
-                    ) {
-                        if (ds.pumpSetupStage.value in resettableStages) {
-                            Text("Reset")
-                        } else {
-                            Text("Back")
-                        }
-                    }
-                }
-            }
-            when (setupStage.value) {
-                PumpSetupStage.PERMISSIONS_NOT_GRANTED -> {
-                    Button(
-                        onClick = {
-                            sendMessage(MessagePaths.TO_SERVER_START_PUMP_FINDER, "".toByteArray())
-                        }
-                    ) {
-                        Text("Retry")
-                    }
-                }
-                PumpSetupStage.PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE,
-                PumpSetupStage.PUMP_FINDER_MOBI_ENTER_PAIRING_CODE,
-                PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE -> {
-                    Button(
-                        onClick = {
-                            try {
-                                Timber.i("enterPairingCode: $pairingCodeText ${ds.setupPairingCodeType.value} (${PumpState.getPairingCode(context)})")
-                                val code = PumpChallengeRequestBuilder.processPairingCode(pairingCodeText, ds.setupPairingCodeType.value)
-                                if (setupStage.value != PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE) {
-                                    ds.pumpSetupStage.value = setupStage.value!!.nextStage(PumpSetupStage.WAITING_PUMP_FINDER_CLEANUP)
-                                }
-                                sendMessage(MessagePaths.TO_SERVER_SET_PAIRING_CODE, code.toByteArray())
-                            } catch (e: Exception) {
-                                Timber.w("pairingCodeInput: $e")
-                                Toast.makeText(context, e.toString().replaceBefore("$", "").substring(1), Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    ) {
-                        Text("Pair")
-                    }
-                }
-                PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE -> {
-                    Button(
-                        onClick = {
-                            sendMessage(MessagePaths.TO_SERVER_RESTART_PUMP_FINDER, "".toByteArray())
-                        }
-                    ) {
-                        Text("Retry")
-                    }
-                }
-                PumpSetupStage.PUMPX2_PUMP_CONNECTED -> {
-                    Button(
-                        onClick = {
-                            navController?.navigate(Screen.AppSetup.route)
-                            Prefs(context).setPumpSetupComplete(true)
-                        }
-                    ) {
-                        Text("Next")
-                    }
-                }
-                else -> {
-                    /*
-                    Button(
-                        onClick = {
-                            ds.setupStage.value = SetupStage.values()[setupStage.value!!.ordinal + 1]
-                        }
-                    ) {
-                        Text("Advance for testing")
-                    }
-                    */
-                }
-            }
+    val listening = stage == PumpSetupStage.PUMP_FINDER_SEARCHING_FOR_PUMPS && pumps.isEmpty() && page == SetupPage.FIND
+    LaunchedEffect(listening) {
+        if (listening && !lookedBack) {
+            delay(4_000)
+            sendMessage(MessagePaths.TO_SERVER_CHECK_PUMP_FINDER_FOUND_PUMPS, "".toByteArray())
         }
-    ) {
-        item {
-            ServiceDisabledMessage(sendMessage = sendMessage)
+    }
+
+    LaunchedEffect(stage) {
+        if (stage == PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE) {
+            code = ""
+            codeIsOld = false
+            PumpState.setPairingCode(context, "")
         }
-        item {
+        problem = null
+        codeGiven = false
+        noAnswer = false
+    }
+    LaunchedEffect(codeGiven) {
+        if (codeGiven) {
+            delay(CODE_REACTION_MS)
+            codeGiven = false
+            noAnswer = true
+        }
+    }
 
-            if (showAdvancedPairingSettings) {
-                Popup(
-                    onDismissRequest = { showAdvancedPairingSettings = false }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .wrapContentSize(Alignment.TopStart)
-                            .background(Color.DarkGray.copy(alpha = 0.7f))
-                    ) {
-                        LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                            item {
-                                Spacer(Modifier.height(64.dp))
-                            }
+    MobiFollowsThePump(stage, readyState?.let { Triple(it.shouldPlaceOnChargingPad(), it.shouldPickUpAndTap(), it.shouldEnterPinCode()) }) { next, pin ->
+        if (pin) {
+            Prefs(context).setPumpFinderPairingCodeType(PairingCodeType.SHORT_6CHAR.label)
+            ds.setupPairingCodeType.value = PairingCodeType.SHORT_6CHAR
+        }
+        ds.pumpSetupStage.value = ds.pumpSetupStage.value?.nextStage(next)
+    }
 
-                            item {
-                                HeaderLine("Advanced Pairing")
-                            }
+    val waiting = waitingFor(page, stage)
+    var waited by remember { mutableStateOf(waitedPreview) }
+    LaunchedEffect(waiting) {
+        waited = waitedPreview
+        while (waiting != null) {
+            delay(1000)
+            waited += 1
+        }
+    }
 
-                            if (pumpStateStatus != null) {
-                                item {
-                                    Line("${pumpStateStatus}")
-                                }
-                            }
+    // Which button has asked for a restart. It shows that until the app is gone.
+    var restarting by remember { mutableStateOf<String?>(null) }
+    var restartFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(restarting) {
+        if (restarting != null) {
+            restartFailed = false
+            delay(RESTART_MS)
+            restarting = null
+            restartFailed = true
+        }
+    }
+    fun restart(why: String, path: String) {
+        restarting = why
+        sendMessage(path, "".toByteArray())
+    }
 
-                            item {
-                                TextField(
-                                    value = pumpStateJson,
-                                    label = { Text("PumpState") },
-                                    onValueChange = {v -> pumpStateJson = v},
-                                    modifier = Modifier.fillMaxWidth().height(200.dp).background(Color.White)
-                                )
-                            }
+    fun chooseKind(choice: PairingCodeType) {
+        if (choice != kind) {
+            code = ""
+            codeIsOld = false
+        }
+        askKindAgain = false
+        Prefs(context).setPumpFinderPairingCodeType(choice.label)
+        ds.setupPairingCodeType.value = choice
+        ds.pumpSetupStage.value = ds.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE)
+    }
 
-                            item {
-                                LazyRow {
-                                    item {
-                                        Button(onClick = {
-                                            clipboardManager.getText()?.text?.let {
-                                                pumpStateJson = it
-                                            }
-                                        }) {
-                                            Text("Read from clipboard")
-                                        }
-                                    }
-                                    item {
-                                        Spacer(Modifier.width(16.dp))
-                                    }
-                                    item {
-                                        Button(onClick = {
-                                            try {
-                                                PumpState.importState(context, pumpStateJson)
-                                                pumpStateStatus =
-                                                    "Success, application will reload with new state momentarily..."
-                                                coroutineScope.launch {
-                                                    delay(1000)
-                                                    triggerAppReload(context)
-                                                }
-
-                                            } catch (e: Exception) {
-                                                pumpStateStatus = "Error importing state: ${e}"
-                                            }
-                                        }) {
-                                            Text("Apply")
-                                        }
-                                    }
-                                    item {
-                                        Spacer(Modifier.width(16.dp))
-                                    }
-                                    item {
-                                        Button(onClick = {
-                                            showAdvancedPairingSettings = false
-                                        }) {
-                                            Text("Cancel")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+    fun pair() {
+        val type = kind ?: return
+        problem = codeProblem(code, type)
+        if (problem != null || codeGiven) return
+        try {
+            val checked = PumpChallengeRequestBuilder.processPairingCode(code, type)
+            if (stage == PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE) {
+                noAnswer = false
+                codeGiven = true
+            } else {
+                ds.pumpSetupStage.value = stage.nextStage(PumpSetupStage.WAITING_PUMP_FINDER_CLEANUP)
             }
-
+            sendMessage(MessagePaths.TO_SERVER_SET_PAIRING_CODE, checked.toByteArray())
+        } catch (e: PumpChallengeRequestBuilder.InvalidPairingCodeFormat) {
+            Timber.w(e, "pairing code not accepted by pumpX2")
+            problem = "This is not a pairing code. It has ${type.words}."
         }
-        item {
-            PumpSetupStageProgress(initialSetup = true)
+    }
+
+    val back = backTo(page, stage)
+    fun goBack() {
+        when (back) {
+            BackTo.Welcome -> {
+                if (navController?.popBackStack() == false) navController.navigate(Screen.FirstLaunch.route)
+                Prefs(context).setPumpSetupComplete(false)
+            }
+            is BackTo.Stage -> {
+                lookedBack = back.stage == PumpSetupStage.PUMP_FINDER_SEARCHING_FOR_PUMPS
+                ds.pumpSetupStage.value = back.stage
+            }
+            // The phone's own back gesture puts the app away. It must not break into the pairing.
+            BackTo.Nowhere -> (context as? Activity)?.moveTaskToBack(true)
         }
-        item {
-            val setupDeviceName = ds.setupDeviceName.observeAsState()
-            val setupPairingCodeType = ds.setupPairingCodeType.observeAsState()
-            PumpSetupStageDescription(
-                initialSetup = true,
-                sendMessage = sendMessage,
-                pairingCodeStage = {
-                    if (setupStage.value == PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE) {
-                        LaunchedEffect(Unit) {
-                            pairingCodeText = ""
-                            PumpState.setPairingCode(context, "")
-                        }
-                        Line(buildAnnotatedString {
-                            withStyle(style = SpanStyle(color = Color.Red, fontWeight = FontWeight.Bold)) {
-                                append("The pairing code was invalid. ")
-                            }
-                            append("The code was either entered incorrectly or timed out.")
-                        })
-                        Line(buildAnnotatedString {
-                            withStyle(
-                                style = SpanStyle(
-                                    fontWeight = FontWeight.Bold
-                                )
-                            ) {
-                                append("For t:slim X2: ")
-                            }
-                            append("Make sure the 'Pair Device' dialog is open on your pump.")
-                        })
-                    } else {
-                        Line("Connecting to '${setupDeviceName.value}'")
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    when (ds.setupDeviceName.value?.let { determinePumpModel(it) }) {
-                        KnownDeviceModel.TSLIM_X2 -> {
-                            Line(buildAnnotatedString {
-                                withStyle(
-                                    style = SpanStyle(
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                ) {
-                                    append("For t:slim X2: ")
-                                }
+    }
 
-                                append("Please enter the pairing code displayed at:")
-                            })
-                            Line("Bluetooth Settings > Pair Device", bold = true)
-                        }
-                        KnownDeviceModel.MOBI -> {
-                            Line(buildAnnotatedString {
-                                withStyle(
-                                    style = SpanStyle(
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                ) {
-                                    append("For Mobi: ")
-                                }
-                                append("Enter the pairing PIN located adjacent to the cartridge area.")
-                            })
-                        }
-                        else -> {}
-                    }
+    if (advanced) {
+        AdvancedPairing(onClose = { advanced = false })
+        return
+    }
+    BackHandler(onBack = ::goBack)
 
-                    Spacer(Modifier.height(32.dp))
+    val shownError = error?.takeIf { page !in setOf(SetupPage.PERMISSIONS, SetupPage.BLUETOOTH_OFF, SetupPage.CONNECTED) && it.isWorthShowing() }
+    val shownHelp = waiting?.takeIf {
+        waited >= it.helpAfterSeconds && (shownError == null || shownError.presentation.severity == Severity.TRANSIENT)
+    }
 
+    @Composable
+    fun StartOverButton(text: String = "Start over") = CxButton(
+        if (restarting == "start-over") "Starting over" else text,
+        onClick = { askingStartOver = true },
+        style = CxButtonStyle.TEXT,
+        enabled = restarting == null,
+        busy = restarting == "start-over",
+        modifier = Modifier.fillMaxWidth(),
+    )
 
-                    when (setupPairingCodeType.value) {
-                        PairingCodeType.LONG_16CHAR -> {
-                            LongPairingCodeInput(
-                                value = pairingCodeText,
-                                onValueChange = {
-                                    pairingCodeText = it
-                                    Timber.i("newPairingCode(LONG_16CHAR): $it")
-                                }
-                            )
-                        }
-                        PairingCodeType.SHORT_6CHAR -> {
-                            ShortPairingCodeInput(
-                                value = pairingCodeText,
-                                onValueChange = {
-                                    pairingCodeText = it
-                                    Timber.i("newPairingCode(SHORT_6CHAR): $it")
-                                },
-                                onClearSavedPin = {
-                                    pairingCodeText = ""
-                                    PumpState.setPairingCode(context, "")
-                                }
-                            )
-                        }
-                        null -> {}
-                    }
-                }
+    val bottomBar: (@Composable () -> Unit)? = when (page) {
+        SetupPage.PERMISSIONS -> ({
+            PermissionsButtons(
+                phone,
+                onAllow = {
+                    // Asks for notifications first, then for the rest. With notifications settled only the rest is asked.
+                    val payload = if (phone.notificationsAllowed) "skip_notif_permission" else ""
+                    sendMessage(MessagePaths.TO_SERVER_START_PUMP_FINDER, payload.toByteArray())
+                },
+                onSettings = { openAppSettings(context) },
+                onWithoutNotifications = {
+                    goOnWithoutNotifications = true
+                    sendMessage(MessagePaths.TO_SERVER_START_PUMP_FINDER, "skip_notif_permission".toByteArray())
+                },
             )
+        })
+        SetupPage.BLUETOOTH_OFF -> ({
+            CxButton(
+                "Turn on Bluetooth",
+                onClick = { sendMessage(MessagePaths.TO_SERVER_START_PUMP_FINDER, "skip_notif_permission".toByteArray()) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            CxButton("Open Bluetooth settings", onClick = { openBluetoothSettings(context) }, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
+        })
+        SetupPage.FIND -> when {
+            pumps.isNotEmpty() -> ({
+                CxButton(
+                    if (pumps.size == 1) "Show the pump that was found" else "Show the ${pumps.size} pumps that were found",
+                    onClick = {
+                        lookedBack = false
+                        ds.pumpSetupStage.value = stage.nextStage(PumpSetupStage.PUMP_FINDER_SELECT_PUMP)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            })
+            shownHelp != null -> ({ StartOverButton() })
+            else -> null
+        }
+        SetupPage.PICK -> null
+        SetupPage.CODE_KIND -> if (back == BackTo.Nowhere) ({ StartOverButton() }) else null
+        SetupPage.CODE -> ({
+            CxButton(
+                if (codeGiven) "Asking the pump" else "Pair",
+                onClick = ::pair,
+                enabled = !codeGiven,
+                busy = codeGiven,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (back == BackTo.Nowhere) StartOverButton()
+        })
+        SetupPage.MOBI_CHARGER, SetupPage.MOBI_TAP, SetupPage.CONNECT -> ({ StartOverButton() })
+        SetupPage.WRONG_CODE -> ({
+            CxButton(
+                if (restarting == "try-again") "Restarting the app" else "Try again",
+                onClick = { restart("try-again", MessagePaths.TO_SERVER_RESTART_PUMP_FINDER) },
+                enabled = restarting == null,
+                busy = restarting == "try-again",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            StartOverButton()
+        })
+        SetupPage.STILL_BONDED -> ({
+            CxButton("Open Bluetooth settings", onClick = { openBluetoothSettings(context) }, modifier = Modifier.fillMaxWidth())
+            CxButton(
+                if (restarting == "bond") "Restarting the app" else "I removed it, try again",
+                onClick = {
+                    stillThere = isBondedInAndroid(context, stillBonded?.substringAfterLast("="))
+                    if (!stillThere) restart("bond", MessagePaths.TO_SERVER_FORCE_RELOAD)
+                },
+                style = CxButtonStyle.TONAL,
+                enabled = restarting == null,
+                busy = restarting == "bond",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            StartOverButton()
+        })
+        SetupPage.CONNECTED -> ({
+            CxButton(
+                "Continue",
+                onClick = {
+                    navController?.navigate(Screen.AppSetup.route)
+                    Prefs(context).setPumpSetupComplete(true)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            StartOverButton("Use another pump")
+        })
+    }
+
+    key(page) {
+        WizardPage(page.step, onBack = if (back == BackTo.Nowhere) null else ::goBack, bottomBar = bottomBar) {
+            // The banner is empty while the service is on. Without this the empty item would still take up a gap.
+            if (!Prefs(context).serviceEnabled()) item("service") { ServiceDisabledMessage(sendMessage = sendMessage) }
+            if (restartFailed) item("restart-failed") {
+                CxBanner("The app has not restarted", text = "Close ControlX2 and open it again. Nothing is lost.", tone = CxTone.WARNING, icon = Icons.Rounded.RestartAlt)
+            }
+            // An error comes before everything else, except on pages that already say what to do about it.
+            val errorItem = shownError?.let { e ->
+                @Composable { PumpErrorCard(e, deviceName?.let(::determinePumpModel), sendMessage) }
+            }
+            if (errorItem != null && page != SetupPage.WRONG_CODE && page != SetupPage.CODE) item("error") { errorItem() }
+
+            when (page) {
+                SetupPage.PERMISSIONS -> permissionsPage(phone)
+                SetupPage.BLUETOOTH_OFF -> item("head") {
+                    Headline("Bluetooth is off", "The app talks to the pump over Bluetooth. It goes on by itself once Bluetooth is on.")
+                }
+                SetupPage.FIND -> {
+                    if (shownHelp != null) item("help") { Help(shownHelp, showMobiSteps) }
+                    findPage(showMobiSteps, { showMobiSteps = it }, starting = stage == PumpSetupStage.WAITING_PUMP_FINDER_INIT, known = pumps.size)
+                }
+                SetupPage.PICK -> pickPage(pumps, Prefs(context).pumpFinderPumpMac()) { pump ->
+                    Prefs(context).setPumpFinderPumpMac(pump.second)
+                    val next = when (determinePumpModel(pump.first)) {
+                        KnownDeviceModel.MOBI -> PumpSetupStage.PUMP_FINDER_MOBI_PLACE_ON_CHARGING_PAD
+                        else -> PumpSetupStage.PUMP_FINDER_TSLIM_CHOOSE_PAIRING_CODE_TYPE
+                    }
+                    ds.pumpSetupStage.value = ds.pumpSetupStage.value?.nextStage(next)
+                    ds.setupDeviceName.value = pump.first
+                }
+                SetupPage.CODE_KIND -> codeKindPage(kind, ::chooseKind)
+                SetupPage.CODE -> kind?.let { type ->
+                    codePage(
+                        CodeEntry(
+                            kind = type,
+                            mobi = mobi,
+                            code = cleanCode(code, type),
+                            problem = problem,
+                            savedFromBefore = codeIsOld,
+                            noAnswer = noAnswer,
+                        ),
+                        onCode = {
+                            code = it
+                            problem = null
+                            if (it.isEmpty() && codeIsOld) PumpState.setPairingCode(context, "")
+                            codeIsOld = false
+                        },
+                        onPair = ::pair,
+                        onPaste = {
+                            val pasted = codeFromClipboard(clipboardText(context), type)
+                            if (pasted != null) {
+                                code = pasted
+                                codeIsOld = false
+                                problem = null
+                            } else problem = "What you copied is not a code of ${type.words}."
+                        },
+                        onOtherKind = when (stage) {
+                            PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE -> ({ askKindAgain = true })
+                            PumpSetupStage.PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE -> ::goBack
+                            else -> null
+                        },
+                        onRestartLink = { restart("link", MessagePaths.TO_SERVER_FORCE_RELOAD) },
+                    )
+                }
+                SetupPage.MOBI_CHARGER -> mobiChargerPage()
+                SetupPage.MOBI_TAP -> mobiTapPage()
+                SetupPage.CONNECT -> {
+                    if (shownHelp != null) item("help") { Help(shownHelp, mobi) }
+                    connectPage(
+                        pumpName,
+                        connectProgress(stage),
+                        dropped = stage == PumpSetupStage.PUMPX2_PUMP_DISCONNECTED,
+                        starting = stage == PumpSetupStage.WAITING_PUMPX2_INIT,
+                    )
+                }
+                SetupPage.STILL_BONDED -> stillBondedPage(stillBonded?.substringBeforeLast("=")?.let(::prettyPumpName), stillThere)
+                SetupPage.WRONG_CODE -> wrongCodePage(mobi)
+                SetupPage.CONNECTED -> connectedPage(pumpName, mobi)
+            }
+
+            if (errorItem != null && (page == SetupPage.WRONG_CODE || page == SetupPage.CODE)) item("error") { errorItem() }
+            if (page != SetupPage.CONNECTED && page != SetupPage.CODE) item("advanced") { AdvancedLink { advanced = true } }
+        }
+    }
+
+    if (askingStartOver) CxDialog(
+        onDismissRequest = { askingStartOver = false },
+        title = "Start over?",
+        text = "This phone forgets the pump and its code. The app then restarts and looks for pumps again. On the pump nothing changes.",
+        icon = Icons.Rounded.RestartAlt,
+    ) {
+        CxButton(
+            "Start over",
+            onClick = {
+                askingStartOver = false
+                restarting = "start-over"
+                startOver(context, sendMessage)
+            },
+            style = CxButtonStyle.DANGER,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        CxButton("Go on with this pump", onClick = { askingStartOver = false }, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun Help(waiting: WaitingFor, mobi: Boolean) {
+    val context = LocalContext.current
+    HelpBanner(helpFor(waiting, mobi), waiting, onBluetooth = { openBluetoothSettings(context) }, onAppSettings = { openAppSettings(context) })
+}
+
+/** A Mobi says itself whether it lies on the pad, was picked up, or was tapped. The pages follow it. */
+@Composable
+private fun MobiFollowsThePump(
+    stage: PumpSetupStage,
+    /** on the pad is needed, pick up and tap is needed, the PIN is needed */
+    needs: Triple<Boolean, Boolean, Boolean>?,
+    onNext: (stage: PumpSetupStage, pin: Boolean) -> Unit,
+) {
+    if (stage != PumpSetupStage.PUMP_FINDER_MOBI_PLACE_ON_CHARGING_PAD && stage != PumpSetupStage.PUMP_FINDER_MOBI_PICK_UP_AND_TAP) return
+    LaunchedEffect(stage, needs) {
+        val (pad, tap, pin) = needs ?: return@LaunchedEffect
+        when {
+            pin -> onNext(PumpSetupStage.PUMP_FINDER_MOBI_ENTER_PAIRING_CODE, true)
+            tap && stage == PumpSetupStage.PUMP_FINDER_MOBI_PLACE_ON_CHARGING_PAD -> onNext(PumpSetupStage.PUMP_FINDER_MOBI_PICK_UP_AND_TAP, false)
+            pad && stage == PumpSetupStage.PUMP_FINDER_MOBI_PICK_UP_AND_TAP -> onNext(PumpSetupStage.PUMP_FINDER_MOBI_PLACE_ON_CHARGING_PAD, false)
         }
     }
 }
@@ -477,30 +570,11 @@ enum class PumpSetupStage(val step: Int, val description: String) {
 
         return this
     }
-
-    fun previousStage(): PumpSetupStage {
-        return when (this) {
-            PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE -> PUMP_FINDER_TSLIM_CHOOSE_PAIRING_CODE_TYPE
-            PUMP_FINDER_MOBI_PLACE_ON_CHARGING_PAD -> PUMP_FINDER_SELECT_PUMP
-            PUMP_FINDER_MOBI_PICK_UP_AND_TAP -> PUMP_FINDER_MOBI_PLACE_ON_CHARGING_PAD
-            PUMP_FINDER_MOBI_ENTER_PAIRING_CODE -> PUMP_FINDER_MOBI_PLACE_ON_CHARGING_PAD
-            else -> values().getOrElse(ordinal - 1) { this }
-        }
-    }
 }
 
-@Preview(showBackground = true)
+@Preview
 @Composable
-internal fun PumpSetupDefaultPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            LocalDataStore.current.pumpSetupStage.value = PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE
-            PumpSetup(
-                sendMessage = {_, _ -> },
-            )
-        }
-    }
+internal fun PumpSetupDefaultPreview() = CxPreview {
+    LocalDataStore.current.pumpSetupStage.value = PumpSetupStage.PUMP_FINDER_SEARCHING_FOR_PUMPS
+    PumpSetup(sendMessage = { _, _ -> })
 }
