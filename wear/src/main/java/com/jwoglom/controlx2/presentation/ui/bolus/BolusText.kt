@@ -50,12 +50,12 @@ internal fun doseLine(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusC
 /** One of the two cells under the dose: a figure, and a few words about it. */
 internal data class Cell(val value: String, val unit: String?, val about: String, val tone: WxTone = WxTone.NEUTRAL)
 
-/** Where a number is from and how old it is, in the width of a cell: "Sensor, 2 min", "10 min ago", "Old, 26 min". */
+/** Where a number is from and how old it is, in the width of a cell: "Sensor 2 min", "10 min ago", "Old, 26 min". */
 private fun shortAge(from: String, at: Instant?, now: Instant): String {
     val minutes = at?.let { Duration.between(it, now).toMinutes() } ?: return from
     return when {
-        minutes < 1 -> "$from, now"
-        minutes < 10 -> "$from, $minutes min"
+        minutes < 1 -> "$from now"
+        minutes < 10 -> "$from $minutes min"
         !ReadingAge.isStale(at, now) || from != "Sensor" -> "$minutes min ago"
         minutes < 60 -> "Old, $minutes min"
         else -> "Old, ${minutes / 60} h"

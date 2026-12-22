@@ -278,7 +278,7 @@ private fun Outcome(stage: BolusStage.Finished, title: String, text: String?, at
 /** Long text goes away under the button and does not come out again below it. */
 @Composable
 private fun BoxScope.Scrim(button: Dp) {
-    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(button + 12.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.2f to Wx.colors.background)))
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(button + 8.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to Wx.colors.background)))
 }
 
 /** The time that is left for a yes, as a ring that empties. */

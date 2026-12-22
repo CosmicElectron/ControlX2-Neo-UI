@@ -193,7 +193,7 @@ private fun FirstView(
                 }
             }
             Spacer(Modifier.weight(1f))
-            Row(Modifier.padding(horizontal = if (small) 10.dp else 17.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.padding(horizontal = if (small) 9.dp else 17.dp), horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 5.dp)) {
                 NumberCell(carbs, if (carbs.value == "0" || problem == BolusProblem.NOT_CONNECTED) c.textMuted else c.carbs, "Choose the carbs", Modifier.weight(1f)) { onChoose(BolusNumber.CARBS) }
                 NumberCell(glucose, glucoseColor ?: c.textMuted, "Choose the glucose", Modifier.weight(1f)) { onChoose(BolusNumber.GLUCOSE) }
             }

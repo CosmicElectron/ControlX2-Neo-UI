@@ -382,7 +382,7 @@ class WatchBolusBridge(
  */
 object WatchBolus {
     var bridge: WatchBolusBridge = create()
-        private set
+        internal set // for tests, which put a pretend phone behind it
 
     val session: BolusSession get() = bridge.session
 
