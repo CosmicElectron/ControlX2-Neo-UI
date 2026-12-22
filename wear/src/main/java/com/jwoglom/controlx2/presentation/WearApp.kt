@@ -87,6 +87,8 @@ import com.jwoglom.controlx2.presentation.ui.FullScreenText
 import com.jwoglom.controlx2.presentation.ui.HistoryLogScreen
 import com.jwoglom.controlx2.MainActivity
 import com.jwoglom.controlx2.navigateClearBackStack
+import com.jwoglom.controlx2.presentation.design.LocalSwipeLock
+import com.jwoglom.controlx2.presentation.design.SwipeLock
 import com.jwoglom.controlx2.presentation.pump.LocalAppScope
 import com.jwoglom.controlx2.presentation.ui.home.ExerciseQuestion
 import com.jwoglom.controlx2.presentation.ui.home.InsulinQuestion
@@ -134,8 +136,9 @@ fun WearApp(
 ) {
     // Lives as long as the app is on screen: what a question page still has to read back after it is gone.
     val appScope = rememberCoroutineScope()
+    val swipeLock = remember { SwipeLock() }
     WearAppTheme {
-      CompositionLocalProvider(LocalAppScope provides appScope) {
+      CompositionLocalProvider(LocalAppScope provides appScope, LocalSwipeLock provides swipeLock) {
         // Screens built from presentation/design bring their own clock, scroll mark and crown handling (WxList, WxStill).
         // The Scaffold below does it for the older ones, which say with SCROLL_TYPE_NAV_ARGUMENT that they scroll.
         val currentBackStackEntry by navController.currentBackStackEntryAsState()
@@ -266,6 +269,7 @@ fun WearApp(
             SwipeDismissableNavHost(
                 navController = navController,
                 startDestination = initialRoute,
+                userSwipeEnabled = !swipeLock.held,
                 modifier = Modifier.background(MaterialTheme.colors.background)
             ) {
 

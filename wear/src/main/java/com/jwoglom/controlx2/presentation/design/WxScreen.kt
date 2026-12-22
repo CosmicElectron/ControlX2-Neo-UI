@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.design
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Arrangement
@@ -16,10 +17,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,6 +54,25 @@ import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeSource
 import androidx.wear.compose.material.TimeText
 import androidx.wear.compose.material.TimeTextDefaults
+
+/** While [held], a swipe to the right does not leave the page. WearApp gives it to every page. */
+@Stable
+class SwipeLock {
+    var held by mutableStateOf(false)
+}
+
+val LocalSwipeLock = staticCompositionLocalOf { SwipeLock() }
+
+/** Keeps the page on the screen while [held]: neither a swipe nor the back key leaves it. Only for the seconds an answer takes. */
+@Composable
+fun HoldPage(held: Boolean) {
+    val lock = LocalSwipeLock.current
+    BackHandler(enabled = held) {}
+    DisposableEffect(lock, held) {
+        lock.held = held
+        onDispose { lock.held = false }
+    }
+}
 
 /** The shorter side of the screen: its diameter on a round watch. */
 @Composable

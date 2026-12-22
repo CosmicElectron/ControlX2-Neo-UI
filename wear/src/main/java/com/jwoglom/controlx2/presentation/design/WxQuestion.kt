@@ -1,6 +1,5 @@
 package com.jwoglom.controlx2.presentation.design
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
@@ -157,7 +156,7 @@ fun WxChangeQuestion(
     if (change.state == ChangeState.Idle) asked = Asked(title, confirmText, doneText, text)
     val q = asked ?: Asked(title, confirmText, doneText, text)
 
-    BackHandler(enabled = change.busy) {}
+    HoldPage(change.busy)
     val close = {
         change.reset()
         onClose()

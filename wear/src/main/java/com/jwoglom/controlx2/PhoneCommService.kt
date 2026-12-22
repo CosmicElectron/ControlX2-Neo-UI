@@ -165,7 +165,12 @@ class PhoneCommService : Service() {
             notificationChannelId
         )
 
-        val title = "ControlX2 is running: $connectionState"
+        val title = when (connectionState) {
+            ClientConnectionState.HOST_CONNECTED_PUMP_CONNECTED -> "Pump connected"
+            ClientConnectionState.HOST_CONNECTED_PUMP_DISCONNECTED -> "Pump not connected"
+            ClientConnectionState.HOST_DISCONNECTED -> "Phone not connected"
+            ClientConnectionState.UNKNOWN -> "ControlX2 is running"
+        }
         return builder
             .setContentTitle(title)
             .setContentText("This notification can be hidden: open Settings > Apps > Notifications > All > ControlX2 and turn Endless Service Notifications off")

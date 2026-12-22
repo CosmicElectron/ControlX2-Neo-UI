@@ -6,9 +6,12 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performRotaryScrollInput
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.navigation.NavHostController
 import androidx.test.core.app.ApplicationProvider
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -134,7 +137,9 @@ class WearAppNavigationTest {
         rule.onNodeWithText("Turn on").performClick()
         rule.waitForIdle()
         assertEquals(listOf("SetModesRequest"), names(SendType.BUST_CACHE))
-        assertEquals("SleepModeSet", stack().last())
+        rule.onRoot().performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        assertEquals("the answer must not be missed, so a swipe does not leave now", "SleepModeSet", stack().last())
         // The pump's new mode may come before its yes. What was asked stays what it was.
         rule.runOnUiThread { dataStore.controlIQMode.value = UserMode.SLEEP }
         rule.runOnUiThread { PumpAnswers.deliver(SetModesResponse(byteArrayOf(0))) }
@@ -144,6 +149,16 @@ class WearAppNavigationTest {
         rule.waitForIdle()
         assertEquals(listOf("Landing"), stack())
         assertTrue("reads the mode back", names(SendType.BUST_CACHE).count { it == "HomeScreenMirrorRequest" } >= 1)
+    }
+
+    @Test
+    fun aSwipeLeavesAQuestionThatIsNotAnswered() {
+        start()
+        home()
+        go(Screen.SleepModeSet.route)
+        rule.onRoot().performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        assertEquals(listOf("Landing"), stack())
     }
 
     @Test

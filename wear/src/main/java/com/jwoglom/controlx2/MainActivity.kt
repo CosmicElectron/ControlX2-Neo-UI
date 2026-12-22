@@ -744,7 +744,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     if (dataStore.connectionStatus.value == "") {
                         runOnUiThread {
-                            Toast.makeText(applicationContext, "Disconnected", Toast.LENGTH_SHORT)
+                            Toast.makeText(applicationContext, "Pump disconnected", Toast.LENGTH_SHORT)
                                 .show()
                         }
                     }
