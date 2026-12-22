@@ -136,6 +136,7 @@ fun AboutGroup(openDebug: () -> Unit) {
     var showLicence by remember { mutableStateOf(false) }
     var bundle by remember { mutableStateOf<SupportBundleSummary?>(null) }
     var reading by remember { mutableStateOf(false) }
+    var packing by remember { mutableStateOf(false) }
 
     CxRowCard {
         CxRow(
@@ -219,12 +220,29 @@ fun AboutGroup(openDebug: () -> Unit) {
     bundle?.let { summary ->
         CxDialog(
             onDismissRequest = { bundle = null },
+            dismissible = !packing,
             title = SettingsText.SUPPORT_TITLE + "?",
             text = SettingsText.supportText(summary.debugFileCount, formatLogLineCount(summary.totalLogLines), dayWords(summary.rangeStart), dayWords(summary.rangeEnd)),
             icon = Icons.Rounded.Upload,
         ) {
-            CxButton("Share", onClick = { shareSupportBundle(context); bundle = null }, modifier = Modifier.fillMaxWidth())
-            CxButton("Cancel", onClick = { bundle = null }, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
+            CxButton(
+                if (packing) "Packing the logs" else "Share",
+                onClick = {
+                    packing = true
+                    scope.launch {
+                        try {
+                            shareSupportBundle(context)
+                        } finally {
+                            packing = false
+                        }
+                        bundle = null
+                    }
+                },
+                enabled = !packing,
+                busy = packing,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            CxButton("Cancel", onClick = { bundle = null }, enabled = !packing, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
         }
     }
 

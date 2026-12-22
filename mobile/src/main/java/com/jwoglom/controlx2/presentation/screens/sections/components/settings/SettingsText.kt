@@ -84,7 +84,7 @@ object SettingsText {
 
     fun supportText(files: Int, lines: String, from: String, to: String): String =
         "$files log ${if (files == 1) "file" else "files"} with $lines lines, from $from to $to. " +
-            "You choose where they go. They can contain the pump's serial number and your readings, so do not post them in public."
+            "You choose where they go. They can contain the pump's serial number and your readings, so do not post them in public. The pairing code and the keys to the pump are taken out."
 
     // Role (watch hosts the pump)
 

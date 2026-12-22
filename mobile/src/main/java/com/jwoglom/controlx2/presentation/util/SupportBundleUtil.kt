@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.jwoglom.controlx2.shared.util.LogSecrets
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -68,29 +71,37 @@ fun getSupportBundleSummary(context: Context): SupportBundleSummary? {
     return getSupportBundleData(context)?.summary
 }
 
-private fun createSupportBundleZip(context: Context, timestamp: String, debugLogs: List<File>): File {
-    val bundleFile = File(context.filesDir, "controlx2-support-bundle-$timestamp.zip")
+private const val BUNDLE_NAME = "controlx2-support-bundle-"
+
+/** The logs as they leave the phone: without the pump's keys, which files from older versions of the app still hold. */
+internal fun createSupportBundleZip(context: Context, timestamp: String, debugLogs: List<File> = listDebugLogFiles(context)): File {
+    // An earlier bundle has done its work, and may be from a version that left the keys in.
+    context.filesDir.listFiles { f -> f.name.startsWith(BUNDLE_NAME) }?.forEach { it.delete() }
+    val bundleFile = File(context.filesDir, "$BUNDLE_NAME$timestamp.zip")
     ZipOutputStream(FileOutputStream(bundleFile, false)).use { zipOutputStream ->
         debugLogs.forEach { logFile ->
             zipOutputStream.putNextEntry(ZipEntry(logFile.name))
-            logFile.inputStream().use { input ->
-                input.copyTo(zipOutputStream)
+            val out = zipOutputStream.bufferedWriter()
+            logFile.useLines { lines ->
+                lines.forEach { out.append(LogSecrets.hide(it)).append('\n') }
             }
+            out.flush()
             zipOutputStream.closeEntry()
         }
     }
     return bundleFile
 }
 
-fun shareSupportBundle(context: Context) {
-    val supportBundleData = getSupportBundleData(context)
-    if (supportBundleData == null) {
+/** Packing goes through every line, so it is not done on the main thread. */
+suspend fun shareSupportBundle(context: Context) {
+    val now = Instant.now()
+    val bundleFile = withContext(Dispatchers.IO) {
+        if (listDebugLogFiles(context).isEmpty()) null else createSupportBundleZip(context, formatBundleFilenameTimestamp(now))
+    }
+    if (bundleFile == null) {
         Toast.makeText(context, "No debug logs are available to share.", Toast.LENGTH_SHORT).show()
         return
     }
-
-    val now = Instant.now()
-    val bundleFile = createSupportBundleZip(context, formatBundleFilenameTimestamp(now), supportBundleData.debugLogs)
     val uri = FileProvider.getUriForFile(context, context.packageName, bundleFile)
     val intent = Intent(Intent.ACTION_SEND)
         .setType("application/zip")

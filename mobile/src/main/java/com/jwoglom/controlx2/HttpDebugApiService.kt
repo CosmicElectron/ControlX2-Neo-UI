@@ -7,6 +7,7 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.historylog.HistoryLogTypeStats
 import com.jwoglom.controlx2.shared.MessagePaths
+import com.jwoglom.controlx2.shared.util.LogSecrets
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.util.AppVersionInfo
@@ -174,8 +175,10 @@ class HttpDebugApiService(private val context: Context, private val port: Int = 
                 this.pumpConnected.set(false)
             }
         }
-        val dataString = String(data)
-        val dataHex = data.joinToString("") { "%02x".format(it) }
+        // The pairing code opens the pump to whoever reads along.
+        val shown = if (path == MessagePaths.TO_SERVER_SET_PAIRING_CODE) LogSecrets.HIDDEN.toByteArray() else data
+        val dataString = String(shown)
+        val dataHex = shown.joinToString("") { "%02x".format(it) }
         val jsonObject = JSONObject()
         jsonObject.put("path", path)
         jsonObject.put("sourceNodeId", sourceNodeId)
@@ -509,7 +512,7 @@ class HttpDebugApiService(private val context: Context, private val port: Int = 
                 val jsonObject = JSONObject()
 
                 allPrefs.forEach { (key, value) ->
-                    jsonObject.put(key, value)
+                    jsonObject.put(key, if (LogSecrets.isSecret(key)) LogSecrets.HIDDEN else value)
                 }
 
                 return newFixedLengthResponse(
