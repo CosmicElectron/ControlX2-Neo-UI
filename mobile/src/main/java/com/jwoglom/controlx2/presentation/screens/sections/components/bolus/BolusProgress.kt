@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -165,12 +167,16 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val wide = Modifier.fillMaxWidth()
             when (stage) {
-                is BolusStage.Sending ->
+                is BolusStage.Sending -> {
                     if (stage.resumed) CxButton("Stop the bolus", onClick = onStop, style = CxButtonStyle.DANGER, icon = Icons.Rounded.Stop, modifier = wide)
                     else CxButton("Cancel the bolus", onClick = onStop, style = CxButtonStyle.DANGER_SOFT, icon = Icons.Rounded.Close, modifier = wide)
+                    // Keeps the room of the button that comes below it. Without it "Close, let it run" would come up under a thumb that is
+                    // on its way to "Cancel the bolus".
+                    CxButton(LET_IT_RUN, onClick = {}, enabled = false, style = CxButtonStyle.TEXT, modifier = wide.alpha(0f).clearAndSetSemantics {})
+                }
                 is BolusStage.Running -> {
                     if (stage.phase != BolusPhase.CHECKING) CxButton("Stop the bolus", onClick = onStop, style = CxButtonStyle.DANGER, icon = Icons.Rounded.Stop, modifier = wide)
-                    CxButton(if (stage.phase == BolusPhase.CHECKING) "Close" else "Close, let it run", onClick = onClose, style = CxButtonStyle.TEXT, modifier = wide)
+                    CxButton(if (stage.phase == BolusPhase.CHECKING) "Close" else LET_IT_RUN, onClick = onClose, style = CxButtonStyle.TEXT, modifier = wide)
                 }
                 is BolusStage.Stopping -> CxButton("Close, keep trying", onClick = onClose, style = CxButtonStyle.TEXT, modifier = wide)
                 is BolusStage.Finished -> CxButton("Done", onClick = onClose, style = CxButtonStyle.TONAL, modifier = wide)
@@ -179,6 +185,8 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
         }
     }
 }
+
+private const val LET_IT_RUN = "Close, let it run"
 
 @Composable
 private fun BolusRing(tone: CxTone, isMoving: Boolean) {
