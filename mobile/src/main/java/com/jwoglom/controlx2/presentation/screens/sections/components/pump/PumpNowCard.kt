@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -145,7 +146,7 @@ internal fun PumpNowView(
             Modifier
                 .fillMaxWidth()
                 // A breath of the state's colour, as on the home page.
-                .background(Brush.verticalGradient(listOf(light.copy(alpha = if (!live) 0f else if (c.isDark) 0.15f else 0.09f), Color.Transparent)))
+                .background(Brush.verticalGradient(listOf(light.copy(alpha = if (!live || pump.insulin == Insulin.UNKNOWN) 0f else if (c.isDark) 0.15f else 0.09f), Color.Transparent)))
                 .padding(20.dp),
         ) {
             Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
@@ -157,7 +158,7 @@ internal fun PumpNowView(
                             Box(Modifier.size(9.dp).clip(CircleShape).background(light))
                         }
                         Spacer(Modifier.width(10.dp))
-                        Text(pump.title, style = MaterialTheme.typography.titleMedium, color = if (live) c.text else c.textSecondary)
+                        Text(pump.titleFor(live), style = MaterialTheme.typography.titleMedium, color = if (live) c.text else c.textSecondary)
                     }
                     if (pump.rate != null) Rate(pump, live)
                 }
@@ -213,19 +214,20 @@ private fun Stopped(live: Boolean, since: Instant?, now: Instant, startsOnPump: 
             )
             if (since != null) {
                 Text(
-                    "Since ${clockWords(since, now)}, ${ReadingAge.words(since, now)}",
+                    "Since ${clockWords(since, now)}, ${ReadingAge.words(since, now)}".glued(),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (live) c.onDangerSoft else c.textMuted,
                 )
             }
         }
     }
+    if (!live) return
     Spacer(Modifier.height(10.dp))
     Text(
         "No basal, no bolus and nothing from Control-IQ until it is started again." +
             if (startsOnPump) " Start it on the pump: Options, then Resume Insulin." else "",
         style = MaterialTheme.typography.bodyMedium,
-        color = if (live) c.onDangerSoft else c.textMuted,
+        color = c.onDangerSoft,
     )
 }
 
@@ -233,14 +235,22 @@ private fun Stopped(live: Boolean, since: Instant?, now: Instant, startsOnPump: 
 private fun Rate(pump: PumpNow, live: Boolean) {
     val c = Cx.colors
     Spacer(Modifier.height(8.dp))
-    Text(
-        buildAnnotatedString {
-            append(pump.rate)
-            withStyle(SpanStyle(fontSize = MaterialTheme.typography.titleLarge.fontSize, fontWeight = FontWeight.Medium, color = c.textMuted, letterSpacing = MaterialTheme.typography.titleLarge.letterSpacing)) { append(" u/h") }
-        },
-        style = CxNumbers.Dose,
-        color = if (live && pump.insulin != Insulin.UNKNOWN) c.text else c.textMuted,
-    )
+    Row(Modifier.fillMaxWidth()) {
+        Text(
+            withUnit(pump.rate.orEmpty(), MaterialTheme.typography.titleLarge),
+            style = CxNumbers.Dose,
+            color = if (live && pump.insulin != Insulin.UNKNOWN) c.text else c.textMuted,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Spacer(Modifier.weight(1f))
+        // What it would be without the hand of Control-IQ or a temp rate.
+        if (pump.profileRate != null) {
+            Column(Modifier.alignByBaseline(), horizontalAlignment = Alignment.End) {
+                Text(withUnit(pump.profileRate, MaterialTheme.typography.bodyMedium), style = CxNumbers.Medium, color = if (live) c.textSecondary else c.textMuted)
+                Text("in your profile", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            }
+        }
+    }
     Spacer(Modifier.height(2.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         val icon = when (pump.bend) {
@@ -254,16 +264,18 @@ private fun Rate(pump: PumpNow, live: Boolean) {
             Spacer(Modifier.width(6.dp))
         }
         Text(
-            buildAnnotatedString {
-                pump.shape?.let { append(it) }
-                pump.profileRate?.let {
-                    withStyle(SpanStyle(color = c.textMuted)) { append(". Your profile says $it u/h.") }
-                }
-            },
+            pump.shape.orEmpty(),
             style = MaterialTheme.typography.bodyMedium,
             color = if (live) c.textSecondary else c.textMuted,
         )
     }
+}
+
+/** A rate with its unit small and quiet behind it. */
+@Composable
+private fun withUnit(rate: String, unit: TextStyle) = buildAnnotatedString {
+    append(rate)
+    withStyle(SpanStyle(fontSize = unit.fontSize, fontWeight = FontWeight.Medium, color = Cx.colors.textMuted, letterSpacing = unit.letterSpacing)) { append("\u00A0u/h") }
 }
 
 @Composable
@@ -278,9 +290,9 @@ internal fun TempRateStrip(temp: TempRateNow, now: Instant, live: Boolean, insul
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Timelapse, null, tint = color, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Temp rate ${temp.percent} %", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text("Temp rate ${temp.percent} %".glued(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            Text(temp.leftWords(), style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+            Text(temp.leftWords().glued(), style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
         }
         temp.over?.let {
             Spacer(Modifier.height(10.dp))
@@ -288,8 +300,8 @@ internal fun TempRateStrip(temp: TempRateNow, now: Instant, live: Boolean, insul
         }
         Spacer(Modifier.height(7.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("From ${clockWords(temp.start, now)}", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-            Text("Until ${clockWords(temp.end, now)}", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            Text("From ${clockWords(temp.start, now)}".glued(), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            Text("Until ${clockWords(temp.end, now)}".glued(), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         }
         if (insulinStopped) {
             Spacer(Modifier.height(6.dp))

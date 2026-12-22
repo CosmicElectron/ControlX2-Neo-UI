@@ -17,6 +17,9 @@ import java.util.Locale
 
 // What the Pump tab says. Plain functions, so the wording and the arithmetic can be tested without drawing anything.
 
+/** Keeps a number and its unit on one line: "120 %", "0.85 u/h", "4:30 pm". */
+internal fun String.glued(): String = replace(Regex("(?<=\\d) (?=\\S)"), "\u00A0")
+
 // --- Times and durations ----------------------------------------------------------------------------------------------
 
 /** "30 min", "2 h", "1 h 30 min". */
@@ -107,6 +110,15 @@ internal fun pumpNow(status: BasalStatus?, basal: CurrentBasalStatusResponse?, s
     )
 }
 
+/** The first line. An old answer is told as something that was so. */
+internal fun PumpNow.titleFor(live: Boolean): String = when {
+    live && shape == null -> "Asking the pump"
+    live || insulin == Insulin.UNKNOWN -> title
+    insulin == Insulin.RUNNING -> "Insulin was running"
+    insulin == Insulin.NONE_NOW -> "There was no basal"
+    else -> "Insulin was stopped"
+}
+
 /**
  * When insulin was stopped, from the pump's history. Only said when the history is complete up to the pump's newest
  * record: with a gap at the end, the stop that is found could be an earlier one.
@@ -159,8 +171,8 @@ internal data class ActionText(val title: String, val subtitle: String, val poss
 
 internal fun stopInsulinText(insulin: Insulin): ActionText = when (insulin) {
     Insulin.UNKNOWN -> ActionText("Stop insulin", "The pump has not said yet if insulin is running", possible = false)
-    Insulin.NONE_NOW -> ActionText("Stop insulin", "Basal is at zero now. This also stops boluses and Control-IQ", possible = true)
-    else -> ActionText("Stop insulin", "Basal, boluses and Control-IQ, until you start it again", possible = true)
+    Insulin.NONE_NOW -> ActionText("Stop insulin", "Basal is at zero now. This also stops boluses", possible = true)
+    else -> ActionText("Stop insulin", "Until you start it again", possible = true)
 }
 
 internal fun tempRateText(active: Boolean?, temp: TempRateNow?): ActionText = when {

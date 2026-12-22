@@ -3,6 +3,7 @@ package com.jwoglom.controlx2.presentation.screens.sections
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
@@ -101,13 +102,14 @@ internal fun PumpTab(
     CxRefreshBox(
         refreshing = refresh.refreshing && connected,
         onRefresh = { refresh.refresh() },
-        topInset = innerPadding.calculateTopPadding(),
+        // The list starts under the title, so nothing slides through its letters.
+        modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
     ) {
         LazyColumn(
             contentPadding = PaddingValues(
                 start = CxSpace.Screen,
                 end = CxSpace.Screen,
-                top = innerPadding.calculateTopPadding() + 4.dp,
+                top = 4.dp,
                 bottom = innerPadding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(CxSpace.Cards),

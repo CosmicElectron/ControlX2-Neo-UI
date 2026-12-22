@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -59,15 +60,17 @@ internal fun OnThePumpCard(insulinStopped: Boolean, modifier: Modifier = Modifie
                 ) {
                     Icon(place.icon, null, tint = c.textMuted, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text(place.what, style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        place.path.joinToString(" › "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.textMuted,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f),
-                    )
+                    val path = place.path.joinToString(" › ")
+                    if (LocalDensity.current.fontScale > LARGE_FONT) {
+                        Column(Modifier.weight(1f)) {
+                            Text(place.what, style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+                            Text(path, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                        }
+                    } else {
+                        Text(place.what, style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(path, style = MaterialTheme.typography.bodySmall, color = c.textMuted, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }

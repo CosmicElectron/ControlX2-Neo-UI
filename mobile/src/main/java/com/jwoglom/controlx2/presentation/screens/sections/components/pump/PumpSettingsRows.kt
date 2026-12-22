@@ -34,9 +34,13 @@ import java.time.Instant
 /** Thousandths as people write them: 15000 is "15", 2500 is "2.5". */
 private fun thousandths(value: Long): String = BigDecimal(value).movePointLeft(3).stripTrailingZeros().toPlainString()
 
+/**
+ * The pump keeps the active profile in its first slot. pumpX2's own `activeProfile` takes the profile's id for a slot
+ * number and names the wrong one as soon as the two differ.
+ */
 internal fun profileText(profiles: IDPManager?): String =
     profiles?.takeIf { it.isComplete }
-        ?.let { runCatching { it.activeProfile.idpSettingsResponse.name }.getOrNull() }
+        ?.profiles?.singleOrNull { it.profileIndex == 0 }?.idpSettingsResponse?.name
         ?.trim()?.takeIf { it.isNotEmpty() }
         ?.let { "$it is active" }
         ?: "Basal rates, carb ratios and targets"
