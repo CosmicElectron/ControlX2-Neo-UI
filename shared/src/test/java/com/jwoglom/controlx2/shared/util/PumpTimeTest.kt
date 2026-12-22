@@ -109,6 +109,20 @@ class PumpTimeTest {
     }
 
     @Test
+    fun afterANewStartItGoesOnFromWhatWasKept() {
+        val before = PumpMoments()
+        before.clockShows(behind(fiveBefore))
+        val sent = clockShows("2026-01-10T08:57:00")
+        before.put("reading", sent, noonInSingapore.minusSeconds(170))
+
+        val moments = PumpMoments(before.time, before.confirmed)
+        moments.restore("reading", sent, before.heard("reading")!!, before["reading"]!!)
+        assertEquals("the same time is the same moment", noonInSingapore.minusSeconds(180), moments.put("reading", sent, noonInSingapore))
+        moments.clockShows(right(noonInSingapore))
+        assertEquals("and stays it when the clock is set", noonInSingapore.minusSeconds(180), moments["reading"])
+    }
+
+    @Test
     fun habitsStayOnThePumpsClock() {
         assertEquals(singapore, right(noonInSingapore).clockZone(singapore))
         assertEquals(singapore, null.clockZone(singapore))

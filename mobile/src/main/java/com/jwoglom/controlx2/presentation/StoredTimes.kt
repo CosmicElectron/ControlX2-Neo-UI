@@ -1,11 +1,15 @@
 package com.jwoglom.controlx2.presentation
 
 import androidx.lifecycle.MutableLiveData
+import com.jwoglom.controlx2.shared.util.BOLUS_TIME
 import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.READING_TIME
+import com.jwoglom.controlx2.shared.util.SENSOR_TIME
+import com.jwoglom.controlx2.shared.util.TEMP_RATE_TIME
+import com.jwoglom.controlx2.shared.util.put
 import com.jwoglom.controlx2.shared.util.shortTime
 import com.jwoglom.controlx2.shared.util.shortTimeAgo
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
-import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
@@ -17,11 +21,6 @@ import java.time.temporal.ChronoUnit
 // The times the pump sends, put into the store as real moments. The answers come in any order: a glucose reading is often
 // there before the pump has said what its clock shows, and every time in the store is put right once it has.
 
-private const val READING = "reading"
-private const val BOLUS = "bolus"
-private const val SENSOR = "sensor"
-private const val TEMP_RATE = "temp rate"
-
 /** The pump says what its clock shows. */
 fun DataStore.takePumpTime(message: TimeSinceResetResponse, cached: Boolean, now: Instant = Instant.now()) {
     timeSinceResetResponse.value = message
@@ -30,10 +29,10 @@ fun DataStore.takePumpTime(message: TimeSinceResetResponse, cached: Boolean, now
     moments.clockShows(PumpTime(message, now))
     if (pumpTime.value == moments.time) return
     pumpTime.value = moments.time
-    cgmReadingTime.move(moments[READING])
-    lastBolusAt.move(moments[BOLUS])
-    cgmSensorStarted.move(moments[SENSOR])
-    tempRateStarted.move(moments[TEMP_RATE])
+    cgmReadingTime.move(moments[READING_TIME])
+    lastBolusAt.move(moments[BOLUS_TIME])
+    cgmSensorStarted.move(moments[SENSOR_TIME])
+    tempRateStarted.move(moments[TEMP_RATE_TIME])
     lastBolusStatus.move(lastBolusLine())
     showSensorEnd()
 }
@@ -43,12 +42,11 @@ private fun <T> MutableLiveData<T>.move(to: T?) {
 }
 
 fun DataStore.takeReadingTime(message: CurrentEGVGuiDataResponse, now: Instant = Instant.now()) {
-    val sent = message.bgReadingTimestampSeconds.takeIf { it > 0 }?.let { Dates.fromJan12008EpochSecondsToDate(it) }
-    cgmReadingTime.value = moments.put(READING, sent, now)
+    cgmReadingTime.value = moments.put(message, now)
 }
 
 fun DataStore.takeLastBolus(message: LastBolusStatusAbstractResponse, now: Instant = Instant.now()) {
-    lastBolusAt.value = moments.put(BOLUS, message.timestampInstant.takeIf { message.timestamp > 0 }, now)
+    lastBolusAt.value = moments.put(message, now)
     lastBolus.value = message
     lastBolusStatus.value = lastBolusLine()
 }
@@ -59,8 +57,7 @@ private fun DataStore.lastBolusLine(): String? = lastBolusAt.value?.let { at ->
 }
 
 fun DataStore.takeSensorStart(message: CGMStatusResponse, now: Instant = Instant.now()) {
-    val sent = message.sensorStartedTimestampInstant.takeIf { message.sensorStartedTimestamp > 0 }
-    cgmSensorStarted.value = moments.put(SENSOR, sent, now)
+    cgmSensorStarted.value = moments.put(message, now)
     cgmSensorRuns = message.sessionState == CGMStatusResponse.SessionState.SESSION_ACTIVE
     showSensorEnd()
 }
@@ -72,7 +69,7 @@ private fun DataStore.showSensorEnd() {
 }
 
 fun DataStore.takeTempRate(message: TempRateResponse, now: Instant = Instant.now()) {
-    tempRateStarted.value = moments.put(TEMP_RATE, message.startTimeInstant.takeIf { message.active && message.startTimeRaw > 0 }, now)
+    tempRateStarted.value = moments.put(message, now)
     tempRateActive.value = message.active
     tempRateDetails.value = message
 }

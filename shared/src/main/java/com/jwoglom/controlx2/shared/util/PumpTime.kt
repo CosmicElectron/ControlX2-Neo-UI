@@ -52,16 +52,22 @@ private val SAME_CLOCK: Duration = Duration.ofSeconds(30)
  * A time can arrive before the pump has said what its clock shows. It is taken at its word then, and put right as soon as
  * the pump has said so. When somebody sets the pump's clock, what happened before that stays where it was: the bolus of ten
  * minutes ago does not become one of three hours ago.
+ *
+ * @param known what the pump's clock showed before the app was started again, kept somewhere by the caller
+ * @param knownConfirmed when the pump last said so
  */
-class PumpMoments {
+class PumpMoments(known: PumpTime? = null, knownConfirmed: Instant? = known?.at) {
     private class Moment(val sent: Instant, val heard: Instant, var real: Instant)
 
     private val moments = mutableMapOf<String, Moment>()
 
     /** Changes only when the clock does. Small differences from one answer to the next would only make things jump. */
-    var time: PumpTime? = null
+    var time: PumpTime? = known
         private set
-    private var confirmed: Instant = Instant.EPOCH
+
+    /** When the pump last said that its clock still shows this. */
+    var confirmed: Instant = knownConfirmed ?: Instant.EPOCH
+        private set
 
     fun clockShows(answer: PumpTime) {
         val before = time
@@ -94,4 +100,12 @@ class PumpMoments {
     }
 
     operator fun get(name: String): Instant? = moments[name]?.real
+
+    /** When the time under this name was heard. Together with [get] it is what [restore] needs. */
+    fun heard(name: String): Instant? = moments[name]?.heard
+
+    /** Brings back a moment from before the app was started again. */
+    fun restore(name: String, sent: Instant, heard: Instant, real: Instant) {
+        moments[name] = Moment(sent, heard, real)
+    }
 }

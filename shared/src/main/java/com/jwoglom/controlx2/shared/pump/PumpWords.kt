@@ -13,6 +13,13 @@ import java.util.Locale
 
 // Times, durations and temp rates in the words of the phone and the watch.
 
+/**
+ * What every page says when the pump says no. The pages show it under their own headline ("Not changed", "The pump did
+ * not do it"), for a profile, a limit, a temp rate or a cartridge step alike, so it names none of them and says only
+ * where to look. The number the pump gave stays in the log.
+ */
+const val REFUSED_WORDS = "The pump did not accept this. Look at the pump's screen to see why."
+
 /** The least a Tandem pump gives, other than none at all, by its user guide. In thousandths of a unit per hour. */
 const val PUMP_MIN_RATE = 100L
 

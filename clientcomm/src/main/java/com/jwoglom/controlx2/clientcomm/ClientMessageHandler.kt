@@ -41,7 +41,8 @@ class ClientMessageHandler(
                 stateStore.connectionState = ClientConnectionState.HOST_CONNECTED_PUMP_CONNECTED
                 sideEffects.onConnectionStateChanged(ClientConnectionState.HOST_CONNECTED_PUMP_CONNECTED)
             }
-            MessagePaths.FROM_PUMP_PUMP_DISCONNECTED -> {
+            // The second is the answer to a check while the pump is away.
+            MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, MessagePaths.FROM_PUMP_PUMP_NOT_CONNECTED -> {
                 stateStore.connectionState = ClientConnectionState.HOST_CONNECTED_PUMP_DISCONNECTED
                 sideEffects.onConnectionStateChanged(ClientConnectionState.HOST_CONNECTED_PUMP_DISCONNECTED)
             }
