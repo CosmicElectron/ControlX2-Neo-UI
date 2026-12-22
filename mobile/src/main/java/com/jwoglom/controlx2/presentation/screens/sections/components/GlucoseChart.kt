@@ -57,6 +57,9 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import com.jwoglom.controlx2.shared.design.splitAtGaps
+import com.jwoglom.controlx2.shared.design.hourTicks
 
 /** Everything the glucose chart draws. Times are seconds since 1970, glucose is mg/dL as the pump keeps it. */
 @Immutable
@@ -88,30 +91,6 @@ internal fun buildModeIntervals(events: List<ModeEvent>, start: Long, end: Long)
         val to = minOf(until, end)
         if (to > from) ModeInterval(from, to, event.mode) else null
     }
-}
-
-/** Splits readings where the sensor was silent, so the line never bridges a gap it knows nothing about. */
-internal fun splitAtGaps(readings: List<CgmDataPoint>, maxGapSeconds: Long = 11 * 60): List<List<CgmDataPoint>> {
-    val out = mutableListOf<MutableList<CgmDataPoint>>()
-    for (r in readings.sortedBy { it.timestamp }) {
-        val last = out.lastOrNull()?.lastOrNull()
-        if (last == null || r.timestamp - last.timestamp > maxGapSeconds) out.add(mutableListOf(r)) else out.last().add(r)
-    }
-    return out
-}
-
-/** Whole clock hours inside the window, far enough apart to label. */
-internal fun hourTicks(start: Long, end: Long, zone: ZoneId = ZoneId.systemDefault()): List<Long> {
-    val hours = (end - start) / 3600.0
-    val step = when {
-        hours <= 4 -> 1
-        hours <= 8 -> 2
-        hours <= 14 -> 3
-        else -> 6
-    }
-    var t = Instant.ofEpochSecond(start).atZone(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1)
-    while (t.hour % step != 0) t = t.plusHours(1)
-    return generateSequence(t) { it.plusHours(step.toLong()) }.map { it.toEpochSecond() }.takeWhile { it <= end }.toList()
 }
 
 /** What the chart says about the time under the finger. */

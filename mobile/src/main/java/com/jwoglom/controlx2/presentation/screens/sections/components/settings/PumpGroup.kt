@@ -94,14 +94,10 @@ fun PumpGroup(
     var askRescue by remember { mutableStateOf(false) }
     var restarting by remember { mutableStateOf(false) }
 
-    val api = runCatching { PumpState.getPumpAPIVersion() }.getOrNull()
     val paired = Prefs(context).pumpSetupComplete()
     val title = SettingsText.pumpTitle(deviceName, paired)
     val (pillText, pillTone) = SettingsText.linkPill(link)
-    val subtitle = listOfNotNull(
-        SettingsText.linkLine(link, lastHeard, now()),
-        SettingsText.softwareLine(api?.major, api?.minor),
-    ).joinToString("\n")
+    val subtitle = SettingsText.linkLine(link, lastHeard, now())
 
     CxRowCard {
         // The state pill sits under the name, so a large font never squeezes the name into a corner.

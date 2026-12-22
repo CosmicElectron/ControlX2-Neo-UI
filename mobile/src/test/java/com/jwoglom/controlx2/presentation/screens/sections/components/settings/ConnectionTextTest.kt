@@ -7,6 +7,7 @@ import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncStatus
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
+import com.jwoglom.controlx2.util.UpdateAnswer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -198,16 +199,17 @@ class ConnectionTextTest {
         assertEquals("Not connected right now, trying again", SettingsText.linkLine(PumpLink.RECONNECTING, null, now))
         assertEquals("t:slim X2 ··789", SettingsText.pumpTitle("tslim X2 ***789", true))
         assertEquals("No pump paired", SettingsText.pumpTitle(null, false))
-        assertEquals("Pump software talks version 3.4", SettingsText.softwareLine(3, 4))
-        assertNull(SettingsText.softwareLine(null, null))
+        assertEquals("Your pump speaks protocol 3.4", SettingsText.protocolLine(3, 4))
+        assertNull(SettingsText.protocolLine(null, null))
     }
 
     @Test
-    fun theUpdateCheckSaysWhoItAsks() {
-        assertTrue(SettingsText.UPDATE_ROW_LINE.contains("original"))
-        assertTrue(SettingsText.UPDATE_DIALOG_TEXT.contains(SettingsText.UPDATE_SERVER))
-        assertTrue(SettingsText.UPDATE_DIALOG_TEXT.contains("time zone"))
-        assertTrue(SettingsText.supportText(2, "1,200", "a", "b").contains("original ControlX2"))
+    fun theUpdateCheckSaysWhoItAsksAndWhatCameOfIt() {
+        assertTrue(SettingsText.UPDATE_ROW_LINE.contains("GitHub"))
+        assertTrue(SettingsText.updateWords(UpdateAnswer.Newer("Release two", "x")).second.startsWith("Release two is out"))
+        val answers = listOf(null, UpdateAnswer.UpToDate, UpdateAnswer.NoAnswer).map { SettingsText.updateWords(it).first }
+        assertEquals("a silence is not taken for a no", 3, answers.toSet().size)
+        assertTrue(SettingsText.supportText(2, "1,200", "a", "b").contains("serial number"))
         assertEquals("https://github.com/CosmicElectron/controlX2", SettingsText.FORK_URL)
         assertEquals("https://github.com/jwoglom/controlX2", SettingsText.ORIGINAL_URL)
     }

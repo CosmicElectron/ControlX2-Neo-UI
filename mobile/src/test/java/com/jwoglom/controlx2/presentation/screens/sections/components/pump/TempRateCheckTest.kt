@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneOffset
+import com.jwoglom.controlx2.shared.pump.tempRateCaveat
 
 /** What is typed must never become another number, and nothing half filled in may be sent. */
 class TempRateCheckTest {

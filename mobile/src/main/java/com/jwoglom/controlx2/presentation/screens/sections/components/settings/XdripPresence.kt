@@ -2,7 +2,6 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.settings
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +41,6 @@ fun rememberXdripPresence(): XdripPresence {
 
 /** The reading the test sends, as xDrip+ sees it. A real-looking one: xDrip+ cannot tell it from a sensor's. */
 const val TEST_MGDL = 123
-const val TEST_MMOL_TEXT = "6.8 mmol/L"
 
 /**
  * Sends one glucose reading and one status line to xDrip+ so the link can be tried.
@@ -64,5 +62,3 @@ fun sendXdripTest(context: Context, now: Instant = Instant.now()): String {
     return "Sent to xDrip+: reading ${if (sgv) "yes" else "skipped"}, status line ${if (line) "yes" else "skipped"}. " +
         "This only says it was handed to Android. Look in xDrip+ to see if it arrived."
 }
-
-fun toastWords(context: Context, words: String) = Toast.makeText(context, words, Toast.LENGTH_LONG).show()

@@ -40,6 +40,7 @@ class ManifestPermissionsTest {
         private val ALWAYS = setOf(
             "android.permission.POST_NOTIFICATIONS",
             "android.permission.WAKE_LOCK",
+            "android.permission.VIBRATE", // when the phone has approved a bolus, or it went wrong
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
             "com.google.android.c2dm.permission.RECEIVE",

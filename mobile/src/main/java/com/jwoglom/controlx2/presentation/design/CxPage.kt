@@ -2,9 +2,6 @@
 
 package com.jwoglom.controlx2.presentation.design
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -190,10 +187,4 @@ fun CxPage(
             ) { bottomBar() }
         }
     }
-}
-
-/** Fades a part of a page in and out, for messages that come and go. */
-@Composable
-fun CxAppear(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    AnimatedVisibility(visible, modifier, enter = fadeIn(), exit = fadeOut()) { content() }
 }

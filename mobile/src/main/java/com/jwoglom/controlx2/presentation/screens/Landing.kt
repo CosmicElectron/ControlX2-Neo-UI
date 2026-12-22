@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
@@ -380,7 +381,7 @@ fun Landing(
         ) { shown ->
             when (shown) {
                 BottomScaffoldState.NONE -> {}
-                BottomScaffoldState.BOLUS_WINDOW -> BolusScreen(
+                BottomScaffoldState.BOLUS_WINDOW -> OnTop { BolusScreen(
                     session = bolus,
                     onClose = {
                         bolus.close()
@@ -391,8 +392,8 @@ fun Landing(
                         sheet = BottomScaffoldState.NONE
                         selectedItem = LandingSection.SETTINGS
                     },
-                )
-                BottomScaffoldState.TEMP_RATE_WINDOW -> TempRateWindow(
+                ) }
+                BottomScaffoldState.TEMP_RATE_WINDOW -> OnTop { TempRateWindow(
                     sendPumpCommands = sendPumpCommands,
                     prefill = tempRatePrefill,
                     onPrefillConsumed = { tempRatePrefill = null },
@@ -400,11 +401,15 @@ fun Landing(
                         sheet = BottomScaffoldState.NONE
                         resetTempRateDataStoreState(ds)
                     },
-                )
+                ) }
             }
         }
     }
 }
+
+/** A page that covers the tabs takes every touch, also on its empty places. Otherwise it would reach what lies below. */
+@Composable
+private fun OnTop(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { content() }
 
 /** The four tabs, and the pages inside them. */
 enum class LandingSection(val label: String, val icon: ImageVector, val showInNav: Boolean) {
