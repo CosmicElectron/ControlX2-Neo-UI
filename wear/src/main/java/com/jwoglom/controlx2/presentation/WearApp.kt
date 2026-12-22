@@ -289,7 +289,7 @@ fun WearApp(
                     MoreScreen(
                         onOpen = { navController.navigate(it.route) },
                         onOpenOnPhone = sendPhoneOpenActivity,
-                        onForceReload = { sendPhoneCommand("force-reload") },
+                        onRestartPhoneApp = { sendPhoneCommand("force-reload") },
                     )
                 }
                 composable(Screen.NightscoutSettings.route) {

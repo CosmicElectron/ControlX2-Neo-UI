@@ -130,6 +130,12 @@ object PhoneBolus {
 
     val isConnected: Boolean get() = line?.isConnected() == true
 
+    /**
+     * A bolus is under way and can be stopped over this link, so the app must not be restarted now. Without a link a restart
+     * can only help: the bolus is picked up again afterwards.
+     */
+    val needsLink: Boolean get() = isConnected && session.flow.stage.isUnderWay
+
     private fun send(type: SendType, vararg messages: Message) {
         val line = line ?: return
         if (line.isConnected()) line.send(type, messages.toList())

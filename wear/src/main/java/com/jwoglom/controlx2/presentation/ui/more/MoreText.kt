@@ -5,7 +5,7 @@ package com.jwoglom.controlx2.presentation.ui.more
 
 enum class MoreId {
     CHART, ALERTS, BASAL, SENSOR, PROFILES, TEMP_RATE, HISTORY,
-    OPEN_ON_PHONE, FORCE_RELOAD,
+    OPEN_ON_PHONE, RESTART_PHONE_APP,
     ROLE, NIGHTSCOUT, XDRIP, FEATURE_FLAGS,
 }
 
@@ -37,7 +37,7 @@ fun moreGroups(mobi: Boolean, host: Boolean, roleSwitch: Boolean): List<MoreGrou
         "Phone",
         listOf(
             MoreEntry(MoreId.OPEN_ON_PHONE, "Open on phone"),
-            MoreEntry(MoreId.FORCE_RELOAD, "Force reload"),
+            MoreEntry(MoreId.RESTART_PHONE_APP, "Restart phone app"),
         ),
     ),
     MoreGroup(
@@ -50,6 +50,19 @@ fun moreGroups(mobi: Boolean, host: Boolean, roleSwitch: Boolean): List<MoreGrou
         ),
     ),
 )
+
+/** What the restart of the phone app is asked with. [does]: what the button says, null when there is only the way out. */
+data class RestartQuestion(val title: String, val text: String, val does: String?)
+
+/**
+ * @param host this watch holds the pump link itself, so the phone app can go without anything being lost
+ * @param bolusUnderWay it can be stopped only over the phone's link
+ */
+fun restartQuestion(host: Boolean, bolusUnderWay: Boolean): RestartQuestion = when {
+    host -> RestartQuestion("Restart the phone app?", "This watch keeps the link to the pump.", "Restart")
+    bolusUnderWay -> RestartQuestion("Not during a bolus", "It can only be stopped over the phone's link to the pump.", null)
+    else -> RestartQuestion("Restart the phone app?", "The link to the pump drops for a moment.", "Restart")
+}
 
 /** The version lines at the very end, for a report of something that went wrong. */
 fun versionLines(app: String, pumpX2: String, build: String?, builtOn: String?): String =

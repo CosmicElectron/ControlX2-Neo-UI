@@ -52,6 +52,7 @@ import com.jwoglom.controlx2.shared.messaging.MessageBusSender
 import com.jwoglom.controlx2.shared.messaging.MessageListener
 import com.jwoglom.controlx2.shared.util.registerAppReloadShutdownHook
 import com.jwoglom.controlx2.shared.util.setupTimber
+import com.jwoglom.controlx2.shared.util.reloadAppWhen
 import com.jwoglom.controlx2.shared.util.triggerAppReload
 import com.jwoglom.controlx2.shared.util.unregisterAppReloadShutdownHook
 import com.jwoglom.controlx2.util.AppVersionCheck
@@ -295,8 +296,8 @@ class CommService : Service(), CommServiceCallbacks {
         httpDebugApiService?.onMessagingReceived(path, data, sourceNodeId)
         when (path) {
             MessagePaths.TO_SERVER_FORCE_RELOAD -> {
-                Timber.i("force-reload")
-                triggerAppReload(applicationContext)
+                Timber.i("force-reload, now: %s", !PhoneBolus.needsLink)
+                reloadAppWhen(applicationContext) { !PhoneBolus.needsLink }
             }
             MessagePaths.TO_SERVER_WIZARD_PEER_RESCUED -> {
                 if (!com.jwoglom.controlx2.shared.FeatureFlag.enabled(

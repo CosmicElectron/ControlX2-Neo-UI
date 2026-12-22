@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Autorenew
-import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -16,7 +16,10 @@ import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -28,11 +31,15 @@ import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxGroupTitle
 import com.jwoglom.controlx2.presentation.design.WxIcons
 import com.jwoglom.controlx2.presentation.design.WxList
+import com.jwoglom.controlx2.presentation.design.WxQuestion
+import com.jwoglom.controlx2.presentation.design.WxResult
 import com.jwoglom.controlx2.presentation.design.WxRow
+import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.design.WxType
 import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.navigation.Screen
+import com.jwoglom.controlx2.presentation.pump.WatchBolus
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.watchHoldsLink
 import com.jwoglom.controlx2.shared.FeatureFlag
@@ -47,7 +54,7 @@ private fun MoreId.icon(): ImageVector = when (this) {
     MoreId.TEMP_RATE -> Icons.Rounded.Timelapse
     MoreId.HISTORY -> Icons.Rounded.History
     MoreId.OPEN_ON_PHONE -> Icons.Rounded.PhoneAndroid
-    MoreId.FORCE_RELOAD -> Icons.Rounded.Autorenew
+    MoreId.RESTART_PHONE_APP -> Icons.Rounded.Autorenew
     MoreId.ROLE -> Icons.Rounded.SwapHoriz
     MoreId.NIGHTSCOUT -> Icons.Rounded.Upload
     MoreId.XDRIP -> Icons.Rounded.Upload
@@ -66,7 +73,7 @@ private fun MoreId.screen(): Screen? = when (this) {
     MoreId.NIGHTSCOUT -> Screen.NightscoutSettings
     MoreId.XDRIP -> Screen.XdripSettings
     MoreId.FEATURE_FLAGS -> Screen.FeatureFlags
-    MoreId.OPEN_ON_PHONE, MoreId.FORCE_RELOAD -> null
+    MoreId.OPEN_ON_PHONE, MoreId.RESTART_PHONE_APP -> null
 }
 
 /** What this pump and this role can do, in a short list. Where the pump takes less, the list is shorter. */
@@ -74,11 +81,30 @@ private fun MoreId.screen(): Screen? = when (this) {
 fun MoreScreen(
     onOpen: (Screen) -> Unit,
     onOpenOnPhone: () -> Unit,
-    onForceReload: () -> Unit,
+    onRestartPhoneApp: () -> Unit,
 ) {
     val context = LocalContext.current
     val roleSwitch = remember { FeatureFlag.enabled(context, FeatureFlag.BTHostSwitch) }
-    MoreContent(moreGroups(isMobi(), watchHoldsLink(), roleSwitch), onOpen, onOpenOnPhone, onForceReload)
+    val host = watchHoldsLink()
+    var asking by remember { mutableStateOf(false) }
+    if (asking) RestartPhoneApp(restartQuestion(host, WatchBolus.session.flow.stage.isUnderWay), onRestartPhoneApp) { asking = false }
+    else MoreContent(moreGroups(isMobi(), host, roleSwitch), onOpen, onOpenOnPhone, onRestartPhoneApp = { asking = true })
+}
+
+/** One tap on a row must not cut the link to the pump. */
+@Composable
+internal fun RestartPhoneApp(question: RestartQuestion, onRestart: () -> Unit, onClose: () -> Unit) {
+    var sent by remember { mutableStateOf(false) }
+    if (sent) WxResult(Icons.Rounded.Check, "Sent to the phone", autoClose = onClose)
+    else WxQuestion(
+        question.title, onClose, text = question.text, icon = Icons.Rounded.Autorenew, tone = WxTone.WARNING,
+        confirmText = question.does,
+        onConfirm = {
+            sent = true
+            onRestart()
+        },
+        closeText = if (question.does == null) "Close" else "Cancel",
+    )
 }
 
 /** The page, given everything: the part that is drawn in pictures. */
@@ -87,7 +113,7 @@ internal fun MoreContent(
     groups: List<MoreGroup>,
     onOpen: (Screen) -> Unit,
     onOpenOnPhone: () -> Unit,
-    onForceReload: () -> Unit,
+    onRestartPhoneApp: () -> Unit,
 ) {
     val side = Modifier.padding(horizontal = screenSize() * 0.055f)
     WxList(title = "More") {
@@ -102,7 +128,7 @@ internal fun MoreContent(
                         onClick = when {
                             go != null -> ({ onOpen(go) })
                             e.id == MoreId.OPEN_ON_PHONE -> onOpenOnPhone
-                            else -> onForceReload
+                            else -> onRestartPhoneApp
                         },
                     )
                 }

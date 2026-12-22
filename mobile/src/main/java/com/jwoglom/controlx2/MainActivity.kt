@@ -65,7 +65,7 @@ import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.setupTimber
-import com.jwoglom.controlx2.shared.util.triggerAppReload
+import com.jwoglom.controlx2.shared.util.reloadAppWhen
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.controlx2.shared.util.extractPumpSid
 import com.jwoglom.controlx2.pump.pairing.PairingCodeEntry
@@ -517,9 +517,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MessagePaths.TO_SERVER_APP_RELOAD -> {
-                triggerAppReload(applicationContext)
-            }
+            MessagePaths.TO_SERVER_APP_RELOAD -> reloadAppWhen(applicationContext) { !PhoneBolus.needsLink }
 
             MessagePaths.TO_SERVER_CONNECTED -> {
                 dataStore.watchConnected.value = true

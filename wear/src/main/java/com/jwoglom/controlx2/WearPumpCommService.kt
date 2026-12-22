@@ -45,9 +45,10 @@ import com.jwoglom.controlx2.shared.messaging.MessageBusSender
 import com.jwoglom.controlx2.shared.messaging.MessageListener
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.setupTimber
-import com.jwoglom.controlx2.shared.util.triggerAppReload
+import com.jwoglom.controlx2.shared.util.reloadAppWhen
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncWorker
 import com.jwoglom.controlx2.sync.xdrip.XdripMessageDispatcher
+import com.jwoglom.controlx2.presentation.pump.WatchBolus
 import com.jwoglom.controlx2.util.HistoryLogFetcher
 import com.jwoglom.controlx2.util.HistoryLogSyncWorker
 import com.jwoglom.controlx2.util.UpdateComplication
@@ -219,7 +220,7 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
         when (path) {
             MessagePaths.TO_SERVER_FORCE_RELOAD -> {
                 Timber.i("force-reload")
-                triggerAppReload(applicationContext)
+                reloadAppWhen(applicationContext) { !WatchBolus.bridge.needsLink }
             }
             MessagePaths.TO_SERVER_WIZARD_PEER_RESCUED -> {
                 if (!com.jwoglom.controlx2.shared.FeatureFlag.enabled(

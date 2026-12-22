@@ -77,6 +77,8 @@ threshold from Settings.
 - The buttons of the notification still work right after the app was started again. "Approve" said then that insulin delivery was
   switched off in the settings.
 - Swiping the app away while a bolus is running no longer restarts the service, which would drop the connection to the pump.
+  A restart that is asked for, by a setting, by "Restart the pump link" or from the watch, waits for the end of the bolus. When
+  the pump is out of reach it does not wait: a stuck link is what it is for, and the bolus is picked up again after it.
 - There is one bolus notification. It asks, follows, stops, and gives the result. It makes a sound only for a question or
   when something did not go as planned. A question goes away by itself when a yes would come too late.
 - "Approve" while the pump is out of reach says that nothing was sent. It said that the bolus "will be delivered".

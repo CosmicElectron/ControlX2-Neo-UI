@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -57,11 +58,22 @@ private fun RowFrame(modifier: Modifier, back: Color, content: @Composable RowSc
     ) { content() }
 }
 
+/** The small watch with large text: a long word has no room next to an icon. */
+@Composable
+private fun isTightForWords() = isSmallScreen() && LocalDensity.current.fontScale > 1.3f
+
+@Composable
+private fun RowName(name: String, color: Color, tight: Boolean, modifier: Modifier = Modifier) {
+    val text: @Composable () -> Unit = { Text(name, style = WxType.Body.copy(fontWeight = FontWeight.Medium), color = color, modifier = modifier) }
+    if (tight) CapFontScale(1.3f, text) else text()
+}
+
 /**
  * One fact, or one way on: an icon, a name, what it is now, and a line that explains it. The whole row is the target
  * and TalkBack reads it as one thing.
  *
- * Name and value stand on one line. With large text the value moves under the name by itself.
+ * Name and value stand on one line. With large text the value moves under the name by itself. On the small watch the icon
+ * gives way then and the name grows a little less, so that a word like Malfunction stays in one piece.
  *
  * @param quiet for rows that only lead somewhere, below the ones that say something: no surface, grey icon
  * @param dimmed an old value: grey, but still there
@@ -84,6 +96,7 @@ fun WxRow(
 ) {
     val c = Wx.colors
     val loud = !dimmed && (tone == WxTone.WARNING || tone == WxTone.DANGER)
+    val tight = isTightForWords()
     RowFrame(
         modifier.then(
             if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
@@ -95,7 +108,7 @@ fun WxRow(
             else -> c.surface
         },
     ) {
-        if (icon != null) {
+        if (icon != null && !tight) {
             Icon(icon, null, tint = if (dimmed || quiet) c.textMuted else tone.strong, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(11.dp))
         }
@@ -105,7 +118,7 @@ fun WxRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(name, style = WxType.Body.copy(fontWeight = FontWeight.Medium), color = if (quiet) c.textSecondary else c.text, modifier = Modifier.padding(end = 8.dp))
+                RowName(name, if (quiet) c.textSecondary else c.text, tight, Modifier.padding(end = if (value == null) 0.dp else 8.dp))
                 if (value != null) Text(
                     buildAnnotatedString {
                         append(value)
@@ -139,12 +152,13 @@ fun WxSwitchRow(
         modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         back = c.surface,
     ) {
-        if (icon != null) {
+        val tight = isTightForWords()
+        if (icon != null && !tight) {
             Icon(icon, null, tint = if (checked && enabled) c.accent else c.textMuted, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(11.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(name, style = WxType.Body.copy(fontWeight = FontWeight.Medium), color = if (enabled) c.text else c.textMuted)
+            RowName(name, if (enabled) c.text else c.textMuted, tight)
             if (note != null) Text(note, style = WxType.Note, color = c.textMuted)
         }
         Spacer(Modifier.width(10.dp))

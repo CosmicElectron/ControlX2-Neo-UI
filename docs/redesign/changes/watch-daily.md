@@ -77,7 +77,10 @@ large text size (1.6) and scrolled states.
   two minutes, and answers from the phone's memory do not count as new. The page names what has not answered yet.
 - Alerts, out of reach: "No alerts when last read" with its age, only when every kind was read. Otherwise "Alerts are not known" and what was
   never read.
-- Alerts: on a small watch and with large text a long word such as "malfunction" is not broken. The icon gives way.
+- On the small watch with large text a long word such as "malfunction" is not broken, in any row. The icon gives way and the
+  name grows a little less.
+- More: "Force reload" is called "Restart phone app" and asks first. One tap sent it at once, also while a bolus was running,
+  and the link over which that could be stopped was gone for a moment.
 - Clearing an alert, switching a profile, setting or stopping a temp rate, starting or stopping a sensor: locked with "Out of date" when that
   has changed on the pump since the question opened, and closed when the app goes out of sight.
 - Temp rate: after the app was away the pump is asked again before anything is offered, and the wheels start anew after five minutes.

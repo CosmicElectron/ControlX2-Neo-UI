@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.presentation.ui.more
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,7 +14,7 @@ class MoreTextTest {
     fun aT_slimX2WithThePhoneHoldingTheLinkGetsAShortList() {
         val list = ids(mobi = false, host = false)
         assertEquals(
-            listOf(MoreId.CHART, MoreId.ALERTS, MoreId.BASAL, MoreId.SENSOR, MoreId.PROFILES, MoreId.OPEN_ON_PHONE, MoreId.FORCE_RELOAD, MoreId.FEATURE_FLAGS),
+            listOf(MoreId.CHART, MoreId.ALERTS, MoreId.BASAL, MoreId.SENSOR, MoreId.PROFILES, MoreId.OPEN_ON_PHONE, MoreId.RESTART_PHONE_APP, MoreId.FEATURE_FLAGS),
             list,
         )
         assertFalse(MoreId.TEMP_RATE in list)
@@ -56,6 +57,13 @@ class MoreTextTest {
     @Test
     fun everyGroupHasSomethingInIt() {
         for (mobi in listOf(false, true)) for (host in listOf(false, true)) moreGroups(mobi, host, false).forEach { assertTrue(it.entries.isNotEmpty()) }
+    }
+
+    @Test
+    fun thePhoneAppIsNotRestartedUnderARunningBolus() {
+        assertNull("over the phone's link it can be stopped, and without it not", restartQuestion(host = false, bolusUnderWay = true).does)
+        assertEquals("Restart", restartQuestion(host = false, bolusUnderWay = false).does)
+        assertEquals("the watch has the link itself", "Restart", restartQuestion(host = true, bolusUnderWay = true).does)
     }
 
     @Test

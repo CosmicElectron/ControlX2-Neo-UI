@@ -35,7 +35,9 @@ import com.jwoglom.controlx2.presentation.ui.history.HistoryEvent
 import com.jwoglom.controlx2.presentation.ui.history.HistoryScreen
 import com.jwoglom.controlx2.presentation.ui.history.HistoryTopic
 import com.jwoglom.controlx2.presentation.ui.more.MoreContent
+import com.jwoglom.controlx2.presentation.ui.more.RestartPhoneApp
 import com.jwoglom.controlx2.presentation.ui.more.moreGroups
+import com.jwoglom.controlx2.presentation.ui.more.restartQuestion
 import com.jwoglom.controlx2.presentation.ui.profiles.ProfilesContent
 import com.jwoglom.controlx2.presentation.ui.profiles.switchQuestion
 import com.jwoglom.controlx2.presentation.ui.sensor.SensorContent
@@ -466,6 +468,9 @@ open class WatchDailyGallery : WatchGalleryTest() {
     @Test fun moreMobiEnd() = more("more-mobi-end", mobi = true, host = false, act = { scroll(2f) })
     @Test fun moreHost() = more("more-host", mobi = false, host = true, roleSwitch = true)
     @Test fun moreHostEnd() = more("more-host-end", mobi = true, host = true, roleSwitch = true, act = { scroll(3f) })
+    @Test fun moreRestart() = shoot(name("more-restart")) { RestartPhoneApp(restartQuestion(host = false, bolusUnderWay = false), {}, {}) }
+    @Test fun moreRestartDuringABolus() = shoot(name("more-restart-during-bolus")) { RestartPhoneApp(restartQuestion(host = false, bolusUnderWay = true), {}, {}) }
+    @Test fun moreRestartLargeText() { large(); shoot(name("more-restart-large-text")) { RestartPhoneApp(restartQuestion(host = false, bolusUnderWay = false), {}, {}) } }
     @Test fun moreLargeText() { large(); more("more-large-text", mobi = true, host = false) }
     @Test fun moreLargeTextEnd() { large(); more("more-large-text-end", mobi = true, host = false, act = { scroll(3f) }) }
 }

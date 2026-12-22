@@ -157,7 +157,10 @@ class WatchBolusBridge(
         override fun isRequestWaiting(): Boolean? = null
     }
 
-    val session = BolusSession(scope, port, now) { first ->
+    /** A bolus is under way and can be stopped over this link. Where the watch holds the link, the app must not be restarted now. */
+    val needsLink: Boolean get() = isConnected() && flow.stage.isUnderWay
+
+    val session: BolusSession = BolusSession(scope, port, now) { first ->
         // Insulin on board decides the dose, so these never come from a cache. The reading comes along for its age.
         toPump(if (first) SendType.BUST_CACHE else SendType.STANDARD, BolusCalcDataSnapshotRequest(), LastBGRequest(), TimeSinceResetRequest(), CurrentEGVGuiDataRequest())
     }

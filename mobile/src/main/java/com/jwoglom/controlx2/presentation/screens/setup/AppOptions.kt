@@ -55,6 +55,7 @@ import com.jwoglom.controlx2.pump.takesTempRates
 import com.jwoglom.controlx2.shared.FeatureFlags
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.util.isAppReloadWaiting
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import kotlinx.coroutines.MainScope
@@ -374,7 +375,11 @@ fun PumpLinkOptions(sendMessage: (String, ByteArray) -> Unit, withRestart: Boole
             CxDivider(inset = CxRowTextInset)
             CxRow(
                 title = "Restart the pump link",
-                subtitle = if (restarting) "Restarting. The app connects again by itself." else "For when it is stuck. The app connects again by itself.",
+                subtitle = when {
+                    isAppReloadWaiting -> "Waits for the end of the bolus, so that it can still be stopped."
+                    restarting -> "Restarting. The app connects again by itself."
+                    else -> "For when it is stuck. The app connects again by itself."
+                },
                 icon = Icons.Rounded.Refresh,
                 enabled = !restarting,
                 onClick = {

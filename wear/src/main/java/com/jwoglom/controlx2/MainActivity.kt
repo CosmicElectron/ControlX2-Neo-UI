@@ -42,7 +42,7 @@ import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.shared.MessagePaths
-import com.jwoglom.controlx2.shared.util.triggerAppReload
+import com.jwoglom.controlx2.shared.util.reloadAppWhen
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.alerts.CACHED_ANSWER_AGE
 import com.jwoglom.controlx2.shared.alerts.heard
@@ -701,9 +701,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MessagePaths.TO_SERVER_APP_RELOAD -> {
-                triggerAppReload(applicationContext)
-            }
+            MessagePaths.TO_SERVER_APP_RELOAD -> reloadAppWhen(applicationContext) { !WatchBolus.bridge.needsLink }
 
             else -> {
                 Timber.w("wear activity unhandled receive: ${path} ${String(data)}")

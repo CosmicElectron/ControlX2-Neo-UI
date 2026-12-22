@@ -2,6 +2,11 @@ package com.jwoglom.controlx2.shared.util
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -43,6 +48,25 @@ fun registerAppReloadShutdownHook(hook: (timeoutMs: Long) -> Unit) {
 
 fun unregisterAppReloadShutdownHook(hook: (timeoutMs: Long) -> Unit) {
     shutdownHooks.remove(hook)
+}
+
+/** A restart has been asked for and waits for its moment, see [reloadAppWhen]. */
+var isAppReloadWaiting by mutableStateOf(false)
+    private set
+
+/**
+ * [triggerAppReload] as soon as [isFree] says yes, which is asked every second. The link to the pump is the way to stop a
+ * running bolus, so a restart must not take it away in the middle of one. Asked for twice, it still happens once.
+ */
+fun reloadAppWhen(context: Context, restart: (Context) -> Unit = { triggerAppReload(it) }, isFree: () -> Boolean) {
+    if (isAppReloadWaiting) return
+    val app = context.applicationContext
+    val main = Handler(Looper.getMainLooper())
+    fun attempt() {
+        isAppReloadWaiting = !isFree()
+        if (isAppReloadWaiting) main.postDelayed({ attempt() }, 1000) else restart(app)
+    }
+    attempt()
 }
 
 @JvmOverloads
