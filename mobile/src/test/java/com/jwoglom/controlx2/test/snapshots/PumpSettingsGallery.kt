@@ -142,12 +142,28 @@ class PumpSettingsGallery : GalleryTest() {
         reset(); ciq(); return@shoot { CiqPage() }
     }
 
-    @Test fun ciqWeightDialogKilograms() = shoot("ps-ciq-dialog-weight-kg", act = { tap("Weight"); type("80") }) {
-        reset(); ciq(weight = 72, unit = "kg"); return@shoot { CiqPage() }
+    @Test fun ciqWeightDialog() = shoot("ps-ciq-dialog-weight", act = { tap("Weight"); type("180") }) {
+        reset(); ciq(); return@shoot { CiqPage() }
     }
 
     @Test fun ciqWeightDialogTooLow() = shoot("ps-ciq-dialog-weight-bad", act = { tap("Weight"); type("20") }) {
+        reset(); ciq(); return@shoot { CiqPage() }
+    }
+
+    @Test fun ciqKilogramsWeightTapped() = shoot("ps-ciq-kg-tapped", act = { tap("Weight") }) {
         reset(); ciq(weight = 72, unit = "kg"); return@shoot { CiqPage() }
+    }
+
+    @Test fun ciqSleepClock() = shoot("ps-ciq-dialog-sleep-clock", act = { tap("Schedule 2"); tap("Starts at") }) {
+        reset(mobi = true); ciq(); return@shoot { CiqPage() }
+    }
+
+    @Test fun ciqWeightOvertaken() = shoot("ps-ciq-dialog-weight-overtaken", act = {
+        tap("Weight"); type("180")
+        runOnUiThread { dataStore.controlIQWeight.value = 170 }
+        waitForIdle()
+    }) {
+        reset(); ciq(); return@shoot { CiqPage() }
     }
 
     @Test fun ciqTotalDailyInsulinDialog() = shoot("ps-ciq-dialog-tdi", act = { tap("Total daily insulin"); type("52") }) {
@@ -188,6 +204,14 @@ class PumpSettingsGallery : GalleryTest() {
     }
 
     @Test fun safetyBolusLowered() = shoot("ps-safety-dialog-lower", act = { tap("Maximum bolus"); type("8") }) {
+        reset(); limits(); return@shoot { SafetyPage() }
+    }
+
+    @Test fun safetyBasalOvertaken() = shoot("ps-safety-dialog-overtaken", act = {
+        tap("Maximum basal rate"); type("6")
+        runOnUiThread { dataStore.basalLimitSettingsResponse.value = BasalLimitSettingsResponse(4_000, 3_000) }
+        waitForIdle()
+    }) {
         reset(); limits(); return@shoot { SafetyPage() }
     }
 
@@ -261,6 +285,14 @@ class PumpSettingsGallery : GalleryTest() {
 
     @Test fun soundsAlarmDialog() = shoot("ps-sounds-dialog-alarm", act = { tap("Alarms"); tapLast("Vibrate") }) {
         reset(); globals(); return@shoot { SoundsPage() }
+    }
+
+    @Test fun soundsCgmSent() = shoot("ps-sounds-dialog-cgm-sent", act = {
+        tap("CGM alerts"); tap("Beep"); tapLast("Set CGM alerts to beep"); mainClock.advanceTimeBy(1_000)
+        runOnUiThread { PumpAnswers.deliver(com.jwoglom.pumpx2.pump.messages.response.control.SetPumpSoundsResponse(0)) }
+        mainClock.advanceTimeBy(2_000); waitForIdle()
+    }) {
+        reset(); globals(); return@shoot { SoundsPage { _, _ -> } }
     }
 
     @Test fun soundsReminderDialog() = shoot("ps-sounds-dialog-reminder", act = { tap("Reminders") }) {

@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.pumpsetti
 
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest.QuickBolusIncrement
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoV1Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQSleepScheduleResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
 import org.junit.Assert.assertArrayEquals
@@ -41,30 +42,45 @@ class PumpSettingsLogicTest {
         // ChangeControlIQSettingsRequestTest: turn on, 150 lb, 75 units = 01 9600 01 4b 01
         val plan = ciqPlan(CiqNow(false, 150, WeightUnit.LB, 75), enabled = true) as CiqPlan.Ready
         assertArrayEquals(bytes(1, 0x96, 0, 1, 0x4b, 1), plan.request.cargo)
-        assertFalse(plan.converted)
         val off = ciqPlan(CiqNow(true, 150, WeightUnit.LB, 75), enabled = false) as CiqPlan.Ready
         assertArrayEquals(bytes(0, 0x96, 0, 1, 0x4b, 1), off.request.cargo)
     }
 
+    /** The only captures of ChangeControlIQSettingsRequest are in pounds (unit byte 1), so a pump in kilograms is not sent one. */
     @Test
-    fun pumpInKilograms_isConvertedToPounds_andTheDialogSaysSo() {
-        val plan = ciqPlan(CiqNow(true, 70, WeightUnit.KG, 45), enabled = false) as CiqPlan.Ready
-        assertEquals(154, plan.weightLb)
-        assertTrue(plan.converted)
-        assertEquals(154, plan.request.weightLbs)
-        assertEquals(45, plan.request.totalDailyInsulinUnits)
-        // the unit byte of the request is always pounds
-        assertEquals(1, plan.request.cargo[3].toInt())
+    fun pumpInKilograms_isReadButNotChangedFromHere() {
+        val now = CiqNow(true, 70, WeightUnit.KG, 45)
+        val plan = ciqPlan(now, enabled = false) as CiqPlan.Bad
+        assertTrue(plan.problem, plan.problem.contains("kilograms") && plan.problem.contains("on the pump"))
+        assertTrue(ciqPlan(now, weight = 80) is CiqPlan.Bad)
+        assertEquals(ciqNotOffered(WeightUnit.KG), plan.problem)
+        assertNull(ciqNotOffered(WeightUnit.LB))
+        assertEquals(55..400, weightRange())
+        assertEquals("Weight must be between 55 and 400 lb.", (ciqPlan(CiqNow(true, 70, WeightUnit.LB, 45), weight = 20) as CiqPlan.Bad).problem)
     }
 
+    /** The bytes of a real pump set to kilograms, from pumpX2's ControlIQInfoV1ResponseTest (140 kg, unit byte 2). */
     @Test
-    fun aKilogramWeightTheUserTypesIsChecked_inKilograms() {
-        val now = CiqNow(true, 70, WeightUnit.KG, 45)
-        assertTrue(ciqPlan(now, weight = 80) is CiqPlan.Ready)
-        val bad = ciqPlan(now, weight = 20) as CiqPlan.Bad
-        assertEquals("Weight must be between 25 and 181 kg.", bad.problem)
-        assertEquals(25..181, weightRange(WeightUnit.KG))
-        assertEquals(55..400, weightRange(WeightUnit.LB))
+    fun aRealPumpInKilogramsIsReadAsKilograms() {
+        val pump = ControlIQInfoV1Response().apply { parse(bytes(1, 0x8c, 0, 2, 0x4b, 0, 0, 0, 4, 0)) }
+        // the library's own enum gives nothing for byte 2
+        assertNull(pump.weightUnit)
+        val stored = weightUnitStored(pump.cargo[3].toInt())
+        assertEquals(WeightUnit.KG, weightUnitOf(stored))
+        assertEquals(140, pump.weight)
+        val plan = ciqPlan(CiqNow(pump.closedLoopEnabled, pump.weight, weightUnitOf(stored), tdiFromPump(pump.totalDailyInsulin)), enabled = false)
+        assertTrue("$plan", plan is CiqPlan.Bad && plan.problem == ciqNotOffered(WeightUnit.KG))
+    }
+
+    /** pumpX2's captures: ControlIQInfoV1ResponseTest has 1 for 150 lb and 2 for 140 kg. */
+    @Test
+    fun theUnitByteIsReadTheWayTheCapturesHaveIt() {
+        assertEquals("lbs", weightUnitStored(1))
+        assertEquals("kg", weightUnitStored(2))
+        // no capture has 0: the library calls it kilograms, and that stays
+        assertEquals("kg", weightUnitStored(0))
+        assertEquals("", weightUnitStored(7))
+        assertEquals("", weightUnitStored(null))
     }
 
     @Test
@@ -179,6 +195,13 @@ class PumpSettingsLogicTest {
         assertTrue(checkLimit("abc", MaxBolusSpec) is LimitCheck.Bad)
         assertTrue(checkLimit("1e3", MaxBolusSpec) is LimitCheck.Bad)
         assertEquals(LimitCheck.Empty, checkLimit("  ", MaxBolusSpec))
+    }
+
+    /** Tandem's support page "Basal Limit Feature": "Control-IQ technology is not affected by the Basal Limit." */
+    @Test
+    fun theBasalLimitDoesNotPromiseToHoldControlIQ() {
+        assertFalse(MaxBasalSpec.protects, "Control-IQ included" in MaxBasalSpec.protects)
+        assertTrue(MaxBasalSpec.protects, MaxBasalSpec.protects.contains("Control-IQ is not held by it"))
     }
 
     @Test
@@ -296,12 +319,36 @@ class PumpSettingsLogicTest {
         assertArrayEquals(bytes(0, 2, 2, 3, 0, 2, 0, 0, 16), soundsRequest(now, SoundKind.ALERT, Volume.HIGH).cargo)
     }
 
+    /** pumpX2's SetPumpSoundsRequestTest: Tandem's own app marks a CGM change with 128. The library's 64 is in no capture. */
     @Test
-    fun theCgmSoundIsSentWithTheLibrarysNumbers() {
+    fun theCgmSoundIsMarkedAsChangedTheWayTandemsAppDoes() {
+        val allVibrate = soundsNow(PumpGlobalsResponse(0, 500, 2000, 0, 0, 3, 3, 3, 3, 3, 3, 3))
+        assertArrayEquals(bytes(0, 3, 3, 3, 3, 3, 0, 3, 128), cgmSoundsRequest(allVibrate, CgmSound.HYPO_REPEAT).cargo)
+        assertArrayEquals(bytes(0, 3, 3, 3, 3, 3, 0, 0, 128), cgmSoundsRequest(allVibrate, CgmSound.VIBRATE).cargo)
+        // the captured beep also sends the alert sound back to vibrate, which is the extra 16
+        assertArrayEquals(bytes(0, 3, 3, 3, 3, 3, 0, 2, 128), cgmSoundsRequest(allVibrate, CgmSound.BEEP).cargo)
         val now = soundsNow(globals())
-        assertArrayEquals(bytes(0, 2, 2, 3, 3, 2, 0, 0, 64), cgmSoundsRequest(now, CgmSound.VIBRATE).cargo)
-        assertArrayEquals(bytes(0, 2, 2, 3, 3, 2, 0, 2, 64), cgmSoundsRequest(now, CgmSound.BEEP).cargo)
-        assertArrayEquals(bytes(0, 2, 2, 3, 3, 2, 0, 3, 64), cgmSoundsRequest(now, CgmSound.HYPO_REPEAT).cargo)
+        assertArrayEquals(bytes(0, 2, 2, 3, 3, 2, 0, 0, 128), cgmSoundsRequest(now, CgmSound.VIBRATE).cargo)
+    }
+
+    /** The bit of each sound, as every capture of Tandem's app in the library shows it (see CGM_SOUND_CHANGED). */
+    @Test
+    fun everyBitOfTheChangeMaskIsTheOneTheCapturesShow() {
+        val allVibrate = soundsNow(PumpGlobalsResponse(0, 500, 2000, 0, 0, 3, 3, 3, 3, 3, 3, 3))
+        assertArrayEquals(bytes(0, 3, 0, 3, 3, 3, 0, 0, 4), soundsRequest(allVibrate, SoundKind.GENERAL, Volume.HIGH).cargo)
+        assertArrayEquals(bytes(0, 3, 3, 0, 3, 3, 0, 0, 8), soundsRequest(allVibrate, SoundKind.REMINDER, Volume.HIGH).cargo)
+        assertEquals(2, SoundKind.QUICK_BOLUS.bit.id())
+        assertEquals(16, SoundKind.ALERT.bit.id())
+        assertEquals(32, SoundKind.ALARM.bit.id())
+        assertEquals(128, CGM_SOUND_CHANGED)
+    }
+
+    @Test
+    fun aTandemX2NamesTheGeneralSoundAfterTheByteItIsReadFrom() {
+        assertEquals("Fill tubing", SoundKind.GENERAL.title(mobi = false))
+        assertEquals("General", SoundKind.GENERAL.title(mobi = true))
+        assertEquals("Quick bolus", SoundKind.QUICK_BOLUS.title(mobi = false))
+        assertTrue(SoundKind.QUICK_BOLUS.explain(false).contains("button on the pump"))
     }
 
     @Test

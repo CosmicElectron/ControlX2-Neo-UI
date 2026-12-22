@@ -118,10 +118,15 @@ fun ProfileActions(
     var expected by remember { mutableStateOf<Expected?>(null) }
     var missing by remember { mutableStateOf<Expected?>(null) }
     LaunchedEffect(reader.readAt) {
+        fun isThere(e: Expected) = reader.profiles?.firstOrNull { it.id == e.profileId }?.segments?.contains(e.segment) == true
+        // A later reading can show what the first one did not. Then the red notice goes, and the change counts as made.
+        missing?.takeIf(::isThere)?.let {
+            missing = null
+            CxNotices.show(it.doneText)
+        }
         val e = expected ?: return@LaunchedEffect
         expected = null
-        val there = reader.profiles?.firstOrNull { it.id == e.profileId }?.segments?.contains(e.segment) == true
-        if (there) CxNotices.show(e.doneText) else missing = e
+        if (isThere(e)) CxNotices.show(e.doneText) else missing = e
     }
 
     val possible = when {

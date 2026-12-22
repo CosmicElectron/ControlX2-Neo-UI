@@ -21,6 +21,7 @@ import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.pump.observeFresh
 import com.jwoglom.controlx2.presentation.screens.LandingSection
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.sensorText
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
@@ -59,8 +60,10 @@ internal fun limitsText(maxBolus: Int?, basalLimit: Long?): String = listOfNotNu
 internal fun quickBolusText(globals: PumpGlobalsResponse?): String = when {
     globals == null -> "A bolus with the pump's own button"
     !globals.isQuickBolusEnabled -> "Off"
-    globals.quickBolusEntryType == 0 -> "On, ${thousandths(globals.quickBolusIncrementUnits.toLong())} u a press"
-    globals.quickBolusEntryType == 1 -> "On, ${thousandths(globals.quickBolusIncrementCarbs.toLong())} g a press"
+    globals.quickBolusEntryType == 0 -> thousandths(globals.quickBolusIncrementUnits.toLong()).let {
+        "On, $it ${if (it == "1") "unit" else "units"} per press"
+    }
+    globals.quickBolusEntryType == 1 -> "On, ${thousandths(globals.quickBolusIncrementCarbs.toLong())} grams of carbs per press"
     else -> "On"
 }
 
@@ -83,13 +86,14 @@ private class Link(val title: String, val text: String, val icon: ImageVector, v
 @Composable
 internal fun PumpSettingsRows(open: (LandingSection) -> Unit, modifier: Modifier = Modifier) {
     val ds = LocalDataStore.current
-    val profiles by ds.idpManager.observeAsState()
-    val controlIq by ds.controlIQEnabled.observeAsState()
-    val weight by ds.controlIQWeight.observeAsState()
-    val weightUnit by ds.controlIQWeightUnit.observeAsState()
-    val bolusLimit by ds.globalMaxBolusSettingsResponse.observeAsState()
-    val basalLimit by ds.basalLimitSettingsResponse.observeAsState()
-    val globals by ds.pumpGlobalsResponse.observeAsState()
+    // Only what the pump has said on this visit. The data store may still hold what an earlier visit, or another pump, left.
+    val profiles by ds.idpManager.observeFresh()
+    val controlIq by ds.controlIQEnabled.observeFresh()
+    val weight by ds.controlIQWeight.observeFresh()
+    val weightUnit by ds.controlIQWeightUnit.observeFresh()
+    val bolusLimit by ds.globalMaxBolusSettingsResponse.observeFresh()
+    val basalLimit by ds.basalLimitSettingsResponse.observeFresh()
+    val globals by ds.pumpGlobalsResponse.observeFresh()
     val session by ds.cgmSessionState.observeAsState()
     val sensorStarted by ds.cgmSensorStarted.observeAsState()
     val transmitter by ds.cgmTransmitterStatus.observeAsState()

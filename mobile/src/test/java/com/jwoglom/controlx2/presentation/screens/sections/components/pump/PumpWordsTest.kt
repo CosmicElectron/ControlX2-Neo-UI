@@ -11,6 +11,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatu
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.IDPSettingsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ProfileStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingResumedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingSuspendedHistoryLog
@@ -231,5 +232,14 @@ class PumpWordsTest {
             .processMessage(IDPSettingsResponse(0, "Sick days", 0, 300, 15000, true))
             .processMessage(IDPSettingsResponse(1, "Weekday", 0, 300, 15000, true))
         assertEquals("Weekday is active", profileText(m))
+    }
+
+    @Test
+    fun quickBolusIsWordedForThePumpsButton() {
+        assertEquals("Off", quickBolusText(PumpGlobalsResponse(0, 500, 2000, 0, 0, 3, 2, 2, 3, 1, 0, 2)))
+        assertEquals("On, 0.5 units per press", quickBolusText(PumpGlobalsResponse(1, 500, 2000, 0, 0, 3, 2, 2, 3, 1, 0, 2)))
+        assertEquals("On, 1 unit per press", quickBolusText(PumpGlobalsResponse(1, 1000, 2000, 0, 0, 3, 2, 2, 3, 1, 0, 2)))
+        assertEquals("On, 10 grams of carbs per press", quickBolusText(PumpGlobalsResponse(1, 1000, 10000, 1, 0, 3, 2, 2, 3, 1, 0, 2)))
+        assertEquals("A bolus with the pump's own button", quickBolusText(null))
     }
 }

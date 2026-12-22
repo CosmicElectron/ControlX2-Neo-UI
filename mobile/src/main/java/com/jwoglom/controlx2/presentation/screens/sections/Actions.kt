@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,7 +48,11 @@ import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.ControlIQInfoRequestBuilder
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.BasalLimitSettingsRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.GlobalMaxBolusSettingsRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ProfileStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.PumpGlobalsRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TempRateRequest
@@ -91,7 +96,12 @@ internal fun PumpTab(
     val insulin = pumpNow(status, basal, shortRate).insulin
     val stopped = status == BasalStatus.PUMP_SUSPENDED
 
-    val refresh = rememberPumpRefresh(pumpTabFields, sendPumpCommands) { pumpTabCommands(stopped) }
+    // The settings rows are asked for when the tab opens, on a pull, after a reconnect and then now and again, not with
+    // every reading of the temp rate and the basal.
+    val settingsAsked = remember { SettingsAsked() }
+    val refresh = rememberPumpRefresh(pumpTabFields, sendPumpCommands) {
+        pumpTabCommands(stopped, settings = settingsAsked.due(SystemClock.elapsedRealtime(), ds.pumpLastConnectionTimestamp.value))
+    }
     val change = rememberPumpChange(sendPumpCommands)
     // Outlives this page, so the pump is still read back after a tab change.
     val follow = LocalLifecycleOwner.current.lifecycleScope
@@ -101,7 +111,10 @@ internal fun PumpTab(
 
     CxRefreshBox(
         refreshing = refresh.refreshing && connected,
-        onRefresh = { refresh.refresh() },
+        onRefresh = {
+            settingsAsked.force()
+            refresh.refresh()
+        },
         // The list starts under the title, so nothing slides through its letters.
         modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
     ) {
@@ -150,15 +163,49 @@ internal fun PumpTab(
     }
 }
 
-/** What this page asks the pump. Worked out each time, because the pump's version is not known when the app starts. */
-internal fun pumpTabCommands(insulinStopped: Boolean): List<Message> = listOfNotNull(
+/**
+ * What this page asks the pump. Worked out each time, because the pump's version is not known when the app starts.
+ *
+ * The rows of the settings below the card show a figure only once the pump has given it on this visit, so [settings]
+ * asks for the profile status, the quick bolus and sound settings, the two limits and Control-IQ. If the profiles are not
+ * all read, the rest of them is asked for too, so that the active one can be named.
+ */
+internal fun pumpTabCommands(insulinStopped: Boolean, settings: Boolean = true): List<Message> = listOfNotNull(
     HomeScreenMirrorRequest(),
     ControlIQInfoRequestBuilder.create(apiVersion()),
     TempRateRequest(),
     CurrentBasalStatusRequest(),
     // Brings the history up to date, which knows since when.
     HistoryLogStatusRequest().takeIf { insulinStopped },
-)
+) + if (settings) {
+    listOf(ProfileStatusRequest(), PumpGlobalsRequest(), GlobalMaxBolusSettingsRequest(), BasalLimitSettingsRequest()) +
+        dataStore.idpManager.value?.nextMessages().orEmpty().filter { it !is ProfileStatusRequest }
+} else {
+    emptyList()
+}
+
+/** When the settings were last asked for, and so whether they are due again. */
+internal class SettingsAsked(private val everyMs: Long = 5 * 60_000L) {
+    private var at: Long? = null
+    private var connection: Any? = null
+    private var forced = false
+
+    fun force() {
+        forced = true
+    }
+
+    /** True when the settings go with this reading. [connection] changes with every new connection of the pump. */
+    fun due(now: Long, connection: Any?): Boolean {
+        val last = at
+        val due = forced || last == null || now - last >= everyMs || connection != this.connection
+        if (due) {
+            at = now
+            this.connection = connection
+            forced = false
+        }
+        return due
+    }
+}
 
 private val pumpTabFields = listOf(
     dataStore.basalStatus,

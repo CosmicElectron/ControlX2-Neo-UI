@@ -150,7 +150,7 @@ private fun LimitCard(
         }
         CxDivider()
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Allowed ${spec.range()}", style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
+            Text("From this app: ${spec.range()}", style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
             if (default != null) {
                 Text("Pump default ${unitsText(default)} ${spec.unit}", style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
             }

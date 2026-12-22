@@ -43,7 +43,9 @@ import com.jwoglom.controlx2.presentation.design.CxChangeDialog
 import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
+import com.jwoglom.controlx2.presentation.pump.OvertakenNotice
 import com.jwoglom.controlx2.presentation.pump.awaitRewritten
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.TempRatePreview
@@ -120,6 +122,12 @@ fun TempRateWindow(
     var unitsText by remember { mutableStateOf<String?>(null) }
     var mode by remember { mutableStateOf(TempRateMode.PERCENT) }
 
+    val change = rememberPumpChange(sendPumpCommands)
+    // Outlives this screen, which closes as soon as the pump has said yes.
+    val follow = LocalLifecycleOwner.current.lifecycleScope
+    var asked by remember { mutableStateOf<AskedTempRate?>(null) }
+    var set by remember { mutableStateOf(false) }
+
     fun wipe() {
         resetTempRateDataStoreState(ds)
         unitsText = null
@@ -142,8 +150,13 @@ fun TempRateWindow(
     LifecycleStateObserver(
         lifecycleOwner = LocalLifecycleOwner.current,
         onStop = {
-            // Numbers from before the phone was put away must not wait here to be sent.
+            // Numbers from before the phone was put away must not wait here to be sent, and neither must the question
+            // that holds them. One that is on its way to the pump stays as it is.
             wipe()
+            if (!change.busy) {
+                change.reset()
+                asked = null
+            }
             starts = 0
         },
     ) {
@@ -179,12 +192,6 @@ fun TempRateWindow(
     val input = TempRateInput(mode, percentText, unitsText, hoursText, minutesText)
     val check = checkTempRate(input, profileRate)
     val caveat = tempRateCaveat(check.percent, profileRate, basalLimit?.basalLimit)
-
-    val change = rememberPumpChange(sendPumpCommands)
-    // Outlives this screen, which closes as soon as the pump has said yes.
-    val follow = LocalLifecycleOwner.current.lifecycleScope
-    var asked by remember { mutableStateOf<AskedTempRate?>(null) }
-    var set by remember { mutableStateOf(false) }
 
     fun ask() {
         if (!connected || !heard) return
@@ -248,6 +255,9 @@ fun TempRateWindow(
         }
     }
 
+    // The question names the profile's rate, whether a temp rate runs and whether insulin is stopped. If the pump changes
+    // one of them while it is open, it is locked.
+    val overtaken = rememberOvertaken(Triple(profileRate, tempActive, status == BasalStatus.PUMP_SUSPENDED), change, key = asked)
     asked?.let { a ->
         CxChangeDialog(
             change,
@@ -257,6 +267,7 @@ fun TempRateWindow(
             text = questionWords(a, controlIq),
             confirmText = if (a.request.percent == 0) "Set basal to zero" else "Set temp rate",
             confirmStyle = if (a.request.percent == 0) CxButtonStyle.DANGER else CxButtonStyle.PRIMARY,
+            confirmEnabled = !overtaken,
             doneText = "Temp rate set",
             onConfirm = {
                 val read = listOf(TempRateRequest(), HomeScreenMirrorRequest(), CurrentBasalStatusRequest())
@@ -269,6 +280,10 @@ fun TempRateWindow(
                 if (set) closeWindow() else wipe()
             },
         ) {
+            if (overtaken) {
+                OvertakenNotice("The basal rate or the temp rate")
+                Spacer(Modifier.height(12.dp))
+            }
             AskedLines(a)
             tempRateCaveat(a.request.percent, a.profileRate, basalLimit?.basalLimit)?.let {
                 Spacer(Modifier.height(12.dp))

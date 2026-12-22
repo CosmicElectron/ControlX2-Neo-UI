@@ -135,8 +135,8 @@ fun SoundSettingsActions(
                 SoundKind.entries.forEachIndexed { i, kind ->
                     if (i > 0) CxDivider(inset = CxRowTextInset)
                     CxRow(
-                        title = kind.title,
-                        subtitle = kind.explain,
+                        title = kind.title(mobi),
+                        subtitle = kind.explain(mobi),
                         icon = kind.icon(),
                         tone = kind.tone(),
                         onClick = if (now != null) ({ editing = SoundEdit.One(kind) }) else null,
@@ -158,7 +158,7 @@ fun SoundSettingsActions(
         item {
             CxRowCard {
                 CxRow(
-                    title = "Buttons",
+                    title = if (mobi) "Button" else "Keypad",
                     subtitle = "Change it on the pump",
                     icon = Icons.Rounded.TouchApp,
                     trailing = { VolumePill(now?.let { volumeOf(it.button) }, null) },
@@ -190,7 +190,7 @@ fun SoundSettingsActions(
         item {
             Text(
                 if (now == null && !connected) "Nothing is shown until the pump is connected."
-                else "A change is read back from the pump, so every row shows what the pump holds.",
+                else "A change is read back from the pump, so every row shows what the pump holds. Only CGM alerts cannot be read back.",
                 modifier = Modifier.padding(horizontal = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = Cx.colors.textMuted,
@@ -199,7 +199,7 @@ fun SoundSettingsActions(
     }
 
     when (val e = editing) {
-        is SoundEdit.One -> now?.let { SoundDialog(e.kind, it, change, ::pumpGlobalsReads) { editing = null } }
+        is SoundEdit.One -> now?.let { SoundDialog(e.kind, it, change, ::pumpGlobalsReads, { editing = null }, mobi) }
         SoundEdit.Cgm -> now?.let { CgmSoundDialog(it, change, ::pumpGlobalsReads) { editing = null } }
         SoundEdit.Snooze -> SnoozeDialog(change, ::pumpGlobalsReads) { editing = null }
         null -> {}

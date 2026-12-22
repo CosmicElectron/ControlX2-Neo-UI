@@ -2,11 +2,18 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.pumpsetti
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxChangeDialog
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpChange
+import com.jwoglom.controlx2.presentation.pump.OvertakenNotice
+import com.jwoglom.controlx2.presentation.pump.overtakenContent
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest.QuickBolusIncrement
 
@@ -27,25 +34,33 @@ fun QuickBolusIncrement.choiceTitle(): String =
 @Composable
 fun QuickBolusDialog(
     target: QuickBolusIncrement,
+    /** What the pump has now. The question names it, so it is locked when this changes. */
+    now: QuickBolusNow?,
     change: PumpChange,
     reads: () -> List<Message>,
     onClose: () -> Unit,
 ) {
     val on = target != QuickBolusIncrement.DISABLED
+    val overtaken = rememberOvertaken(now, change)
     CxChangeDialog(
         change = change,
         title = if (on) "Turn on quick bolus?" else "Turn off quick bolus?",
-        text = if (on) "Each press of the pump's buttons will add ${target.words().removeSuffix(" per press")}."
-        else "The buttons on the pump will no longer give a bolus.",
+        text = if (on) "Each press of the button on the pump will add ${target.words().removeSuffix(" per press")}."
+        else "The button on the pump will no longer give a bolus.",
         icon = Icons.Rounded.TouchApp,
         tone = if (on) CxTone.WARNING else CxTone.ACCENT,
-        confirmText = if (on) "Turn on, ${target.short()} per press" else "Turn quick bolus off",
+        confirmText = if (on) "Turn on, ${target.words()}" else "Turn quick bolus off",
+        confirmEnabled = !overtaken,
         doneText = if (on) "Quick bolus is on" else "Quick bolus is off",
         onConfirm = { change.send(quickBolusRequest(target), thenRead = reads()) },
         onClose = onClose,
-        content = if (on) ({
-            CxBanner(
-                "Insulin from the pump's buttons",
+        content = if (on || overtaken) ({
+            if (overtaken) {
+                OvertakenNotice("Quick bolus")
+                if (on) Spacer(Modifier.height(14.dp))
+            }
+            if (on) CxBanner(
+                "Insulin from the button on the pump",
                 text = "Anyone who has the pump in their hands can give a bolus this way.",
                 tone = CxTone.WARNING,
             )

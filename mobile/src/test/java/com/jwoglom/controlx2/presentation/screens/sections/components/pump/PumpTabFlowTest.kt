@@ -39,6 +39,18 @@ import com.jwoglom.pumpx2.pump.messages.response.control.SuspendPumpingResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import com.jwoglom.controlx2.presentation.screens.sections.SettingsAsked
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.FakeProfilePump
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ProfileStatusRequest
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BasalLimitSettingsResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.GlobalMaxBolusSettingsResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
+import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,6 +102,12 @@ class PumpTabFlowTest {
         dataStore.tempRateDetails.value = null
         dataStore.setupDeviceName.value = "tslim X2 ***789"
         dataStore.pumpConnected.value = true
+        dataStore.idpManager.value = IDPManager()
+        dataStore.controlIQWeight.value = null
+        dataStore.controlIQWeightUnit.value = null
+        dataStore.globalMaxBolusSettingsResponse.value = null
+        dataStore.basalLimitSettingsResponse.value = null
+        dataStore.pumpGlobalsResponse.value = null
     }
 
     private fun showTab(openTempRate: () -> Unit = {}) = rule.setContent {
@@ -303,5 +321,133 @@ class PumpTabFlowTest {
         assertEquals(null, dataStore.tempRatePercentRawValue.value)
         assertTrue(shows("Choose how much and for how long."))
         assertTrue(changes().isEmpty())
+    }
+
+    // --- A question does not outlive the app being put away ---
+
+    private class Owner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this)
+    }
+
+    /** The form is wiped when the app is put away, and so is the open question with its old times. */
+    @Test
+    fun aTempRateQuestionDoesNotWaitWhileTheAppIsAway() {
+        val owner = Owner()
+        rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        rule.setContent {
+            CxPreview {
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                    TempRateWindow(::send, TempRateInputPrefill("0", "1", "30"), closeWindow = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.runOnUiThread {
+            dataStore.tempRateActive.value = false
+            dataStore.tempRateDetails.value = TempRateResponse(false, 0, 0, 0)
+        }
+        rule.waitForIdle()
+        tap("Set temp rate")
+        assertTrue(shows("Set basal to zero?"))
+        rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        rule.waitForIdle()
+        rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        assertEquals(null, dataStore.tempRatePercentRawValue.value)
+        assertFalse("the question is still open", shows("Set basal to zero?"))
+        assertTrue(changes().isEmpty())
+    }
+
+    /** What the question names is the profile's rate. When it moves on while the question is open, the question is locked. */
+    @Test
+    fun aTempRateQuestionIsLockedWhenTheBasalMovesOn() {
+        rule.setContent { CxPreview { TempRateWindow(::send, TempRateInputPrefill("120", "1", "30"), closeWindow = {}) } }
+        rule.waitForIdle()
+        rule.runOnUiThread {
+            dataStore.tempRateActive.value = false
+            dataStore.tempRateDetails.value = TempRateResponse(false, 0, 0, 0)
+        }
+        rule.waitForIdle()
+        tap("Set temp rate")
+        assertTrue(shows("Set this temp rate?"))
+        assertFalse(shows("Out of date"))
+        rule.runOnUiThread { dataStore.currentBasal.value = CurrentBasalStatusResponse(1_100, 1_100, 0) }
+        rule.waitForIdle()
+        assertTrue(shows("Out of date"))
+        tap("Set temp rate")
+        assertTrue(sent<SetTempRateRequest>().isEmpty())
+    }
+
+    // --- The settings rows say only what the pump has said on this visit ---
+
+    private val x2Values = FakeProfilePump().manager()
+
+    private fun rowsAnswer() {
+        rule.runOnUiThread {
+            dataStore.idpManager.value = FakeProfilePump().manager()
+            dataStore.controlIQEnabled.value = true
+            dataStore.controlIQWeight.value = 62
+            dataStore.controlIQWeightUnit.value = "kg"
+            dataStore.globalMaxBolusSettingsResponse.value = GlobalMaxBolusSettingsResponse(10_000, 10_000)
+            dataStore.basalLimitSettingsResponse.value = BasalLimitSettingsResponse(5_000, 3_000)
+            dataStore.pumpGlobalsResponse.value = PumpGlobalsResponse(1, 500, 2000, 0, 0, 3, 2, 2, 3, 3, 2, 2)
+        }
+        rule.waitForIdle()
+    }
+
+    /** Left over from an earlier visit, or from another pump: in the store, but nobody has said it is still so. */
+    private fun staleValues() {
+        dataStore.setupDeviceName.value = "tslim X2 ***789"
+        dataStore.idpManager.value = x2Values
+        dataStore.controlIQEnabled.value = true
+        dataStore.controlIQWeight.value = 99
+        dataStore.controlIQWeightUnit.value = "lbs"
+        dataStore.globalMaxBolusSettingsResponse.value = GlobalMaxBolusSettingsResponse(25_000, 10_000)
+        dataStore.basalLimitSettingsResponse.value = BasalLimitSettingsResponse(15_000, 3_000)
+        dataStore.pumpGlobalsResponse.value = PumpGlobalsResponse(1, 5_000, 2000, 0, 0, 3, 2, 2, 3, 3, 2, 2)
+    }
+
+    @Test
+    fun theSettingsRowsAreAskedForAndShowNothingUntilTheyAreAnswered() {
+        staleValues()
+        showTab()
+        for (old in listOf("Weekday is active", "On, 99 lbs", "Max bolus 25 u", "On, 5 units per press")) {
+            assertFalse("$old is from before", shows(old))
+        }
+        val asked = sent.map { it.second.javaClass.simpleName }.toSet()
+        for (name in listOf("ProfileStatusRequest", "PumpGlobalsRequest", "GlobalMaxBolusSettingsRequest", "BasalLimitSettingsRequest")) {
+            assertTrue("asked for $name: $asked", name in asked)
+        }
+        assertTrue("asked for Control-IQ: $asked", asked.any { it.startsWith("ControlIQInfo") })
+        rowsAnswer()
+        assertTrue(shows("Weekday is active"))
+        assertTrue(shows("On, 62 kg"))
+        assertTrue(shows("Max bolus 10 u, max basal 5 u/h"))
+        assertTrue(shows("On, 0.5 units per press"))
+    }
+
+    @Test
+    fun theSettingsAreNotAskedForWithEveryReading() {
+        staleValues()
+        showTab()
+        assertEquals(1, sent<ProfileStatusRequest>().size)
+        rule.mainClock.advanceTimeBy(130_000)
+        ShadowLooper.idleMainLooper(130, TimeUnit.SECONDS)
+        rule.waitForIdle()
+        assertEquals("the temp rate is read again, the settings are not", 1, sent<ProfileStatusRequest>().size)
+        assertTrue(sent<TempRateRequest>().size > 1)
+    }
+
+    @Test
+    fun theSettingsAreDueOnOpeningOnAPullAfterAReconnectAndAfterAWhile() {
+        val asked = SettingsAsked(everyMs = 300_000)
+        assertTrue(asked.due(1_000, "first"))
+        assertFalse(asked.due(61_000, "first"))
+        assertTrue("a new connection", asked.due(62_000, "second"))
+        assertFalse(asked.due(100_000, "second"))
+        asked.force()
+        assertTrue("a pull", asked.due(101_000, "second"))
+        assertFalse(asked.due(102_000, "second"))
+        assertTrue("after a while", asked.due(101_000 + 300_000, "second"))
     }
 }

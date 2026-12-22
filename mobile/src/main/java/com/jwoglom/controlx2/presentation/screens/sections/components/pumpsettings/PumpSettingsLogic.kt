@@ -8,12 +8,12 @@ import com.jwoglom.pumpx2.pump.messages.request.control.SetPumpSoundsRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest.QuickBolusIncrement
 import com.jwoglom.pumpx2.pump.messages.request.control.SetSleepScheduleRequest
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQSleepScheduleResponse.SleepSchedule
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /*
  * What the four pump settings pages say and send. Wording and arithmetic live here, as plain functions, so they can
@@ -35,6 +35,19 @@ fun weightUnitOf(stored: String?): WeightUnit? = when (stored) {
     else -> null
 }
 
+/**
+ * What the app stores for the unit byte of the pump's Control-IQ answer. pumpX2 calls 0 kilograms and 1 pounds, but its
+ * own capture of a pump in kilograms (ControlIQInfoV1ResponseTest, 140 kg) has the byte 2. So 1 is pounds and 2 is
+ * kilograms, and a 0, which no capture shows, stays what the library makes of it. Only the older V1 answer has a
+ * capture in kilograms; V2 is parsed the same way and has none.
+ */
+fun weightUnitStored(unitByte: Int?): String = when (unitByte) {
+    null -> ""
+    1 -> "lbs"
+    2 -> "kg"
+    else -> if (ControlIQInfoAbstractResponse.WeightUnit.fromId(unitByte) == ControlIQInfoAbstractResponse.WeightUnit.KILOGRAMS) "kg" else ""
+}
+
 /** The pump's total daily insulin is one byte, but pumpX2 reads it as a signed one: 130 arrives as -126. */
 fun tdiFromPump(read: Int): Int = read and 0xFF
 
@@ -43,18 +56,8 @@ const val TDI_MAX = 255 // what one byte holds
 const val WEIGHT_LB_MIN = 55 // as above
 const val WEIGHT_LB_MAX = 400 // a sanity bound: pumpX2 knows no upper limit, the pump has the last word
 
-private const val LB_PER_KG = 2.20462
-
-fun kgToLb(kg: Int): Int = (kg * LB_PER_KG).roundToInt()
-
-/** The weight range in the unit the user types, as the words for a hint. */
-fun weightRange(unit: WeightUnit): IntRange = when (unit) {
-    WeightUnit.LB -> WEIGHT_LB_MIN..WEIGHT_LB_MAX
-    // The smallest and largest whole kilograms that still convert into the pound range.
-    WeightUnit.KG -> (WEIGHT_LB_MIN..WEIGHT_LB_MAX).let { lbs ->
-        (1..1000).first { kgToLb(it) >= lbs.first }..(1..1000).last { kgToLb(it) <= lbs.last }
-    }
-}
+/** The weight range this app sends, in pounds: the one unit the request has captures for. */
+fun weightRange(): IntRange = WEIGHT_LB_MIN..WEIGHT_LB_MAX
 
 /** What the pump holds now. */
 data class CiqNow(val enabled: Boolean, val weight: Int, val unit: WeightUnit?, val tdi: Int)
@@ -66,24 +69,31 @@ sealed interface CiqPlan {
         val enabled: Boolean,
         val weightLb: Int,
         val tdi: Int,
-        /** The pump keeps kilograms, but the request can only carry pounds. */
-        val converted: Boolean,
     ) : CiqPlan
 
     data class Bad(val problem: String) : CiqPlan
 }
 
+/** Why Control-IQ cannot be changed from here for a pump with this weight unit, or null when it can. */
+fun ciqNotOffered(unit: WeightUnit?): String? = when (unit) {
+    WeightUnit.LB -> null
+    WeightUnit.KG ->
+        "Your pump keeps your weight in kilograms. This app can only send pounds, and what a pump in kilograms does with that " +
+            "has not been tried. Change Control-IQ on the pump instead."
+    null -> "The pump did not say which unit it keeps your weight in, so this cannot be changed from here."
+}
+
 /**
  * The one Control-IQ request. It always carries all three values; those the user did not change go back as the pump
- * reports them. [weight] is in the pump's own unit.
+ * reports them. The request names pounds in its own unit byte and every capture of it is in pounds, so a pump that
+ * keeps kilograms is not sent one: it would be told a weight in a unit it does not hold.
  */
 fun ciqPlan(now: CiqNow, enabled: Boolean = now.enabled, weight: Int = now.weight, tdi: Int = now.tdi): CiqPlan {
-    val unit = now.unit ?: return CiqPlan.Bad("The pump did not say which unit it keeps the weight in, so it cannot be changed from here.")
-    val range = weightRange(unit)
-    if (weight !in range) return CiqPlan.Bad("Weight must be between ${range.first} and ${range.last} ${unit.short}.")
+    ciqNotOffered(now.unit)?.let { return CiqPlan.Bad(it) }
+    val range = weightRange()
+    if (weight !in range) return CiqPlan.Bad("Weight must be between ${range.first} and ${range.last} lb.")
     if (tdi !in TDI_MIN..TDI_MAX) return CiqPlan.Bad("Total daily insulin must be between $TDI_MIN and $TDI_MAX units.")
-    val lb = if (unit == WeightUnit.KG) kgToLb(weight) else weight
-    return CiqPlan.Ready(ChangeControlIQSettingsRequest(enabled, lb, tdi), enabled, lb, tdi, converted = unit == WeightUnit.KG)
+    return CiqPlan.Ready(ChangeControlIQSettingsRequest(enabled, weight, tdi), enabled, weight, tdi)
 }
 
 /** A whole number from what the user typed, or null when it is not one. */
@@ -182,7 +192,7 @@ val MaxBasalSpec = LimitSpec(
     unitWords = "units per hour",
     minMilli = SetMaxBasalLimitRequest.MIN_BASAL_LIMIT_MILLIUNITS,
     maxMilli = SetMaxBasalLimitRequest.MAX_BASAL_LIMIT_MILLIUNITS,
-    protects = "The most basal insulin the pump will run per hour, a temp rate or Control-IQ included.",
+    protects = "The highest basal rate a profile or a temp rate may have. Control-IQ is not held by it.",
 )
 
 /** Milliunits as units, with the hundredths shown: "25.00", and "4.019" when the pump holds a thousandth. */
@@ -276,13 +286,28 @@ enum class Volume(val id: Int, val label: String) {
 
 fun volumeOf(id: Int?): Volume? = Volume.entries.firstOrNull { it.id == id }
 
-/** The sounds this app can change. [bit] says which one is being changed, as the library names it. */
-enum class SoundKind(val title: String, val explain: String, val bit: SetPumpSoundsRequest.ChangeBitmask) {
-    QUICK_BOLUS("Quick bolus", "When the pump's buttons give a bolus", SetPumpSoundsRequest.ChangeBitmask.QUICK_BOLUS),
-    GENERAL("General", "Everyday sounds of the pump", SetPumpSoundsRequest.ChangeBitmask.GENERAL),
+/**
+ * The sounds this app can change. [bit] says which one is being changed, as the library names it.
+ *
+ * The request's "general" sound is read from the byte the pump calls fill tubing. A t:slim X2 lists it under that name
+ * (Options, Device Settings, Sound Volume), so there the row says so. Which sound the pump changes when it is sent the
+ * general byte has not been confirmed on a pump.
+ */
+enum class SoundKind(
+    private val mobiTitle: String,
+    private val mobiExplain: String,
+    val bit: SetPumpSoundsRequest.ChangeBitmask,
+    private val x2Title: String = mobiTitle,
+    private val x2Explain: String = mobiExplain,
+) {
+    QUICK_BOLUS("Quick bolus", "When the button on the pump gives a bolus", SetPumpSoundsRequest.ChangeBitmask.QUICK_BOLUS),
+    GENERAL("General", "Everyday sounds of the pump", SetPumpSoundsRequest.ChangeBitmask.GENERAL, "Fill tubing", "While the tubing is being filled"),
     REMINDER("Reminders", "Reminders you have set", SetPumpSoundsRequest.ChangeBitmask.REMINDER),
     ALERT("Alerts", "Things to know about, such as low insulin", SetPumpSoundsRequest.ChangeBitmask.ALERT),
-    ALARM("Alarms", "Insulin delivery may have stopped", SetPumpSoundsRequest.ChangeBitmask.ALARM),
+    ALARM("Alarms", "Insulin delivery may have stopped", SetPumpSoundsRequest.ChangeBitmask.ALARM);
+
+    fun title(mobi: Boolean): String = if (mobi) mobiTitle else x2Title
+    fun explain(mobi: Boolean): String = if (mobi) mobiExplain else x2Explain
 }
 
 /** How the pump sounds a CGM alert. pumpX2 names these three. */
@@ -332,10 +357,30 @@ fun soundsRequest(now: SoundsNow, kind: SoundKind, volume: Volume): SetPumpSound
     kind.bit.id(),
 )
 
+/**
+ * The bit that marks the CGM alert sound as changed. The library names it 64, but no capture of Tandem's own app has
+ * that bit. Every capture in pumpX2's SetPumpSoundsRequestTest (bytes 0, quick bolus, general, reminder, alert, alarm,
+ * CGM a, CGM b, mask; 3 is vibrate, 0 is beep) says what each bit does:
+ *
+ * - general beep (one change): 4
+ * - reminders beep: 8
+ * - alert snooze off, alerts vibrate: 16
+ * - CGM hypo repeat after beep: 128 (b = 3)
+ * - CGM vibrate after hypo repeat: 128 (b = 0)
+ * - quick bolus beep: 6 (2 + 4: the general sound goes back to vibrate in the same request)
+ * - alarm beep: 34 (32 + 2: quick bolus goes back to vibrate)
+ * - alert beep: 48 (16 + 32: alarm goes back to vibrate)
+ * - CGM beep: 144 (128 + 16: alert goes back to vibrate; b = 2)
+ * - everything beep: 182 (128 + 32 + 16 + 4 + 2: every sound but the reminders, which already were beep)
+ *
+ * So 2 is quick bolus, 4 general, 8 reminders, 16 alerts, 32 alarms and 128 the CGM sound. 1 and 64 are in none.
+ */
+const val CGM_SOUND_CHANGED = 128
+
 fun cgmSoundsRequest(now: SoundsNow, sound: CgmSound): SetPumpSoundsRequest = SetPumpSoundsRequest(
     now.quickBolus, now.general, now.reminder, now.alert, now.alarm,
     sound.library.idA, sound.library.idB,
-    SetPumpSoundsRequest.ChangeBitmask.CGM_ALERT.id(),
+    CGM_SOUND_CHANGED,
 )
 
 /** Alert snooze, Mobi only: 0 means off, otherwise 10 or 20 minutes. */

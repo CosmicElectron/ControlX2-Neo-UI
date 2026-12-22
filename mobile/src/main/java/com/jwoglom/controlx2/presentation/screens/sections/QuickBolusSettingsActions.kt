@@ -47,7 +47,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsRespon
 internal fun pumpGlobalsReads(): List<Message> = listOf(PumpGlobalsRequest())
 
 /**
- * Quick bolus: whether the pump's buttons can give a bolus, and in what step. The page shows what the pump reports;
+ * Quick bolus: whether the pump's button can give a bolus, and in what step. The page shows what the pump reports;
  * one dialog changes the switch and the step together.
  */
 @Composable
@@ -111,8 +111,8 @@ fun QuickBolusSettingsActions(
                 tone = if (now is QuickBolusNow.Off || now == null) CxTone.NEUTRAL else CxTone.ACCENT,
                 sentence = when (now) {
                     null -> missingNote(connected, refresh.refreshing)
-                    QuickBolusNow.Off -> "The buttons on the pump cannot give a bolus."
-                    is QuickBolusNow.On -> "The buttons on the pump give a bolus in steps of this size, one step for each press."
+                    QuickBolusNow.Off -> "The button on the pump cannot give a bolus."
+                    is QuickBolusNow.On -> "The button on the pump gives a bolus in steps of this size, one step for each press."
                     QuickBolusNow.OnUnknownStep -> "The pump has quick bolus on, with a step this app does not know. Choose one below to replace it."
                 },
                 value = {
@@ -140,7 +140,7 @@ fun QuickBolusSettingsActions(
         item { StepCard(QuickBolusCarbSteps, now) }
     }
 
-    editing?.let { QuickBolusDialog(it, change, ::pumpGlobalsReads) { editing = null } }
+    editing?.let { QuickBolusDialog(it, now, change, ::pumpGlobalsReads) { editing = null } }
 }
 
 @Preview(showBackground = true)
