@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +45,7 @@ import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.CxValueLine
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
@@ -57,12 +57,13 @@ import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.util.rescueResetThisDevice
 import com.jwoglom.controlx2.util.switchDeviceRole
+import com.jwoglom.controlx2.presentation.screens.setup.sendAfterSaving
+import com.jwoglom.controlx2.presentation.screens.setup.restartAfterSaving
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.request.control.PlaySoundRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
@@ -77,7 +78,6 @@ fun PumpGroup(
 ) {
     val context = LocalContext.current
     val ds = LocalDataStore.current
-    val scope = rememberCoroutineScope()
     val link = rememberPumpLink()
     val mobi = isMobi()
     val connected = link == PumpLink.CONNECTED
@@ -129,14 +129,7 @@ fun PumpGroup(
                 if (want) {
                     turningOn = true
                     Prefs(context).setServiceEnabled(true)
-                    scope.launch {
-                        delay(250)
-                        // reload service, if running
-                        sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
-                        delay(250)
-                        // reload main activity as fallback
-                        sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
-                    }
+                    restartAfterSaving(sendMessage)
                 } else {
                     askStop = true
                 }
@@ -201,10 +194,7 @@ fun PumpGroup(
                 askStop = false
                 linkOn = false
                 Prefs(context).setServiceEnabled(false)
-                scope.launch {
-                    delay(250)
-                    sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
-                }
+                sendAfterSaving(sendMessage, MessagePaths.TO_SERVER_FORCE_RELOAD)
             },
             style = CxButtonStyle.DANGER,
             modifier = Modifier.fillMaxWidth(),
@@ -357,9 +347,9 @@ fun PumpClockDialog(
         onClose = onClose,
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ClockLine("Pump's clock now", pumpFace?.let { PumpClock.face(it, phoneFace) } ?: "Reading it from the pump")
-            ClockLine("This phone", PumpClock.face(phoneFace))
-            ClockLine("The pump will be set to", PumpClock.face(phoneFace), strong = true)
+            CxValueLine("Pump's clock now", pumpFace?.let { PumpClock.face(it, phoneFace) } ?: "Reading it from the pump")
+            CxValueLine("This phone", PumpClock.face(phoneFace))
+            CxValueLine("The pump will be set to", PumpClock.face(phoneFace), strong = true, valueColor = Cx.colors.accent)
             if (gap != null) {
                 Text(
                     "The pump is " + PumpClock.gapWords(gap) + ".",
@@ -371,18 +361,5 @@ fun PumpClockDialog(
                 CxBanner("A big change", text = SettingsText.CLOCK_LARGE_WARNING, tone = CxTone.WARNING)
             }
         }
-    }
-}
-
-@Composable
-private fun ClockLine(label: String, value: String, strong: Boolean = false) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = Modifier.weight(1f))
-        Text(
-            value,
-            style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-            color = if (strong) Cx.colors.accent else Cx.colors.text,
-            modifier = Modifier.padding(start = 12.dp),
-        )
     }
 }

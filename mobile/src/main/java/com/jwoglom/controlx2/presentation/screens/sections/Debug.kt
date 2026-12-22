@@ -87,6 +87,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.settings.c
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.humanName
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.messageEntries
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.sendXdripTest
+import com.jwoglom.controlx2.presentation.screens.setup.afterSaving
+import com.jwoglom.controlx2.presentation.screens.setup.sendAfterSaving
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.util.SendType
@@ -306,7 +308,7 @@ fun Debug(
             "Empty the database",
             onClick = {
                 askEmptyDb = false
-                scope.launch { HistoryLogDatabase.getDatabase(context).historyLogDao().deleteAll() }
+                afterSaving.launch { HistoryLogDatabase.getDatabase(context).historyLogDao().deleteAll() }
                 CxNotices.show("History database emptied")
             },
             style = CxButtonStyle.DANGER, modifier = Modifier.fillMaxWidth(),
@@ -324,10 +326,7 @@ fun Debug(
             onClick = {
                 askStop = false
                 Prefs(context).setServiceEnabled(false)
-                scope.launch {
-                    delay(250)
-                    sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
-                }
+                sendAfterSaving(sendMessage, MessagePaths.TO_SERVER_FORCE_RELOAD)
             },
             style = CxButtonStyle.DANGER, modifier = Modifier.fillMaxWidth(),
         )

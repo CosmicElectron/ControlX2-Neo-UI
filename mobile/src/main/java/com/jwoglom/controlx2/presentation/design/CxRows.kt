@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,32 @@ import com.jwoglom.controlx2.presentation.theme.Cx
 val CxRowTextInset = 70.dp
 
 private const val DISABLED_ALPHA = 0.45f
+
+/** With text this large a label and its value do not fit side by side any more. They stand under each other. */
+@Composable
+private fun stacksValues(): Boolean = LocalDensity.current.fontScale > 1.3f
+
+/** A label and its value in a summary, one line each. */
+@Composable
+fun CxValueLine(label: String, value: String, modifier: Modifier = Modifier, strong: Boolean = false, valueColor: Color = Cx.colors.text) {
+    val labelText = @Composable { m: Modifier ->
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = m)
+    }
+    val valueText = @Composable { m: Modifier ->
+        Text(value, style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, color = valueColor, modifier = m)
+    }
+    if (stacksValues()) {
+        Column(modifier.fillMaxWidth()) {
+            labelText(Modifier)
+            valueText(Modifier)
+        }
+    } else {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            labelText(Modifier.weight(1f))
+            valueText(Modifier.padding(start = 12.dp))
+        }
+    }
+}
 
 /**
  * One line of a card: icon, title, an optional explanation, and a value or control at the end.
@@ -54,6 +81,7 @@ fun CxRow(
     chevron: Boolean = onClick != null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
+    val stacked = value != null && stacksValues()
     Row(
         modifier
             .fillMaxWidth()
@@ -69,11 +97,12 @@ fun CxRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+            if (stacked) Text(value.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
             if (!subtitle.isNullOrEmpty()) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
             }
         }
-        if (value != null) {
+        if (value != null && !stacked) {
             Spacer(Modifier.width(12.dp))
             Text(value, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, textAlign = TextAlign.End)
         }

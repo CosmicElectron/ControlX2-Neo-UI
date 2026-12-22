@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -48,11 +47,9 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.settings.w
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.xdripPayloads
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.xdripPresenceWords
 import com.jwoglom.controlx2.presentation.theme.Cx
-import com.jwoglom.controlx2.shared.MessagePaths
+import com.jwoglom.controlx2.presentation.screens.setup.restartAfterSaving
 import com.jwoglom.controlx2.sync.xdrip.XdripPayloadGroup
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** What the page says about the whole link, from the settings and from whether xDrip+ is there. */
 internal fun xdripState(config: XdripSyncConfig, presence: XdripPresence): Triple<CxTone, String, String> = when {
@@ -76,7 +73,6 @@ fun XdripSettings(
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context).prefs() }
-    val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(XdripSyncConfig.load(prefs)) }
     val actual = rememberXdripPresence()
     val presence = presenceOverride ?: actual
@@ -87,14 +83,7 @@ fun XdripSettings(
         val old = config
         config = new
         XdripSyncConfig.save(prefs, new)
-        if (new.requiresReloadComparedTo(old)) {
-            scope.launch {
-                delay(250)
-                sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
-                delay(250)
-                sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
-            }
-        }
+        if (new.requiresReloadComparedTo(old)) restartAfterSaving(sendMessage)
     }
 
     fun waitOf(g: XdripPayloadGroup): Int? = when (g) {

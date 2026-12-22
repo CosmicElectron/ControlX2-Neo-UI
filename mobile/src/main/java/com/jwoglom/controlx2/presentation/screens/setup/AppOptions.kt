@@ -72,12 +72,19 @@ import kotlinx.coroutines.launch
  */
 internal val afterSaving = MainScope()
 
-private fun later(sendMessage: (String, ByteArray) -> Unit, path: String) {
+/** Sends [paths] one after the other, a quarter of a second apart, once the choice is safely written. */
+internal fun sendAfterSaving(sendMessage: (String, ByteArray) -> Unit, vararg paths: String) {
     afterSaving.launch {
-        delay(250)
-        sendMessage(path, "".toByteArray())
+        paths.forEach {
+            delay(250)
+            sendMessage(it, "".toByteArray())
+        }
     }
 }
+
+/** Restarts the service if it runs. If it does not, the activity restarts itself. */
+internal fun restartAfterSaving(sendMessage: (String, ByteArray) -> Unit) =
+    sendAfterSaving(sendMessage, MessagePaths.TO_SERVER_FORCE_RELOAD, MessagePaths.TO_SERVER_APP_RELOAD)
 
 /** How glucose is shown. [askNow] marks the choice as the thing still to do. */
 @Composable
@@ -161,7 +168,7 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
                     restarting = true
                     Prefs(context).setInsulinDeliveryActions(false)
                     // pumpX2 can only be told to allow insulin commands, never to stop: that takes a restart.
-                    later(sendMessage, MessagePaths.TO_SERVER_APP_RELOAD)
+                    sendAfterSaving(sendMessage, MessagePaths.TO_SERVER_APP_RELOAD)
                 }
             },
         )
@@ -191,7 +198,7 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
                 allowed = true
                 Prefs(context).setInsulinDeliveryActions(true)
                 dialog = null
-                later(sendMessage, MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS)
+                sendAfterSaving(sendMessage, MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS)
             },
             onClose = { dialog = null },
         )
@@ -359,7 +366,7 @@ fun PumpLinkOptions(sendMessage: (String, ByteArray) -> Unit, withRestart: Boole
                 onCheckedChange = {
                     sharing = it
                     Prefs(context).setConnectionSharingEnabled(it)
-                    later(sendMessage, MessagePaths.TO_SERVER_APP_RELOAD)
+                    sendAfterSaving(sendMessage, MessagePaths.TO_SERVER_APP_RELOAD)
                 },
             )
         }
