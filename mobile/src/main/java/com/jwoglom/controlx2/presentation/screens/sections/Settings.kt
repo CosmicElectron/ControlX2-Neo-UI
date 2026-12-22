@@ -64,7 +64,7 @@ fun Settings(
             AppOptions(sendMessage)
         }
         item {
-            CxSectionTitle("Look")
+            CxSectionTitle("Appearance")
             LookGroup()
         }
         item {

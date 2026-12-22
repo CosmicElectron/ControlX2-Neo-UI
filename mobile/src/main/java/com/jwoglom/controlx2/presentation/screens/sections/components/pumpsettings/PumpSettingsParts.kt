@@ -137,13 +137,3 @@ fun rememberConnected(): Boolean {
 fun FinePrint(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
 }
-
-/** Old value to new, for dialogs that change a figure. */
-@Composable
-fun FromTo(from: String, to: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        Text(from, style = MaterialTheme.typography.titleMedium, color = Cx.colors.textMuted)
-        Text("  to  ", style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted)
-        Text(to, style = MaterialTheme.typography.titleMedium, color = Cx.colors.text)
-    }
-}

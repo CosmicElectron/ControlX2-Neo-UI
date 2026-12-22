@@ -48,6 +48,6 @@ class AppOptionsTextTest {
 
     @Test
     fun theUpdateCheckSaysWhatItSends() {
-        listOf("version", "time zone", "country", "random ID").forEach { assertTrue(UPDATE_CHECK_TEXT.contains(it)) }
+        listOf("GitHub", "Nothing about you").forEach { assertTrue(UPDATE_CHECK_TEXT.contains(it)) }
     }
 }

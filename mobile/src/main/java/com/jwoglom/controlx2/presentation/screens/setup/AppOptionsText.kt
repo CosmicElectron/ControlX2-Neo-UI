@@ -58,4 +58,4 @@ internal fun watchWaitSubtitle(seconds: Int): String =
 
 /** What the update check tells the outside world. Said on the switch itself, not hidden in a document. */
 internal const val UPDATE_CHECK_TEXT =
-    "It asks the original ControlX2 project and sends the app version, your time zone, your country and a random ID."
+    "It asks GitHub if this fork has a newer version. Nothing about you or your pump is sent."

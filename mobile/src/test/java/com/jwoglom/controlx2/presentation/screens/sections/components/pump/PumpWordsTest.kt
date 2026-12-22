@@ -23,6 +23,10 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import com.jwoglom.controlx2.shared.pump.durationWords
+import com.jwoglom.controlx2.shared.pump.clockWords
+import com.jwoglom.controlx2.shared.pump.tempRateNow
+import com.jwoglom.controlx2.shared.pump.leftWords
 
 /** The Pump tab may never look surer than the pump. */
 class PumpWordsTest {

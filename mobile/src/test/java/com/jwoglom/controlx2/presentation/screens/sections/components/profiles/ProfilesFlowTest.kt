@@ -32,6 +32,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.jwoglom.controlx2.shared.profiles.SegmentValues
+import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
 
 /** From the tap to the bytes: what the whole page sends to a pump, and what it says about the answer. */
 @RunWith(RobolectricTestRunner::class)

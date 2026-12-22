@@ -73,6 +73,20 @@ enum class NotGivenReason {
 
     /** Approved while the pump was out of reach, so it was not even sent. */
     OUT_OF_REACH,
+
+    // Only for a bolus of the watch, which the phone has to approve and send.
+
+    /** The phone did not take the request. */
+    PHONE_SILENT,
+
+    /** Insulin delivery actions are switched off on the phone. */
+    SWITCHED_OFF,
+
+    /** The phone did not recognise what came back from the watch. */
+    BLOCKED,
+
+    /** The phone sent something else back than what was asked for on the watch. */
+    DIFFERENT,
 }
 
 sealed interface BolusOutcome {
@@ -172,6 +186,9 @@ class BolusFlow(
     private var requestGoneFor = 0
     private var expired = false
 
+    /** A no that came after the approval, see [turnedDownLate]. */
+    private var lateNo: NotGivenReason? = null
+
     /** The question was closed before the pump answered. A yes that still comes has to be given back. */
     private var owesRelease = false
 
@@ -236,6 +253,7 @@ class BolusFlow(
         isRunningNow = false
         requestGoneFor = 0
         expired = false
+        lateNo = null
     }
 
     /**
@@ -262,6 +280,21 @@ class BolusFlow(
     fun rejected(reason: NotGivenReason = NotGivenReason.NOT_APPROVED) {
         val s = stage as? BolusStage.Sending ?: return
         if (s.isWaitingForApproval) finish(BolusOutcome.NotGiven(reason))
+    }
+
+    /**
+     * Word that it was not sent, although it had been approved and handed on. Such a message does not name the bolus it
+     * is about, so it is believed only once the pump knows nothing of this one either.
+     */
+    fun turnedDownLate(reason: NotGivenReason) {
+        val s = stage as? BolusStage.Sending ?: return
+        if (s.isWaitingForApproval) return rejected(reason)
+        if (started) return
+        lateNo = reason
+        currentDenies = false
+        lastDenies = false
+        port.askCurrent()
+        port.askLast()
     }
 
     fun stop() {
@@ -499,6 +532,7 @@ class BolusFlow(
                 if (s.answered != null || connectedTicks >= UNCONFIRMED_SECONDS) finish(BolusOutcome.NotGiven(NotGivenReason.CANCELLED))
             is BolusStage.Sending ->
                 if (expired) finish(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED_IN_TIME))
+                else lateNo?.let { finish(BolusOutcome.NotGiven(it)) }
             else -> {}
         }
     }

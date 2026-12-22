@@ -21,6 +21,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.profiles.PumpProfile
+import com.jwoglom.controlx2.shared.profiles.MINUTES_PER_DAY
+import com.jwoglom.controlx2.shared.profiles.timeText
+import com.jwoglom.controlx2.shared.profiles.timeRangeText
 
 /** What TalkBack says in place of the drawing. */
 internal fun spokenDay(profile: PumpProfile, is24h: Boolean): String =

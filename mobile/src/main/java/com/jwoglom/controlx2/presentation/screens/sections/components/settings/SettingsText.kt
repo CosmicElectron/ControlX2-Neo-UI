@@ -5,6 +5,7 @@ import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.util.prettyPumpName
+import com.jwoglom.controlx2.util.UpdateAnswer
 import java.time.Instant
 
 /** What the Settings page says. Kept apart from the drawing so a wrong word can be caught by a test. */
@@ -12,7 +13,6 @@ object SettingsText {
     const val FORK_URL = "https://github.com/CosmicElectron/controlX2"
     const val ORIGINAL_URL = "https://github.com/jwoglom/controlX2"
     const val INTER_LICENCE_URL = "https://github.com/rsms/inter/blob/master/LICENSE.txt"
-    const val UPDATE_SERVER = "versioncheck.controlx2.org"
 
     /** The pump by the name people know. */
     fun pumpTitle(deviceName: String?, paired: Boolean): String = when {
@@ -38,8 +38,8 @@ object SettingsText {
     }
 
     /** The pump's software, as far as the app can tell: what the pump says it speaks. */
-    fun softwareLine(major: Int?, minor: Int?): String? =
-        if (major == null || minor == null) null else "Pump software talks version $major.$minor"
+    fun protocolLine(major: Int?, minor: Int?): String? =
+        if (major == null || minor == null) null else "Your pump speaks protocol $major.$minor"
 
     // The pump link switch
 
@@ -84,7 +84,7 @@ object SettingsText {
 
     fun supportText(files: Int, lines: String, from: String, to: String): String =
         "$files log ${if (files == 1) "file" else "files"} with $lines lines, from $from to $to. " +
-            "\"Send email\" writes to the developer of the original ControlX2 app. \"Share\" lets you choose where it goes. The logs can contain the pump's serial number and your readings."
+            "You choose where they go. They can contain the pump's serial number and your readings, so do not post them in public."
 
     // Role (watch hosts the pump)
 
@@ -113,12 +113,15 @@ object SettingsText {
     // Updates
 
     const val UPDATE_TITLE = "Check for an update now"
-    const val UPDATE_ROW_LINE = "Asks the original ControlX2 project, not this fork"
-    const val UPDATE_DIALOG_TITLE = "Ask the original project?"
-    const val UPDATE_DIALOG_TEXT = "This asks the original ControlX2 project's server ($UPDATE_SERVER) if it has a newer version. " +
-        "It sends this app's version and build, your time zone and country, and a random number that identifies this install. " +
-        "Its answer is about the original app, so any update it offers is not an update of this fork. A notification appears only if it has something."
-    const val UPDATE_DIALOG_CONFIRM = "Ask the original project"
+    const val UPDATE_ROW_LINE = "Asks GitHub if this fork has a newer version"
+
+    /** What the question to GitHub has brought. Null while it is under way. */
+    fun updateWords(answer: UpdateAnswer?): Pair<String, String> = when (answer) {
+        null -> "Asking GitHub" to "Is there a newer version of this app?"
+        is UpdateAnswer.Newer -> "There is a newer version" to "${answer.name} is out. Its page says what is new, and has the file to install."
+        UpdateAnswer.UpToDate -> "You are up to date" to "No newer version of this app has been released."
+        UpdateAnswer.NoAnswer -> "No answer" to "GitHub could not be reached. Check that the phone is online, then try again."
+    }
 
     // About
 

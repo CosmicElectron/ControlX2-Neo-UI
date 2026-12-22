@@ -66,6 +66,10 @@ import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingResumedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingSuspendedHistoryLog
 import java.time.Instant
+import com.jwoglom.controlx2.shared.pump.clockWords
+import com.jwoglom.controlx2.shared.pump.TempRateNow
+import com.jwoglom.controlx2.shared.pump.tempRateNow
+import com.jwoglom.controlx2.shared.pump.leftWords
 
 /** What the pump is doing right now, read from the store. [onStart] is there only when insulin can be started from here. */
 @Composable

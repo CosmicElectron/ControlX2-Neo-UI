@@ -40,12 +40,15 @@ import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilesReader.Phase
+import com.jwoglom.controlx2.shared.profiles.ProfilesReader.Phase
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import java.time.Instant
 import java.time.ZoneId
+import com.jwoglom.controlx2.shared.profiles.PumpProfile
+import com.jwoglom.controlx2.shared.profiles.timeText
+import com.jwoglom.controlx2.shared.profiles.ProfilesReader
 
 internal fun segmentCountText(count: Int): String = if (count == 1) "1 time segment" else "$count time segments"
 
