@@ -73,6 +73,16 @@ class GlucoseTest {
     }
 
     @Test
+    fun aTimeThatHasNotComeYetIsNotJustNow() {
+        val now = Instant.parse("2026-12-22T04:00:00Z")
+        assertEquals("just now", ReadingAge.words(now.plusSeconds(9 * 60), now))
+        assertEquals("time unclear", ReadingAge.words(now.plusSeconds(11 * 60), now))
+        assertTrue(ReadingAge.isUnclear(now.plusSeconds(3600), now))
+        assertFalse(ReadingAge.isUnclear(now.minusSeconds(3600), now))
+        assertFalse(ReadingAge.isUnclear(null, now))
+    }
+
+    @Test
     fun aReadingIsStaleOnceOneWasMissed() {
         val now = Instant.parse("2026-12-22T04:00:00Z")
         assertFalse(ReadingAge.isStale(now.minusSeconds(6 * 60), now))

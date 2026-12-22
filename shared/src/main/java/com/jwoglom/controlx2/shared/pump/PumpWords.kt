@@ -57,10 +57,15 @@ data class TempRateNow(
     val over: Float? get() = left?.let { 1f - it.seconds.toFloat() / (minutes * 60).coerceAtLeast(1) }?.coerceIn(0f, 1f)
 }
 
-/** The pump gives the start on its own clock and the whole length, not what is left. */
-fun tempRateNow(active: Boolean?, details: TempRateResponse?, now: Instant, zone: ZoneId = ZoneId.systemDefault()): TempRateNow? {
+/**
+ * The pump gives the start on its own clock and the whole length, not what is left. [started] is the real moment of that
+ * start. Without it the pump's clock is taken to be right.
+ */
+fun tempRateNow(
+    active: Boolean?, details: TempRateResponse?, now: Instant, zone: ZoneId = ZoneId.systemDefault(), started: Instant? = null,
+): TempRateNow? {
     if (active != true || details == null) return null
-    val start = pumpTimeToLocalTz(details.startTimeInstant, zone)
+    val start = started ?: pumpTimeToLocalTz(details.startTimeInstant, zone)
     val end = start.plusSeconds(details.duration)
     val slack = Duration.ofMinutes(5)
     val fits = !now.plus(slack).isBefore(start) && !now.minus(slack).isAfter(end)

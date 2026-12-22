@@ -110,6 +110,7 @@ fun TempRateWindow(
     val controlIq by ds.controlIQEnabled.observeAsState()
     val tempActive by ds.tempRateActive.observeAsState()
     val tempDetails by ds.tempRateDetails.observeAsState()
+    val tempStarted by ds.tempRateStarted.observeAsState()
     val basal by ds.currentBasal.observeAsState()
     val basalLimit by ds.basalLimitSettingsResponse.observeAsState()
 
@@ -173,7 +174,7 @@ fun TempRateWindow(
 
     intervalOf(20)
     val now = Instant.now()
-    val running = tempRateNow(tempActive, tempDetails, now)
+    val running = tempRateNow(tempActive, tempDetails, now, started = tempStarted)
     val profileRate = basal?.profileBasalRate?.takeIf { it > 0 }
     val input = TempRateInput(mode, percentText, unitsText, hoursText, minutesText)
     val check = checkTempRate(input, profileRate)

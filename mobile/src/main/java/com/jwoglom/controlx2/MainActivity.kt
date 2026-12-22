@@ -21,10 +21,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.ActivityCompat
+import androidx.lifecycle.ViewModelProvider
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.common.base.Strings
@@ -36,6 +36,11 @@ import com.jwoglom.controlx2.shared.messaging.MessageListener
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModelFactory
+import com.jwoglom.controlx2.presentation.takeLastBolus
+import com.jwoglom.controlx2.presentation.takePumpTime
+import com.jwoglom.controlx2.presentation.takeReadingTime
+import com.jwoglom.controlx2.presentation.takeSensorStart
+import com.jwoglom.controlx2.presentation.takeTempRate
 import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.MobileApp
 import com.jwoglom.controlx2.presentation.navigation.BolusInputPrefill
@@ -60,12 +65,8 @@ import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.controlx2.shared.util.PumpTime
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
 import com.jwoglom.controlx2.shared.util.setupTimber
 import com.jwoglom.controlx2.shared.util.triggerAppReload
-import com.jwoglom.controlx2.shared.util.shortTime
-import com.jwoglom.controlx2.shared.util.shortTimeAgo
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.controlx2.shared.util.extractPumpSid
 import com.jwoglom.controlx2.pump.pairing.PairingCodeEntry
@@ -97,7 +98,6 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BasalLimitSetting
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQSleepScheduleResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
-import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
@@ -115,7 +115,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import timber.log.Timber
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.Objects
 import java.util.function.Supplier
 import kotlin.system.exitProcess
@@ -150,10 +149,12 @@ class MainActivity : ComponentActivity() {
     private val applicationScope = CoroutineScope(SupervisorJob())
     private val historyLogDb by lazy { HistoryLogDatabase.getDatabase(this) }
     private val historyLogRepo by lazy { HistoryLogRepo(historyLogDb.historyLogDao()) }
-    // hack: the ViewModel references the current pumpSid, so that streaming works in the UI, which we store lazily in the app preferences
-    private val historyLogViewModel: HistoryLogViewModel by viewModels {
-        HistoryLogViewModelFactory(historyLogRepo, Prefs(applicationContext).currentPumpSid())
-    }
+    /** The pump whose history is on screen: the one that was connected last. It is not known before the first pairing. */
+    internal val historyOf = mutableStateOf(-1)
+
+    /** Each pump has its own, so that a pump that was just paired is seen at once and another one's records never are. */
+    internal fun historyLogViewModel(pumpSid: Int = historyOf.value): HistoryLogViewModel =
+        ViewModelProvider(this, HistoryLogViewModelFactory(historyLogRepo, pumpSid))["history of pump $pumpSid", HistoryLogViewModel::class.java]
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Timber.d("mobile UIActivity onCreate $savedInstanceState")
@@ -176,13 +177,14 @@ class MainActivity : ComponentActivity() {
         }
 
         PhoneBolus.connect(this, bolusLine)
+        historyOf.value = Prefs(applicationContext).currentPumpSid()
 
         setContent {
             MobileApp(
                 startDestination = startDestination,
                 sendMessage = { path, message -> sendMessage(path, message) },
                 sendPumpCommands = { type, messages -> sendPumpCommands(type, messages) },
-                historyLogViewModel = historyLogViewModel,
+                historyLogViewModel = historyLogViewModel(),
                 sheetLaunchRequest = sheetLaunchRequestState.value,
                 onSheetLaunchHandled = { handledRequestId ->
                     if (sheetLaunchRequestState.value?.requestId == handledRequestId) {
@@ -247,9 +249,14 @@ class MainActivity : ComponentActivity() {
             Timber.i("onResume: requesting service status (currently in WAITING_PUMP_FINDER_INIT)")
             sendMessage(MessagePaths.TO_SERVER_REQUEST_SERVICE_STATUS, "".toByteArray())
         }
+        // The service may have connected, or lost the pump, while there was no activity to hear of it.
+        if (Prefs(applicationContext).serviceEnabled()) askWhetherConnected()
 
         super.onResume()
     }
+
+    /** The answer is "pump connected" or "pump not connected", and not a new connection when that is known already. */
+    private fun askWhetherConnected() = sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "".toByteArray())
 
     override fun onStop() {
         super.onStop()
@@ -442,6 +449,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // Acknowledge receipt to stop periodic sender
                 sendMessage(MessagePaths.TO_SERVER_SERVICE_STATUS_ACKNOWLEDGED, "".toByteArray())
+                askWhetherConnected()
             }
 
             MessagePaths.TO_SERVER_START_PUMP_FINDER -> {
@@ -628,11 +636,15 @@ class MainActivity : ComponentActivity() {
                 dataStore.setupDeviceName.value = String(data)
                 extractPumpSid(String(data))?.let {
                     dataStore.pumpSid.value = it
+                    historyOf.value = it
                 }
-                dataStore.pumpConnected.value = true
-                dataStore.pumpLastConnectionTimestamp.value = Instant.now()
-                // Auto-clear any stale critical-error banner once we're successfully connected.
-                dataStore.pumpCriticalError.value = null
+                // Also the answer to askWhetherConnected. Then nothing starts over and an error on screen stays.
+                if (dataStore.pumpConnected.value != true) {
+                    dataStore.pumpConnected.value = true
+                    dataStore.pumpLastConnectionTimestamp.value = Instant.now()
+                    // Auto-clear any stale critical-error banner once we're successfully connected.
+                    dataStore.pumpCriticalError.value = null
+                }
             }
 
             // on explicit disconnection
@@ -757,7 +769,8 @@ class MainActivity : ComponentActivity() {
         when (message) {
             is CurrentBatteryAbstractResponse -> {
                 dataStore.batteryPercent.value = message.batteryPercent
-                dataStore.batteryCharging.value = (message as? CurrentBatteryV2Response)?.isCharging == true
+                // The old answer does not say whether it is charging, and that is not the same as "no".
+                if (message is CurrentBatteryV2Response) dataStore.batteryCharging.value = message.isCharging
             }
             is ControlIQIOBResponse -> {
                 dataStore.iobUnits.value = InsulinUnit.from1000To1(message.pumpDisplayedIOB)
@@ -797,12 +810,7 @@ class MainActivity : ComponentActivity() {
                 dataStore.cartridgeRemainingUnits.value = message.currentInsulinAmount
             }
             is LastBolusStatusAbstractResponse -> {
-
-                dataStore.lastBolusStatus.value = if (message.timestamp > 0)
-                    "${twoDecimalPlaces1000Unit(message.deliveredVolume)}u at ${shortTime(pumpTimeToLocalTz(message.timestampInstant))}"
-                else
-                    null
-                dataStore.lastBolus.value = message
+                dataStore.takeLastBolus(message)
             }
             is HomeScreenMirrorResponse -> {
                 dataStore.controlIQStatus.value = when (message.apControlStateIcon) {
@@ -847,8 +855,7 @@ class MainActivity : ComponentActivity() {
                 dataStore.currentBasal.value = message
             }
             is TempRateResponse -> {
-                dataStore.tempRateActive.value = message.active
-                dataStore.tempRateDetails.value = message
+                dataStore.takeTempRate(message)
             }
             is CGMStatusResponse -> {
                 dataStore.cgmSessionState.value = when (message.sessionState) {
@@ -858,22 +865,7 @@ class MainActivity : ComponentActivity() {
                     CGMStatusResponse.SessionState.SESSION_STOP_PENDING -> CGMSessionState.STOPPING
                     else -> null
                 }
-                dataStore.cgmSensorStarted.value = message.sensorStartedTimestamp.takeIf { it > 0 }?.let {
-                    pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
-                }
-                dataStore.cgmSessionExpireRelative.value = when (message.sessionState) {
-                    CGMStatusResponse.SessionState.SESSION_ACTIVE -> shortTimeAgo(
-                            pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
-                                .plus(10, ChronoUnit.DAYS),
-                        suffix = "left")
-                    else -> ""
-                }
-                dataStore.cgmSessionExpireExact.value = when (message.sessionState) {
-                    CGMStatusResponse.SessionState.SESSION_ACTIVE -> shortTime(
-                        pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
-                            .plus(10, ChronoUnit.DAYS))
-                    else -> ""
-                }
+                dataStore.takeSensorStart(message)
                 dataStore.cgmTransmitterStatus.value = when (message.transmitterBatteryStatus) {
                     CGMStatusResponse.TransmitterBatteryStatus.ERROR -> "Error"
                     CGMStatusResponse.TransmitterBatteryStatus.EXPIRED -> "Expired"
@@ -883,9 +875,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             is CurrentEGVGuiDataResponse -> {
-                dataStore.cgmReadingTime.value = message.bgReadingTimestampSeconds.takeIf { it > 0 }?.let {
-                    pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(it))
-                }
+                dataStore.takeReadingTime(message)
                 dataStore.cgmReadingStatus.value = message.egvStatus
                 dataStore.cgmReading.value = message.cgmReading
                 dataStore.cgmDelta.value = message.trendRate
@@ -912,9 +902,7 @@ class MainActivity : ComponentActivity() {
                 if (message.wasCancelled()) PumpStateSupplier.inProgressBolusId = Supplier { null }
             }
             is TimeSinceResetResponse -> {
-                dataStore.timeSinceResetResponse.value = message
-                // An answer from the cache shows the clock of up to half a minute ago. Better than nothing, but no more.
-                if (!cached || dataStore.pumpTime.value == null) dataStore.pumpTime.value = PumpTime(message)
+                dataStore.takePumpTime(message, cached)
             }
             is LoadStatusResponse -> {
                 dataStore.loadStatusResponse.value = message

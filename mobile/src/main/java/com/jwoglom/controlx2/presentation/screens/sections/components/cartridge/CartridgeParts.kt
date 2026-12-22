@@ -56,12 +56,14 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.cartr
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.reservoirText
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.determinePumpModel
+import com.jwoglom.controlx2.shared.util.real
+import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CannulaFilledHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CartridgeFilledHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TubingFilledHistoryLog
 import java.time.Instant
-import java.time.ZoneId
 
 // --- Insulin left, and when things were last filled ---------------------------------------------------------------------
 
@@ -72,8 +74,8 @@ internal val FillLogs = listOf(
 )
 
 /** One fill from the pump's own history, as a plain value. Anything the app cannot read is left out. */
-internal fun HistoryLogItem.toFillEvent(): FillEvent? = try {
-    val at = pumpTimeLocal().atZone(ZoneId.systemDefault()).toInstant()
+internal fun HistoryLogItem.toFillEvent(pumpTime: PumpTime? = null): FillEvent? = try {
+    val at = pumpTime.real(Dates.fromJan12008EpochSecondsToDate(pumpTimeSec))
     when (val log = parse()) {
         is CartridgeFilledHistoryLog -> FillEvent(FillKind.CARTRIDGE, at, log.insulinDisplay.toFloat())
         is TubingFilledHistoryLog -> FillEvent(FillKind.TUBING, at, log.primeSize)
@@ -89,7 +91,8 @@ internal fun rememberFills(historyLogViewModel: HistoryLogViewModel?, preview: L
     val logs = remember(historyLogViewModel) { historyLogViewModel?.latestItemsForTypes(FillLogs, 60) }?.observeAsState()
     if (preview != null) return preview
     if (historyLogViewModel == null) return null
-    return remember(logs?.value) { logs?.value?.mapNotNull { it.toFillEvent() }.orEmpty() }
+    val pumpTime by LocalDataStore.current.pumpTime.observeAsState()
+    return remember(logs?.value, pumpTime) { logs?.value?.mapNotNull { it.toFillEvent(pumpTime) }.orEmpty() }
 }
 
 /**
