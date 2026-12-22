@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +25,7 @@ import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.WearApp
 import com.jwoglom.controlx2.presentation.navigation.PumpSetupStage
 import com.jwoglom.controlx2.presentation.navigation.Screen
+import com.jwoglom.controlx2.presentation.pump.PumpAnswers
 import com.jwoglom.controlx2.pump.pairing.PairingCodeEntry
 import com.jwoglom.controlx2.shared.messaging.MessageBus
 import com.jwoglom.controlx2.shared.messaging.MessageBusSender
@@ -41,6 +43,7 @@ import com.jwoglom.controlx2.shared.PumpQualifyingEventsSerializer
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.util.setupTimber
@@ -54,7 +57,9 @@ import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
+import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
@@ -113,7 +118,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var messageBus: MessageBus
     private lateinit var messageListener: MessageListener
 
-    private lateinit var initialRoute: String
+    /** Where to go once the pump is there. The home page, except when the app was opened to give a bolus. */
+    private var initialRoute: String = Screen.Landing.route
+    private var askedAtMs = 0L
+    private var heardAtMs = 0L
     private val uiScope = kotlinx.coroutines.CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val historyLogDb by lazy { HistoryLogDatabase.getDatabase(this) }
@@ -125,15 +133,19 @@ class MainActivity : ComponentActivity() {
         setTheme(R.style.MainTheme) // clean up from splash screen icon
         setupTimber("WA", context = this)
 
-        if (intent != null) {
-            initialRoute = intent.getStringExtra("route") ?: Screen.Landing.route
-        }
+        initialRoute = intent?.getStringExtra("route") ?: Screen.Landing.route
 
         Timber.i("activity onCreate initialRoute=$initialRoute savedInstanceState=$savedInstanceState")
 
         // Seed dataStore.currentPumpSid from the persisted pref so screens that
         // observe it get the right initial value across process restarts.
         dataStore.currentPumpSid.value = WearPrefs(this).currentPumpSid()
+        // The phone sends the unit only when the pump connects, which may have been hours ago. Without the one kept here,
+        // a mmol/L user sees mg/dL.
+        StatePrefs(this).let { kept ->
+            if (dataStore.glucoseUnitPreference.value == null) kept.knownGlucoseUnit?.let { dataStore.glucoseUnitPreference.value = it }
+            if (dataStore.pumpModel.value == null) dataStore.pumpModel.value = kept.pumpModel
+        }
 
         setContent {
             navController = rememberSwipeDismissableNavController()
@@ -143,7 +155,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val sendPhoneConnectionCheck: () -> Unit = {
-                this.sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "phone_connection_check".toByteArray())
+                this.askWhetherConnected("phone_connection_check")
             }
 
             val sendPhoneBolusRequest: (Int, BolusParameters, BolusCalcUnits, BolusCalcDataSnapshotResponse, TimeSinceResetResponse) -> Unit = { bolusId, params, unitBreakdown, dataSnapshot, timeSinceReset ->
@@ -313,31 +325,63 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "onResume".toByteArray())
+        askWhetherConnected("onResume")
     }
 
     override fun onNewIntent(intent: Intent) {
-        var newRoute = initialRoute
-        if (intent != null) {
-            newRoute = intent.getStringExtra("route") ?: Screen.Landing.route
+        super.onNewIntent(intent)
+        val asked = intent.getStringExtra("route")
+        Timber.i("activity onNewIntent asked: $asked")
+        if (inWaitingState()) {
+            initialRoute = asked ?: Screen.Landing.route
+            return
         }
+        when (afterNewIntent(asked, navController.currentDestination?.route)) {
+            NewIntentStep.STAY -> {}
+            NewIntentStep.OPEN_BOLUS -> openBolusFromOutside()
+            NewIntentStep.OPEN_ROUTE -> navController.navigateClearBackStack(asked!!)
+        }
+    }
 
-        Timber.i("activity onNewIntent newRoute: $newRoute initialRoute: $initialRoute")
-        if (newRoute != initialRoute) {
-            initialRoute = newRoute
-            if (!inWaitingState()) {
-                runOnUiThread {
-                    navController.navigateClearBackStack(newRoute)
-                }
+    /** From the watch face or the bolus icon. A pump reply left over from an earlier bolus must not end up in this one. */
+    private fun openBolusFromOutside() {
+        resetBolusDataStoreState(dataStore)
+        navController.navigateClearBackStack(Screen.Landing.route)
+        navController.navigate(Screen.Bolus.route)
+    }
+
+    /** The pump is there: from a waiting screen to where the user wanted to go. */
+    private fun leaveWaiting() {
+        val to = initialRoute
+        initialRoute = Screen.Landing.route
+        when (to) {
+            Screen.Landing.route -> navController.navigateClearBackStack(to)
+            Screen.Bolus.route -> openBolusFromOutside()
+            else -> {
+                navController.navigateClearBackStack(Screen.Landing.route)
+                navController.navigate(to)
             }
         }
-        super.onNewIntent(intent)
     }
 
     fun onConnected(bundle: Bundle?) {
         Timber.i("wear onConnected: $bundle")
         sendMessage(MessagePaths.TO_SERVER_CONNECTED, "wear_launched".toByteArray())
-        sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "onConnected".toByteArray())
+        askWhetherConnected("onConnected")
+    }
+
+    /**
+     * Asks for the state of the link. The answer is one of the pump-connected, pump-disconnected and pump-not-connected
+     * messages. When not even one of those comes, the phone itself is out of reach, and everything on screen is old.
+     */
+    private fun askWhetherConnected(why: String) {
+        askedAtMs = SystemClock.elapsedRealtime()
+        sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, why.toByteArray())
+        uiScope.launch {
+            val asked = askedAtMs
+            kotlinx.coroutines.delay(PHONE_ANSWER_MS)
+            if (heardAtMs < asked && dataStore.phoneAnswers.value != false) dataStore.phoneAnswers.value = false
+        }
     }
 
     override fun onDestroy() {
@@ -377,6 +421,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onPumpMessageReceived(message: Message, cached: Boolean) {
+        if (!cached) {
+            PumpAnswers.deliver(message)
+            StatePrefs(applicationContext).remember(message)
+        }
         if (IDPManager.isIDPManagerResponse(message)) {
             synchronized(dataStore.idpManager) {
                 // processMessage returns an instance of itself: ensures that watchers get the updated values
@@ -414,7 +462,11 @@ class MainActivity : ComponentActivity() {
                 dataStore.cartridgeRemainingUnits.value = message.currentInsulinAmount
             }
             is LastBolusStatusAbstractResponse -> {
-                dataStore.lastBolusStatus.value = "${twoDecimalPlaces1000Unit(message.deliveredVolume)}u at ${shortTime(pumpTimeToLocalTz(message.timestampInstant))}"
+                // No bolus yet: the pump sends time zero.
+                dataStore.lastBolusStatus.value = if (message.timestamp > 0)
+                    "${twoDecimalPlaces1000Unit(message.deliveredVolume)}u at ${shortTime(pumpTimeToLocalTz(message.timestampInstant))}"
+                else null
+                dataStore.lastBolus.value = message
                 dataStore.lastBolusStatusResponse.value = message
             }
             is HomeScreenMirrorResponse -> {
@@ -470,6 +522,9 @@ class MainActivity : ComponentActivity() {
                     SessionState.SESSION_STOP_PENDING -> "Stopping"
                     else -> "Unknown"
                 }
+                dataStore.cgmSensorStarted.value = message.sensorStartedTimestamp.takeIf { it > 0 }?.let {
+                    pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
+                }
                 dataStore.cgmSessionExpireRelative.value = when (message.sessionState) {
                     SessionState.SESSION_ACTIVE -> shortTimeAgo(
                         pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
@@ -492,6 +547,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             is CurrentEGVGuiDataResponse -> {
+                // Time and state first: whoever watches the number must find them in place.
+                dataStore.cgmReadingTime.value = message.bgReadingTimestampSeconds.takeIf { it > 0 }?.let {
+                    pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(it))
+                }
+                dataStore.cgmReadingStatus.value = message.egvStatus
                 dataStore.cgmReading.value = message.cgmReading
                 dataStore.cgmDelta.value = message.trendRate
                 UpdateComplication(applicationContext, WearX2Complication.CGM_READING)
@@ -541,13 +601,15 @@ class MainActivity : ComponentActivity() {
 
     private fun handleMessage(path: String, data: ByteArray, sourceNodeId: String) {
         Timber.d("wear handleMessage: $path")
+        heardAtMs = SystemClock.elapsedRealtime()
+        if (dataStore.phoneAnswers.value != true) dataStore.phoneAnswers.value = true
         when (path) {
             MessagePaths.TO_CLIENT_CONNECTED -> {
                 if (inWaitingState()) {
                     runOnUiThread {
                         navController.navigateClearBackStack(Screen.WaitingToFindPump.route)
                     }
-                    sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "on-phone-connected".toByteArray())
+                    askWhetherConnected("on-phone-connected")
                 }
                 dataStore.connectionStatus.value = "Waiting to find pump"
             }
@@ -616,20 +678,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
             MessagePaths.FROM_PUMP_PUMP_MODEL -> {
+                KnownDeviceModel.values().firstOrNull { it.name == String(data) }?.let(::rememberPumpModel)
                 if (inWaitingState()) {
                     runOnUiThread {
                         navController.navigateClearBackStack(Screen.ConnectingToPump.route)
                     }
-                    sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "on-pump-model".toByteArray())
+                    askWhetherConnected("on-pump-model")
                 }
-                dataStore.connectionStatus.value = "Connecting to pump"
+                // It may also come after the connection stands. Then there is nothing to say.
+                if (dataStore.pumpConnected.value != true) dataStore.connectionStatus.value = "Connecting to pump"
             }
             MessagePaths.FROM_PUMP_ENTERED_PAIRING_CODE -> {
                 if (inWaitingState()) {
                     runOnUiThread {
                         navController.navigateClearBackStack(Screen.PairingToPump.route)
                     }
-                    sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "on-entered-pairing-code".toByteArray())
+                    askWhetherConnected("on-entered-pairing-code")
                 }
                 dataStore.connectionStatus.value = "Pairing to pump"
             }
@@ -655,7 +719,7 @@ class MainActivity : ComponentActivity() {
                         runOnUiThread {
                             navController.navigateClearBackStack(Screen.MissingPairingCode.route)
                         }
-                        sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "on-missing-pairing-code".toByteArray())
+                        askWhetherConnected("on-missing-pairing-code")
                     }
                     dataStore.connectionStatus.value = "Missing pairing code"
                 }
@@ -664,9 +728,10 @@ class MainActivity : ComponentActivity() {
                 if (inWaitingState()) {
                     runOnUiThread {
                         setTurnScreenOn(true)
-                        navController.navigateClearBackStack(initialRoute)
+                        leaveWaiting()
                     }
                 }
+                determinePumpModel(String(data))?.let(::rememberPumpModel)
                 dataStore.connectionStatus.value = ""
                 dataStore.pumpConnected.value = true
                 dataStore.pumpLastConnectionTimestamp.value = Instant.now()
@@ -687,11 +752,22 @@ class MainActivity : ComponentActivity() {
                 dataStore.connectionStatus.value = "Reconnecting"
                 dataStore.pumpConnected.value = false
             }
+            MessagePaths.FROM_PUMP_PUMP_NOT_CONNECTED -> {
+                // The answer to a connection check while the pump is away. So the phone is there, and the pump is not.
+                if (navController.currentDestination?.route == Screen.WaitingForPhone.route) {
+                    navController.navigateClearBackStack(Screen.PumpDisconnectedReconnecting.route)
+                }
+                if (dataStore.connectionStatus.value.isNullOrEmpty()) dataStore.connectionStatus.value = "Reconnecting"
+                dataStore.pumpConnected.value = false
+            }
             MessagePaths.FROM_PUMP_PUMP_CRITICAL_ERROR -> {
                 // Payload is a JSON-encoded ErrorPresentation — show only the headline on watch.
                 val payload = String(data)
                 val text = try {
-                    com.jwoglom.controlx2.pump.ErrorPresentation.fromJson(payload).headline
+                    val error = com.jwoglom.controlx2.pump.ErrorPresentation.fromJson(payload)
+                    // The pump's no to a request that is on the screen right now is told there.
+                    if (PumpAnswers.deliver(error)) return
+                    error.headline
                 } catch (e: Exception) {
                     payload
                 }
@@ -708,9 +784,7 @@ class MainActivity : ComponentActivity() {
             MessagePaths.FROM_PUMP_RECEIVE_MESSAGE -> {
                 dataStore.pumpLastMessageTimestamp.value = Instant.now()
                 uiScope.launch {
-                    if (inWaitingState()) {
-                        navController.navigateClearBackStack(initialRoute)
-                    }
+                    if (inWaitingState()) leaveWaiting()
                     val pumpMessage = withContext(Dispatchers.Default) {
                         PumpMessageSerializer.fromBytes(data)
                     }
@@ -720,9 +794,7 @@ class MainActivity : ComponentActivity() {
             MessagePaths.FROM_PUMP_RECEIVE_CACHED_MESSAGE -> {
                 dataStore.pumpLastMessageTimestamp.value = Instant.now()
                 uiScope.launch {
-                    if (inWaitingState()) {
-                        navController.navigateClearBackStack(initialRoute)
-                    }
+                    if (inWaitingState()) leaveWaiting()
                     val pumpMessage = withContext(Dispatchers.Default) {
                         PumpMessageSerializer.fromBytes(data)
                     }
@@ -812,6 +884,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun rememberPumpModel(model: KnownDeviceModel) {
+        dataStore.pumpModel.value = model
+        StatePrefs(applicationContext).pumpModel = model
+    }
+
     /**
      * Disables the pump-host background service and triggers a force-reload
      * so the service stops cleanly. Mirrors the mobile disable path in
@@ -892,13 +969,36 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun NavController.navigateClearBackStack(route: String) {
+/** How long the phone gets to answer a connection check. */
+private const val PHONE_ANSWER_MS = 10_000L
+
+/** Goes to [route] and leaves nothing behind it, so that a swipe back leaves the app. */
+internal fun NavController.navigateClearBackStack(route: String) {
     navigate(route) {
         launchSingleTop = true
         restoreState = false
-        popUpTo(graph.startDestinationId) {
-            inclusive = true
+        popUpTo(graph.id) {
+            inclusive = false
             saveState = false
         }
     }
+}
+
+/** What to do when the app is opened again while it is running. */
+internal enum class NewIntentStep { STAY, OPEN_BOLUS, OPEN_ROUTE }
+
+private val bolusFlow = setOf(
+    Screen.Bolus.route, Screen.BolusSelectUnitsScreen.route, Screen.BolusSelectCarbsScreen.route, Screen.BolusSelectBGScreen.route,
+)
+
+/**
+ * A tap on the watch face or an app icon must never throw away a bolus that is half entered or on its way, and must
+ * always lead to where it says.
+ *
+ * @param asked the page the tap asks for, null when it only opens the app
+ */
+internal fun afterNewIntent(asked: String?, current: String?): NewIntentStep = when {
+    asked == null || asked == current || current in bolusFlow -> NewIntentStep.STAY
+    asked == Screen.Bolus.route -> NewIntentStep.OPEN_BOLUS
+    else -> NewIntentStep.OPEN_ROUTE
 }

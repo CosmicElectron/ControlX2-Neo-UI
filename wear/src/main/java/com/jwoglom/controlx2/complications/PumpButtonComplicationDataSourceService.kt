@@ -42,6 +42,6 @@ class PumpButtonComplicationDataSourceService : SuspendingComplicationDataSource
     }
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? {
-        return complicationData().get(ComplicationType.SMALL_IMAGE, null)
+        return complicationData().get(type, null)
     }
 }

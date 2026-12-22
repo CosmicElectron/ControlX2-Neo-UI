@@ -22,14 +22,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import android.os.SystemClock
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.KingBed
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,7 +31,6 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -50,12 +43,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
-import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
@@ -73,10 +66,7 @@ import com.google.android.horologist.compose.layout.fadeAwayScalingLazyList
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
-import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.SuspendPumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.GlobalMaxBolusSettingsRequest
-import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import com.jwoglom.controlx2.LocalDataStore
@@ -92,18 +82,27 @@ import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.ui.BolusScreen
 import com.jwoglom.controlx2.presentation.ui.CGMTransmitterScreen
 import com.jwoglom.controlx2.presentation.ui.CgmChartScreen
-import com.jwoglom.controlx2.presentation.ui.ConnectingToPumpScreen
 import com.jwoglom.controlx2.presentation.ui.BasalDetailScreen
 import com.jwoglom.controlx2.presentation.ui.FullScreenText
 import com.jwoglom.controlx2.presentation.ui.HistoryLogScreen
-import com.jwoglom.controlx2.presentation.ui.IndeterminateProgressIndicator
-import com.jwoglom.controlx2.presentation.ui.LandingScreen
+import com.jwoglom.controlx2.MainActivity
+import com.jwoglom.controlx2.navigateClearBackStack
+import com.jwoglom.controlx2.presentation.pump.LocalAppScope
+import com.jwoglom.controlx2.presentation.ui.home.ExerciseQuestion
+import com.jwoglom.controlx2.presentation.ui.home.InsulinQuestion
+import com.jwoglom.controlx2.presentation.ui.home.SleepQuestion
+import com.jwoglom.controlx2.presentation.ui.home.Waiting
+import com.jwoglom.controlx2.presentation.ui.home.WaitingAction
+import com.jwoglom.controlx2.presentation.ui.home.WaitingScreen
+import com.jwoglom.controlx2.presentation.ui.home.WatchHome
+import com.jwoglom.controlx2.presentation.ui.resetBolusDataStoreState
+import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.shared.util.prettyPumpName
 import com.jwoglom.controlx2.presentation.ui.NightscoutSettingsScreen
 import com.jwoglom.controlx2.presentation.ui.PairingCodeEntryScreen
 import com.jwoglom.controlx2.presentation.ui.PairingUnsupportedOnWatchScreen
 import com.jwoglom.controlx2.presentation.ui.ProfileSwitchScreen
 import com.jwoglom.controlx2.presentation.ui.PumpBondedNeedsUnbondScreen
-import com.jwoglom.controlx2.presentation.ui.PumpDisconnectedReconnectingScreen
 import com.jwoglom.controlx2.presentation.ui.PumpFinderSelectScreen
 import com.jwoglom.controlx2.presentation.ui.RoleSelectionScreen
 import com.jwoglom.controlx2.presentation.ui.SettingsHubScreen
@@ -116,16 +115,11 @@ import com.jwoglom.controlx2.presentation.ui.ScrollStateViewModel
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.util.StatePrefs
 import com.jwoglom.controlx2.WearPrefs
-import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
-import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.pumpx2.pump.messages.request.control.SetModesRequest
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun WearApp(
@@ -138,37 +132,12 @@ fun WearApp(
     sendPhoneCommand: (String) -> Unit,
     sendPhoneOpenActivity: () -> Unit,
 ) {
-    var themeColors by remember { mutableStateOf(defaultTheme.colors) }
-    WearAppTheme(colors = themeColors) {
-        // Allows user to disable the text before the time.
-        var showProceedingTextBeforeTime by rememberSaveable { mutableStateOf(false) }
-
-        // Allows user to show/hide the vignette on appropriate screens.
-        // IMPORTANT NOTE: Usually you want to show the vignette all the time on screens with
-        // scrolling content, a rolling side button, or a rotating bezel. This preference is just
-        // to visually demonstrate the vignette for the developer to see it on and off.
-        var vignetteVisiblePreference by rememberSaveable { mutableStateOf(true) }
-
-        // Observes the current back stack entry to pull information and determine if the screen
-        // is scrollable and the scrollable state.
-        //
-        // The main reason the state for any scrollable screen is hoisted to this level is so the
-        // Scaffold can properly place the position indicator (also known as the scroll indicator).
-        //
-        // We save the above scrollable states in the SavedStateHandle and retrieve them
-        // when needed from custom view models (see ScrollingViewModels class).
-        //
-        // Screens with scrollable content:
-        //  1. The watch list screen uses ScalingLazyColumn (backed by ScalingLazyListState)
-        //  2. The watch detail screens uses Column with scrolling enabled (backed by ScrollState).
-        //
-        // We also use these scrolling states for various other things (like hiding the time
-        // when the user is scrolling and only showing the vignette when the screen is
-        // scrollable).
-        //
-        // Remember, mobile guidelines specify that if you back navigate out of a screen and then
-        // later navigate into it again, it should be in its initial scroll state (not the last
-        // scroll location it was in before you backed out).
+    // Lives as long as the app is on screen: what a question page still has to read back after it is gone.
+    val appScope = rememberCoroutineScope()
+    WearAppTheme {
+      CompositionLocalProvider(LocalAppScope provides appScope) {
+        // Screens built from presentation/design bring their own clock, scroll mark and crown handling (WxList, WxStill).
+        // The Scaffold below does it for the older ones, which say with SCROLL_TYPE_NAV_ARGUMENT that they scroll.
         val currentBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = currentBackStackEntry?.destination?.route
 
@@ -176,9 +145,7 @@ fun WearApp(
             currentBackStackEntry?.arguments?.getSerializable(SCROLL_TYPE_NAV_ARGUMENT)
                 ?: DestinationScrollType.NONE
 
-        // TODO: consider moving to ViewModel
-        // Display value is passed down to various user input screens, for the slider and stepper
-        // components specifically, to demonstrate how they work.
+        // What has been entered for a bolus so far. Kept here because each of the figures is chosen on a page of its own.
         var bolusUnitsUserInput by remember { mutableStateOf<Double?>(null) }
         var bolusCarbsGramsUserInput by remember { mutableStateOf<Int?>(null) }
         var bolusBgMgdlUserInput by remember { mutableStateOf<Int?>(null) }
@@ -198,10 +165,6 @@ fun WearApp(
             } else {
                 Screen.WaitingForPhone.route
             }
-        }
-
-        LaunchedEffect (Unit) {
-            navController.navigate(initialRoute)
         }
 
         val lifecycleOwner = LocalLifecycleOwner.current
@@ -228,11 +191,18 @@ fun WearApp(
             }
         }
 
+        // The phone does not say when it goes out of reach. Only a question that stays without an answer shows it.
+        val everyMinute = intervalOf(60)
+        LaunchedEffect(everyMinute) {
+            if (everyMinute > 0) requestConnectionCheck()
+        }
+
+        val backToHome: () -> Unit = { navController.backToHome() }
+        val goBack: () -> Unit = { navController.popBackStack() }
+
         Scaffold(
             modifier = modifier,
             timeText = {
-                // Scaffold places time at top of screen to follow Material Design guidelines.
-                // (Time is hidden while scrolling.)
                 val timeTextModifier =
                     when (scrollType) {
                         DestinationScrollType.SCALING_LAZY_COLUMN_SCROLLING -> {
@@ -269,9 +239,7 @@ fun WearApp(
                 if (scrollType == DestinationScrollType.SCALING_LAZY_COLUMN_SCROLLING ||
                     scrollType == DestinationScrollType.COLUMN_SCROLLING
                 ) {
-                    if (vignetteVisiblePreference) {
-                        Vignette(vignettePosition = VignettePosition.TopAndBottom)
-                    }
+                    Vignette(vignettePosition = VignettePosition.TopAndBottom)
                 }
             },
             positionIndicator = {
@@ -301,30 +269,29 @@ fun WearApp(
                 modifier = Modifier.background(MaterialTheme.colors.background)
             ) {
 
-                // WaitingForPhone
-                composable(Screen.WaitingForPhone.route) {
-                    IndeterminateProgressIndicator(text = "Waiting for phone")
+                // Every wait before the pump is there. One screen, told what it waits for.
+                fun waiting(screen: Screen, waiting: Waiting) = composable(screen.route) {
+                    val context = LocalContext.current
+                    val pumpName by LocalDataStore.current.setupDeviceName.observeAsState()
+                    WaitingScreen(
+                        waiting,
+                        onAction = {
+                            when (it) {
+                                WaitingAction.OPEN_PHONE -> sendPhoneOpenActivity()
+                                WaitingAction.STOP -> (context as? MainActivity)?.stopPumpService()
+                                WaitingAction.TURN_ON -> (context as? MainActivity)?.reEnablePumpService()
+                            }
+                        },
+                        onCheck = requestConnectionCheck,
+                        pumpName = pumpName?.let(::prettyPumpName),
+                    )
                 }
-
-                composable(Screen.WaitingToFindPump.route) {
-                    IndeterminateProgressIndicator(text = "Waiting to find pump")
-                }
-
-                composable(Screen.ConnectingToPump.route) {
-                    ConnectingToPumpScreen()
-                }
-
-                composable(Screen.PairingToPump.route) {
-                    IndeterminateProgressIndicator(text = "Pairing to pump")
-                }
-
-                composable(Screen.MissingPairingCode.route) {
-                    IndeterminateProgressIndicator(text = "Pump pairing needed")
-                }
-
-                composable(Screen.PumpDisconnectedReconnecting.route) {
-                    PumpDisconnectedReconnectingScreen()
-                }
+                waiting(Screen.WaitingForPhone, Waiting.PHONE)
+                waiting(Screen.WaitingToFindPump, Waiting.PUMP)
+                waiting(Screen.ConnectingToPump, Waiting.PUMP)
+                waiting(Screen.PairingToPump, Waiting.PAIRING)
+                waiting(Screen.MissingPairingCode, Waiting.PAIRING_NEEDED)
+                waiting(Screen.PumpDisconnectedReconnecting, Waiting.RECONNECTING)
 
                 // --- Watch-as-pump-host pairing flow ---
                 composable(Screen.PumpFinderSelect.route) {
@@ -467,32 +434,18 @@ fun WearApp(
                     CgmChartScreen()
                     BottomText()
                 }
-                // Main Window
-                composable(
-                    route = Screen.Landing.route,
-                    arguments = listOf(
-                        // In this case, the argument isn't part of the route, it's just attached
-                        // as information for the destination.
-                        navArgument(SCROLL_TYPE_NAV_ARGUMENT) {
-                            type = NavType.EnumType(DestinationScrollType::class.java)
-                            defaultValue = DestinationScrollType.SCALING_LAZY_COLUMN_SCROLLING
-                        }
-                    )
-                ) {
-                    val scalingLazyListState = scalingLazyListState(it)
-
-                    val focusRequester = remember { FocusRequester() }
-
-                    LandingScreen(
-                        scalingLazyListState = scalingLazyListState,
-                        focusRequester = focusRequester,
-                        navController = navController,
+                composable(Screen.Landing.route) {
+                    val context = LocalContext.current
+                    WatchHome(
+                        onOpen = { navController.navigate(it.route) },
+                        onBolus = {
+                            resetSavedBolusEnteredState()
+                            resetBolusDataStoreState(dataStore)
+                            navController.navigate(Screen.Bolus.route)
+                        },
+                        onTurnLinkOn = { (context as? MainActivity)?.reEnablePumpService() },
                         sendPumpCommands = sendPumpCommands,
-                        resetSavedBolusEnteredState = resetSavedBolusEnteredState,
                     )
-
-                    RequestFocusOnResume(focusRequester)
-                    BottomText()
                 }
 
                 composable(Screen.RoleSelection.route) {
@@ -502,206 +455,9 @@ fun WearApp(
                     BottomText()
                 }
 
-                composable(Screen.SleepModeSet.route) {
-                    val controlIQMode = dataStore.controlIQMode.observeAsState()
-                    Alert(
-                        title = {
-                            Text(
-                                text = when (controlIQMode.value) {
-                                    UserMode.SLEEP -> "Disable Sleep mode?"
-                                    UserMode.NONE -> "Enable Sleep mode?"
-                                    else -> "Already in ${controlIQMode.value?.str} mode, that must be disabled first."
-                                },
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colors.onBackground
-                            )
-                        },
-                        negativeButton = {
-                            Button(
-                                onClick = {
-                                    navController.navigate(Screen.Landing.route)
-                                },
-                                colors = ButtonDefaults.secondaryButtonColors()
-                            ) {
-                                Icon(imageVector = Icons.Filled.Clear, contentDescription = "Cancel")
-                            }
-                        },
-                        positiveButton = {
-                            when (controlIQMode.value) {
-                                UserMode.SLEEP ->
-                                    Button(
-                                        onClick = {
-                                            sendPumpCommands(SendType.BUST_CACHE, listOf(
-                                                SetModesRequest(SetModesRequest.ModeCommand.SLEEP_MODE_OFF)
-                                            ))
-                                        },
-                                        colors = ButtonDefaults.primaryButtonColors()
-                                    ) {
-                                        Icon(imageVector = Icons.Filled.Check, contentDescription = "Disable Sleep mode")
-                                    }
-
-                                UserMode.NONE ->
-                                    Button(
-                                        onClick = {
-                                            sendPumpCommands(SendType.BUST_CACHE, listOf(
-                                                SetModesRequest(SetModesRequest.ModeCommand.SLEEP_MODE_ON)
-                                            ))
-                                        },
-                                        colors = ButtonDefaults.primaryButtonColors()
-                                    ) {
-                                        Icon(imageVector = Icons.Filled.Check, contentDescription = "Enable Sleep mode")
-                                    }
-                                else -> {}
-                            }
-                        },
-                        icon = {
-                            Image(
-                                Icons.Filled.KingBed,
-                                "Sleep mode",
-                                Modifier.size(24.dp)
-                            )
-                        },
-                    ) {}
-                    BottomText()
-                }
-
-                composable(Screen.ExerciseModeSet.route) {
-                    val controlIQMode = dataStore.controlIQMode.observeAsState()
-                    Alert(
-                        title = {
-                            Text(
-                                text = when (controlIQMode.value) {
-                                    UserMode.EXERCISE -> "Disable Exercise mode?"
-                                    UserMode.NONE -> "Enable Exercise mode?"
-                                    else -> "Already in ${controlIQMode.value?.str} mode, that must be disabled first."
-                                },
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colors.onBackground
-                            )
-                        },
-                        negativeButton = {
-                            Button(
-                                onClick = {
-                                    navController.navigate(Screen.Landing.route)
-                                },
-                                colors = ButtonDefaults.secondaryButtonColors()
-                            ) {
-                                Icon(imageVector = Icons.Filled.Clear, contentDescription = "Cancel")
-                            }
-                        },
-                        positiveButton = {
-                            when (controlIQMode.value) {
-                                UserMode.EXERCISE ->
-                                    Button(
-                                        onClick = {
-                                            sendPumpCommands(SendType.BUST_CACHE, listOf(
-                                                SetModesRequest(SetModesRequest.ModeCommand.EXERCISE_MODE_OFF)
-                                            ))
-                                        },
-                                        colors = ButtonDefaults.primaryButtonColors()
-                                    ) {
-                                        Icon(imageVector = Icons.Filled.Check, contentDescription = "Disable Exercise mode")
-                                    }
-
-                                UserMode.NONE ->
-                                    Button(
-                                        onClick = {
-                                            sendPumpCommands(SendType.BUST_CACHE, listOf(
-                                                SetModesRequest(SetModesRequest.ModeCommand.EXERCISE_MODE_ON)
-                                            ))
-                                        },
-                                        colors = ButtonDefaults.primaryButtonColors()
-                                    ) {
-                                        Icon(imageVector = Icons.Filled.Check, contentDescription = "Enable Exercise mode")
-                                    }
-                                else -> {}
-                            }
-                        },
-                        icon = {
-                            Image(
-                                Icons.AutoMirrored.Filled.DirectionsRun,
-                                "Exercise mode",
-                                Modifier.size(24.dp)
-                            )
-                        },
-                    ) {}
-                    BottomText()
-                }
-
-                composable(Screen.SuspendPumpingSet.route) {
-                    val basalStatus = dataStore.basalStatus.observeAsState()
-                    val pollScope = rememberCoroutineScope()
-                    // Mirror of mobile Actions.kt: 5 x HomeScreenMirrorRequest @ 1s
-                    // after a suspend/resume so `dataStore.basalStatus` refreshes
-                    // before the pump reports the state change asynchronously.
-                    fun pollBasalStatus() {
-                        pollScope.launch {
-                            repeat(5) {
-                                delay(1000)
-                                sendPumpCommands(SendType.BUST_CACHE, listOf(HomeScreenMirrorRequest()))
-                            }
-                        }
-                    }
-                    Alert(
-                        title = {
-                            Text(
-                                text = when (basalStatus.value) {
-                                    BasalStatus.PUMP_SUSPENDED -> "Resume insulin deliveries?"
-                                    BasalStatus.UNKNOWN, null -> "Insulin state unknown, try again in a moment."
-                                    else -> "Suspend all insulin deliveries?"
-                                },
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colors.onBackground,
-                            )
-                        },
-                        negativeButton = {
-                            Button(
-                                onClick = { navController.navigate(Screen.Landing.route) },
-                                colors = ButtonDefaults.secondaryButtonColors(),
-                            ) {
-                                Icon(imageVector = Icons.Filled.Clear, contentDescription = "Cancel")
-                            }
-                        },
-                        positiveButton = {
-                            when (basalStatus.value) {
-                                BasalStatus.PUMP_SUSPENDED ->
-                                    Button(
-                                        onClick = {
-                                            sendPumpCommands(SendType.BUST_CACHE, listOf(ResumePumpingRequest()))
-                                            pollBasalStatus()
-                                            navController.navigate(Screen.Landing.route)
-                                        },
-                                        colors = ButtonDefaults.primaryButtonColors(),
-                                    ) {
-                                        Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = "Resume insulin")
-                                    }
-                                BasalStatus.UNKNOWN, null -> {}
-                                else ->
-                                    Button(
-                                        onClick = {
-                                            sendPumpCommands(SendType.BUST_CACHE, listOf(SuspendPumpingRequest()))
-                                            pollBasalStatus()
-                                            navController.navigate(Screen.Landing.route)
-                                        },
-                                        colors = ButtonDefaults.primaryButtonColors(),
-                                    ) {
-                                        Icon(imageVector = Icons.Filled.Check, contentDescription = "Suspend insulin")
-                                    }
-                            }
-                        },
-                        icon = {
-                            Image(
-                                imageVector = when (basalStatus.value) {
-                                    BasalStatus.PUMP_SUSPENDED -> Icons.Filled.PlayArrow
-                                    else -> Icons.Filled.Stop
-                                },
-                                contentDescription = "Insulin",
-                                modifier = Modifier.size(24.dp),
-                            )
-                        },
-                    ) {}
-                    BottomText()
-                }
+                composable(Screen.SleepModeSet.route) { SleepQuestion(sendPumpCommands, goBack) }
+                composable(Screen.ExerciseModeSet.route) { ExerciseQuestion(sendPumpCommands, goBack) }
+                composable(Screen.SuspendPumpingSet.route) { InsulinQuestion(sendPumpCommands, goBack) }
 
                 composable(
                     route = Screen.Bolus.route,
@@ -733,9 +489,7 @@ fun WearApp(
                         onClickBG = {
                             navController.navigate(Screen.BolusSelectBGScreen.route)
                         },
-                        onClickLanding = {
-                            navController.navigate(Screen.Landing.route)
-                        },
+                        onClickLanding = backToHome,
                         sendPumpCommands = sendPumpCommands,
                         sendPhoneBolusRequest = sendPhoneBolusRequest,
                         sendPhoneBolusCancel = sendPhoneBolusCancel,
@@ -844,9 +598,7 @@ fun WearApp(
                         },
                         negativeButton = {
                             Button(
-                                onClick = {
-                                    navController.navigate(Screen.Landing.route)
-                                },
+                                onClick = backToHome,
                                 colors = ButtonDefaults.secondaryButtonColors(),
                                 modifier = Modifier.fillMaxWidth()
 
@@ -874,7 +626,16 @@ fun WearApp(
                 }
             }
         }
+      }
     }
+}
+
+/**
+ * Home, with nothing on top of it. Never a second home page over the question that was just answered: a swipe back from
+ * there would land on that question again, one tap away from sending it.
+ */
+internal fun NavController.backToHome() {
+    if (!popBackStack(Screen.Landing.route, inclusive = false)) navigateClearBackStack(Screen.Landing.route)
 }
 
 private fun rotaryExponentialScroll(factor: Float): (Float) -> Float {
@@ -883,13 +644,6 @@ private fun rotaryExponentialScroll(factor: Float): (Float) -> Float {
         else -> weight.pow(factor)
     }}
 }
-
-@Composable
-private fun menuNameAndCallback(
-    navController: NavHostController,
-    menuName: String,
-    screen: Screen
-) = MenuItem(menuName) { navController.navigate(screen.route) }
 
 @Composable
 private fun scrollState(it: NavBackStackEntry): ScrollState {
@@ -927,5 +681,3 @@ private fun RequestFocusOnResume(focusRequester: FocusRequester) {
         }
     }
 }
-
-data class MenuItem(val name: String, val clickHander: () -> Unit)

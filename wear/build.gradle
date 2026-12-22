@@ -60,8 +60,6 @@ android {
                 // Snapshot tests are only run for Roborazzi tasks.
                 if (!isRoborazziTask) {
                     exclude '**/snapshots/**'
-                    // Wear has no non-snapshot tests; prevent Gradle 9.x from failing on empty test suite
-                    failOnNoDiscoveredTests.set(false)
                 } else {
                     include '**/snapshots/**'
                 }
@@ -180,6 +178,7 @@ dependencies {
 
     // Roborazzi snapshot testing
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3'
     testImplementation 'androidx.test.ext:junit:1.2.1'
     testImplementation "androidx.compose.ui:ui-test-junit4:$compose_version"
     testImplementation "androidx.compose.ui:ui-test-manifest:$compose_version"
