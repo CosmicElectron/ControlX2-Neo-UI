@@ -622,8 +622,11 @@ class BolusFlow(
                 // been given, and the record of it is only not written yet.
                 s.answered == true || isFromBefore -> {}
                 // The pump had nothing to stop. A record that is still to come gets a few seconds.
-                s.answered == false && connectedTicks >= RECORD_SECONDS || connectedTicks >= UNCONFIRMED_SECONDS ->
+                s.answered == false && connectedTicks >= RECORD_SECONDS || connectedTicks >= UNCONFIRMED_SECONDS -> {
                     finish(BolusOutcome.NotGiven(NotGivenReason.CANCELLED))
+                    // Withdrawn while it still waited to be written, it never used the pump's permission.
+                    port.releasePermission(s.bolusId)
+                }
             }
             is BolusStage.Sending ->
                 if (expired) finish(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED_IN_TIME))

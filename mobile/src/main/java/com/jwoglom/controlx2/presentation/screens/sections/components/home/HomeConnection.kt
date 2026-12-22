@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.home
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Key
@@ -13,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.presentation.components.NumberedSteps
 import com.jwoglom.controlx2.presentation.components.PumpErrorCard
@@ -116,7 +118,7 @@ internal fun HomeConnectionHelp(
                 "Open Bluetooth settings",
                 onClick = { openBluetoothSettings(context) },
                 style = CxButtonStyle.TONAL,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(top = 9.dp).fillMaxWidth(),
             )
         }
     }

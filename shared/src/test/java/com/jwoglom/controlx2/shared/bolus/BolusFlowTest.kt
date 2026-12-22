@@ -559,9 +559,11 @@ class BolusFlowTest {
         flow.onLast(last(id = 77))
         assertNull("the pump may still be writing it down", outcome)
         wait(5)
+        assertEquals("the pump may still need its permission", 0, port.count("release 78"))
         flow.onCurrent(nothingRunning())
         flow.onLast(last(id = 77))
         assertEquals(BolusOutcome.NotGiven(NotGivenReason.CANCELLED), outcome)
+        assertEquals("it was withdrawn on its way, so the pump can have it back", 1, port.count("release 78"))
     }
 
     @Test

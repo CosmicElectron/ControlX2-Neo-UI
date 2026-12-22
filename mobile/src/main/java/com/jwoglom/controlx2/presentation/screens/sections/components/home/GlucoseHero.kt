@@ -152,7 +152,7 @@ fun GlucoseHero(
     val state = now.reading.range?.label
     val unclear = now.isUnclear(clock)
     val age = when {
-        unclear && now.at == null -> "the pump gave none"
+        unclear && now.at == null -> "see the pump"
         unclear -> "the pump's clock is off"
         else -> now.at?.let { ReadingAge.words(it, clock) }
     }
