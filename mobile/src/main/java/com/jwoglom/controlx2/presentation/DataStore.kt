@@ -4,6 +4,7 @@ import androidx.lifecycle.MutableLiveData
 import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HistoryLogStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
@@ -64,6 +65,8 @@ class DataStore {
     val controlIQWeightUnit = MutableLiveData<String>()
     val controlIQTotalDailyInsulin = MutableLiveData<Int>()
     val basalRate = MutableLiveData<String>()
+    /** The pump's full answer about basal: the rate now, and the profile's own rate that a temp rate is worked out from. */
+    val currentBasal = MutableLiveData<CurrentBasalStatusResponse>()
     var basalStatus = MutableLiveData<BasalStatus>()
     var tempRateActive = MutableLiveData<Boolean>()
     var tempRateDetails = MutableLiveData<TempRateResponse>()
@@ -156,6 +159,7 @@ class DataStore {
         controlIQWeightUnit.logOnChange("controlIQWeightUnit")
         controlIQTotalDailyInsulin.logOnChange("controlIQTotalDailyInsulin")
         basalRate.logOnChange("basalRate")
+        currentBasal.logOnChange("currentBasal")
         basalStatus.logOnChange("basalStatus")
         tempRateActive.logOnChange("tempRateActive")
         tempRateDetails.logOnChange("tempRateDetails")
