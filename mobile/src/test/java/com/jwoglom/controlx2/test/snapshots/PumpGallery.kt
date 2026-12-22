@@ -39,6 +39,7 @@ import com.jwoglom.pumpx2.pump.messages.response.control.SetTempRateResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.SuspendPumpingResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BasalLimitSettingsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.GlobalMaxBolusSettingsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.IDPSettingsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ProfileStatusResponse
@@ -67,7 +68,7 @@ class PumpGallery : GalleryTest() {
         dataStore.tempRateDetails.value = TempRateResponse(false, 0, 0, 0)
         dataStore.controlIQWeight.value = 62
         dataStore.controlIQWeightUnit.value = "kg"
-        dataStore.maxBolusAmount.value = 15000
+        dataStore.globalMaxBolusSettingsResponse.value = GlobalMaxBolusSettingsResponse(15_000, 10_000)
         dataStore.basalLimitSettingsResponse.value = BasalLimitSettingsResponse(3000, 3000)
         dataStore.pumpGlobalsResponse.value = PumpGlobalsResponse(1, 500, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0)
         dataStore.idpManager.value = IDPManager()
@@ -83,7 +84,7 @@ class PumpGallery : GalleryTest() {
         dataStore.currentBasal.value = null
         dataStore.tempRateDetails.value = null
         dataStore.controlIQWeight.value = null
-        dataStore.maxBolusAmount.value = null
+        dataStore.globalMaxBolusSettingsResponse.value = null
         dataStore.basalLimitSettingsResponse.value = null
         dataStore.pumpGlobalsResponse.value = null
         dataStore.idpManager.value = IDPManager()
@@ -151,7 +152,7 @@ class PumpGallery : GalleryTest() {
         dataStore.controlIQMode.value = null
         dataStore.controlIQEnabled.value = null
         dataStore.controlIQWeight.value = null
-        dataStore.maxBolusAmount.value = null
+        dataStore.globalMaxBolusSettingsResponse.value = null
         dataStore.basalLimitSettingsResponse.value = null
         dataStore.pumpGlobalsResponse.value = null
         dataStore.idpManager.value = IDPManager()

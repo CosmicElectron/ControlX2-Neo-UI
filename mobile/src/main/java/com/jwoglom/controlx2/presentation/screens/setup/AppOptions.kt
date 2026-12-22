@@ -140,7 +140,7 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
     var askFrom by remember { mutableStateOf(Prefs(context).bolusConfirmationInsulinThreshold()) }
     var watchWait by remember { mutableStateOf(Prefs(context).wearBolusAutoApproveTimeoutSeconds()) }
     var dialog by remember { mutableStateOf<DeliveryDialog?>(null) }
-    val pumpMax by ds.maxBolusAmount.observeAsState()
+    val bolusLimit by ds.globalMaxBolusSettingsResponse.observeAsState()
 
     CxRowCard {
         CxSwitchRow(
@@ -198,7 +198,7 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
 
         DeliveryDialog.ASK_FROM -> AskFromDialog(
             now = askFrom,
-            pumpMaxUnits = pumpMax?.takeIf { it > 0 }?.let { InsulinUnit.from1000To1(it.toLong()) },
+            pumpMaxUnits = bolusLimit?.maxBolus?.takeIf { it > 0 }?.let { InsulinUnit.from1000To1(it.toLong()) },
             onSave = {
                 askFrom = it
                 Prefs(context).setBolusConfirmationInsulinThreshold(it)

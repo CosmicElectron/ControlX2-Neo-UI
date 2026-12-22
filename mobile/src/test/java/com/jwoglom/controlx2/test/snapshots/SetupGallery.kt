@@ -50,7 +50,7 @@ class SetupGallery : GalleryTest() {
         dataStore.pumpStillBonded.value = null
         dataStore.pumpCriticalError.value = null
         dataStore.pumpConnected.value = true
-        dataStore.maxBolusAmount.value = null
+        dataStore.globalMaxBolusSettingsResponse.value = null
     }
 
     private fun pairing(

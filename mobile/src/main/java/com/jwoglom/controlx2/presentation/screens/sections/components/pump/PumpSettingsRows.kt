@@ -87,7 +87,7 @@ internal fun PumpSettingsRows(open: (LandingSection) -> Unit, modifier: Modifier
     val controlIq by ds.controlIQEnabled.observeAsState()
     val weight by ds.controlIQWeight.observeAsState()
     val weightUnit by ds.controlIQWeightUnit.observeAsState()
-    val maxBolus by ds.maxBolusAmount.observeAsState()
+    val bolusLimit by ds.globalMaxBolusSettingsResponse.observeAsState()
     val basalLimit by ds.basalLimitSettingsResponse.observeAsState()
     val globals by ds.pumpGlobalsResponse.observeAsState()
     val session by ds.cgmSessionState.observeAsState()
@@ -102,7 +102,7 @@ internal fun PumpSettingsRows(open: (LandingSection) -> Unit, modifier: Modifier
             listOf(
                 Link("Profiles", profileText(profiles), CxIcons.Basal, LandingSection.PROFILE_ACTIONS),
                 Link("Control-IQ", controlIqText(controlIq, weight, weightUnit), Icons.Rounded.AutoMode, LandingSection.CONTROLIQ_SETTINGS_ACTIONS),
-                Link("Safety limits", limitsText(maxBolus, basalLimit?.basalLimit), Icons.Rounded.HealthAndSafety, LandingSection.SAFETY_LIMITS_ACTIONS),
+                Link("Safety limits", limitsText(bolusLimit?.maxBolus, basalLimit?.basalLimit), Icons.Rounded.HealthAndSafety, LandingSection.SAFETY_LIMITS_ACTIONS),
                 Link("Quick bolus", quickBolusText(globals), Icons.Rounded.Bolt, LandingSection.QUICK_BOLUS_SETTINGS_ACTIONS),
                 Link("Sounds", "Volume, vibration and alert tones", Icons.AutoMirrored.Rounded.VolumeUp, LandingSection.SOUND_SETTINGS_ACTIONS),
             ),

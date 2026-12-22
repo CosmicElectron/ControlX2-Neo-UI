@@ -66,8 +66,6 @@ class ProfilesGallery : GalleryTest() {
                         else if (IDPManager.isIDPManagerResponse(answer)) dataStore.idpManager.value = idpManagerAfter(dataStore.idpManager.value, answer)
                     }
                 },
-                sendServiceBolusRequest = { _, _, _, _, _ -> },
-                sendServiceBolusCancel = {},
                 sectionState = LandingSection.PROFILE_ACTIONS,
             )
         }
