@@ -137,7 +137,7 @@ data class PhoneApproval(
 private fun PhoneApproval.words(): StageWords = when {
     !heard -> StageWords("Asking the phone", "No insulin is given before it agrees.")
     !asksUser -> StageWords("The phone passes it on", null)
-    goesAheadIn != null && goesAheadIn > 0 -> StageWords("Goes ahead by itself in $goesAheadIn s", "Reject it on the phone, or cancel it here.")
+    goesAheadIn != null && goesAheadIn > 0 -> StageWords("Goes ahead by itself in $goesAheadIn s", "You can still cancel it.")
     goesAheadIn != null -> StageWords("Going ahead", "Waiting for the phone.")
     else -> StageWords("Approve it on your phone", if (secondsLeft > 0) "$secondsLeft s left" else "The time is up.")
 }

@@ -32,7 +32,6 @@ import com.jwoglom.controlx2.shared.messaging.MessageBusSender
 import com.jwoglom.controlx2.shared.messaging.MessageListener
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.util.StatePrefs
-import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.LastBolusStatusRequestBuilder
@@ -96,7 +95,7 @@ private val READ_BY_ITSELF: Duration = Duration.ofMinutes(2)
 class WatchBolusBridge(
     private val scope: CoroutineScope,
     private val isConnected: () -> Boolean,
-    private val now: () -> Instant = Instant::now,
+    val now: () -> Instant = Instant::now,
     private val buzz: (Buzz) -> Unit = {},
     /** The phone has not said anything for a while although it was asked. */
     private val onSilence: () -> Unit = {},
@@ -117,7 +116,7 @@ class WatchBolusBridge(
     /** The unit the glucose in the form was chosen in. */
     private var glucoseUnit: GlucoseUnit? = null
 
-    private var heard = 0
+    /** Runs from the first message that has no answer yet. */
     private var silence: Job? = null
     private var linkIsUp = false
 
@@ -142,7 +141,10 @@ class WatchBolusBridge(
         override fun cancel(bolusId: Int) = toPump(SendType.BUST_CACHE, CancelBolusRequest(bolusId))
         override fun forgetRequest(bolusId: Int) = out(MessagePaths.TO_SERVER_BOLUS_CANCEL, "$bolusId".toByteArray())
         override fun askCurrent() = toPump(SendType.BUST_CACHE, CurrentBolusStatusRequest())
-        override fun askLast() = toPump(SendType.STANDARD, LastBolusStatusRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()))
+
+        // The watch does not know the pump's version, and the library then takes it for an old one. But only a pump from this
+        // version on takes a bolus from an app, and the phone asks it the same way.
+        override fun askLast() = toPump(SendType.STANDARD, LastBolusStatusRequestBuilder.create(KnownApiVersion.API_V2_5.get()))
 
         // Also a bolus too small for a question goes over the phone first, and until it comes back nothing is given.
         override fun needsApproval(units: Double) = true
@@ -169,12 +171,9 @@ class WatchBolusBridge(
         send(path, data)
         if (silence?.isActive == true) return
         silence = scope.launch {
-            val before = heard
             delay(SILENCE_MS)
-            if (heard == before) {
-                linkIsUp = false
-                onSilence()
-            }
+            linkIsUp = false
+            onSilence()
         }
     }
 
@@ -308,12 +307,12 @@ class WatchBolusBridge(
 
     /** A fresh answer of the pump. Not one from the phone's cache. */
     fun onPumpMessage(message: Message) {
-        heard++
+        silence?.cancel()
         session.onPumpMessage(message)
     }
 
     fun onOther(path: String, data: ByteArray) {
-        heard++
+        silence?.cancel()
         when (path) {
             MessagePaths.TO_CLIENT_BOLUS_MIN_NOTIFY_THRESHOLD -> {
                 threshold = String(data).toDoubleOrNull()

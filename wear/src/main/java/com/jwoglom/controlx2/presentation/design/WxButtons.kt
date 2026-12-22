@@ -130,6 +130,8 @@ fun WxEdgeButton(
     height: Dp = WxEdgeButtonHeight,
     /** Another colour for word and icon, for a [WxButtonStyle.QUIET] button that still leads to insulin. */
     contentColor: Color? = null,
+    /** For long words on a small screen. */
+    textStyle: TextStyle? = null,
 ) {
     val colors = colorsOf(style, enabled)
     val round = LocalConfiguration.current.isScreenRound
@@ -143,7 +145,7 @@ fun WxEdgeButton(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(bottom = 6.dp),
         contentAlignment = Alignment.Center,
-    ) { CapFontScale(1.15f) { ButtonContent(text, icon, false, contentColor?.takeIf { enabled } ?: colors.front, if (style == WxButtonStyle.QUIET && icon == null) WxType.Label else WxType.Title) } }
+    ) { CapFontScale(1.15f) { ButtonContent(text, icon, false, contentColor?.takeIf { enabled } ?: colors.front, textStyle ?: if (style == WxButtonStyle.QUIET && icon == null) WxType.Label else WxType.Title) } }
 }
 
 /**

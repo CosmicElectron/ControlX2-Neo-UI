@@ -78,8 +78,8 @@ android {
     }
 }
 
-// Roborazzi preview tests are defined manually in
-// src/test/java/.../snapshots/ComposePreviewSnapshotTests.kt
+// Roborazzi pictures of the pages are the gallery tests in
+// src/test/java/.../snapshots/*Gallery.kt
 
 // See mobile/build.gradle for why these are computed via providers.exec
 // instead of paperwork's own buildTime/gitInfo helpers.

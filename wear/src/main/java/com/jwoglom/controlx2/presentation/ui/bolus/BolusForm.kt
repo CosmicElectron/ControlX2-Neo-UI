@@ -110,7 +110,7 @@ internal fun DoseFigure(text: String, size: Dp, color: Color, modifier: Modifier
 internal fun BolusForm(bridge: WatchBolusBridge, link: PumpLink, gate: BolusGate, onChoose: (BolusNumber) -> Unit) {
     val ds = LocalDataStore.current
     intervalOf(5) // keeps the ages right, and re-reads what is too old to count
-    val now = Instant.now()
+    val now = bridge.now()
     val chosenUnit by ds.glucoseUnitPreference.observeAsState()
     val unit = chosenUnit ?: GlucoseUnit.MGDL
     val readingAt by ds.cgmReadingTime.observeAsState()
@@ -128,16 +128,16 @@ internal fun BolusForm(bridge: WatchBolusBridge, link: PumpLink, gate: BolusGate
                 FirstView(
                     plan, problem, doseLine(plan, problem, snapshot, link),
                     carbs = carbsCell(session.input.carbs.toIntOrNull()),
-                    glucose = glucoseCell(plan?.glucose, chosenUnit, readingAt?.takeIf { reading == plan?.glucose?.mgdl }, now),
-                    glucoseColor = plan?.glucose?.let { Wx.colors.glucose(GlucoseRange.of(it.mgdl)) },
+                    glucose = glucoseCell(plan?.glucose, chosenUnit, readingAt?.takeIf { reading == plan?.glucose?.mgdl }, now, asking = plan == null),
+                    glucoseColor = plan?.glucose?.takeIf { gate.connected }?.let { Wx.colors.glucose(GlucoseRange.of(it.mgdl)) },
                     onChoose = onChoose,
                 )
                 WxEdgeButton(
                     if (plan == null || plan.units <= 0.0) "Deliver" else "Deliver ${unitsText(plan.units)} u",
                     onClick = { session.deliver(plan) },
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    icon = if (isSmallScreen()) null else WxIcons.Drop,
                     enabled = problem == null,
+                    textStyle = if (isSmallScreen()) WxType.Label else null,
                 )
             }
         }
@@ -161,7 +161,7 @@ private fun FirstView(
     val dose = plan?.units
     CapFontScale(if (small) 1f else 1.12f) {
         Column(
-            Modifier.fillMaxWidth().height(size - WxEdgeButtonHeight).padding(top = if (small) 20.dp else 25.dp, bottom = if (small) 4.dp else 9.dp),
+            Modifier.fillMaxWidth().height(size - WxEdgeButtonHeight).padding(top = if (small) 20.dp else 25.dp, bottom = if (small) 4.dp else 11.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
@@ -193,8 +193,8 @@ private fun FirstView(
                 }
             }
             Spacer(Modifier.weight(1f))
-            Row(Modifier.padding(horizontal = if (small) 13.dp else 18.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                NumberCell(carbs, if (carbs.value == "0") c.textMuted else c.carbs, "Choose the carbs", Modifier.weight(1f)) { onChoose(BolusNumber.CARBS) }
+            Row(Modifier.padding(horizontal = if (small) 10.dp else 17.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                NumberCell(carbs, if (carbs.value == "0" || problem == BolusProblem.NOT_CONNECTED) c.textMuted else c.carbs, "Choose the carbs", Modifier.weight(1f)) { onChoose(BolusNumber.CARBS) }
                 NumberCell(glucose, glucoseColor ?: c.textMuted, "Choose the glucose", Modifier.weight(1f)) { onChoose(BolusNumber.GLUCOSE) }
             }
         }
@@ -207,7 +207,7 @@ private fun NumberCell(cell: Cell, color: Color, clickLabel: String, modifier: M
     val small = isSmallScreen()
     Column(
         modifier
-            .height(if (small) 52.dp else 64.dp)
+            .height(if (small) 50.dp else 58.dp)
             .clip(RoundedCornerShape(if (small) 18.dp else 22.dp))
             .background(c.surface)
             .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
@@ -223,8 +223,8 @@ private fun NumberCell(cell: Cell, color: Color, clickLabel: String, modifier: M
             style = if (small) WxNumbers.Large.copy(fontSize = 19.sp, lineHeight = 21.sp) else WxNumbers.Large,
             color = color, maxLines = 1,
         )
-        for (text in cell.lines) Text(
-            text, style = WxType.Note.copy(lineHeight = if (small) 13.sp else 15.sp), maxLines = 1,
+        Text(
+            cell.about, style = WxType.Note, maxLines = 1, softWrap = false,
             color = if (cell.tone == WxTone.WARNING) WxTone.WARNING.strong else c.textSecondary,
         )
     }
@@ -233,7 +233,7 @@ private fun NumberCell(cell: Cell, color: Color, clickLabel: String, modifier: M
 @Composable
 private fun Explanation(text: String, tone: WxTone) {
     Text(
-        text, style = WxType.Body, color = if (tone == WxTone.WARNING) tone.strong else Wx.colors.textSecondary, textAlign = TextAlign.Center,
+        text, style = WxType.Body.balanced(), color = if (tone == WxTone.WARNING) tone.strong else Wx.colors.textSecondary, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = screenSize() * 0.12f, vertical = 6.dp),
     )
 }
@@ -256,7 +256,7 @@ private fun ScalingLazyListScope.howItAddsUp(
         }
         WxRow(
             line.label, row, icon, if (line.counts) signedUnits(line.units) else "Not used", if (line.counts) "u" else null,
-            line.detail, tone, dimmed = !line.counts || plan.isTyped,
+            line.detail.replace(" g", "\u00A0g").replace("1 u", "1\u00A0u"), tone, dimmed = !line.counts || plan.isTyped,
         )
     }
     if (lines.count { it.counts } > 1) item {
