@@ -84,7 +84,7 @@ fun CxChangeDialog(
     }
 
     CxDialog(
-        onDismissRequest = ::close,
+        onDismissRequest = { close() },
         title = title,
         text = text,
         icon = icon,
@@ -122,12 +122,12 @@ fun CxChangeDialog(
                     busy = change.busy,
                     modifier = wide,
                 )
-                CxButton(cancelText, onClick = ::close, style = CxButtonStyle.TEXT, enabled = !change.busy, modifier = wide)
+                CxButton(cancelText, onClick = { close() }, style = CxButtonStyle.TEXT, enabled = !change.busy, modifier = wide)
             }
-            is ChangeState.Blocked -> CxButton("Close", onClick = ::close, style = CxButtonStyle.TONAL, modifier = wide)
+            is ChangeState.Blocked -> CxButton("Close", onClick = { close() }, style = CxButtonStyle.TONAL, modifier = wide)
             is ChangeState.Refused, ChangeState.Silence -> {
                 if (mayRepeat) CxButton("Try again", onClick = onConfirm, enabled = confirmEnabled, modifier = wide)
-                CxButton("Close", onClick = ::close, style = if (mayRepeat) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
+                CxButton("Close", onClick = { close() }, style = if (mayRepeat) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
             }
         }
     }

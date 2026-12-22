@@ -225,7 +225,7 @@ fun TempRateWindow(
                             !heard -> "Asking the pump"
                             else -> "Set temp rate"
                         },
-                        onClick = ::ask,
+                        onClick = { ask() },
                         enabled = connected && heard && check.request != null,
                         busy = connected && !heard,
                         modifier = Modifier.fillMaxWidth(),
@@ -246,7 +246,7 @@ fun TempRateWindow(
                 }
                 if (caveat != null) item { CxBanner(caveat, tone = CxTone.WARNING) }
                 item {
-                    TimeCard(input, check, onDone = ::ask, onChange = {
+                    TimeCard(input, check, onDone = { ask() }, onChange = {
                         ds.tempRateHoursRawValue.value = it.hours
                         ds.tempRateMinutesRawValue.value = it.minutes
                     })

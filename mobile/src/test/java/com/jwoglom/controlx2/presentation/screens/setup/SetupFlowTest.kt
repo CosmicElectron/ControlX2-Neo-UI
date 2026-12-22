@@ -1,6 +1,8 @@
 package com.jwoglom.controlx2.presentation.screens.setup
 
 import android.content.Context
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -71,9 +73,12 @@ class SetupFlowTest {
         dataStore.pumpCriticalError.value = null
     }
 
+    private lateinit var window: OnBackPressedDispatcherOwner
+
     private fun pumpSetup(stage: PumpSetupStage, phone: PhoneState = PhoneState()) {
         dataStore.pumpSetupStage.value = stage
         rule.setContent {
+            window = LocalOnBackPressedDispatcherOwner.current!!
             CompositionLocalProvider(LocalInspectionMode provides true) {
                 CxPreview { PumpSetup(null, { path, data -> sent += path to String(data) }, phonePreview = phone) }
             }
@@ -150,6 +155,31 @@ class SetupFlowTest {
         tap("Show the pump that was found")
         assertEquals(PUMP_FINDER_SELECT_PUMP, dataStore.pumpSetupStage.value)
         rule.onNodeWithText("t:slim X2 ··789").assertExists()
+    }
+
+    /** The phone's own gesture goes another way than the arrow. It led from every page to the first one, also out of a running pairing. */
+    @Test
+    fun theBackGestureTurnsOnePage() {
+        fun back() {
+            rule.waitForIdle()
+            rule.runOnUiThread { window.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+        }
+        prefs.setPumpSetupComplete(true)
+        dataStore.pumpFinderPumps.value = listOf(pump)
+        pumpSetup(PUMP_FINDER_SEARCHING_FOR_PUMPS)
+        tap("t:slim X2 ··789")
+        tap("6 digits")
+        back()
+        assertEquals(PUMP_FINDER_TSLIM_CHOOSE_PAIRING_CODE_TYPE, dataStore.pumpSetupStage.value)
+        back()
+        assertEquals(PUMP_FINDER_SELECT_PUMP, dataStore.pumpSetupStage.value)
+
+        rule.runOnUiThread { dataStore.pumpSetupStage.value = PUMPX2_SENDING_PAIRING_CODE }
+        rule.waitForIdle()
+        back()
+        assertEquals(PUMPX2_SENDING_PAIRING_CODE, dataStore.pumpSetupStage.value)
+        assertTrue("the first page was not reached on any of these ways", prefs.pumpSetupComplete())
     }
 
     @Test

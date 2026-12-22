@@ -111,7 +111,7 @@ internal fun SegmentEditorPage(
                     somethingToSend -> "Check the change"
                     else -> "Nothing changed yet"
                 },
-                ::askBeforeSending, Modifier.fillMaxWidth(),
+                { askBeforeSending() }, Modifier.fillMaxWidth(),
                 enabled = possible == ChangesPossible.YES && somethingToSend && !changedMeanwhile && (index != null || draft.start != null),
             )
         },

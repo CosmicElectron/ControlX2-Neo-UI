@@ -309,7 +309,9 @@ internal fun PumpSetup(
         AdvancedPairing(onClose = { advanced = false })
         return
     }
-    BackHandler(onBack = ::goBack)
+    // Not `::goBack`: Kotlin takes two references to a local function for equal whatever they have captured, so the first one
+    // would be kept, and with it where "back" led on the first page.
+    BackHandler { goBack() }
 
     val shownError = error?.takeIf { page !in setOf(SetupPage.PERMISSIONS, SetupPage.BLUETOOTH_OFF, SetupPage.CONNECTED) && it.isWorthShowing() }
         // While the new code is typed the app goes on trying, and may well be refused. "Pair" deals with both of these.
@@ -377,7 +379,7 @@ internal fun PumpSetup(
         SetupPage.CODE -> ({
             CxButton(
                 if (restarting == "new-code") "Restarting the app" else if (codeGiven) "Asking the pump" else "Pair",
-                onClick = ::pair,
+                onClick = { pair() },
                 enabled = !codeGiven && restarting == null,
                 busy = codeGiven || restarting == "new-code",
                 modifier = Modifier.fillMaxWidth(),
@@ -388,7 +390,7 @@ internal fun PumpSetup(
         SetupPage.CONNECT -> ({
             // Only once something is in the way. A card with the same button of its own does not need a second one.
             if (crowded && !mobi && error?.presentation?.name != "PAIRING_CANNOT_BEGIN") {
-                CxButton("Enter a new code", onClick = ::enterNewCode, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
+                CxButton("Enter a new code", onClick = { enterNewCode() }, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
             }
             StartOverButton()
         })
@@ -431,7 +433,7 @@ internal fun PumpSetup(
     }
 
     key(page) {
-        WizardPage(page.step, onBack = if (back == BackTo.Nowhere) null else ::goBack, bottomBar = bottomBar) {
+        WizardPage(page.step, onBack = if (back == BackTo.Nowhere) null else ({ goBack() }), bottomBar = bottomBar) {
             // The banner is empty while the service is on. Without this the empty item would still take up a gap.
             if (!Prefs(context).serviceEnabled()) item("service") { ServiceDisabledMessage(sendMessage = sendMessage) }
             if (restartFailed) item("restart-failed") {
@@ -439,7 +441,7 @@ internal fun PumpSetup(
             }
             // An error comes before everything else, except on pages that already say what to do about it.
             val errorItem = shownError?.let { e ->
-                @Composable { PumpErrorCard(e, deviceName?.let(::determinePumpModel), sendMessage, onNewCode = ::enterNewCode) }
+                @Composable { PumpErrorCard(e, deviceName?.let(::determinePumpModel), sendMessage, onNewCode = { enterNewCode() }) }
             }
             if (errorItem != null && page != SetupPage.WRONG_CODE && page != SetupPage.CODE) item("error") { errorItem() }
 
@@ -459,7 +461,7 @@ internal fun PumpSetup(
                     ds.pumpSetupStage.value = ds.pumpSetupStage.value?.nextStage(next)
                     ds.setupDeviceName.value = pump.first
                 }
-                SetupPage.CODE_KIND -> codeKindPage(kind, ::chooseKind)
+                SetupPage.CODE_KIND -> codeKindPage(kind) { chooseKind(it) }
                 SetupPage.CODE -> kind?.let { type ->
                     codePage(
                         CodeEntry(
@@ -477,7 +479,7 @@ internal fun PumpSetup(
                             if (it.isEmpty() && codeIsOld) PumpState.setPairingCode(context, "")
                             codeIsOld = false
                         },
-                        onPair = ::pair,
+                        onPair = { pair() },
                         onPaste = {
                             val pasted = codeFromClipboard(clipboardText(context), type)
                             if (pasted != null) {
@@ -488,7 +490,7 @@ internal fun PumpSetup(
                         },
                         onOtherKind = when {
                             stage == PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE || typesNewCode -> ({ askKindAgain = true })
-                            stage == PumpSetupStage.PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE -> ::goBack
+                            stage == PumpSetupStage.PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE -> ({ goBack() })
                             else -> null
                         },
                         onRestartLink = { restart("link", MessagePaths.TO_SERVER_FORCE_RELOAD) },

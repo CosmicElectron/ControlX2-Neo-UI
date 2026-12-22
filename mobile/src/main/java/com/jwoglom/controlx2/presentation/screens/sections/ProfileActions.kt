@@ -145,7 +145,7 @@ fun ProfileActions(
             is Place.Profile, Place.NewProfile -> place = Place.All
         }
     }
-    BackHandler(enabled = place != Place.All, onBack = ::up)
+    BackHandler(enabled = place != Place.All, onBack = { up() })
 
     val here = place
     val openId = when (here) {
@@ -157,7 +157,7 @@ fun ProfileActions(
     val refreshing = reader.phase == Phase.READING && reader.profiles != null
 
     when {
-        here == Place.NewProfile -> NewProfilePage(unit, possible, change, innerPadding, onClose = ::up)
+        here == Place.NewProfile -> NewProfilePage(unit, possible, change, innerPadding, onClose = { up() })
 
         here is Place.Segment && profile != null -> SegmentEditorPage(
             profile, here.index, unit, possible, mobi, change, innerPadding,
@@ -166,7 +166,7 @@ fun ProfileActions(
                 missing = null
                 place = Place.Profile(profile.id)
             },
-            onClose = ::up,
+            onClose = { up() },
         )
 
         here is Place.Profile && profile != null -> ProfilePage(
@@ -181,7 +181,7 @@ fun ProfileActions(
             onRefresh = { reader.read(SendType.BUST_CACHE) },
             onEdit = { place = Place.Segment(profile.id, it) },
             onAdd = { place = Place.Segment(profile.id, null) },
-            onBack = ::up,
+            onBack = { up() },
         )
 
         // Also when the profile that was open is gone from the pump.
