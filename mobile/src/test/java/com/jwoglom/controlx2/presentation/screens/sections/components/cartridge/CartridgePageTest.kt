@@ -1,5 +1,10 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.cartridge
 
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.CLEAR_BUTTON
+import com.jwoglom.controlx2.shared.alerts.PumpAlerts
+import com.jwoglom.controlx2.shared.alerts.alertText
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse.AlertResponseType
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +31,6 @@ import com.jwoglom.pumpx2.pump.messages.response.controlStream.FillCannulaStateS
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -35,10 +39,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Review: each test says what should hold. One that fails is a finding (ids ALM-R..). All of these are a Mobi. */
+/** What the Mobi pages do when a page closes, a message is lost, or the pump goes its own way. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w412dp-h2400dp-420dpi")
-class ReviewCartridgeTest {
+class CartridgePageTest {
     @get:Rule val rule = createComposeRule()
     private val sent = mutableListOf<Message>()
 
@@ -58,6 +62,7 @@ class ReviewCartridgeTest {
         PumpState.setPumpAPIVersion(null)
         dataStore.fillCannulaState.value = null
         dataStore.enterChangeCartridgeState.value = null
+        dataStore.inChangeCartridgeMode.value = null
         setUpPreviewState(dataStore)
     }
 
@@ -91,24 +96,49 @@ class ReviewCartridgeTest {
         assertFalse("opens at 'Cannula is filled' with nothing filled in this go", shows("Cannula is filled"))
     }
 
-    /** The link was lost, so "cannula filled" never came. There must be a way to end it and to fill the next one. */
+    /** The link was lost, so "cannula filled" never came. It is not offered again at once, and there is an end to it. */
     @Test fun aFillWhoseLastMessageWasLostCanBeEnded() {
+        var time = 0L
+        CartridgeRuns.clock = { time }
         showCannula(); fill()
         assertTrue(shows("Filling the cannula"))
         tap("Leave, insulin stays stopped")
         tap("Leave")
-        assertEquals("the run is still 'in progress' after leaving", null, CartridgeRuns.active())
+        tap("Fill cannula")
+        assertTrue("it may be filling still", shows("Filling the cannula"))
+        time += FILL_WAIT_SECONDS * 1000
+        awayAndBack()
+        assertTrue(shows("The pump has not confirmed the fill"))
+        tap(GIVE_UP)
+        assertEquals(null, CartridgeRuns.active())
+        tap("Fill cannula")
+        assertTrue(shows("How much for the cannula?"))
+        assertEquals("nothing was sent again", 1, sent.filterIsInstance<FillCannulaRequest>().size)
     }
 
-    /** "End cartridge change" was asked, the run closed, and the pump goes on sending 40, 60, 80, 100. */
-    @Test fun progressLeftFromAnEndedChangeIsNotThisRunsDone() {
-        val step = changeStep(ChangeFacts(Insulin.STOPPED, entered = false, ready = false, detecting = Detecting.Percent(100), inserted = false))
-        assertNotEquals("'Cartridge change finished' though nothing was asked in this run", ChangeStep.DONE, step)
+    /** The change was begun, the page left by a tab, and the mode ended and insulin started somewhere else. */
+    @Test fun insulinRunningEndsTheChange() {
+        CartridgeRuns.open(Workflow.CHANGE_CARTRIDGE) { listOf(null, null) }.entered = true
+        dataStore.inChangeCartridgeMode.value = true
+        dataStore.enterChangeCartridgeState.value = EnterChangeCartridgeModeStateStreamResponse(2)
+        dataStore.basalStatus.value = BasalStatus.PUMP_RESUMED
+        rule.setContent { CxPreview { CartridgeActions(sendPumpCommands = { _, _ -> }, _changeCartridgeMenuState = true, navigateBack = {}) } }
+        rule.waitForIdle()
+        assertFalse(shows("Change the cartridge now"))
+        assertTrue(shows("what was begun here is over"))
+        // stopped again: from the start, not where the old one was
+        rule.runOnUiThread { dataStore.basalStatus.value = BasalStatus.PUMP_SUSPENDED }; rule.waitForIdle()
+        assertTrue(shows("Start cartridge change"))
+        assertFalse(shows("Change the cartridge now"))
     }
 
-    @Test fun aRunFromBeforeDoesNotSayTakeTheCartridgeOutWhileInsulinRuns() {
-        val step = changeStep(ChangeFacts(Insulin.RUNNING, entered = true, ready = true, detecting = Detecting.None))
-        assertNotEquals("'Change the cartridge now. The pump is ready.' with insulin running", ChangeStep.SWAP, step)
+    /** One alert has one name and one text everywhere. */
+    @Test fun alertsHaveTheWordsOfTheAlertsPage() {
+        dataStore.notificationBundle.value = PumpAlerts().add(AlertStatusResponse(AlertResponseType.LOW_INSULIN_ALERT.withBit()))
+        rule.setContent { CxPreview { CartridgeActions(sendPumpCommands = { _, _ -> }, _changeCartridgeMenuState = true, navigateBack = {}) } }
+        rule.waitForIdle()
+        val text = alertText(AlertResponseType.LOW_INSULIN_ALERT)
+        assertTrue(shows(text.title) && shows(text.line) && shows(CLEAR_BUTTON))
     }
 
     @Test fun theDisconnectWarningIsThereWhenTheCartridgeIsTakenOut() {

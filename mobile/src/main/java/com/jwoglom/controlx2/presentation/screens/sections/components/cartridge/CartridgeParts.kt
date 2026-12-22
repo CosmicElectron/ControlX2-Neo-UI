@@ -264,11 +264,25 @@ fun PumpSays(rows: List<Triple<String, String, CxTone>>, modifier: Modifier = Mo
         )
         rows.forEachIndexed { i, (label, value, tone) ->
             if (i > 0) CxDivider()
-            Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (tone == CxTone.NEUTRAL) c.textMuted else tone.strong()))
-                Spacer(Modifier.width(8.dp))
-                Text(value, style = MaterialTheme.typography.titleSmall)
+            val dotAndValue = @Composable {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (tone == CxTone.NEUTRAL) c.textMuted else tone.strong()))
+                    Spacer(Modifier.width(8.dp))
+                    Text(value, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            // At a large font size the value stands under its label: beside it, the label is broken into letters.
+            if (LocalDensity.current.fontScale > 1.3f) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(label, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                    dotAndValue()
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    dotAndValue()
+                }
             }
         }
     }

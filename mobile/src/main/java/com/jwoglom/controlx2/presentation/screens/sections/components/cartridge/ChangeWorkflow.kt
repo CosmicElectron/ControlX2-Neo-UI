@@ -1,5 +1,8 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.cartridge
 
+import com.jwoglom.controlx2.shared.alerts.clearRequests
+import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.LocalDataStore
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +15,6 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +80,8 @@ fun ChangeCartridgeWorkflow(
     onOpen: (Workflow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    intervalOf(5) // the wait for the pump's word is counted in seconds
+    val ds = LocalDataStore.current
     val enter = fresh(now.enterState, run.baseline[0])
     val det = fresh(now.detecting, run.baseline[1])
     val detecting = when {
@@ -90,6 +94,17 @@ fun ChangeCartridgeWorkflow(
         ChangeFacts(now.insulin, entered, enter?.state == ChangeCartridgeState.READY_TO_CHANGE, detecting, inserted = run.exitAsked)
     )
     val percent = (detecting as? Detecting.Percent)?.value
+    val waits = step == ChangeStep.WAITING || step == ChangeStep.DETECTING
+    val overdue = waits && run.overdue
+    LaunchedEffect(run, step, det) {
+        when (step) {
+            ChangeStep.WAITING -> if (!run.waiting) run.waitFor(READY_WAIT_SECONDS)
+            // Each figure the pump sends begins the wait anew.
+            ChangeStep.DETECTING -> if (!run.waiting || det != null) run.waitFor(DETECT_WAIT_SECONDS)
+            else -> run.stopWaiting()
+        }
+        run.finished = step == ChangeStep.DONE
+    }
 
     var pending by remember { mutableStateOf<Pending?>(null) }
     var stopping by remember { mutableStateOf(false) }
@@ -122,6 +137,7 @@ fun ChangeCartridgeWorkflow(
     val rule = leaveRule(run.modeMaybeOpen || now.inChangeMode, exitPossible = !run.exitAsked, finished = step == ChangeStep.DONE, insulin = now.insulin)
     fun finish() {
         if (step == ChangeStep.DONE) CartridgeRuns.close(Workflow.CHANGE_CARTRIDGE)
+        if (overdue) giveUp(Workflow.CHANGE_CARTRIDGE, ds)
         onLeave()
     }
     val leave = LeaveButton(
@@ -154,19 +170,24 @@ fun ChangeCartridgeWorkflow(
                     "Start cartridge change",
                     {
                         pending = Pending.ENTER
+                        // Asked again after no answer, a "ready" that came meanwhile is still this run's.
+                        if (!run.enterUncertain) run.forgetMessage(0, now.enterState)
                         run.enterUncertain = true
+                        run.broken = false
                         env.step.send(EnterChangeCartridgeModeRequest(), thenRead = env.readsAfter())
                     },
                     enabled = gate == NotesGate.Open,
                     busy = env.step.busy,
                 )
-                ChangeStep.WAITING -> MainButton("Waiting for the pump", {}, enabled = false, busy = true)
+                ChangeStep.WAITING ->
+                    if (overdue) MainButton(GIVE_UP, { finish() }, style = CxButtonStyle.TONAL)
+                    else MainButton("Waiting for the pump", {}, enabled = false, busy = true)
                 ChangeStep.SWAP -> MainButton(
                     "The new cartridge is in",
                     {
                         pending = Pending.INSERTED
+                        run.forgetMessage(1, now.detecting)
                         run.exitAsked = true
-                        run.exitAskedAtMs = System.currentTimeMillis()
                         env.step.send(ExitChangeCartridgeModeRequest(), thenRead = env.readsAfter())
                     },
                     enabled = gate == NotesGate.Open,
@@ -178,6 +199,8 @@ fun ChangeCartridgeWorkflow(
                             pending = Pending.INSERTED
                             env.step.send(ExitChangeCartridgeModeRequest(), thenRead = env.readsAfter())
                         }, style = CxButtonStyle.TONAL)
+                    } else if (overdue) {
+                        MainButton(GIVE_UP, { finish() }, style = CxButtonStyle.TONAL)
                     } else {
                         MainButton("The pump is checking", {}, enabled = false, busy = true)
                     }
@@ -191,10 +214,11 @@ fun ChangeCartridgeWorkflow(
         if (!deliveryOn) item { DeliveryOffBanner() }
         if (!now.connected) item { OutOfReachBanner() }
         if (pumpWants != null && pumpWants != Workflow.CHANGE_CARTRIDGE && step != ChangeStep.DONE) item { PumpWantsBanner(pumpWants, onOpen) }
-        if (step == ChangeStep.STOP_INSULIN || step == ChangeStep.START) {
+        if (run.broken && step == ChangeStep.STOP_INSULIN) item { BrokenRunBanner() }
+        if (step != ChangeStep.DONE) {
             item { CxBanner(DISCONNECT_TITLE, text = DISCONNECT_CARTRIDGE_TEXT, tone = CxTone.DANGER, icon = Icons.Rounded.LinkOff) }
         }
-        val copy = changeCopy(step, percent).let {
+        val copy = changeCopy(step, percent, overdue).let {
             if (step == ChangeStep.STOP_INSULIN) stopInsulinCopy("Changing the cartridge", now.insulin) else it
         }
         item {
@@ -213,7 +237,7 @@ fun ChangeCartridgeWorkflow(
                     else -> CxTone.ACCENT
                 },
                 copy = copy,
-                busy = step == ChangeStep.WAITING || step == ChangeStep.DETECTING,
+                busy = waits && !overdue,
                 extra = if (step == ChangeStep.DETECTING && percent != null) {
                     {
                         Column {
@@ -235,9 +259,9 @@ fun ChangeCartridgeWorkflow(
                         "Cartridge change",
                         when (step) {
                             ChangeStep.STOP_INSULIN, ChangeStep.START -> "Not started"
-                            ChangeStep.WAITING -> "Starting"
+                            ChangeStep.WAITING -> if (overdue) "Not confirmed" else "Starting"
                             ChangeStep.SWAP -> "Ready for the cartridge"
-                            ChangeStep.DETECTING -> percent?.let { "Checking, $it%" } ?: "Checking"
+                            ChangeStep.DETECTING -> if (overdue) "Not confirmed" else percent?.let { "Checking, $it%" } ?: "Checking"
                             ChangeStep.DONE -> "Finished"
                         },
                         if (step == ChangeStep.DONE) CxTone.OK else CxTone.NEUTRAL,
@@ -248,14 +272,14 @@ fun ChangeCartridgeWorkflow(
             )
         }
         if (step == ChangeStep.START || step == ChangeStep.WAITING || step == ChangeStep.SWAP) {
-            item { NotesCard(notes, mobi = true, change = env.notes, onClear = { n -> dismissRequest(n)?.let { env.notes.send(it, thenRead = cartridgeNotificationCommands) } }) }
+            item { NotesCard(notes, mobi = true, change = env.notes, onClear = { n -> clearRequests(n)?.let { env.notes.send(it, thenRead = cartridgeNotificationCommands) } }) }
         }
     }
 
     if (stopping) StopInsulinDialog(env) { stopping = false }
     if (starting) StartInsulinDialog(env, onStarted = { run.resumed = true }) { starting = false }
     if (asking) {
-        val words = leaveWords(Workflow.CHANGE_CARTRIDGE, rule, now.insulin, detecting = step == ChangeStep.DETECTING)
+        val words = leaveWords(Workflow.CHANGE_CARTRIDGE, rule, now.insulin, detecting = step == ChangeStep.DETECTING, unsure = overdue)
         if (rule.sendExit) {
             EndModeDialog(
                 env, words, ExitChangeCartridgeModeRequest(),

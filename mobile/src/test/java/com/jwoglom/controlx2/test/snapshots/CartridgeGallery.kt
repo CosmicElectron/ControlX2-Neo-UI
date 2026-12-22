@@ -27,7 +27,6 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.
 import com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.Workflow
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.shared.enums.BasalStatus
-import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.response.control.EnterChangeCartridgeModeResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.DetectingCartridgeStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.EnterChangeCartridgeModeStateStreamResponse
@@ -37,6 +36,10 @@ import com.jwoglom.pumpx2.pump.messages.response.controlStream.FillTubingStateSt
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMAlertStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HighestAamResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.MalfunctionBitmaskStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse
+import com.jwoglom.controlx2.shared.alerts.PumpAlerts
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse.LoadState
 import org.junit.Before
@@ -79,18 +82,24 @@ class CartridgeGallery : GalleryTest() {
     }
 
     private fun noAlerts() {
-        dataStore.notificationBundle.value = NotificationBundle().apply {
+        dataStore.notificationBundle.value = PumpAlerts().apply {
             add(AlertStatusResponse(BigInteger.ZERO))
             add(AlarmStatusResponse(BigInteger.ZERO))
             add(CGMAlertStatusResponse(0L))
+            add(ReminderStatusResponse(BigInteger.ZERO))
+            add(MalfunctionBitmaskStatusResponse(BigInteger.ZERO))
+            add(HighestAamResponse(0, 0, byteArrayOf(5, 0, 0)))
         }
     }
 
     private fun alert() {
-        dataStore.notificationBundle.value = NotificationBundle().apply {
+        dataStore.notificationBundle.value = PumpAlerts().apply {
             add(AlertStatusResponse(BigInteger.ONE))
             add(AlarmStatusResponse(AlarmStatusResponse.AlarmResponseType.RESUME_PUMP_ALARM))
             add(CGMAlertStatusResponse(0L))
+            add(ReminderStatusResponse(BigInteger.ZERO))
+            add(MalfunctionBitmaskStatusResponse(BigInteger.ZERO))
+            add(HighestAamResponse(0, 0, byteArrayOf(5, 0, 0)))
         }
     }
 
@@ -235,6 +244,16 @@ class CartridgeGallery : GalleryTest() {
         run(Workflow.CHANGE_CARTRIDGE) { entered = true }
     }
 
+    @Test fun change3NoWord() = change("3-no-word") {
+        stopped()
+        run(Workflow.CHANGE_CARTRIDGE) { entered = true; waitFor(0) }
+    }
+
+    @Test fun change1Broken() = change("1-insulin-runs-again") {
+        run(Workflow.CHANGE_CARTRIDGE) { entered = true }
+        dataStore.enterChangeCartridgeState.value = EnterChangeCartridgeModeStateStreamResponse(2)
+    }
+
     @Test fun change4Swap() = change("4-swap") {
         stopped()
         run(Workflow.CHANGE_CARTRIDGE) { entered = true }
@@ -273,6 +292,11 @@ class CartridgeGallery : GalleryTest() {
         run(Workflow.CHANGE_CARTRIDGE) { entered = true; exitAsked = true }
         dataStore.enterChangeCartridgeState.value = EnterChangeCartridgeModeStateStreamResponse(2)
         dataStore.detectingCartridgeState.value = DetectingCartridgeStateStreamResponse(60)
+    }
+
+    @Test fun change5NoWord() = change("5-no-word") {
+        stopped()
+        run(Workflow.CHANGE_CARTRIDGE) { entered = true; exitAsked = true; waitFor(0) }
     }
 
     @Test fun change6Done() = change("6-done") {
@@ -345,19 +369,19 @@ class CartridgeGallery : GalleryTest() {
 
     @Test fun tubing4Exiting() = tubing("4-finishing") {
         stopped()
-        run(Workflow.FILL_TUBING) { entered = true; exitAsked = true; exitAskedAtMs = System.currentTimeMillis() }
+        run(Workflow.FILL_TUBING) { entered = true; exitAsked = true; waitFor(60) }
         button(false)
     }
 
     @Test fun tubing4Unconfirmed() = tubing("4-not-confirmed") {
         stopped()
-        run(Workflow.FILL_TUBING) { entered = true; exitAsked = true; exitAccepted = true; exitAskedAtMs = 0 }
+        run(Workflow.FILL_TUBING) { entered = true; exitAsked = true; exitAccepted = true; waitFor(0) }
         button(false)
     }
 
     @Test fun tubing4PumpStateMessageIsNotDone() = tubing("4-pump-state-message") {
         stopped()
-        run(Workflow.FILL_TUBING) { entered = true; exitAsked = true; exitAskedAtMs = System.currentTimeMillis() }
+        run(Workflow.FILL_TUBING) { entered = true; exitAsked = true; waitFor(60) }
         // the long form of the message: general pump state, whose first byte means something else
         dataStore.exitFillTubingState.value = ExitFillTubingModeStateStreamResponse(true, 16L)
         button(false)
@@ -373,6 +397,11 @@ class CartridgeGallery : GalleryTest() {
 
     private fun cannula(name: String, act: ComposeContentTestRule.() -> Unit = {}, setup: () -> Unit = {}) =
         page("cartridge-cannula-$name", open = Workflow.FILL_CANNULA, act = act, setup = setup)
+
+    @Test fun cannula3NoWord() = page("cartridge-cannula-3-no-word", open = Workflow.FILL_CANNULA) {
+        stopped()
+        run(Workflow.FILL_CANNULA) { sentTenths = 5; waitFor(0) }
+    }
 
     @Test fun cannula1Stop() = cannula("1-stop")
 

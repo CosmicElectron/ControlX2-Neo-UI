@@ -1,5 +1,7 @@
 package com.jwoglom.controlx2.presentation.screens.sections
 
+import com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.Insulin
+import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -112,6 +114,18 @@ fun CartridgeActions(
         return
     }
 
+    // What the pump says wins over what was remembered: another pump, or insulin running, ends whatever was going on.
+    val pumpName by ds.setupDeviceName.observeAsState()
+    LaunchedEffect(pumpName, now.insulin) {
+        val otherPump = CartridgeRuns.connectedTo(pumpName)
+        val running = now.insulin == Insulin.RUNNING
+        if (running) CartridgeRuns.insulinRuns { baselineOf(it, ds) }
+        if (running || otherPump) {
+            ds.inChangeCartridgeMode.value = false
+            ds.inFillTubingMode.value = false
+        }
+    }
+
     val demanded = demandedWorkflow(
         now.load,
         AppMemory(
@@ -140,7 +154,7 @@ fun CartridgeActions(
         return
     }
 
-    val run = remember(workflow) { CartridgeRuns.open(workflow) { baselineOf(workflow, ds) } }
+    val run = remember(workflow, CartridgeRuns.version) { CartridgeRuns.open(workflow) { baselineOf(workflow, ds) } }
     DisposableEffect(workflow) { onDispose { CartridgeRuns.leave(workflow) } }
     val common = Triple(deliveryOn, refresh.refreshing, { refresh.refresh() })
     when (workflow) {

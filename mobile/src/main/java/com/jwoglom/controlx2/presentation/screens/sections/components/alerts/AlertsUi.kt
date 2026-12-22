@@ -64,6 +64,9 @@ import com.jwoglom.controlx2.shared.alerts.AlertEntry
 import com.jwoglom.controlx2.shared.alerts.AlertKind
 import com.jwoglom.controlx2.shared.alerts.AlertTopic
 
+/** The one name of this action, wherever an alert is shown. */
+const val CLEAR_BUTTON = "Clear on pump"
+
 internal fun AlertTopic.icon(): ImageVector = when (this) {
     AlertTopic.INSULIN -> Icons.Rounded.WaterDrop
     AlertTopic.BATTERY -> Icons.Rounded.BatteryAlert
@@ -145,7 +148,7 @@ fun AlertCard(
         }
         if (onClear != null) {
             Spacer(Modifier.height(14.dp))
-            CxButton("Clear on pump", onClick = onClear, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Clear ${entry.title} on the pump" })
+            CxButton(CLEAR_BUTTON, onClick = onClear, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Clear ${entry.title} on the pump" })
         }
     }
 }

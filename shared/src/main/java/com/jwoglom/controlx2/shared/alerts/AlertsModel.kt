@@ -64,7 +64,7 @@ private fun entryFor(item: NotificationEnum): Pair<AlertKind, AlertText> = when 
     else -> AlertKind.ALERT to AlertText("Pump alert", "This app has no name for it. Look at the pump.")
 }
 
-/** The pump's list as cards: malfunction first, then alarms, alerts, CGM alerts and reminders. Nothing is left out. */
+/** The pump's list as cards: malfunction first, then alarms, alerts, CGM alerts and reminders, in each the red ones first. Nothing is left out. */
 fun alertEntries(items: List<NotificationEnum>): List<AlertEntry> {
     val grouped = LinkedHashMap<Pair<AlertKind, String>, MutableList<NotificationEnum>>()
     val texts = HashMap<Pair<AlertKind, String>, AlertText>()
@@ -87,7 +87,7 @@ fun alertEntries(items: List<NotificationEnum>): List<AlertEntry> {
                 else -> null
             },
         )
-    }.sortedBy { it.kind.ordinal }
+    }.sortedWith(compareBy({ it.kind.ordinal }, { !it.text.urgent }))
 }
 
 fun alertsByKind(entries: List<AlertEntry>): List<Pair<AlertKind, List<AlertEntry>>> =

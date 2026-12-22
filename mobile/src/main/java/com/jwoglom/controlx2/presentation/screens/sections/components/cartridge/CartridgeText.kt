@@ -13,7 +13,7 @@ import java.util.Locale
 
 data class GuideStep(val title: String, val text: String, val path: String? = null)
 
-/** Written from Tandem's own quick references for the t:slim X2. The pump's guide comes first. */
+/** Written from chapter 6 of Tandem's t:slim X2 user guide. The pump's guide comes first. */
 val tslimGuide = listOf(
     GuideStep(
         "Get a filled cartridge ready",
@@ -25,12 +25,12 @@ val tslimGuide = listOf(
     ),
     GuideStep(
         "Change the cartridge",
-        "Tap Change Cartridge and agree that insulin stops. Take the old cartridge out, connect the tubing to the new one, and follow the screens.",
+        "Agree that insulin stops. Take the old cartridge out, slide the new one on and tap the unlock icon. The pump then checks it.",
         path = "Options, then Load, then Change Cartridge",
     ),
     GuideStep(
         "Fill the tubing",
-        "Choose New and follow the screens. Hold the pump's button until a drop shows at the end of the tubing.",
+        "Choose New. Connect the tubing to the cartridge, hold the pump upright and tap Start. Insulin runs until you tap Stop, so tap it after 3 drops have come out of the end. Then tap Done.",
         path = "Options, then Load, then Fill Tubing",
     ),
     GuideStep(
@@ -145,19 +145,24 @@ fun stopInsulinCopy(what: String, insulin: Insulin) = StepCopy(
         "$what needs insulin stopped. The pump gives no basal until you start it again.",
 )
 
-fun changeCopy(step: ChangeStep, percent: Int? = null): StepCopy = when (step) {
+/** @param overdue the pump has not said what this step waits for. Nothing is claimed then. */
+fun changeCopy(step: ChangeStep, percent: Int? = null, overdue: Boolean = false): StepCopy = when (step) {
     ChangeStep.STOP_INSULIN -> stopInsulinCopy("Changing the cartridge", Insulin.RUNNING)
     ChangeStep.START -> StepCopy(
         "Get ready",
         "Insulin is stopped. Take the infusion set off your body, have a filled cartridge at hand, and clear every alert on the pump.",
     )
-    ChangeStep.WAITING -> StepCopy("The pump is getting ready", "Wait. The pump says when the cartridge can come out.")
+    ChangeStep.WAITING -> if (overdue) {
+        StepCopy("The pump has not said it is ready", "Do not touch the cartridge yet. Look at the pump. Then end the change below, or close this page and start again.")
+    } else StepCopy("The pump is getting ready", "Wait. The pump says when the cartridge can come out.")
     ChangeStep.SWAP -> StepCopy(
         "Change the cartridge now",
         "The pump is ready.",
         listOf("Take out the old cartridge.", "Put in the new cartridge and lock it.", "Then tap the button below."),
     )
-    ChangeStep.DETECTING -> StepCopy(
+    ChangeStep.DETECTING -> if (overdue) {
+        StepCopy("The pump has not confirmed the cartridge", "It has said nothing more about its check. Look at the pump before you go on.")
+    } else StepCopy(
         "The pump is checking the cartridge",
         if (percent != null) "It is measuring the insulin in the new cartridge. Wait until it is done." else "It is checking what it has been given. Wait until it is done.",
     )
@@ -189,16 +194,27 @@ fun tubingCopy(step: TubingStep, look: FillLook, unconfirmed: Boolean = false): 
     )
 }
 
-fun cannulaCopy(step: CannulaStep, sentTenths: Int?, resumed: Boolean): StepCopy = when (step) {
+/**
+ * @param silent the pump did not answer the request, so it may be filling or not
+ * @param overdue it has not said "filled" for too long
+ */
+fun cannulaCopy(step: CannulaStep, sentTenths: Int?, resumed: Boolean, silent: Boolean = false, overdue: Boolean = false): StepCopy = when (step) {
     CannulaStep.STOP_INSULIN -> stopInsulinCopy("Filling the cannula", Insulin.RUNNING)
     CannulaStep.AMOUNT -> StepCopy(
         "How much for the cannula?",
         "Use the amount in your infusion set's instructions.",
     )
-    CannulaStep.FILLING -> StepCopy(
-        "Filling the cannula",
-        "${primeText(sentTenths ?: PRIME_DEFAULT_TENTHS)} units were sent. The pump fills it by itself, and the app cannot stop it.",
-    )
+    CannulaStep.FILLING -> {
+        val units = primeText(sentTenths ?: PRIME_DEFAULT_TENTHS)
+        when {
+            overdue -> StepCopy(
+                "The pump has not confirmed the fill",
+                "The app asked for $units units. It is not known whether they went into your body. Look at the pump before you fill again.",
+            )
+            silent -> StepCopy("Is the pump filling?", "The app asked for $units units and the pump has not answered.")
+            else -> StepCopy("Filling the cannula", "$units units were sent. The pump fills it by itself, and the app cannot stop it.")
+        }
+    }
     CannulaStep.DONE -> if (resumed) {
         StepCopy("Insulin is running", "The cannula is filled and the pump gives insulin again.")
     } else {
@@ -206,14 +222,26 @@ fun cannulaCopy(step: CannulaStep, sentTenths: Int?, resumed: Boolean): StepCopy
     }
 }
 
+/** The button that ends a wait that led to nothing. */
+const val GIVE_UP = "I looked at the pump, close this"
+
+const val BROKEN_TITLE = "Insulin is running"
+const val BROKEN_TEXT = "The pump gives insulin again, so what was begun here is over. The app does not know how it ended. Start again from the first step if you need to."
+
 // --- Leaving ------------------------------------------------------------------------------------------------------------
 
 data class LeaveWords(val title: String, val text: String, val confirm: String, val stay: String)
 
-/** What leaving says, including what the pump is left in. */
-fun leaveWords(w: Workflow, rule: LeaveRule, insulin: Insulin, filling: Boolean = false, detecting: Boolean = false): LeaveWords {
+/** What leaving says, including what the pump is left in. [unsure]: its word has not come, so nothing is said about it. */
+fun leaveWords(w: Workflow, rule: LeaveRule, insulin: Insulin, filling: Boolean = false, detecting: Boolean = false, unsure: Boolean = false): LeaveWords {
     val stopped = if (insulin == Insulin.STOPPED) " Insulin stays stopped until you start it." else ""
     return when {
+        unsure && !rule.sendExit -> LeaveWords(
+            "Leave without the pump's word?",
+            "The app does not know what the pump is doing. Look at the pump first.$stopped",
+            "Leave",
+            "Stay",
+        )
         filling -> LeaveWords(
             "Leave while it fills?",
             "The pump keeps filling the cannula. The app cannot stop it.$stopped",

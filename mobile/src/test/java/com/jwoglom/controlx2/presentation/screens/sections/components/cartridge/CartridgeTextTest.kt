@@ -30,6 +30,31 @@ class CartridgeTextTest {
         assertTrue(TSLIM_GUIDE_FIRST.contains("user guide"))
     }
 
+    /** User guide 6.3 and 6.4. Holding the pump's button is how a Mobi fills its tubing. */
+    @Test
+    fun theGuideFillsTheTubingWithStartAndStop() {
+        val fill = tslimGuide.first { it.title == "Fill the tubing" }.text
+        assertFalse(fill, fill.contains("button"))
+        assertTrue(fill.indexOf("Connect the tubing") < fill.indexOf("tap Start"))
+        assertTrue(fill, fill.contains("until you tap Stop") && fill.contains("3 drops"))
+        val change = tslimGuide.first { it.title == "Change the cartridge" }.text
+        assertTrue(change, change.contains("slide the new one on") && change.contains("unlock"))
+        assertFalse("the tubing goes on after the cartridge", change.contains("tubing"))
+    }
+
+    /** When the pump's word does not come, the page says so and nothing else. */
+    @Test
+    fun aWaitWithoutAnEndClaimsNothing() {
+        assertTrue(changeCopy(ChangeStep.WAITING, overdue = true).text.contains("Do not touch the cartridge"))
+        assertTrue(changeCopy(ChangeStep.DETECTING, 60, overdue = true).title.contains("not confirmed"))
+        val fill = all(cannulaCopy(CannulaStep.FILLING, 3, resumed = false, overdue = true))
+        assertTrue(fill, fill.contains("asked for 0.3 units") && fill.contains("not known"))
+        assertFalse(fill, fill.contains("were sent"))
+        assertFalse(all(cannulaCopy(CannulaStep.FILLING, 3, resumed = false, silent = true)).contains("were sent"))
+        val leave = leaveWords(Workflow.FILL_CANNULA, LeaveRule(true, false), Insulin.STOPPED, filling = true, unsure = true).text
+        assertTrue(leave, leave.contains("does not know") && !leave.contains("keeps filling"))
+    }
+
     @Test
     fun theGuideHasNoInternalNames() {
         val words = tslimGuide.joinToString(" ") { it.title + it.text }
