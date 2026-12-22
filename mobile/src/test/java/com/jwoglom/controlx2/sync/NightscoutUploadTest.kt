@@ -48,6 +48,7 @@ class NightscoutUploadTest {
 
     /** What was sent and taken: path and record number, in order. */
     private val taken = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+    private val glucose = Collections.synchronizedList(mutableListOf<Int>())
     private val asked = Collections.synchronizedList(mutableListOf<String>())
     @Volatile private var refused: Set<String> = emptySet()
     @Volatile private var knowsSecret = true
@@ -85,7 +86,10 @@ class NightscoutUploadTest {
                         else -> 200
                     }
                     if (status == 200 && length > 0) JSONArray(text).let { a ->
-                        for (i in 0 until a.length()) a.getJSONObject(i).let { taken += path to it.optString("pumpId", it.optString("identifier")) }
+                        for (i in 0 until a.length()) a.getJSONObject(i).let {
+                            taken += path to it.optString("pumpId", it.optString("identifier"))
+                            if (it.has("sgv")) glucose += it.getInt("sgv")
+                        }
                     }
                     val body = """{"status":200,"message":{"canRead":$knowsSecret,"message":"${if (knowsSecret) "OK" else "UNAUTHORIZED"}"}}"""
                     s.getOutputStream().write("HTTP/1.1 $status X\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
@@ -120,10 +124,10 @@ class NightscoutUploadTest {
     private fun pumpHas(vararg logs: com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog, pump: Int = thisPump) =
         runBlocking { logs.forEach { HistoryLogRepo(history.historyLogDao()).insert(it, pump) } }
 
-    private fun upload(pump: Int = thisPump): SyncResult = runBlocking {
+    private fun upload(pump: Int = thisPump, historyReadTo: Long = Long.MAX_VALUE): SyncResult = runBlocking {
         NightscoutSyncCoordinator(
             HistoryLogRepo(history.historyLogDao()), NightscoutClient(config().nightscoutUrl, config().apiSecret),
-            positions.nightscoutSyncStateDao(), positions.nightscoutProcessorStateDao(), config(), pump,
+            positions.nightscoutSyncStateDao(), positions.nightscoutProcessorStateDao(), config(), pump, historyReadTo,
         ).syncAll()
     }
 
@@ -249,6 +253,50 @@ class NightscoutUploadTest {
         pumpHas(bolus(42, 5))
         upload()
         assertEquals(listOf("42"), taken.map { it.second })
+    }
+
+    // --- While the history is still being read, newest first ----------------------------------------------------------------
+
+    @Test
+    fun `records that arrive late are not passed over`() {
+        pumpHas(bolus(11, 300))
+        upload(historyReadTo = 11)
+        // Back at the pump after hours. The newest records are here, the ones before them still on their way.
+        pumpHas(bolus(15, 20), bolus(16, 10))
+        upload(historyReadTo = 11)
+        assertEquals("what is here does not wait", listOf("11", "15", "16"), taken.map { it.second })
+        pumpHas(bolus(12, 200), bolus(13, 100), bolus(14, 50))
+        upload(historyReadTo = 16)
+        assertEquals("sent twice changes nothing on the site, not sent does", listOf("12", "13", "14", "15", "16"), taken.drop(3).map { it.second })
+        assertTrue(upload(historyReadTo = 16) is SyncResult.NoData)
+    }
+
+    @Test
+    fun `a gap the pump cannot fill holds nothing up`() {
+        pumpHas(bolus(11, 60), bolus(15, 20))
+        upload(historyReadTo = 15)
+        assertTrue(upload(historyReadTo = 15) is SyncResult.NoData)
+        assertEquals(listOf("11", "15"), taken.map { it.second })
+    }
+
+    @Test
+    fun `the first upload goes back as far as it should although the history is only half read`() {
+        pumpHas(bolus(20, 30), bolus(21, 10))
+        upload(historyReadTo = -1)
+        pumpHas(bolus(18, 60 * 24 * 9), bolus(19, 600))
+        upload(historyReadTo = 21)
+        assertEquals("19 is from the last day, 18 is not", setOf("19", "20", "21"), taken.map { it.second }.toSet())
+        assertTrue("and that was that", upload(historyReadTo = 21) is SyncResult.NoData)
+    }
+
+    // --- Low and high ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun `the lowest and the highest readings are not left out`() {
+        fun special(seq: Long, minutesAgo: Long, status: Int) = pumpSeconds(minutesAgo).let { DexcomG6CGMHistoryLog(it, seq, status, 1, -2, 6, -89, 0, it, 481, 0) }
+        pumpHas(reading(11, 30), special(12, 25, 2), special(13, 20, 1), special(14, 15, 6), special(15, 10, 0))
+        upload()
+        assertEquals("LOW, HIGH, and nothing where the pump had nothing to show", listOf(112, 39, 401), glucose.toList())
     }
 
     private companion object {

@@ -9,22 +9,34 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HistoryLogStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.lang.Long.max
-import java.lang.Long.min
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
 
 const val InitialHistoryLogCount = 5000
 const val FetchGroupTimeoutMs = 4000
 
+/** As many records as one request may ask for. */
+private const val ChunkSize = 32
+
+/** A record that did not come after this many requests is not asked for again before the next connection. */
+private const val Tries = 2
+
+/**
+ * Reads the pump's history into the database: the last [InitialHistoryLogCount] records, newest first.
+ *
+ * Before every request it looks for what is missing at that moment. So a gap that a lost connection has left in the
+ * middle is filled as well, nothing is asked for twice, and what the pump adds while a long history is being read comes
+ * first.
+ *
+ * @param onHistoryRead told when nothing up to this number is missing any more that the pump would give
+ */
 class HistoryLogFetcher(
     private val historyLogRepo: HistoryLogRepo,
     val pumpSid: Int,
@@ -34,13 +46,20 @@ class HistoryLogFetcher(
     private val broadcastCallback: ((HistoryLogItem) -> Unit)? = null,
     private val requestDelayMs: Long = 1000,
     private val pollIntervalMs: Long = 500,
-    private val fetchGroupTimeoutMs: Long = FetchGroupTimeoutMs.toLong()
+    private val fetchGroupTimeoutMs: Long = FetchGroupTimeoutMs.toLong(),
+    private val onHistoryRead: (Long) -> Unit = {},
 ) : PumpHistoryLogFetcher {
     private var recentSeqIds = LruCache<Long, Long>(256)
-    private var latestSeqId: Long = 0
 
-    private val triggerRangeMutex = Mutex()
-    private val statusResponseLock = Mutex()
+    /** The numbers of the records to have here, as the pump last said. */
+    @Volatile
+    private var wanted: LongRange? = null
+
+    private val isReading = AtomicBoolean(false)
+
+    /** How often a record was asked for in vain. */
+    private val unanswered = HashMap<Long, Int>()
+
     private val streamResponseLock = Mutex()
     @Volatile
     private var cancelled = false
@@ -50,14 +69,16 @@ class HistoryLogFetcher(
         pumpSid: Int,
         pumpSession: PumpSession,
         autoFetchEnabled: () -> Boolean = { true },
-        broadcastCallback: ((HistoryLogItem) -> Unit)? = null
+        broadcastCallback: ((HistoryLogItem) -> Unit)? = null,
+        onHistoryRead: (Long) -> Unit = {},
     ) : this(
         historyLogRepo = historyLogRepo,
         pumpSid = pumpSid,
         commandSender = { start, count -> pumpSession.sendCommand(HistoryLogRequest(start, count)) },
         autoFetchEnabled = autoFetchEnabled,
         canRequest = { pumpSession.isActive },
-        broadcastCallback = broadcastCallback
+        broadcastCallback = broadcastCallback,
+        onHistoryRead = onHistoryRead,
     )
 
     override fun cancel() {
@@ -68,151 +89,75 @@ class HistoryLogFetcher(
         return !cancelled && autoFetchEnabled() && canRequest()
     }
 
-    private suspend fun request(start: Long, count: Int) {
-        if (!shouldContinue()) {
-            Timber.i("HistoryLogFetcher.request skipped start=$start count=$count")
-            return
-        }
-        commandSender(start, count)
-    }
-
-    private suspend fun triggerRange(startLog: Long, endLog: Long) {
-        triggerRangeMutex.withLock {
-            Timber.i("HistoryLogFetcher.triggerRange<lock>")
-            triggerRangeInternal(startLog, endLog)
-            Timber.i("HistoryLogFetcher.triggerRange<unlock>")
-        }
-    }
-
-    private suspend fun triggerRangeInternal(
-        startLog: Long,
-        endLog: Long
-    )  {
-        if (!shouldContinue()) {
-            Timber.i("HistoryLogFetcher.triggerRange skipped $startLog - $endLog")
-            return
-        }
-        Timber.i("HistoryLogFetcher.triggerRange($startLog, $endLog)")
-        val chunkSize = 32
-        var num = 1
-        var totalNums = 1
-        for (i in startLog..endLog step chunkSize.toLong()) {
-            totalNums++
-        }
-
-        var i = endLog
-        while (i >= startLog) {
-            if (!shouldContinue()) {
-                Timber.i("HistoryLogFetcher.triggerRange stopping early at $i")
-                return
-            }
-            val count = min(chunkSize.toLong(), i - startLog + 1).toInt()
-            val startI = i - count + 1
-            Timber.i("HistoryLogFetcher.triggerRangeStart $startI - $i ($count)")
-
-            // HistoryLogRequest returns items backward from the start ID,
-            // so we request from the END of the range to get all items in [startI, i]
-            request(i, count)
-
-            delay(requestDelayMs)
-
-            var waitTimeMs = 0L
-            while (true) {
-                if (!shouldContinue()) {
-                    Timber.i("HistoryLogFetcher.triggerRange poll stopping early at $startI - $i")
-                    return
-                }
-                delay(pollIntervalMs)
-                waitTimeMs += pollIntervalMs
-                val dbCount = historyLogRepo.getCount(pumpSid, startI, i).firstOrNull() ?: 0
-                Timber.d("HistoryLogFetcher dbCount=${dbCount} / count=$count")
-                if (dbCount >= count) {
-                    break
-                }
-                if (waitTimeMs >= fetchGroupTimeoutMs) {
-                    Timber.i("HistoryLogFetcher subset $startI - $i timed out: latest=$latestSeqId waitTime=$waitTimeMs")
-                    break
-                }
-            }
-            Timber.i("HistoryLogFetcher.triggerRangeDone $startI - $i: latest=$latestSeqId")
-            num++
-            i = startI - 1
-        }
-    }
     override suspend fun onStatusResponse(message: HistoryLogStatusResponse, scope: CoroutineScope) {
         if (!shouldContinue()) return
-        statusResponseLock.withLock {
-            Timber.i("HistoryLogFetcher.onStatusResponse<lock>")
-            onStatusResponseInternal(message, scope)
-            Timber.i("HistoryLogFetcher.onStatusResponse<unlock>")
+        val last = message.lastSequenceNum
+        // The pump deletes its oldest records after a long time, and the others keep their numbers.
+        val first = maxOf(last - InitialHistoryLogCount, message.firstSequenceNum, 0L)
+        wanted = minOf(first, last)..last
+        startReading(scope)
+    }
+
+    private fun startReading(scope: CoroutineScope) {
+        if (!isReading.compareAndSet(false, true)) return // the one that is at it sees the new range
+        scope.launch {
+            var seen: LongRange? = null
+            try {
+                while (shouldContinue()) {
+                    val range = wanted ?: break
+                    val chunk = newestMissing(range)
+                    if (chunk != null) {
+                        read(chunk)
+                        continue
+                    }
+                    Timber.i("HistoryLogFetcher: the history is here up to ${range.last}, without ${unanswered.count { it.value >= Tries }} records")
+                    onHistoryRead(range.last)
+                    seen = range
+                    break
+                }
+            } finally {
+                isReading.set(false)
+            }
+            // The pump may have said more in the moment before the flag was down.
+            if (seen != null && seen != wanted && shouldContinue()) startReading(scope)
         }
     }
 
-    private suspend fun onStatusResponseInternal(message: HistoryLogStatusResponse, scope: CoroutineScope) {
-        Timber.i("HistoryLogFetcher.onStatusResponse")
-        val dbLatest = historyLogRepo.getLatest(pumpSid).firstOrNull()
-        val dbLatestId = dbLatest?.seqId
-        val dbCount = historyLogRepo.getCount(pumpSid).firstOrNull() ?: 0
-        
-        val catchupThreshold = message.lastSequenceNum - InitialHistoryLogCount
-        var startId = when {
-            dbLatestId != null && dbLatestId >= catchupThreshold && dbLatestId <= message.lastSequenceNum -> {
-                // Use the catchup threshold if we have far fewer rows than expected,
-                // e.g. when a previous fetch was interrupted mid-way. The DB has the
-                // latest seq but is missing many older entries within the window.
-                val expectedCount = dbLatestId - catchupThreshold
-                if (expectedCount > 0 && dbCount < expectedCount / 2) {
-                    catchupThreshold
-                } else {
-                    dbLatestId
-                }
-            }
-            else -> catchupThreshold
+    /** The newest records that are missing, as many as one request takes. */
+    private fun newestMissing(range: LongRange): LongRange? {
+        val present = historyLogRepo.getAllIds(pumpSid, range.first, range.last)
+        for (gap in getMissingIds(present, range.first, range.last).asReversed()) {
+            var to = gap.last
+            while (to >= gap.first && isGivenUp(to)) to--
+            if (to < gap.first) continue
+            var from = to
+            while (from > gap.first && to - from + 1 < ChunkSize && !isGivenUp(from - 1)) from--
+            return from..to
         }
+        return null
+    }
 
-        // don't try and fetch earlier than the first available seq number on the pump
-        // (this is not always 0; after a pump has been used for a long period old
-        // data is retentioned away and deleted while keeping id numbers consistent)
-        startId = max(startId, message.firstSequenceNum)
-        // ...or the latest sequence num
-        startId = min(startId, message.lastSequenceNum)
+    private fun isGivenUp(seqId: Long) = (unanswered[seqId] ?: 0) >= Tries
 
-        // should not be possible
-        if (startId < 0) {
-            startId = 0
+    private suspend fun read(chunk: LongRange) {
+        val count = (chunk.last - chunk.first + 1).toInt()
+        Timber.i("HistoryLogFetcher: asking for ${chunk.first} to ${chunk.last}")
+        // HistoryLogRequest returns items backward from the start ID, so it is asked for from its end.
+        commandSender(chunk.last, count)
+
+        delay(requestDelayMs)
+        var waited = 0L
+        while (true) {
+            if (!shouldContinue()) return
+            delay(pollIntervalMs)
+            waited += pollIntervalMs
+            val here = historyLogRepo.getCount(pumpSid, chunk.first, chunk.last).firstOrNull() ?: 0
+            if (here >= count) return
+            if (waited >= fetchGroupTimeoutMs) break
         }
-
-        val diffCount = message.lastSequenceNum - startId
-
-        Timber.i("HistoryLogFetcher.onStatusResponse: db: $dbLatestId pump: ${message.lastSequenceNum} (diff: $diffCount)")
-
-        val allIds = historyLogRepo.getAllIds(pumpSid, startId, message.lastSequenceNum)
-        val missingIds = getMissingIds(allIds, startId, message.lastSequenceNum)
-        var missingIdsTotal: Long = 0
-        missingIds.forEach {
-            missingIdsTotal += (it.last - it.first + 1)
-        }
-
-        
-        Timber.i("HistoryLogFetcher.onStatusResponse: missingIds=${missingIdsTotal} $missingIds")
-
-        scope.launch {
-            if (!shouldContinue()) {
-                Timber.i("HistoryLogFetcher.onStatusResponse: cancelled before launch")
-                return@launch
-            }
-            Timber.i("HistoryLogFetcher.onStatusResponse: launching ranges: $missingIds (dbCount=$dbCount)")
-            missingIds.reversed().forEach {
-                if (!shouldContinue()) {
-                    Timber.i("HistoryLogFetcher.onStatusResponse: cancelled during launch")
-                    return@launch
-                }
-                triggerRange(it.first, it.last)
-            }
-            Timber.i("HistoryLogFetcher.onStatusResponse: completed, fetched $missingIdsTotal")
-            val finalDbCount = historyLogRepo.getCount(pumpSid).firstOrNull() ?: 0
-            Timber.i("HistoryLogFetcher.onStatusResponse: completed, ${finalDbCount - dbCount} actual: $dbCount -> $finalDbCount")
-        }
+        val missing = getMissingIds(historyLogRepo.getAllIds(pumpSid, chunk.first, chunk.last), chunk.first, chunk.last)
+        Timber.i("HistoryLogFetcher: no answer for $missing")
+        for (gap in missing) for (id in gap) unanswered[id] = (unanswered[id] ?: 0) + 1
     }
 
     override suspend fun onStreamResponse(log: HistoryLog) {
@@ -232,7 +177,6 @@ class HistoryLogFetcher(
                 addedTime = LocalDateTime.now()
             )
             historyLogRepo.insert(item)
-            latestSeqId = max(latestSeqId, log.sequenceNum)
             recentSeqIds.put(log.sequenceNum, log.sequenceNum)
             broadcastCallback?.invoke(item)
         }

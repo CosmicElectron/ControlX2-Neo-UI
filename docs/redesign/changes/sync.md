@@ -39,3 +39,16 @@ message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgRe
 - One single new record is sent at once instead of waiting for the next. Nothing recent on the first upload means nothing is
   sent, not everything.
 - More than 1000 records go in several requests, so that a long backlog is not refused as too large.
+- Readings below and above the sensor's scale are sent as 39 and 401, which a site shows as LOW and HIGH. The pump writes down 0
+  for them, and that was left out: a severe low was a gap.
+- Records that are still on their way from the pump are not passed over. The history is read newest first, and an upload in the
+  middle of that moved past the older ones for good. Now everything that is here is sent, and the next run begins again before the
+  first gap that is still being filled.
+
+## Reading the pump's history
+
+- A gap in the middle is filled. When a connection was lost while the history was being read, and more than half of the last 5000
+  records were there, only newer ones were asked for from then on. The gap stayed, in the chart, the estimates and the uploads.
+- What is missing is looked up before every request, so nothing is read twice, and new records come before old ones also while a
+  long history is being read.
+- A record the pump does not give is asked for twice per connection. After that it holds nothing up.

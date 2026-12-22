@@ -25,7 +25,9 @@ class NightscoutSyncCoordinator(
     private val syncStateDao: NightscoutSyncStateDao,
     private val processorStateDao: NightscoutProcessorStateDao,
     private val config: NightscoutSyncConfig,
-    private val pumpSid: Int
+    private val pumpSid: Int,
+    /** Up to which number the history has been read to the end, see [com.jwoglom.controlx2.db.historylog.HistoryReadTo]. */
+    private val historyReadTo: Long = Long.MAX_VALUE,
 ) {
     // Map processor types to instances
     private val processorMap: Map<ProcessorType, BaseProcessor> = mapOf(
@@ -127,7 +129,20 @@ class NightscoutSyncCoordinator(
 
         var totalUploaded = 0
         var failure: Exception? = null
-        val latestSeqId = allLogs.maxOf { it.seqId }
+
+        // The history is read newest first, so older records may still be on their way. What is here is sent, but the
+        // positions wait before the first gap that is still being filled. What comes after it is sent again next time,
+        // which changes nothing on the site.
+        val openGap = historyLogRepo.getHolesSince(pumpSid, startSeqId - 1).firstOrNull { it.beforeSeqId - 1 > historyReadTo }
+        val latestSeqId = minOf(allLogs.maxOf { it.seqId }, openGap?.afterSeqId ?: Long.MAX_VALUE)
+        if (openGap != null) Timber.i("Records after ${openGap.afterSeqId} are still to come, the positions wait there")
+
+        // At the first upload the history may not reach back to the start of the look-back yet. Then no position is kept,
+        // and the next run looks for the start again.
+        val isStartMissing = syncState.lastProcessedSeqId == 0L && historyReadTo < endSeqId && historyLogRepo.getOldest(pumpSid).first()?.seqId == startSeqId
+        suspend fun moveTo(type: ProcessorType, seqId: Long, succeeded: Boolean = true) {
+            if (!isStartMissing) savePosition(type, seqId, succeeded)
+        }
 
         // SEQUENTIAL processing (not parallel!) with per-processor cursors
         for (processorType in processorOrder) {
@@ -136,7 +151,7 @@ class NightscoutSyncCoordinator(
             if (processor !in cursors) {
                 // It moves along, so that switching it on later does not send everything since it was switched off.
                 Timber.d("Processor ${processorType.name} is disabled, skipping")
-                savePosition(processorType, maxOf(latestSeqId, syncState.lastProcessedSeqId))
+                moveTo(processorType, maxOf(latestSeqId, syncState.lastProcessedSeqId))
                 continue
             }
 
@@ -150,7 +165,7 @@ class NightscoutSyncCoordinator(
             if (relevantLogs.isEmpty()) {
                 Timber.d("No logs for processor ${processorType.name}")
                 // Still advance cursor to latest so it doesn't re-scan
-                savePosition(processorType, maxOf(latestSeqId, processorLastSeqId))
+                moveTo(processorType, maxOf(latestSeqId, processorLastSeqId))
                 continue
             }
 
@@ -159,7 +174,7 @@ class NightscoutSyncCoordinator(
                 totalUploaded += uploadedCount
 
                 // Success: advance this processor's cursor
-                savePosition(processorType, latestSeqId)
+                moveTo(processorType, latestSeqId)
 
                 Timber.i("${processorType.name}: processed ${relevantLogs.size} logs, uploaded $uploadedCount items")
             } catch (e: CancellationException) {
@@ -168,13 +183,15 @@ class NightscoutSyncCoordinator(
                 Timber.e(e, "Error processing ${processorType.name}")
                 failure = failure ?: e
                 // Written down even if it had none, because the common position moves on below. It is tried again from here.
-                savePosition(processorType, processorLastSeqId, succeeded = false)
+                moveTo(processorType, processorLastSeqId, succeeded = false)
             }
         }
 
         // Update global sync state (used as fallback for new processors)
-        syncStateDao.updateLastProcessed(maxOf(latestSeqId, syncState.lastProcessedSeqId), LocalDateTime.now())
-        Timber.i("Updated sync state: lastProcessedSeqId=$latestSeqId")
+        if (!isStartMissing) {
+            syncStateDao.updateLastProcessed(maxOf(latestSeqId, syncState.lastProcessedSeqId), LocalDateTime.now())
+            Timber.i("Updated sync state: lastProcessedSeqId=$latestSeqId")
+        }
 
         // Clear retroactive range if it was set
         if (syncState.retroactiveStartTime != null) {

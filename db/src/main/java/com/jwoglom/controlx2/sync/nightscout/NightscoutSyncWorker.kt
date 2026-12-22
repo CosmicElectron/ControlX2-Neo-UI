@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
+import com.jwoglom.controlx2.db.historylog.HistoryReadTo
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncStateDatabase
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutAuthException
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutClient
@@ -209,7 +210,8 @@ class NightscoutSyncWorker(
                 syncStateDao,
                 processorStateDao,
                 configWithModel,
-                pumpSid
+                pumpSid,
+                historyReadTo = HistoryReadTo(context).get(pumpSid),
             )
 
             // Perform sync

@@ -19,6 +19,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
+import com.jwoglom.controlx2.db.historylog.HistoryReadTo
 import com.jwoglom.controlx2.messaging.WearHybridMessageBus
 import com.jwoglom.controlx2.util.StatePrefs
 import com.jwoglom.controlx2.pump.BleChangeReceiver
@@ -409,7 +410,8 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
             pumpSid = pumpSid,
             pumpSession = pumpSession,
             autoFetchEnabled = autoFetchEnabled,
-            broadcastCallback = null
+            broadcastCallback = null,
+            onHistoryRead = { HistoryReadTo(applicationContext).set(pumpSid, it) },
         )
     }
 

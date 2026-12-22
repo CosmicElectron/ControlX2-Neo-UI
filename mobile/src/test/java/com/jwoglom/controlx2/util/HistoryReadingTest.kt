@@ -23,19 +23,18 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDateTime
 import java.util.Collections
 
 /**
- * Integration tests for HistoryLogFetcher.
- *
- * These test the entire flow: status response triggers fetch requests,
- * simulated pump responses insert into the in-memory Room DB, and the
- * fetcher polls until the DB has the expected data.
+ * How HistoryLogFetcher reads the pump's history, the whole way: the pump's status leads to requests, a made-up pump
+ * answers into a database in memory, and the fetcher goes on until everything is there.
  */
 @RunWith(AndroidJUnit4::class)
-class HistoryLogFetcherIntegrationTest {
+@Config(sdk = [35])
+class HistoryReadingTest {
 
     private lateinit var db: HistoryLogDatabase
     private lateinit var repo: HistoryLogRepo
@@ -45,6 +44,7 @@ class HistoryLogFetcherIntegrationTest {
         Collections.synchronizedList(mutableListOf())
     private val broadcastedItems: MutableList<HistoryLogItem> =
         Collections.synchronizedList(mutableListOf())
+    private val readTo: MutableList<Long> = Collections.synchronizedList(mutableListOf())
 
     companion object {
         private const val TEST_PUMP_SID = 123
@@ -129,7 +129,8 @@ class HistoryLogFetcherIntegrationTest {
             broadcastCallback = { item -> broadcastedItems.add(item) },
             requestDelayMs = FAST_REQUEST_DELAY_MS,
             pollIntervalMs = FAST_POLL_INTERVAL_MS,
-            fetchGroupTimeoutMs = fetchGroupTimeoutMs
+            fetchGroupTimeoutMs = fetchGroupTimeoutMs,
+            onHistoryRead = { readTo += it },
         )
         return fetcher
     }
@@ -684,6 +685,70 @@ class HistoryLogFetcherIntegrationTest {
         for (id in droppedIds) {
             assertFalse("Dropped seqId $id should NOT be in DB", id in allIds)
         }
+    }
+
+    /** With more than half of the records here, only what was newer than the newest one was asked for. The gap stayed for good. */
+    @Test
+    fun aGapInTheMiddleIsFilled() = runBlocking {
+        insertExistingLogs(1L..400L)
+        insertExistingLogs(451L..500L)
+        val fetcher = createAutoRespondingFetcher()
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        fetcher.onStatusResponse(makeStatusResponse(numEntries = 500, firstSeqNum = 1, lastSeqNum = 500), scope)
+        waitForFetchCompletion(scope)
+
+        assertEquals(500L, repo.getCount(TEST_PUMP_SID).firstOrNull())
+        assertEquals("only what was missing, newest first", listOf(450L to 32, 418L to 18), sentCommands.toList())
+        assertEquals(listOf(500L), readTo.toList())
+    }
+
+    @Test
+    fun whatThePumpDoesNotGiveIsAskedForTwiceAndThenLeft() = runBlocking {
+        val fetcher = createAutoRespondingFetcher(
+            fetchGroupTimeoutMs = 100,
+            responseProvider = { start, count -> ((start - count + 1)..start).filter { it != 7L }.map { makeHistoryLog(it) } },
+        )
+        val status = makeStatusResponse(numEntries = 20, firstSeqNum = 1, lastSeqNum = 20)
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        fetcher.onStatusResponse(status, scope)
+        waitForFetchCompletion(scope)
+        assertEquals("the rest is not asked for again", listOf(20L to 20, 7L to 1), sentCommands.toList())
+        assertEquals("the history is as complete as it gets", listOf(20L), readTo.toList())
+
+        fetcher.onStatusResponse(status, scope)
+        waitForFetchCompletion(scope)
+        assertEquals("nor with the next status", 2, sentCommands.size)
+    }
+
+    @Test
+    fun whatIsNewComesFirstAndNothingTwice() = runBlocking {
+        lateinit var fetcher: HistoryLogFetcher
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        fetcher = createAutoRespondingFetcher(responseProvider = { start, count ->
+            // While the first chunk is on its way the pump says that there is more. This happens every minute on the home page.
+            if (start == 200L) runBlocking { fetcher.onStatusResponse(makeStatusResponse(numEntries = 203, firstSeqNum = 1, lastSeqNum = 203), scope) }
+            ((start - count + 1)..start).map { makeHistoryLog(it) }
+        })
+        fetcher.onStatusResponse(makeStatusResponse(numEntries = 200, firstSeqNum = 1, lastSeqNum = 200), scope)
+        waitForFetchCompletion(scope)
+        assertEquals(listOf(200L to 32, 203L to 3, 168L to 32), sentCommands.take(3))
+        assertEquals(203L, repo.getCount(TEST_PUMP_SID).firstOrNull())
+        assertEquals("each record once", 203, sentCommands.sumOf { it.second })
+        assertEquals(listOf(203L), readTo.toList())
+    }
+
+    @Test
+    fun aLostConnectionIsNotTheEndOfTheHistory() = runBlocking {
+        lateinit var fetcher: HistoryLogFetcher
+        fetcher = createAutoRespondingFetcher(responseProvider = { start, count ->
+            if (start < 100) fetcher.cancel()
+            ((start - count + 1)..start).map { makeHistoryLog(it) }
+        })
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        fetcher.onStatusResponse(makeStatusResponse(numEntries = 200, firstSeqNum = 1, lastSeqNum = 200), scope)
+        waitForFetchCompletion(scope)
+        assertTrue(repo.getCount(TEST_PUMP_SID).firstOrNull()!! < 200)
+        assertTrue("nobody is told that it is complete", readTo.isEmpty())
     }
 
     @Test
