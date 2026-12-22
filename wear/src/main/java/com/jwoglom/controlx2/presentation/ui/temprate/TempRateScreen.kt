@@ -1,7 +1,10 @@
 package com.jwoglom.controlx2.presentation.ui.temprate
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -274,8 +277,8 @@ internal fun TempWheelsFrame(
                 .fillMaxWidth().padding(horizontal = 26.dp).height(size * 0.34f),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Wheel(percent, 0, focused, onFocus, "Percent", Modifier.weight(1f)) { WheelText("${PercentOptions[it]}", "%", focused == 0 && it == percent.selectedOption) }
-            Wheel(minutes, 1, focused, onFocus, "Hours and minutes", Modifier.weight(1f)) { WheelText(minutesLabel(MinutesOptions[it]), "h", focused == 1 && it == minutes.selectedOption) }
+            Wheel(percent, 0, focused, onFocus, "Percent", Modifier.weight(1f)) { WheelText("${PercentOptions[it]}", "%", it == percent.selectedOption, focused == 0) }
+            Wheel(minutes, 1, focused, onFocus, "Hours and minutes", Modifier.weight(1f)) { WheelText(minutesLabel(MinutesOptions[it]), "h", it == minutes.selectedOption, focused == 1) }
         }
         Text(
             "Temp rate", style = WxType.Label, color = c.text, textAlign = TextAlign.Center, maxLines = 1,
@@ -304,12 +307,18 @@ private fun Wheel(
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(focused) { if (focused == index) runCatching { focus.requestFocus() } }
-    Box(modifier.fillMaxHeight().clickable(enabled = focused != index) { onFocus(index) }) {
+    Box(modifier.fillMaxHeight()) {
         Picker(
             state = state,
             contentDescription = description,
-            modifier = Modifier.fillMaxSize().focusRequester(focus).focusable(),
-            readOnly = focused != index,
+            modifier = Modifier.fillMaxSize().focusRequester(focus).focusable().pointerInput(index) {
+                // A touch also gives the crown to this wheel. It is only looked at here, the wheel still gets it.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    onFocus(index)
+                }
+            },
+            // Not "readOnly" for the other wheel: that paints over the band behind it.
             onSelected = { onFocus(index) },
             gradientColor = Color.Black,
             // Short, so that it fades only what lies outside the band of the chosen line.
@@ -319,7 +328,7 @@ private fun Wheel(
 }
 
 @Composable
-private fun WheelText(value: String, unit: String, chosen: Boolean) {
+private fun WheelText(value: String, unit: String, isChosen: Boolean, hasCrown: Boolean) {
     val c = Wx.colors
     Text(
         buildAnnotatedString {
@@ -327,7 +336,10 @@ private fun WheelText(value: String, unit: String, chosen: Boolean) {
             withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.textMuted)) { append(" $unit") }
         },
         style = com.jwoglom.controlx2.presentation.design.WxNumbers.Wheel.copy(fontSize = if (isSmallScreen()) 24.sp else 28.sp, lineHeight = 32.sp),
-        color = if (chosen) c.text else c.textSecondary,
+        color = when {
+            isChosen -> if (hasCrown) c.text else c.textSecondary
+            else -> c.textMuted.copy(alpha = if (hasCrown) 0.75f else 0.4f)
+        },
         maxLines = 1,
         textAlign = TextAlign.Center,
     )
