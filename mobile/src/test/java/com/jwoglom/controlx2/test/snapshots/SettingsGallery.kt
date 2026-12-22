@@ -25,6 +25,8 @@ import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.UpdateDialog
+import com.jwoglom.controlx2.util.UpdateAnswer
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import java.time.Instant
@@ -119,8 +121,22 @@ class SettingsGallery : GalleryTest() {
     @Test fun dialogBeep() = tab("dialog-beep", act = { tap("Make the pump beep") })
     @Test fun dialogPairAgain() = tab("dialog-pair-again", act = { scrollTo("Pair again"); tap("Pair again") })
     @Test fun dialogLinkOff() = tab("dialog-link-off", act = { tap("Talk to the pump") })
-    @Test fun dialogUpdates() = tab("dialog-updates", act = { scrollTo("Check for an update now"); tap("Check for an update now") })
-    @Test fun dialogLogs() = tab("dialog-logs", change = { seedLogs() }, act = { scrollTo("Share the debug logs"); tap("Share the debug logs"); waitUntil { onAllNodesWithText("Send email").fetchSemanticsNodes().isNotEmpty() } })
+
+    /** Drawn as it is, because a tap on the row would really ask GitHub. */
+    private fun updates(name: String, answer: UpdateAnswer?) = shoot("settings-dialog-updates-$name") {
+        clean()
+        setUpPreviewState(dataStore)
+        return@shoot {
+            LandingForPreview(section = LandingSection.SETTINGS)
+            UpdateDialog(answer, open = {}, onClose = {})
+        }
+    }
+    @Test fun dialogUpdatesAsking() = updates("asking", null)
+    @Test fun dialogUpdatesNewer() = updates("newer", UpdateAnswer.Newer("ControlX2 r2", "https://example.com"))
+    @Test fun dialogUpdatesNone() = updates("none", UpdateAnswer.UpToDate)
+    @Test fun dialogUpdatesNoAnswer() = updates("no-answer", UpdateAnswer.NoAnswer)
+
+    @Test fun dialogLogs() = tab("dialog-logs", change = { seedLogs() }, act = { scrollTo("Share the debug logs"); tap("Share the debug logs"); waitUntil { onAllNodesWithText("Share").fetchSemanticsNodes().isNotEmpty() } })
     @Test fun dialogLicence() = tab("dialog-licence", act = { scrollTo("Typeface licence"); tap("Typeface licence") })
 
     // Nightscout

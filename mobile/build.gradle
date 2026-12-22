@@ -22,7 +22,7 @@ android {
         applicationId "com.jwoglom.controlx2"
         minSdk 26
         targetSdk 35
-        versionCode 1
+        versionCode project.fork_release
         versionName "${project.controlx2_version}"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

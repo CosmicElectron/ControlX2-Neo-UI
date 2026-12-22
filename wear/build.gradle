@@ -23,7 +23,7 @@ android {
         applicationId "com.jwoglom.controlx2"
         minSdk 30
         targetSdk 33
-        versionCode 1
+        versionCode project.fork_release
         versionName "${project.controlx2_version}"
 
     }

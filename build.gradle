@@ -1,7 +1,10 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 buildscript {
     ext {
-        controlx2_version = "1.0.0-20260504"
+        // The original's version, and how often this fork has been released since. Counted up with every release:
+        // Android and the app's own update check tell versions apart by it.
+        fork_release = 1
+        controlx2_version = "1.0.0-20260504-r${fork_release}"
         pumpx2_version = "1.9.0"
         use_local_pumpx2 = System.properties.getOrDefault('use_local_pumpx2', 'false') == 'true'
         if (!use_local_pumpx2) {

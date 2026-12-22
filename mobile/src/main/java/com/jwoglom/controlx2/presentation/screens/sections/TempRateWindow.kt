@@ -26,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -201,8 +200,7 @@ fun TempRateWindow(
 
     BackHandler(onBack = closeWindow)
 
-    // Takes every tap that hits nothing, so none falls through to the page underneath.
-    Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
+    Box(Modifier.fillMaxSize()) {
         CxPage(
             title = "Temp rate",
             onBack = closeWindow,
@@ -399,8 +397,4 @@ fun DefaultTempRateWindow_Filled() = CxPreview {
         prefill = TempRateInputPrefill(percentRawValue = "150", hoursRawValue = "1", minutesRawValue = "30"),
         closeWindow = {},
     )
-}
-
-private fun rawToInt(s: String?): Int? {
-    return if (s == "") 0 else s?.toIntOrNull()
 }

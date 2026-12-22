@@ -7,117 +7,80 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonObjectRequest
-import com.google.common.base.Strings
 import com.jwoglom.controlx2.R
 import org.json.JSONObject
 import timber.log.Timber
-import java.util.*
 
+/** Where this fork publishes its releases. */
+const val ReleasesUrl = "https://github.com/CosmicElectron/controlX2/releases"
+private const val LatestReleaseUrl = "https://api.github.com/repos/CosmicElectron/controlX2/releases/latest"
 
-const val AppVersionCheckUrl = "https://versioncheck.controlx2.org/check/"
-const val AppOpenUrl = "https://github.com/jwoglom/controlx2/releases"
+/** What GitHub said about newer versions of this fork. */
+sealed interface UpdateAnswer {
+    data class Newer(val name: String, val page: String) : UpdateAnswer
+    data object UpToDate : UpdateAnswer
+    data object NoAnswer : UpdateAnswer
+}
 
-/**
- * On [CommService] launch, a scheduled task is set for the first background update which:
- *  1. Sends a network request to https://versioncheck.controlx2.org/check/ containing:
- *    - PumpX2 software version
- *    - Current timezone of the phone
- *    - Current region name in the locale
- *    - A device-generated UUID stored in SharedPreferences
- *  2. Parse the response, identifying whether there is an updated version available.
- *  3. If an updated version is available, sends a system notification which, when clicked,
- *     opens the GitHub releases page to download the update.
- *
- * Following this check, another check is not performed until the background update following
- * the next time the background service is started (when onCreate is next triggered).
- */
-fun AppVersionCheck(context: Context) {
-    val version = AppVersionInfo(context)
-    val data = buildAppVersionCheckData(context, version)
+/** The releases are counted, and the count ends their name: "v1.0.0-20260504-r3" is the third. */
+internal fun releaseNumber(version: String): Int? = Regex("""-r(\d{1,6})$""").find(version.trim())?.groupValues?.get(1)?.toInt()
 
-    Timber.i("AppVersionCheck init: using server $AppVersionCheckUrl")
-    Timber.i("AppVersionCheck data: $data")
-    val req = JsonObjectRequest(
-        Request.Method.POST,
-        "${AppVersionCheckUrl}${version.version}",
-        data,
-        { response ->
-            Timber.i("AppVersionCheck response: $response")
-            val upToDate: Boolean? = response.getBoolean("upToDate")
-            if (upToDate == false) {
-                val newVersion = Strings.nullToEmpty(response.getString("newVersion"))
-                val description = Strings.nullToEmpty(response.getString("description"))
+internal fun readRelease(release: JSONObject, installed: String): UpdateAnswer {
+    val tag = release.optString("tag_name")
+    val offered = releaseNumber(tag) ?: return UpdateAnswer.UpToDate
+    val mine = releaseNumber(installed) ?: 0
+    if (offered <= mine) return UpdateAnswer.UpToDate
+    // Only a page of this fork is ever opened, whatever the answer says.
+    val page = release.optString("html_url").takeIf { it.startsWith("$ReleasesUrl/") } ?: ReleasesUrl
+    return UpdateAnswer.Newer(release.optString("name").ifBlank { tag }, page)
+}
 
-                notifyForUpdate(context, description, newVersion)
-            }
-        },
+/** Asks GitHub for the newest release of this fork. The request says nothing about the phone, its owner or the pump. */
+fun checkForUpdate(context: Context, onAnswer: (UpdateAnswer) -> Unit) {
+    val request = object : JsonObjectRequest(
+        Request.Method.GET, LatestReleaseUrl, null,
+        { onAnswer(readRelease(it, AppVersionInfo(context).version)) },
         { error ->
-            Timber.e(error, "AppVersionCheck error: $error")
-        }
+            // 404: nothing has been released yet
+            val nothingThere = error.networkResponse?.statusCode == 404
+            Timber.i("update check: %s", error.networkResponse?.statusCode ?: error)
+            onAnswer(if (nothingThere) UpdateAnswer.UpToDate else UpdateAnswer.NoAnswer)
+        },
+    ) {
+        // Without this Android would add the model of the phone and its software.
+        override fun getHeaders() = mapOf("User-Agent" to "ControlX2", "Accept" to "application/vnd.github+json")
+    }
+    VolleyQueue.getInstance(context).add(request)
+}
+
+/** Runs shortly after the service has started, if the user allows it, and speaks up only when there is something new. */
+fun AppVersionCheck(context: Context) = checkForUpdate(context) { answer ->
+    Timber.i("update check: %s", answer)
+    if (answer is UpdateAnswer.Newer) notifyForUpdate(context, answer)
+}
+
+private fun notifyForUpdate(context: Context, update: UpdateAnswer.Newer) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val channel = NotificationChannel("ControlX2 App Updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+        description = "Tells you when there is a newer version of this app"
+        setShowBadge(false)
+    }
+    manager.createNotificationChannel(channel)
+    val open = PendingIntent.getActivity(
+        context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(update.page)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-
-    VolleyQueue.getInstance(context).add(req)
-}
-
-fun buildAppVersionCheckData(context: Context, version: AppVersionInfo): JSONObject {
-    val o = JSONObject()
-    o.put("version", version.toJsonObject())
-
-    val u = JSONObject()
-    u.put("timezone", TimeZone.getDefault().id)
-    u.put("countryCode", Locale.getDefault().country)
-    u.put("deviceUuid", getDeviceUuid(context))
-
-    o.put("user", u)
-
-    return o
-}
-
-/**
- * deviceUuid is a random UUID used to help approximate the total users of ControlX2
- * when checking for version updates, given that the same device may check-in multiple times.
- */
-fun getDeviceUuid(context: Context): String {
-    val prefs = context.getSharedPreferences("WearX2", Context.MODE_PRIVATE)
-    var uuid = prefs.getString("appInstanceUuid", "") ?: ""
-    if (Strings.isNullOrEmpty(uuid)) {
-        uuid = UUID.randomUUID().toString()
-        prefs.edit().putString("appInstanceUuid", uuid).apply()
-    }
-    return uuid
-}
-
-fun notifyForUpdate(context: Context, description: String, newVersion: String) {
-    val notificationChannelId = "ControlX2 App Updates"
-
-    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager;
-    val channel = NotificationChannel(
-        notificationChannelId,
-        "Notification channel for app update notifications",
-        NotificationManager.IMPORTANCE_HIGH
-    ).let {
-        it.description = "ControlX2 App Updates"
-        it.setShowBadge(false)
-        it.lockscreenVisibility = 1
-
-        it
-    }
-    notificationManager.createNotificationChannel(channel)
-
-    val notificationIntent = Intent(Intent.ACTION_VIEW, Uri.parse(AppOpenUrl))
-    val pendingIntent = PendingIntent.getActivity(context, 0, notificationIntent,
-        PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE)
-
-    val notif = NotificationCompat.Builder(context, notificationChannelId)
-        .setSmallIcon(R.drawable.pump)
-        .setContentTitle("ControlX2 Update Available: $newVersion")
-        .setTicker("ControlX2 Update Available: $newVersion")
-        .setContentText(description)
-        .setContentIntent(pendingIntent)
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .build()
-
-    notificationManager.notify(100, notif)
+    manager.notify(
+        100,
+        NotificationCompat.Builder(context, channel.id)
+            .setSmallIcon(R.drawable.pump_notif_1d)
+            .setColor(ContextCompat.getColor(context, R.color.accent))
+            .setContentTitle("A newer ControlX2 is out")
+            .setContentText("${update.name}. Tap to see what is new.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build(),
+    )
 }

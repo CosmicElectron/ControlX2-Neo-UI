@@ -17,7 +17,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -506,7 +505,6 @@ class MainActivity : ComponentActivity() {
 
             MessagePaths.TO_SERVER_SET_PAIRING_CODE -> {
                 val pairingCodeText = String(data)
-                Toast.makeText(applicationContext, "Set pairing code: $pairingCodeText", Toast.LENGTH_SHORT).show()
                 when (dataStore.pumpSetupStage.value) {
                     PumpSetupStage.WAITING_PUMP_FINDER_CLEANUP -> {
                         Prefs(applicationContext).setPumpFinderServiceEnabled(false)
@@ -929,7 +927,9 @@ class MainActivity : ComponentActivity() {
                 dataStore.fillTubingState.value = message
             }
             is ExitFillTubingModeStateStreamResponse -> {
-                dataStore.exitFillTubingState.value = message
+                // The library gives this name to three kinds of message. The long one is about the pump in general, and
+                // its first byte would read as "tubing filled".
+                if (message.cargo.size < 5) dataStore.exitFillTubingState.value = message
             }
             is FillCannulaStateStreamResponse -> {
                 dataStore.fillCannulaState.value = message

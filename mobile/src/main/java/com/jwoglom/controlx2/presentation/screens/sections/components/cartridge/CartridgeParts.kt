@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -312,9 +310,3 @@ fun MainButton(
     busy: Boolean = false,
     icon: ImageVector? = null,
 ) = CxButton(text, onClick, modifier.fillMaxWidth(), style, enabled, busy, icon)
-
-@Composable
-internal fun DoneMark(modifier: Modifier = Modifier) =
-    Icon(Icons.Rounded.CheckCircle, null, tint = Cx.colors.glucoseInRange, modifier = modifier.size(20.dp))
-
-internal val RefreshIcon = Icons.Rounded.Refresh
