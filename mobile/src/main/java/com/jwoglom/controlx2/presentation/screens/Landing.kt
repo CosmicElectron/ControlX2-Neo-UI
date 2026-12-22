@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,15 +39,12 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
-import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxNoticeHost
-import com.jwoglom.controlx2.presentation.navigation.BolusInputPrefill
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchRequest
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchTarget
 import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
 import com.jwoglom.controlx2.presentation.screens.sections.Actions
-import com.jwoglom.controlx2.presentation.screens.sections.BolusWindow
 import com.jwoglom.controlx2.presentation.screens.sections.CGMActions
 import com.jwoglom.controlx2.presentation.screens.sections.CartridgeActions
 import com.jwoglom.controlx2.presentation.screens.sections.ControlIQSettingsActions
@@ -63,24 +60,20 @@ import com.jwoglom.controlx2.presentation.screens.sections.Settings
 import com.jwoglom.controlx2.presentation.screens.sections.SoundSettingsActions
 import com.jwoglom.controlx2.presentation.screens.sections.TempRateWindow
 import com.jwoglom.controlx2.presentation.screens.sections.XdripSettings
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.screens.sections.components.ChartPreviewData
+import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.BolusMiniBar
+import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.BolusScreen
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.glucoseGlow
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
 import com.jwoglom.controlx2.presentation.screens.sections.dashboardCommands
-import com.jwoglom.controlx2.presentation.screens.sections.resetBolusDataStoreState
 import com.jwoglom.controlx2.presentation.screens.sections.resetTempRateDataStoreState
-import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
 import com.jwoglom.controlx2.presentation.theme.Cx
-import com.jwoglom.controlx2.shared.enums.BasalStatus
-import com.jwoglom.controlx2.shared.enums.UserMode
+import com.jwoglom.controlx2.shared.bolus.BolusInput
+import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.pumpx2.pump.messages.Message
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import timber.log.Timber
-import java.time.Instant
 
 /**
  * The app after setup: four tabs, their pages, and the two things that open on top of everything, a bolus and a temp
@@ -91,14 +84,13 @@ fun Landing(
     navController: NavHostController? = null,
     sendMessage: (String, ByteArray) -> Unit,
     sendPumpCommands: (SendType, List<Message>) -> Unit,
-    sendServiceBolusRequest: (Int, BolusParameters, BolusCalcUnits, BolusCalcDataSnapshotResponse, TimeSinceResetResponse) -> Unit,
-    sendServiceBolusCancel: () -> Unit,
     sectionState: LandingSection = LandingSection.DASHBOARD,
     _bottomScaffoldState: BottomScaffoldState = BottomScaffoldState.NONE,
     historyLogViewModel: HistoryLogViewModel? = null,
     sheetLaunchRequest: SheetLaunchRequest? = null,
     onSheetLaunchHandled: (Long) -> Unit = {},
     chartPreview: ChartPreviewData? = null,
+    bolus: BolusSession = PhoneBolus.session,
 ) {
     val ds = LocalDataStore.current
     val pumpConnected = ds.pumpConnected.observeAsState()
@@ -108,17 +100,17 @@ fun Landing(
     var selectedItem by remember(sectionState) { mutableStateOf(sectionState) }
     // Local state owns in-screen sheet toggles, while parent can still force a new initial sheet.
     var sheet by remember(_bottomScaffoldState) { mutableStateOf(_bottomScaffoldState) }
-    var bolusPrefill by remember { mutableStateOf<BolusInputPrefill?>(null) }
     var tempRatePrefill by remember { mutableStateOf<TempRateInputPrefill?>(null) }
 
     LaunchedEffect(sheet) {
         Timber.i("Landing: sheet=%s", sheet)
-        if (sheet != BottomScaffoldState.BOLUS_WINDOW) {
-            resetBolusDataStoreState(ds)
-        }
         if (sheet != BottomScaffoldState.TEMP_RATE_WINDOW) {
             resetTempRateDataStoreState(ds)
         }
+    }
+
+    LaunchedEffect(pumpConnected.value) {
+        if (pumpConnected.value == true && bolus === PhoneBolus.session) PhoneBolus.lookForRunning()
     }
 
     LaunchedEffect(sheetLaunchRequest?.requestId) {
@@ -127,18 +119,23 @@ fun Landing(
         when (val target = request.target) {
             is SheetLaunchTarget.Bolus -> {
                 selectedItem = LandingSection.DASHBOARD
-                bolusPrefill = target.prefill
+                bolus.open(target.prefill?.let { BolusInput(it.unitsRawValue ?: "", it.carbsRawValue ?: "", it.glucoseRawValue ?: "") })
                 tempRatePrefill = null
                 sheet = BottomScaffoldState.BOLUS_WINDOW
             }
             is SheetLaunchTarget.TempRate -> {
                 selectedItem = LandingSection.ACTIONS
                 tempRatePrefill = target.prefill
-                bolusPrefill = null
+                bolus.close()
                 sheet = BottomScaffoldState.TEMP_RATE_WINDOW
             }
         }
         onSheetLaunchHandled(request.requestId)
+    }
+
+    fun openBolus() {
+        bolus.open()
+        sheet = BottomScaffoldState.BOLUS_WINDOW
     }
 
     // Back goes up one level, and from another tab to the home page, before it leaves the app.
@@ -175,15 +172,16 @@ fun Landing(
                 }
             },
             bottomBar = {
-                LandingBottomBar(
-                    selected = selectedItem,
-                    alertCount = notificationBundle.value?.get()?.count() ?: 0,
-                    onSelect = { selectedItem = it },
-                    onBolus = {
-                        bolusPrefill = null
-                        sheet = BottomScaffoldState.BOLUS_WINDOW
-                    },
-                )
+                Column {
+                    // A bolus that goes on after its page was closed stays in sight, and in reach, on every tab.
+                    BolusMiniBar(bolus, visible = sheet != BottomScaffoldState.BOLUS_WINDOW, onOpen = { openBolus() })
+                    LandingBottomBar(
+                        selected = selectedItem,
+                        alertCount = notificationBundle.value?.get()?.count() ?: 0,
+                        onSelect = { selectedItem = it },
+                        onBolus = { openBolus() },
+                    )
+                }
             },
         ) { innerPadding ->
             Box(Modifier.fillMaxSize()) {
@@ -384,15 +382,16 @@ fun Landing(
         ) { shown ->
             when (shown) {
                 BottomScaffoldState.NONE -> {}
-                BottomScaffoldState.BOLUS_WINDOW -> BolusWindow(
-                    sendPumpCommands = sendPumpCommands,
-                    sendServiceBolusRequest = sendServiceBolusRequest,
-                    sendServiceBolusCancel = sendServiceBolusCancel,
-                    prefill = bolusPrefill,
-                    onPrefillConsumed = { bolusPrefill = null },
-                    closeWindow = {
-                        resetBolusDataStoreState(ds)
+                BottomScaffoldState.BOLUS_WINDOW -> BolusScreen(
+                    session = bolus,
+                    onClose = {
+                        bolus.close()
                         sheet = BottomScaffoldState.NONE
+                    },
+                    openSettings = {
+                        bolus.close()
+                        sheet = BottomScaffoldState.NONE
+                        selectedItem = LandingSection.SETTINGS
                     },
                 )
                 BottomScaffoldState.TEMP_RATE_WINDOW -> TempRateWindow(

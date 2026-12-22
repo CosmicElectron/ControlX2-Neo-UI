@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -81,10 +82,14 @@ fun CxNumberField(
     isError: Boolean = false,
     enabled: Boolean = true,
     placeholder: String = "0",
+    /** Stronger than the default for a value that is in use although nobody typed it, such as the sensor's glucose. */
+    placeholderColor: Color = Cx.colors.textMuted.copy(alpha = 0.45f),
     textStyle: TextStyle = CxNumbers.Large,
     valueColor: Color = Cx.colors.text,
     imeAction: ImeAction = ImeAction.Done,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    /** A small control in the upper corner, such as a way to clear the field. */
+    trailing: @Composable (() -> Unit)? = null,
 ) {
     val text = value ?: ""
     var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
@@ -98,6 +103,7 @@ fun CxNumberField(
     }
 
     val c = Cx.colors
+    val unitInLabel = unit != null && unit.length > 2 && LocalDensity.current.fontScale > 1.25f
     val border = when {
         isError -> c.danger
         focused -> c.accent
@@ -124,25 +130,27 @@ fun CxNumberField(
             interactionSource = interaction,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = if (unit == null) label else "$label, $unit" },
             decorationBox = { inner ->
-                Column(
-                    Modifier
-                        .clip(CxSpace.InnerShape)
-                        .background(c.surfaceInput)
-                        .border(1.5.dp, border, CxSpace.InnerShape)
-                        .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 9.dp)
-                ) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (focused) c.accent else c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(1.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            if (text.isEmpty()) Text(placeholder, style = textStyle, color = c.textMuted.copy(alpha = 0.45f), maxLines = 1)
-                            inner()
-                        }
-                        if (unit != null) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(unit, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, maxLines = 1)
+                Box(Modifier.clip(CxSpace.InnerShape).background(c.surfaceInput).border(1.5.dp, border, CxSpace.InnerShape)) {
+                    Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 9.dp)) {
+                        Text(
+                            // With large text a long unit would push the number out, so it moves up to the label.
+                            if (unitInLabel) "$label, $unit" else label, style = MaterialTheme.typography.labelMedium, color = if (focused) c.accent else c.textMuted,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = if (trailing != null) 24.dp else 0.dp),
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                if (text.isEmpty()) Text(placeholder, style = textStyle, color = placeholderColor, maxLines = 1)
+                                inner()
+                            }
+                            if (unit != null && !unitInLabel) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(unit, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, maxLines = 1)
+                            }
                         }
                     }
+                    // In the corner and over the rest, so it has a finger's size without making the field taller.
+                    if (trailing != null) Box(Modifier.align(Alignment.TopEnd)) { trailing() }
                 }
             },
         )

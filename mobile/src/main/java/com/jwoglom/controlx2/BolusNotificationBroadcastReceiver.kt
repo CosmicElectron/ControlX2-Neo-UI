@@ -10,6 +10,7 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import com.jwoglom.controlx2.pump.bolusIntentData
 import com.jwoglom.controlx2.pump.confirmBolusRequestBaseNotification
 import com.jwoglom.controlx2.messaging.MessageBusFactory
 import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
@@ -80,6 +81,7 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
 
                     val cancelIntent =
                         Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
+                            data = bolusIntentData(intentRequest.bolusID, "cancel")
                             putExtra("action", "CANCEL")
                             putExtra("bolusId", intentRequest.bolusID)
                         }
@@ -135,6 +137,7 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
 
                         val cancelIntent =
                             Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
+                                data = bolusIntentData(initiateResponse.bolusId, "cancel")
                                 putExtra("action", "CANCEL")
                                 putExtra("bolusId", initiateResponse.bolusId)
                             }
@@ -220,6 +223,7 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
                             } else {
                                 val cancelIntent =
                                     Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
+                                        data = bolusIntentData(currentBolusId, "cancel")
                                         putExtra("action", "CANCEL")
                                         putExtra("bolusId", currentBolusId)
                                     }

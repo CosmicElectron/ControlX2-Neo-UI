@@ -425,6 +425,13 @@ class CommService : Service(), CommServiceCallbacks {
                     return
                 }
 
+                // The approval takes a moment to get here. "Cancel" in that moment throws the stored request away, and what
+                // is no longer stored is no longer wanted.
+                if (!bolusManager.isStillWanted(initiateMessage)) {
+                    Timber.w("confirmed bolus was cancelled before it was sent: $initiateMessage")
+                    return
+                }
+
                 Timber.i("sending confirmed bolus request: $initiateMessage")
                 sendPumpCommBolusMessage(data)
             }

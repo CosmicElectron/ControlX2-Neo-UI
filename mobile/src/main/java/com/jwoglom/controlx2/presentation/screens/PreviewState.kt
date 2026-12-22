@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.presentation.DataStore
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.screens.sections.components.BasalDataPoint
 import com.jwoglom.controlx2.presentation.screens.sections.components.BolusEvent
 import com.jwoglom.controlx2.presentation.screens.sections.components.CarbEvent
@@ -17,6 +18,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.ModeEvent
 import com.jwoglom.controlx2.presentation.screens.sections.components.TherapyMode
 import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
 import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -128,15 +130,15 @@ internal fun LandingForPreview(
     section: LandingSection = LandingSection.DASHBOARD,
     sheet: BottomScaffoldState = BottomScaffoldState.NONE,
     chart: ChartPreviewData? = null,
+    bolus: BolusSession = PhoneBolus.session,
 ) {
     Landing(
         sendMessage = { _, _ -> },
         sendPumpCommands = { _, _ -> },
-        sendServiceBolusRequest = { _, _, _, _, _ -> },
-        sendServiceBolusCancel = {},
         sectionState = section,
         _bottomScaffoldState = sheet,
         chartPreview = chart,
+        bolus = bolus,
     )
 }
 

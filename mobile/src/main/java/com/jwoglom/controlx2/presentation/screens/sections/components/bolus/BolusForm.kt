@@ -1,0 +1,400 @@
+package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.jwoglom.controlx2.presentation.design.CxBanner
+import com.jwoglom.controlx2.presentation.design.CxButton
+import com.jwoglom.controlx2.presentation.design.CxDivider
+import com.jwoglom.controlx2.presentation.design.CxIcons
+import com.jwoglom.controlx2.presentation.design.CxNumberField
+import com.jwoglom.controlx2.presentation.design.CxPage
+import com.jwoglom.controlx2.presentation.design.CxRowCard
+import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.design.CxSwitchRow
+import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.filterNumber
+import com.jwoglom.controlx2.presentation.design.strong
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
+import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.presentation.theme.CxNumbers
+import com.jwoglom.controlx2.shared.bolus.BolusGate
+import com.jwoglom.controlx2.shared.bolus.BolusGlucose
+import com.jwoglom.controlx2.shared.bolus.BolusPlan
+import com.jwoglom.controlx2.shared.bolus.BolusProblem
+import com.jwoglom.controlx2.shared.bolus.BolusSession
+import com.jwoglom.controlx2.shared.bolus.CorrectionKind
+import com.jwoglom.controlx2.shared.bolus.bolusLines
+import com.jwoglom.controlx2.shared.bolus.bolusNote
+import com.jwoglom.controlx2.shared.bolus.signedUnits
+import com.jwoglom.controlx2.shared.bolus.title
+import com.jwoglom.controlx2.shared.bolus.unitsText
+import com.jwoglom.controlx2.shared.bolus.unitsWords
+import com.jwoglom.controlx2.shared.bolus.words
+import com.jwoglom.controlx2.shared.design.ReadingAge
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.shared.util.GlucoseConverter
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
+import kotlinx.coroutines.delay
+import java.time.Instant
+
+/** Carbs and glucose in, dose out. The dose is the largest thing on the page, and tapping it lets the user type their own. */
+@Composable
+internal fun BolusForm(
+    session: BolusSession,
+    gate: BolusGate,
+    glucose: GlucoseNow,
+    bottom: PaddingValues,
+    onClose: () -> Unit,
+    openSettings: () -> Unit,
+) {
+    intervalOf(15) // keeps the ages right, and re-reads what is too old to count
+    val unit = glucose.unit
+    val plan = session.plan(unit, gate)
+    val snapshot = session.answers.snapshot
+    val input = session.input
+    val focus = LocalFocusManager.current
+    val problem = if (plan != null) plan.problem else gate.problemWithoutPlan()
+
+    // Most boluses are for a meal, so the keyboard is up for the carbs right away. Not when nothing can be given anyway.
+    val carbsFocus = remember { FocusRequester() }
+    val inPicture = LocalInspectionMode.current
+    LaunchedEffect(Unit) {
+        if (!inPicture && input.isEmpty && gate.connected && gate.deliveryActions && gate.pumpTakesBoluses) {
+            delay(320)
+            runCatching { carbsFocus.requestFocus() }
+        }
+    }
+
+    CxPage(
+        title = "Bolus",
+        onBack = onClose,
+        closes = true,
+        innerPadding = bottom,
+        bottomBar = {
+            DeliverBar(plan, problem, snapshot, unit) {
+                focus.clearFocus()
+                session.deliver(plan)
+            }
+        },
+    ) {
+        if (problem == BolusProblem.DELIVERY_ACTIONS_OFF) item {
+            CxBanner(
+                title = "Boluses are switched off",
+                text = "This app may not give insulin until you allow it in Settings. You can still work a dose out here.",
+                tone = CxTone.WARNING,
+                icon = Icons.Rounded.Lock,
+            ) { CxButton("Open Settings", onClick = openSettings, modifier = Modifier.fillMaxWidth()) }
+        }
+        if (problem == BolusProblem.PUMP_TOO_OLD) item {
+            CxBanner(title = "Not with this pump software", text = problem.words(snapshot, unit), tone = CxTone.WARNING, icon = Icons.Rounded.SystemUpdate)
+        }
+
+        item {
+            DoseField(
+                plan = plan,
+                typed = input.units,
+                isWaiting = plan == null,
+                hasProblem = problem == BolusProblem.TOO_LARGE || problem == BolusProblem.UNITS_UNREADABLE,
+                onType = { text -> session.type { it.copy(units = text) } },
+            )
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(CxSpace.Cards)) {
+                CxNumberField(
+                    label = "Carbs",
+                    value = input.carbs,
+                    onValueChange = { text -> session.type { it.copy(carbs = text.take(3)) } },
+                    unit = "g",
+                    hint = if (problem == BolusProblem.CARBS_OFF_ON_PUMP) "Not counted by the pump" else null,
+                    isError = problem == BolusProblem.CARBS_UNREADABLE || problem == BolusProblem.CARBS_OFF_ON_PUMP,
+                    valueColor = Cx.colors.carbs,
+                    imeAction = ImeAction.Next,
+                    keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }),
+                    modifier = Modifier.weight(1f).focusRequester(carbsFocus),
+                )
+                GlucoseField(plan, glucose, input.glucose, problem == BolusProblem.GLUCOSE_UNREADABLE, Modifier.weight(1f)) { text ->
+                    session.type { it.copy(glucose = text) }
+                }
+            }
+        }
+
+        if (plan != null && snapshot != null) item {
+            SumCard(plan, snapshot, unit) { kind, use -> session.useCorrection(kind, use) }
+        }
+    }
+}
+
+/** While the pump has not answered yet, only the outer reasons can be told. */
+private fun BolusGate.problemWithoutPlan(): BolusProblem = when {
+    !pumpTakesBoluses -> BolusProblem.PUMP_TOO_OLD
+    !deliveryActions -> BolusProblem.DELIVERY_ACTIONS_OFF
+    !connected -> BolusProblem.NOT_CONNECTED
+    else -> BolusProblem.WAITING_FOR_PUMP
+}
+
+/** The dose. It shows the calculated one until the user types another; emptying the field brings the calculated one back. */
+@Composable
+private fun DoseField(plan: BolusPlan?, typed: String, isWaiting: Boolean, hasProblem: Boolean, onType: (String) -> Unit) {
+    val c = Cx.colors
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val requester = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+
+    var field by remember { mutableStateOf(TextFieldValue(typed)) }
+    val shown = if (field.text == typed) field else TextFieldValue(typed, TextRange(typed.length))
+    LaunchedEffect(focused) { if (focused) field = TextFieldValue(typed, TextRange(0, typed.length)) }
+
+    val calculated = plan?.calculated?.total
+    val color = when {
+        hasProblem -> c.danger
+        plan == null || (typed.isEmpty() && calculated == 0.0) -> c.textMuted
+        else -> c.text
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            Modifier
+                .clip(CxSpace.CardShape)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { requester.requestFocus() }
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                // The calculated dose stands behind the field, never in it: what is in the field is what the user has typed.
+                // Behind a typed dose it is only there, unseen, to make the field as wide as its text.
+                Text(
+                    typed.ifEmpty { calculated?.let(::unitsText) ?: "--" },
+                    style = CxNumbers.Dose, color = color, maxLines = 1, softWrap = false,
+                    modifier = Modifier.padding(horizontal = 3.dp).alpha(if (typed.isNotEmpty()) 0f else if (focused) 0.38f else 1f).clearAndSetSemantics {},
+                )
+                BasicTextField(
+                    value = shown,
+                    onValueChange = { new ->
+                        val kept = filterNumber(new.text, 2).take(6)
+                        field = if (kept == new.text) new else TextFieldValue(kept, TextRange(kept.length))
+                        if (kept != typed) onType(kept)
+                    },
+                    singleLine = true,
+                    textStyle = CxNumbers.Dose.copy(color = color, textAlign = TextAlign.Center),
+                    cursorBrush = SolidColor(c.accent),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                    interactionSource = interaction,
+                    modifier = Modifier
+                        .focusRequester(requester)
+                        .matchParentSize()
+                        .semantics { contentDescription = "Dose in units" + if (typed.isEmpty() && calculated != null) ", calculated ${unitsText(calculated)}" else "" },
+                )
+            }
+            Text("u", style = CxNumbers.Medium, color = c.textMuted, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp))
+        }
+
+        if (typed.isNotEmpty()) {
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = "Use the calculated dose") { onType(""); focus.clearFocus() }
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Your own dose", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                if (calculated != null && calculated > 0) {
+                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Rounded.Undo, null, tint = c.accent, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Use ${unitsText(calculated)} u", style = MaterialTheme.typography.labelLarge, color = c.accent)
+                }
+            }
+        } else {
+            Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (isWaiting) "Asking the pump" else "Calculated", style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+                Spacer(Modifier.width(7.dp))
+                if (!isWaiting) Icon(Icons.Rounded.Edit, "Tap the number to type your own", tint = c.textMuted, modifier = Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlucoseField(plan: BolusPlan?, now: GlucoseNow, typed: String, isWrong: Boolean, modifier: Modifier, onType: (String) -> Unit) {
+    val c = Cx.colors
+    val focus = LocalFocusManager.current
+    val used = plan?.glucose
+    val clock = Instant.now()
+    CxNumberField(
+        label = "Glucose",
+        value = typed,
+        onValueChange = { onType(it.take(5)) },
+        unit = now.unit.abbreviation,
+        decimals = if (now.unit == GlucoseUnit.MMOL) 1 else 0,
+        placeholder = used?.takeIf { it !is BolusGlucose.ByHand }?.let { GlucoseConverter.format(it.mgdl, now.unit) } ?: "--",
+        placeholderColor = c.textSecondary,
+        isError = isWrong,
+        hint = when {
+            isWrong -> "Check this number"
+            used is BolusGlucose.ByHand -> "Typed by you"
+            used is BolusGlucose.Sensor -> listOfNotNull("Sensor", now.at?.let { ReadingAge.words(it, clock) }).joinToString(", ")
+            used is BolusGlucose.Earlier -> "Entered ${ReadingAge.words(used.at, clock)}"
+            plan == null -> null
+            else -> "No reading, type one"
+        },
+        imeAction = ImeAction.Done,
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+        trailing = if (typed.isEmpty()) null else {
+            {
+                Icon(
+                    Icons.Rounded.Close, "Use the sensor's reading", tint = c.textMuted,
+                    modifier = Modifier.clip(CircleShape).clickable { onType("") }.padding(11.dp).size(18.dp),
+                )
+            }
+        },
+        modifier = modifier,
+    )
+}
+
+/** Where the calculated dose comes from. What is shown but not part of the dose stands back. */
+@Composable
+private fun SumCard(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, unit: GlucoseUnit, onCorrection: (CorrectionKind, Boolean) -> Unit) {
+    val c = Cx.colors
+    val lines = bolusLines(plan, snapshot, unit)
+    val note = bolusNote(plan, snapshot)
+    if (lines.isEmpty() && note == null) return
+
+    CxRowCard {
+        Column(Modifier.padding(start = CxSpace.Card, end = CxSpace.Card, top = 14.dp, bottom = 12.dp).alpha(if (plan.isTyped) 0.6f else 1f)) {
+            Text(
+                if (plan.isTyped) "The calculator's dose, not used" else "How it adds up",
+                style = MaterialTheme.typography.titleSmall, color = c.textMuted,
+            )
+            Spacer(Modifier.height(8.dp))
+            for (line in lines) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(line.label, style = MaterialTheme.typography.bodyLarge, color = if (line.counts) c.text else c.textMuted)
+                        Text(line.detail, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                    }
+                    Text(
+                        if (line.counts) signedUnits(line.units) else "not used",
+                        style = if (line.counts) CxNumbers.Small else MaterialTheme.typography.bodySmall,
+                        color = if (line.counts) c.text else c.textMuted,
+                    )
+                }
+            }
+            if (lines.count { it.counts } > 1) {
+                CxDivider(Modifier.padding(vertical = 8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Calculated dose", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("${unitsText(plan.calculated.total)} u", style = CxNumbers.Small, color = c.bolus)
+                }
+            }
+            if (note != null) {
+                val warn = plan.correction?.declined == true
+                Text(
+                    note, style = MaterialTheme.typography.bodySmall, color = if (warn) CxTone.WARNING.strong() else c.textSecondary,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+        plan.correction?.let { correction ->
+            CxDivider()
+            CxSwitchRow(
+                title = correction.kind.title(),
+                subtitle = when {
+                    correction.kind == CorrectionKind.NONE_AT_ALL && !correction.declined -> "Your glucose is too far below target for these carbs"
+                    correction.declined -> "Left out"
+                    else -> "${signedUnits(correction.units)} u"
+                },
+                checked = !correction.declined,
+                onCheckedChange = { onCorrection(correction.kind, it) },
+            )
+        }
+    }
+}
+
+/** The one button, and right above it, in words, why it cannot be pressed. */
+@Composable
+private fun DeliverBar(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUnit, onDeliver: () -> Unit) {
+    val c = Cx.colors
+    val waiting = problem == BolusProblem.WAITING_FOR_PUMP
+    if (problem != null && !waiting && problem != BolusProblem.PUMP_TOO_OLD && problem != BolusProblem.DELIVERY_ACTIONS_OFF) {
+        val quiet = problem == BolusProblem.NOTHING_ENTERED
+        Text(
+            problem.words(snapshot, unit),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (quiet) c.textMuted else CxTone.WARNING.strong(),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    CxButton(
+        when {
+            waiting -> "Asking the pump"
+            plan == null || plan.units <= 0.0 -> "Deliver"
+            else -> "Deliver ${unitsWords(plan.units)}"
+        },
+        onClick = onDeliver,
+        enabled = problem == null,
+        busy = waiting,
+        icon = CxIcons.Drop,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}

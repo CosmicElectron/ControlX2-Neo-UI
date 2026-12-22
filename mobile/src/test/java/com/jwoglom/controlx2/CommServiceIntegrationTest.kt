@@ -178,6 +178,15 @@ class CommServiceIntegrationTest {
         messageBus.clear()
     }
 
+    /** What BolusManager keeps about a request while it waits for approval. */
+    private fun storeRequest(request: InitiateBolusRequest, secret: String) {
+        prefs.edit()
+            .putString("initiateBolusRequest", Hex.encodeHexString(PumpMessageSerializer.toBytes(request)))
+            .putString("initiateBolusSecret", secret)
+            .putLong("initiateBolusTime", System.currentTimeMillis())
+            .commit()
+    }
+
     /**
      * Access the lastResponseMessage cache on CommService via pumpCommState.
      */
@@ -357,10 +366,10 @@ class CommServiceIntegrationTest {
 
         // Set up the secret in prefs (mimicking the confirmBolusRequest flow)
         val secret = Hex.encodeHexString(Bytes.getSecureRandom10Bytes())
-        prefs.edit().putString("initiateBolusSecret", secret).commit()
 
         // Create a signed bolus message
         val bolusRequest = InitiateBolusRequest(1000, 1, 0, 0, 0, 0, 0, 0)
+        storeRequest(bolusRequest, secret)
         val signedBytes = InitiateConfirmedBolusSerializer.toBytes(secret, bolusRequest)
 
         sendMessage(MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS, signedBytes)
@@ -803,9 +812,8 @@ class CommServiceIntegrationTest {
         prefs.edit().putBoolean("insulin-delivery-actions", true).commit()
 
         val secret = Hex.encodeHexString(Bytes.getSecureRandom10Bytes())
-        prefs.edit().putString("initiateBolusSecret", secret).commit()
-
         val bolusRequest = InitiateBolusRequest(1000, 1, 0, 0, 0, 0, 0, 0)
+        storeRequest(bolusRequest, secret)
         val signedBytes = InitiateConfirmedBolusSerializer.toBytes(secret, bolusRequest)
 
         sendMessage(MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS, signedBytes)
@@ -825,6 +833,32 @@ class CommServiceIntegrationTest {
         )
     }
 
+    /** With delivery switched off, whatever reaches the pump's handler is answered with "not enabled". That makes it visible. */
+    private fun reachesThePumpHandler(request: InitiateBolusRequest, secret: String): Boolean {
+        messageBus.clear()
+        sendMessage(MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS, InitiateConfirmedBolusSerializer.toBytes(secret, request))
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+        return messageBus.hasMessage(MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED)
+    }
+
+    @Test
+    fun connectedPump_bolus_cancelledOnTheWay_isNotSent() {
+        startServiceAndConnectPump()
+        val secret = Hex.encodeHexString(Bytes.getSecureRandom10Bytes())
+        val request = InitiateBolusRequest(1000, 7, 0, 0, 0, 0, 0, 0)
+
+        storeRequest(request, secret)
+        assertTrue("the way it is meant to go", reachesThePumpHandler(request, secret))
+
+        storeRequest(request, secret)
+        sendMessage(MessagePaths.TO_SERVER_BOLUS_CANCEL)
+        assertFalse("approved, then cancelled before the approval got here", reachesThePumpHandler(request, secret))
+
+        storeRequest(InitiateBolusRequest(4000, 8, 0, 0, 0, 0, 0, 0), secret)
+        assertFalse("a newer request has taken its place", reachesThePumpHandler(request, secret))
+    }
+
     @Test
     fun connectedPump_bolus_insulinDeliveryDisabled_blocked() {
         startServiceAndConnectPump()
@@ -832,9 +866,8 @@ class CommServiceIntegrationTest {
         prefs.edit().putBoolean("insulin-delivery-actions", false).commit()
 
         val secret = Hex.encodeHexString(Bytes.getSecureRandom10Bytes())
-        prefs.edit().putString("initiateBolusSecret", secret).commit()
-
         val bolusRequest = InitiateBolusRequest(1000, 1, 0, 0, 0, 0, 0, 0)
+        storeRequest(bolusRequest, secret)
         val signedBytes = InitiateConfirmedBolusSerializer.toBytes(secret, bolusRequest)
 
         sendMessage(MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS, signedBytes)

@@ -41,7 +41,6 @@ class ComposePreviewSnapshotTests {
     @Test fun snapshot_ActionsDefaultPreviewInsulinSuspended() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.ActionsDefaultPreviewInsulinSuspended() }
     @Test fun snapshot_ActionsDefaultPreviewInsulinSuspended_ResumeMenuOpen() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.ActionsDefaultPreviewInsulinSuspended_ResumeMenuOpen() }
     @Test fun snapshot_ActionsDefaultPreview_StartTempRate() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.ActionsDefaultPreview_StartTempRate() }
-    @Test fun snapshot_DefaultBolusPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.DefaultBolusPreview() }
     @Test fun snapshot_DefaultTempRateWindow() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.DefaultTempRateWindow() }
     @Test fun snapshot_DefaultTempRateWindow_Filled() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.DefaultTempRateWindow_Filled() }
     @Test fun snapshot_NotificationsDefaultPreview() = snapshot { com.jwoglom.controlx2.presentation.screens.sections.NotificationsDefaultPreview() }

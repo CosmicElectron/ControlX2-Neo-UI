@@ -8,7 +8,6 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
@@ -45,6 +44,8 @@ import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchRequest
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchTarget
 import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
+import com.jwoglom.controlx2.presentation.navigation.readLaunchNumber
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.pump.PumpAnswers
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.theme.ThemeSetting
@@ -88,7 +89,6 @@ import com.jwoglom.pumpx2.pump.messages.response.control.EnterFillTubingModeResp
 import com.jwoglom.pumpx2.pump.messages.response.control.ExitChangeCartridgeModeResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.ExitFillTubingModeResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
-import com.jwoglom.pumpx2.pump.messages.response.control.RemoteCarbEntryResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.DetectingCartridgeStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.EnterChangeCartridgeModeStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.ExitFillTubingModeStateStreamResponse
@@ -105,14 +105,12 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatu
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.GetSavedG7PairingCodeResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.GlobalMaxBolusSettingsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HistoryLogStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
@@ -131,6 +129,9 @@ import kotlin.system.exitProcess
 
 var dataStore = DataStore()
 val LocalDataStore = compositionLocalOf { dataStore }
+
+/** Exactly the shown amount: 2.01 u is 2010, where cutting off would give 2009. */
+private fun milliunits(units: Double): Long = Math.round(units * 1000)
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -172,6 +173,7 @@ class MainActivity : ComponentActivity() {
             shouldLog = ShouldLogToFile(this),
             writeCharacteristicFailedCallback = writeCharacteristicFailedCallback
         )
+        dataStore.glucoseUnitPreference.value = Prefs(applicationContext).glucoseUnit() ?: GlucoseUnit.MGDL
         ThemeSetting.load(applicationContext)
         enableEdgeToEdge()
         val startDestination = determineStartDestination()
@@ -181,26 +183,18 @@ class MainActivity : ComponentActivity() {
             sheetLaunchRequestState.value = parseSheetLaunchRequest(intent, "onCreate")
         }
 
+        PhoneBolus.connect(
+            context = this,
+            sendPumpCommands = ::sendPumpCommands,
+            sendServiceBolusRequest = ::sendServiceBolusRequest,
+            sendServiceBolusCancel = { sendMessage(MessagePaths.TO_SERVER_BOLUS_CANCEL, "".toByteArray()) },
+        )
+
         setContent {
             MobileApp(
                 startDestination = startDestination,
                 sendMessage = { path, message -> sendMessage(path, message) },
                 sendPumpCommands = { type, messages -> sendPumpCommands(type, messages) },
-                sendServiceBolusRequest = { bolusId, bolusParameters, unitBreakdown, dataSnapshot, timeSinceReset ->
-                    sendServiceBolusRequest(
-                        bolusId,
-                        bolusParameters,
-                        unitBreakdown,
-                        dataSnapshot,
-                        timeSinceReset
-                    )
-                },
-                sendServiceBolusCancel = {
-                    sendMessage(
-                        MessagePaths.TO_SERVER_BOLUS_CANCEL,
-                        "".toByteArray()
-                    )
-                },
                 historyLogViewModel = historyLogViewModel,
                 sheetLaunchRequest = sheetLaunchRequestState.value,
                 onSheetLaunchHandled = { handledRequestId ->
@@ -209,15 +203,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             )
-        }
-
-        // Load glucose unit preference into DataStore
-        val savedGlucoseUnit = Prefs(applicationContext).glucoseUnit()
-        if (savedGlucoseUnit != null) {
-            dataStore.glucoseUnitPreference.value = savedGlucoseUnit
-        } else {
-            // Default to mg/dL if not set
-            dataStore.glucoseUnitPreference.value = GlucoseUnit.MGDL
         }
 
         // Always initialize MessageBus (factory handles Play Services fallback internally)
@@ -427,22 +412,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendServiceBolusRequest(bolusId: Int, params: BolusParameters, unitBreakdown: BolusCalcUnits, dataSnapshot: BolusCalcDataSnapshotResponse, timeSinceReset: TimeSinceResetResponse) {
-        val numUnits = InsulinUnit.from1To1000(params.units)
+        val numUnits = milliunits(params.units)
         val numCarbs = params.carbsGrams
         val bgValue = params.glucoseMgdl
 
         val bolusTypes = mutableListOf(BolusDeliveryHistoryLog.BolusType.FOOD2)
 
-        val foodVolume = InsulinUnit.from1To1000(unitBreakdown.fromCarbs)
+        val foodVolume = milliunits(unitBreakdown.fromCarbs)
         if (foodVolume > 0) {
             bolusTypes.add(BolusDeliveryHistoryLog.BolusType.FOOD1)
         }
 
-        var corrVolume = InsulinUnit.from1To1000(unitBreakdown.fromBG) + InsulinUnit.from1To1000(unitBreakdown.fromIOB)
-        if (corrVolume > 0) {
+        var corrVolume = milliunits(unitBreakdown.fromBG) + milliunits(unitBreakdown.fromIOB)
+        val correctionUsed = numUnits > foodVolume
+        if (corrVolume > 0 && correctionUsed) {
             bolusTypes.add(BolusDeliveryHistoryLog.BolusType.CORRECTION)
         } else {
-            corrVolume = 0 // negative correction volume is not passed through
+            corrVolume = 0 // a negative correction is not passed through, nor one the user has left out
         }
 
         val preCommands: MutableList<Message> = mutableListOf()
@@ -494,47 +480,6 @@ class MainActivity : ComponentActivity() {
         this.sendMessage(MessagePaths.TO_SERVER_BOLUS_REQUEST_PHONE, PumpMessageSerializer.toBytes(bolusRequest))
     }
 
-
-    private var bolusConfirmDialog: AlertDialog? = null
-
-    private fun showBolusConfirmDialog(units: String, requestBytes: ByteArray, source: String, autoApproveTimeout: Int) {
-        bolusConfirmDialog?.dismiss()
-
-        val message = if (autoApproveTimeout > 0) {
-            "$units units from $source. Will auto-approve in ${autoApproveTimeout}s unless canceled."
-        } else {
-            "$units units from $source. Press Confirm to deliver."
-        }
-
-        bolusConfirmDialog = AlertDialog.Builder(this)
-            .setTitle("Bolus Request")
-            .setMessage(message)
-            .setPositiveButton("Confirm ${units}u") { dialog, _ ->
-                val intent = Intent(applicationContext, BolusNotificationBroadcastReceiver::class.java).apply {
-                    putExtra("action", "INITIATE")
-                    putExtra("request", requestBytes)
-                }
-                val confirmPendingIntent = android.app.PendingIntent.getBroadcast(
-                    this, 2001, intent,
-                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_ONE_SHOT
-                )
-                confirmPendingIntent.send()
-                dialog.dismiss()
-            }
-            .setNegativeButton("Reject") { dialog, _ ->
-                val intent = Intent(applicationContext, BolusNotificationBroadcastReceiver::class.java).apply {
-                    putExtra("action", "REJECT")
-                }
-                val rejectPendingIntent = android.app.PendingIntent.getBroadcast(
-                    this, 2000, intent,
-                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_ONE_SHOT
-                )
-                rejectPendingIntent.send()
-                dialog.dismiss()
-            }
-            .setCancelable(false)
-            .show()
-    }
 
     // Message received from Wear or CommService via MessageBus
     private fun handleMessageReceived(path: String, data: ByteArray, sourceNodeId: String) {
@@ -715,7 +660,7 @@ class MainActivity : ComponentActivity() {
                 Timber.w("pump-critical-error: $payload")
                 try {
                     val presentation = com.jwoglom.controlx2.pump.ErrorPresentation.fromJson(payload)
-                    if (PumpAnswers.deliver(presentation)) {
+                    if (PumpAnswers.deliver(presentation) || PhoneBolus.onPumpError(presentation)) {
                         Timber.i("pump-critical-error is the answer to a request on screen: shown there")
                         return
                     }
@@ -786,11 +731,7 @@ class MainActivity : ComponentActivity() {
                     val requestBytes = Hex.decodeHex(requestHex)
                     val request = PumpMessageSerializer.fromBytes(requestBytes) as? com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
                     if (request != null) {
-                        val units = com.jwoglom.controlx2.shared.util.twoDecimalPlaces(
-                            com.jwoglom.pumpx2.pump.messages.models.InsulinUnit.from1000To1(request.totalVolume))
-                        runOnUiThread {
-                            showBolusConfirmDialog(units, requestBytes, source, autoApproveTimeout)
-                        }
+                        runOnUiThread { PhoneBolus.askApproval(request, fromWatch = source != "phone", autoApproveSeconds = autoApproveTimeout) }
                     }
                 }
             }
@@ -851,7 +792,7 @@ class MainActivity : ComponentActivity() {
         }
 
         // A page that is waiting for this answer shows what came of it, so there is no alert on top of that.
-        val shownByPage = !cached && PumpAnswers.deliver(message)
+        val shownByPage = !cached && (PhoneBolus.session.onPumpMessage(message) or PumpAnswers.deliver(message))
 
         // Always process error handlers first
         when (message) {
@@ -933,7 +874,6 @@ class MainActivity : ComponentActivity() {
                     "${twoDecimalPlaces1000Unit(message.deliveredVolume)}u at ${shortTime(pumpTimeToLocalTz(message.timestampInstant))}"
                 else
                     null
-                dataStore.lastBolusStatusResponse.value = message
                 dataStore.lastBolus.value = message
             }
             is HomeScreenMirrorResponse -> {
@@ -1024,45 +964,23 @@ class MainActivity : ComponentActivity() {
             is GetSavedG7PairingCodeResponse -> {
                 dataStore.savedG7PairingCode.value = message.pairingCode
             }
-            is BolusCalcDataSnapshotResponse -> {
-                if (!cached) {
-                    dataStore.bolusCalcDataSnapshot.value = message
-                }
-            }
-            is LastBGResponse -> {
-                dataStore.bolusCalcLastBG.value = message
-            }
             is PumpGlobalsResponse -> {
                 dataStore.pumpGlobalsResponse.value = message
             }
             is GlobalMaxBolusSettingsResponse -> {
-                dataStore.maxBolusAmount.value = message.maxBolus
                 dataStore.globalMaxBolusSettingsResponse.value = message
             }
             is HistoryLogStatusResponse -> {
                 dataStore.historyLogStatus.value = message
             }
             is BolusPermissionResponse -> {
-                dataStore.bolusPermissionResponse.value = message
                 PumpStateSupplier.inProgressBolusId = Supplier { message.bolusId }
             }
-            is RemoteCarbEntryResponse -> {
-                dataStore.bolusCarbEntryResponse.value = message
-            }
             is InitiateBolusResponse -> {
-                dataStore.bolusInitiateResponse.value = message
-                runOnUiThread { bolusConfirmDialog?.dismiss() }
+                PhoneBolus.approval = null
             }
             is CancelBolusResponse -> {
-                if (dataStore.bolusCancelResponse.value == null || message.wasCancelled()) {
-                    dataStore.bolusCancelResponse.value = message
-                    PumpStateSupplier.inProgressBolusId = Supplier { null }
-                } else {
-                    Timber.w("skipping population of bolusCancelResponse: $message because a successful cancellation already existed in the state: ${dataStore.bolusCancelResponse.value}");
-                }
-            }
-            is CurrentBolusStatusResponse -> {
-                dataStore.bolusCurrentResponse.value = message
+                if (message.wasCancelled()) PumpStateSupplier.inProgressBolusId = Supplier { null }
             }
             is TimeSinceResetResponse -> {
                 dataStore.timeSinceResetResponse.value = message
@@ -1431,9 +1349,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun parseBolusInputPrefill(intent: Intent, uri: Uri?): BolusInputPrefill? {
-        val unitsRawValue = sanitizeDecimalValue(readLaunchValue(intent, uri, EXTRA_BOLUS_UNITS))
-        val carbsRawValue = sanitizeIntegerValue(readLaunchValue(intent, uri, EXTRA_BOLUS_CARBS))
-        val glucoseRawValue = sanitizeIntegerValue(readLaunchValue(intent, uri, EXTRA_BOLUS_BG))
+        val unitsRawValue = readLaunchNumber(readLaunchValue(intent, uri, EXTRA_BOLUS_UNITS), decimals = 2)
+        val carbsRawValue = readLaunchNumber(readLaunchValue(intent, uri, EXTRA_BOLUS_CARBS), decimals = 0)
+        val glucoseRawValue = readLaunchNumber(readLaunchValue(intent, uri, EXTRA_BOLUS_BG), decimals = if (dataStore.glucoseUnitPreference.value == GlucoseUnit.MMOL) 1 else 0)
 
         if (unitsRawValue == null && carbsRawValue == null && glucoseRawValue == null) {
             return null
@@ -1446,9 +1364,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun parseTempRateInputPrefill(intent: Intent, uri: Uri?): TempRateInputPrefill? {
-        val percentRawValue = sanitizeIntegerValue(readLaunchValue(intent, uri, EXTRA_TEMP_RATE_PERCENT))
-        val hoursRawValue = sanitizeIntegerValue(readLaunchValue(intent, uri, EXTRA_TEMP_RATE_HOURS))
-        val minutesRawValue = sanitizeIntegerValue(readLaunchValue(intent, uri, EXTRA_TEMP_RATE_MINUTES))
+        val percentRawValue = readLaunchNumber(readLaunchValue(intent, uri, EXTRA_TEMP_RATE_PERCENT), decimals = 0)
+        val hoursRawValue = readLaunchNumber(readLaunchValue(intent, uri, EXTRA_TEMP_RATE_HOURS), decimals = 0)
+        val minutesRawValue = readLaunchNumber(readLaunchValue(intent, uri, EXTRA_TEMP_RATE_MINUTES), decimals = 0)
 
         if (percentRawValue == null && hoursRawValue == null && minutesRawValue == null) {
             return null
@@ -1466,45 +1384,6 @@ class MainActivity : ComponentActivity() {
             return fromExtras
         }
         return uri?.getQueryParameter(key)?.trim()?.takeIf { it.isNotEmpty() }
-    }
-
-    private fun sanitizeIntegerValue(raw: String?): String? {
-        val filtered = raw?.filter { it.isDigit() } ?: return null
-        if (filtered.isEmpty()) {
-            return null
-        }
-        return filtered.trimStart('0').ifEmpty { "0" }
-    }
-
-    private fun sanitizeDecimalValue(raw: String?): String? {
-        if (raw == null) {
-            return null
-        }
-
-        var filtered = raw.filter { it.isDigit() || it == '.' }
-        if (filtered.isEmpty()) {
-            return null
-        }
-
-        val firstDot = filtered.indexOf('.')
-        if (firstDot >= 0) {
-            val integral = filtered.substring(0, firstDot + 1)
-            val fractional = filtered.substring(firstDot + 1).replace(".", "")
-            filtered = integral + fractional
-            if (filtered.length - firstDot > 3) {
-                filtered = filtered.substring(0, firstDot + 3)
-            }
-        }
-
-        if (filtered == ".") {
-            return null
-        }
-
-        val parsed = filtered.toDoubleOrNull() ?: return null
-        if (parsed < 0) {
-            return null
-        }
-        return filtered
     }
 
     private fun determineStartDestination(): String {

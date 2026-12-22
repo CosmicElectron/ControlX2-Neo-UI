@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
@@ -19,6 +20,7 @@ import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces
+import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.helpers.Bytes
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
@@ -40,6 +42,8 @@ class BolusManager(
     fun confirmBolusRequest(request: InitiateBolusRequest, source: BolusRequestSource) {
         val units = twoDecimalPlaces(InsulinUnit.from1000To1(request.totalVolume))
         Timber.i("confirmBolusRequest $units: $request")
+        // A timer that approves an earlier request by itself must not outlive that request.
+        cancelAutoApproveStatic(context)
         bolusNotificationId++
         prefs()?.edit()
             ?.putString("initiateBolusRequest", Hex.encodeHexString(PumpMessageSerializer.toBytes(request)))
@@ -56,6 +60,7 @@ class BolusManager(
         fun getRejectIntent(): PendingIntent {
             val rejectIntent =
                 Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
+                    data = bolusIntentData(request.bolusID, "reject")
                     putExtra("action", "REJECT")
                 }
             return PendingIntent.getBroadcast(
@@ -69,6 +74,7 @@ class BolusManager(
         fun getConfirmIntent(): PendingIntent {
             val confirmIntent =
                 Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
+                    data = bolusIntentData(request.bolusID, "initiate")
                     putExtra("action", "INITIATE")
                     putExtra("request", PumpMessageSerializer.toBytes(request))
                 }
@@ -119,6 +125,7 @@ class BolusManager(
 
             val confirmIntent =
                 Intent(context, BolusNotificationBroadcastReceiver::class.java).apply {
+                    data = bolusIntentData(request.bolusID, "initiate")
                     putExtra("action", "INITIATE")
                     putExtra("request", PumpMessageSerializer.toBytes(request))
                 }
@@ -150,6 +157,12 @@ class BolusManager(
         }
         _autoApproveRunnable = runnable
         handler.postDelayed(runnable, timeoutSeconds * 1000L)
+    }
+
+    /** Whether this is the request that is stored and has not been withdrawn. */
+    fun isStillWanted(message: Message): Boolean {
+        val stored = prefs()?.getString("initiateBolusRequest", null)?.takeIf { it.isNotEmpty() } ?: return false
+        return PumpMessageSerializer.fromBytes(Hex.decodeHex(stored)).cargo.contentEquals(message.cargo)
     }
 
     fun resetBolusPrefs() {
@@ -184,6 +197,9 @@ class BolusManager(
         }
     }
 }
+
+/** Makes the intents of two boluses different for Android, which does not look at extras. */
+internal fun bolusIntentData(bolusId: Int, what: String): Uri = Uri.fromParts("bolus", "$bolusId", what)
 
 fun confirmBolusRequestBaseNotification(context: Context?, title: String, text: String): NotificationCompat.Builder {
     val notificationChannelId = "Confirm Bolus"

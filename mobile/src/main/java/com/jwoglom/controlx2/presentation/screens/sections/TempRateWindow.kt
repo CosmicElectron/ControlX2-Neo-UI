@@ -568,3 +568,7 @@ fun DefaultTempRateWindow_Filled() {
     LocalDataStore.current.tempRateMinutesRawValue.value = "30"
     TempRatePreview()
 }
+
+private fun rawToInt(s: String?): Int? {
+    return if (s == "") 0 else s?.toIntOrNull()
+}

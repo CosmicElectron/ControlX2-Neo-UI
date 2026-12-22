@@ -1,0 +1,125 @@
+package com.jwoglom.controlx2.shared.bolus
+
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.util.GlucoseConverter
+import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
+import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse.NackReason
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
+import java.util.Locale
+import kotlin.math.abs
+
+// Everything the bolus pages say, on the phone and on the watch. Plain functions, so that the words can be tested.
+
+/** "4.10" */
+fun unitsText(units: Double): String = String.format(Locale.US, "%.2f", units)
+
+/** "4.10 units", "1.00 unit": written out where a mix-up would be dangerous. */
+fun unitsWords(units: Double): String = "${unitsText(units)} ${if (round2(units) == 1.0) "unit" else "units"}"
+
+/** "10", "7.5": a limit or a ratio, without zeros that say nothing. */
+fun shortNumber(value: Double): String = String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+
+/** "+0.44", "−1.50" */
+fun signedUnits(units: Double): String = when {
+    units > 0 -> "+${unitsText(units)}"
+    units < 0 -> "−${unitsText(abs(units))}"
+    else -> unitsText(0.0)
+}
+
+fun BolusProblem.words(snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUnit): String = when (this) {
+    BolusProblem.PUMP_TOO_OLD -> "The software on this pump does not take a bolus from an app. That needs version 7.6 or later."
+    BolusProblem.DELIVERY_ACTIONS_OFF -> "Boluses from this app are switched off. You can switch them on in Settings."
+    BolusProblem.NOT_CONNECTED -> "The pump is out of reach, so nothing can be sent."
+    BolusProblem.WAITING_FOR_PUMP -> "Asking the pump"
+    BolusProblem.CARBS_UNREADABLE -> "Carbs must be a whole number, up to 999 g."
+    BolusProblem.GLUCOSE_UNREADABLE ->
+        "Check the glucose. It must be between ${GlucoseConverter.format(20, unit)} and ${GlucoseConverter.format(600, unit)} ${unit.abbreviation}."
+    BolusProblem.UNITS_UNREADABLE -> "Check the dose. It is not a number."
+    BolusProblem.PROFILE_INCOMPLETE -> "The profile on the pump has no usable target, correction factor or carb ratio. You can type the dose yourself."
+    BolusProblem.CARBS_OFF_ON_PUMP -> "The profile on the pump does not count carbs. You can type the dose yourself."
+    BolusProblem.NOTHING_ENTERED -> "Enter carbs, or type a dose."
+    BolusProblem.NOTHING_NEEDED -> "Your glucose is below target, so no insulin is suggested."
+    BolusProblem.TOO_SMALL -> "The smallest bolus is $MIN_BOLUS_UNITS units."
+    BolusProblem.TOO_LARGE -> "The limit on the pump is ${shortNumber(maxBolusUnits(snapshot))} units. A bolus from here must stay below it."
+}
+
+fun BolusPermission.Refused.words(): String = when (reason) {
+    NackReason.PUMP_HAS_PERMISSION -> "A bolus is open on the pump itself. Finish or close it there, then try again."
+    NackReason.INVALID_PUMPING_STATE -> "The pump cannot start a bolus now. Insulin may be stopped, or another bolus may be running."
+    else -> "The pump does not allow a bolus right now."
+}
+
+/** One line of the sum. [counts] false: shown, but not part of the dose. */
+data class BolusLine(val label: String, val detail: String, val units: Double, val counts: Boolean)
+
+/** How the calculated dose comes about, line by line. */
+fun bolusLines(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, unit: GlucoseUnit): List<BolusLine> = buildList {
+    val carbs = plan.parameters.carbsGrams ?: 0
+    if (carbs > 0) {
+        add(BolusLine("Carbs", "$carbs g, 1 u for ${shortNumber(InsulinUnit.from1000To1(snapshot.carbRatio))} g", plan.calculated.fromCarbs, counts = true))
+    }
+    val corrected = plan.correction != null && !plan.correction.declined
+    plan.glucose?.let {
+        add(
+            BolusLine(
+                "Glucose", "${GlucoseConverter.format(it.mgdl, unit)}, target ${GlucoseConverter.format(snapshot.targetBg, unit)}",
+                plan.calculated.fromBG, counts = corrected,
+            )
+        )
+    }
+    if (snapshot.iob > 0) {
+        add(BolusLine("Insulin on board", "still working", plan.calculated.fromIOB, counts = corrected))
+    }
+}
+
+/** What the user should know about the sum, when it is not what one might expect. */
+fun bolusNote(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse): String? {
+    val onBoard = snapshot.iob > 0
+    val carbs = (plan.parameters.carbsGrams ?: 0) > 0
+    val below = plan.correction?.kind == CorrectionKind.LESS || plan.correction?.kind == CorrectionKind.NONE_AT_ALL
+    return when {
+        plan.correction?.declined == true && below -> "Your glucose is below target. This dose does not allow for that."
+        plan.correction != null -> null
+        plan.glucose == null && carbs && onBoard -> "Without a glucose there is no correction, and insulin on board is not taken off."
+        plan.glucose == null && carbs -> "Without a glucose there is no correction."
+        plan.calculated.fromBG > 0 && onBoard -> "Insulin on board already covers the correction, so none is added."
+        else -> null
+    }
+}
+
+fun CorrectionKind.title(): String = when (this) {
+    CorrectionKind.MORE -> "Correct down to target"
+    CorrectionKind.LESS -> "Take less, below target"
+    CorrectionKind.NONE_AT_ALL -> "Take none, below target"
+}
+
+fun BolusOutcome.title(): String = when (this) {
+    is BolusOutcome.Delivered -> "${unitsWords(units)} delivered"
+    is BolusOutcome.StoppedEarly -> if (units > 0) "Stopped at ${unitsWords(units)}" else "Stopped, nothing delivered"
+    is BolusOutcome.NotGiven -> when (reason) {
+        NotGivenReason.REFUSED_BY_PUMP -> "The pump refused the bolus"
+        NotGivenReason.NOT_APPROVED -> "Not approved"
+        NotGivenReason.NOT_APPROVED_IN_TIME -> "Not approved in time"
+        NotGivenReason.CANCELLED -> "Cancelled"
+    }
+    is BolusOutcome.Unknown -> "Look at the pump"
+}
+
+fun BolusOutcome.text(asked: Double): String? = when (this) {
+    is BolusOutcome.Delivered -> null
+    is BolusOutcome.StoppedEarly -> listOfNotNull("${unitsWords(asked)} were asked for.", status?.stopWords()).joinToString(" ")
+    is BolusOutcome.NotGiven -> if (reason == NotGivenReason.CANCELLED) "It had not started. No insulin was delivered." else "No insulin was delivered."
+    is BolusOutcome.Unknown ->
+        if (stopped) "The pump says it stopped the bolus of ${unitsWords(asked)}, but not how much it gave. Check its history before you give another one."
+        else "The pump has not said what came of the bolus of ${unitsWords(asked)}. Check its screen or history before you give another one."
+}
+
+private fun BolusStatus.stopWords(): String? = when (this) {
+    BolusStatus.STOPPED_USER_TERMINATED -> "It was stopped on the pump."
+    BolusStatus.STOPPED_WIRELESS -> "It was stopped from the app."
+    BolusStatus.STOPPED_ALARM -> "An alarm on the pump stopped it."
+    BolusStatus.STOPPED_MALFUNCTION -> "A malfunction of the pump stopped it."
+    BolusStatus.TERMINATED_PLGS -> "The pump stopped it because a low was predicted."
+    BolusStatus.COMPLETE, BolusStatus.REJECTED_WIRELESS -> null
+}

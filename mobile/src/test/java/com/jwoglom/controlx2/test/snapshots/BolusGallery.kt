@@ -1,0 +1,154 @@
+package com.jwoglom.controlx2.test.snapshots
+
+import androidx.compose.runtime.Composable
+import com.jwoglom.controlx2.dataStore
+import com.jwoglom.controlx2.presentation.pump.BolusApproval
+import com.jwoglom.controlx2.presentation.screens.BottomScaffoldState
+import com.jwoglom.controlx2.presentation.screens.LandingForPreview
+import com.jwoglom.controlx2.presentation.screens.previewDay
+import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.BolusApprovalDialog
+import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.BolusScreen
+import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
+import com.jwoglom.controlx2.shared.bolus.BolusGate
+import com.jwoglom.controlx2.shared.bolus.BolusInput
+import com.jwoglom.controlx2.shared.bolus.BolusOrder
+import com.jwoglom.controlx2.shared.bolus.BolusPort
+import com.jwoglom.controlx2.shared.bolus.BolusSession
+import com.jwoglom.controlx2.shared.bolus.CorrectionKind
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
+import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
+import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
+import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
+import kotlinx.coroutines.MainScope
+import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+import java.time.Instant
+
+class BolusGallery : GalleryTest() {
+    private class Port(val approval: Boolean) : BolusPort {
+        override val approvalSeconds = 60
+        override fun isConnected() = true
+        override fun askPermission() {}
+        override fun releasePermission(bolusId: Int) {}
+        override fun request(order: BolusOrder, bolusId: Int) {}
+        override fun cancel(bolusId: Int) {}
+        override fun forgetRequest() {}
+        override fun askCurrent() {}
+        override fun askLast() {}
+        override fun needsApproval(units: Double) = approval
+        override fun isRequestWaiting() = true
+    }
+
+    private val open = BolusGate(connected = true, deliveryActions = true)
+
+    private fun session(
+        input: BolusInput = BolusInput(), cgm: Int = 130, iob: Long = 0, answered: Boolean = true, approval: Boolean = false, carbs: Boolean = true,
+        then: BolusSession.() -> Unit = {},
+    ): BolusSession = BolusSession(MainScope(), Port(approval)) {}.apply {
+        open(input)
+        if (answered) {
+            onPumpMessage(BolusCalcDataSnapshotResponse(false, cgm, iob, 142, 110, 36, carbs, 10_000, 10_000, 0, false, false, true))
+            onPumpMessage(LastBGResponse(0, 0, 0))
+            onPumpMessage(TimeSinceResetResponse(1000, 1000))
+        }
+        then()
+    }
+
+    private fun BolusSession.deliver() = deliver(plan(GlucoseUnit.MMOL, open))
+    private fun BolusSession.granted() = onPumpMessage(BolusPermissionResponse(0, 77, 0))
+    private fun BolusSession.toRunning() {
+        deliver(); granted(); flow.confirm()
+        onPumpMessage(InitiateBolusResponse(0, 77, 0))
+        onPumpMessage(CurrentBolusStatusResponse(1, 77, 100, 4100, 0, 0))
+    }
+    private fun BolusSession.over() = onPumpMessage(CurrentBolusStatusResponse(0, 0, 0, 0, 0, 0))
+    private fun BolusSession.result(given: Long, status: BolusStatus) =
+        onPumpMessage(LastBolusStatusResponse(1, 77, 100, given, status.id(), 0, 0, 0, byteArrayOf(0, 0)))
+
+    private fun page(name: String, gate: BolusGate = open, make: () -> BolusSession) = shoot("bolus-$name") {
+        setUpPreviewState(dataStore)
+        dataStore.pumpConnected.value = gate.connected
+        val session = make()
+        val screen: @Composable () -> Unit = { BolusScreen(session, onClose = {}, openSettings = {}, gate = gate) }
+        return@shoot screen
+    }
+
+    private val meal = BolusInput(carbs = "45")
+
+    // --- Form ---------------------------------------------------------------------------------------------------------------
+
+    @Test fun empty() = page("empty") { session() }
+    @Test fun mealWithHigh() = page("meal-high") { session(meal, cgm = 182, iob = 850) }
+    @Test fun covered() = page("covered") { session(meal, cgm = 182, iob = 3200) }
+    @Test fun low() = page("low") { session(meal, cgm = 74) }
+    @Test fun lowDeclined() = page("low-declined") { session(meal, cgm = 74) { useCorrection(CorrectionKind.LESS, false) } }
+    @Test fun ownDose() = page("own-dose") { session(meal.copy(units = "3.5"), cgm = 182, iob = 850) }
+    @Test fun typedGlucose() = page("typed-glucose") { session(meal.copy(glucose = "12.4")) }
+    @Test fun wrongGlucose() = page("wrong-glucose") { session(meal.copy(glucose = "74")) }
+    @Test fun noSensor() = page("no-sensor") { session(meal, cgm = 0, iob = 850) }
+    @Test fun tooMuch() = page("too-much") { session(BolusInput(carbs = "120")) }
+    @Test fun carbsOff() = page("carbs-off") { session(meal, carbs = false) }
+    @Test fun waiting() = page("waiting") { session(meal, answered = false) }
+    @Test fun disconnected() = page("disconnected", open.copy(connected = false)) { session(meal, cgm = 182) }
+    @Test fun switchedOff() = page("switched-off", open.copy(deliveryActions = false)) { session(meal) }
+
+    @Test fun largeFont() {
+        RuntimeEnvironment.setFontScale(1.6f)
+        page("large-font") { session(meal, cgm = 182, iob = 850) }
+    }
+
+    // --- Questions -------------------------------------------------------------------------------------------------------------
+
+    @Test fun confirmAsking() = page("confirm-asking") { session(meal, cgm = 182, iob = 850) { deliver() } }
+    @Test fun confirm() = page("confirm") { session(meal, cgm = 182, iob = 850) { deliver(); granted() } }
+    @Test fun confirmOwnDose() = page("confirm-own-dose") { session(meal.copy(units = "7.5"), cgm = 182, iob = 850) { deliver(); granted() } }
+    @Test fun confirmRefused() = page("confirm-refused") { session(meal) { deliver(); onPumpMessage(BolusPermissionResponse(1, 0, 3)) } }
+
+    private fun approval(name: String, watch: Boolean, auto: Int) = shoot("bolus-$name") {
+        setUpPreviewState(dataStore)
+        val asked = BolusApproval(InitiateBolusRequest(4100, 77, 1, 4100, 0, 45, 130, 0), watch, auto, 60, Instant.now().minusSeconds(17))
+        val screen: @Composable () -> Unit = {
+            LandingForPreview(chart = previewDay())
+            BolusApprovalDialog(asked, Instant.now(), {}, {})
+        }
+        return@shoot screen
+    }
+
+    @Test fun approve() = approval("approve", watch = false, auto = 0)
+    @Test fun approveWatch() = approval("approve-watch", watch = true, auto = 30)
+
+    // --- Under way ----------------------------------------------------------------------------------------------------------------
+
+    @Test fun waitingForApproval() = page("waiting-approval") { session(meal, approval = true) { deliver(); granted(); flow.confirm() } }
+    @Test fun delivering() = page("delivering") { session(meal) { toRunning() } }
+    @Test fun deliveringOutOfReach() = page("delivering-out-of-reach", open.copy(connected = false)) { session(meal) { toRunning() } }
+    @Test fun stopRefused() = page("stop-refused") {
+        session(meal) { toRunning(); flow.stop(); onPumpMessage(CancelBolusResponse(1, 77, 2)); onPumpMessage(CurrentBolusStatusResponse(1, 77, 100, 4100, 0, 0)) }
+    }
+    @Test fun stopping() = page("stopping", open.copy(connected = false)) { session(meal) { toRunning(); flow.stop() } }
+    @Test fun delivered() = page("delivered") { session(meal) { toRunning(); over(); result(5060, BolusStatus.COMPLETE) } }
+    @Test fun stoppedEarly() = page("stopped-early") { session(meal) { toRunning(); over(); result(1350, BolusStatus.STOPPED_USER_TERMINATED) } }
+    @Test fun refused() = page("refused") { session(meal) { deliver(); granted(); flow.confirm(); onPumpMessage(InitiateBolusResponse(1, 77, 0)) } }
+
+    private fun bar(name: String, make: BolusSession.() -> Unit) = shoot("bolus-bar-$name") {
+        setUpPreviewState(dataStore)
+        val session = session(meal) { make(); close() }
+        val screen: @Composable () -> Unit = { LandingForPreview(sheet = BottomScaffoldState.NONE, chart = previewDay(), bolus = session) }
+        return@shoot screen
+    }
+
+    @Test fun barRunning() = bar("running") { toRunning() }
+    @Test fun barStoppedEarly() = shoot("bolus-bar-stopped-early") {
+        setUpPreviewState(dataStore)
+        val session = session(meal) { toRunning(); close(); over(); result(1350, BolusStatus.STOPPED_ALARM) }
+        val screen: @Composable () -> Unit = { LandingForPreview(chart = previewDay(), bolus = session) }
+        return@shoot screen
+    }
+}

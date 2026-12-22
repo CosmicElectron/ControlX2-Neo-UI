@@ -1,492 +1,184 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
-import android.content.Context
-import android.os.Handler
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Watch
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.R
-import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.controlx2.shared.util.snakeCaseToSpace
-import com.jwoglom.controlx2.shared.util.twoDecimalPlaces
-import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
-import com.jwoglom.pumpx2.pump.PumpState
-import com.jwoglom.pumpx2.pump.messages.Message
-import com.jwoglom.pumpx2.pump.messages.builders.LastBolusStatusRequestBuilder
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
-import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
-import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
-import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBolusStatusRequest
-import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
+import com.jwoglom.controlx2.presentation.design.CxBanner
+import com.jwoglom.controlx2.presentation.design.CxButton
+import com.jwoglom.controlx2.presentation.design.CxButtonStyle
+import com.jwoglom.controlx2.presentation.design.CxDialog
+import com.jwoglom.controlx2.presentation.design.CxIcons
+import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.BolusApproval
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
+import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.presentation.theme.CxNumbers
+import com.jwoglom.controlx2.shared.bolus.BolusGlucose
+import com.jwoglom.controlx2.shared.bolus.BolusPermission
+import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.bolus.unitsText
+import com.jwoglom.controlx2.shared.bolus.unitsWords
+import com.jwoglom.controlx2.shared.bolus.words
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.util.GlucoseConverter
+import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import kotlinx.coroutines.delay
-import timber.log.Timber
+import java.time.Instant
+import kotlin.math.abs
 
+/** The dose, as large as it can be. This is the number that is sent. */
 @Composable
-fun BolusDeliverActionRegion(
-    refreshing: Boolean,
-    bolusButtonEnabled: Boolean,
-    bolusUnits: Double?,
-    onPerformPermissionCheck: () -> Unit,
-    onPrepareFinalParameters: () -> Unit,
-    isValidBolus: () -> Boolean,
-) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .padding(top = 16.dp)
-    ) {
-        if (refreshing) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center))
-        } else {
-            Button(
-                onClick = {
-                    if (isValidBolus()) {
-                        onPrepareFinalParameters()
-                        onPerformPermissionCheck()
-                    }
-                },
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                enabled = bolusButtonEnabled,
-                colors = if (isSystemInDarkTheme()) {
-                    ButtonDefaults.filledTonalButtonColors(containerColor = Color.LightGray)
-                } else {
-                    ButtonDefaults.filledTonalButtonColors()
-                },
-                modifier = Modifier.align(Alignment.Center)
-            ) {
-                Image(
-                    painterResource(R.drawable.bolus_icon),
-                    "Bolus icon",
-                    Modifier.size(ButtonDefaults.IconSize)
-                )
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(
-                    "Deliver ${bolusUnits?.let { "${twoDecimalPlaces(it)}u " }}bolus",
-                    fontSize = 18.sp,
-                    color = if (isSystemInDarkTheme()) Color.Black else Color.Unspecified
-                )
-            }
-        }
-    }
+internal fun ColumnScope.DoseFigure(units: Double) {
+    Text(
+        buildAnnotatedString {
+            append(unitsText(units))
+            withStyle(SpanStyle(fontSize = MaterialTheme.typography.titleLarge.fontSize, fontWeight = FontWeight.Medium, color = Cx.colors.textMuted)) { append(" units") }
+        },
+        style = CxNumbers.Dose,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.align(Alignment.CenterHorizontally),
+    )
 }
 
 @Composable
-fun BolusPermissionDialogRegion(
-    showPermissionCheckDialog: Boolean,
-    onDismiss: () -> Unit,
-    onShowInProgress: () -> Unit,
-    sendServiceBolusRequest: (Int, BolusParameters, BolusCalcUnits, BolusCalcDataSnapshotResponse, TimeSinceResetResponse) -> Unit,
+private fun Fact(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.text)
+    }
+}
+
+/**
+ * First question: is this the bolus? All figures are the frozen ones that will be sent. The button works once the pump
+ * has said that it allows a bolus now.
+ */
+@Composable
+internal fun BolusConfirmDialog(
+    stage: BolusStage.Confirming,
+    unit: GlucoseUnit,
+    /** What the calculator says, when the user has typed a dose of their own. */
+    calculated: Double?,
+    onConfirm: () -> Unit,
+    onAskAgain: () -> Unit,
+    onBack: () -> Unit,
 ) {
-    if (!showPermissionCheckDialog) {
-        return
-    }
-    val dataStore = LocalDataStore.current
-    val bolusCurrentParameters = dataStore.bolusCurrentParameters.observeAsState()
-    val bolusFinalParameters = dataStore.bolusFinalParameters.observeAsState()
-    val bolusPermissionResponse = dataStore.bolusPermissionResponse.observeAsState()
-
-    fun sendBolusRequest(
-        bolusParameters: BolusParameters?,
-        unitBreakdown: BolusCalcUnits?,
-        dataSnapshot: BolusCalcDataSnapshotResponse?,
-        timeSinceReset: TimeSinceResetResponse?
-    ) {
-        if (bolusParameters == null || dataStore.bolusPermissionResponse.value == null || dataStore.bolusCalcDataSnapshot.value == null || unitBreakdown == null || dataSnapshot == null || timeSinceReset == null) {
-            Timber.w("sendBolusRequest: null parameters")
-            return
-        }
-
-        val bolusId = dataStore.bolusPermissionResponse.value!!.bolusId
-
-        Timber.i("sendBolusRequest: sending bolus request to phone: bolusId=$bolusId bolusParameters=$bolusParameters unitBreakdown=$unitBreakdown dataSnapshot=$dataSnapshot timeSinceReset=$timeSinceReset")
-        sendServiceBolusRequest(bolusId, bolusParameters, unitBreakdown, dataSnapshot, timeSinceReset)
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text("Deliver ${bolusCurrentParameters.value?.units?.let { "${twoDecimalPlaces(it)}u " }}bolus?")
-        },
-        icon = {
-            Image(
-                if (isSystemInDarkTheme()) painterResource(R.drawable.bolus_icon_secondary)
-                else painterResource(R.drawable.bolus_icon),
-                "Bolus icon",
-                Modifier.size(ButtonDefaults.IconSize)
-            )
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    bolusFinalParameters.value?.let { finalParameters ->
-                        bolusPermissionResponse.value?.let { permissionResponse ->
-                            if (permissionResponse.isPermissionGranted && finalParameters.units >= 0.05) {
-                                onShowInProgress()
-                                sendBolusRequest(
-                                    dataStore.bolusFinalParameters.value,
-                                    dataStore.bolusFinalCalcUnits.value,
-                                    dataStore.bolusCalcDataSnapshot.value,
-                                    dataStore.timeSinceResetResponse.value,
-                                )
-                            }
-                        }
-                    }
-                },
-                enabled = (
-                    bolusPermissionResponse.value?.isPermissionGranted == true &&
-                        bolusFinalParameters.value?.takeIf { it.units >= 0.05 } != null
+    val order = stage.order
+    val permission = stage.permission
+    val left = order.snapshot.cartridgeRemainingInsulin
+    CxDialog(
+        onDismissRequest = onBack,
+        title = "Deliver this bolus?",
+        icon = CxIcons.Drop,
+        content = {
+            DoseFigure(order.units)
+            Spacer(Modifier.height(14.dp))
+            Column(Modifier.fillMaxWidth()) {
+                order.parameters.carbsGrams?.takeIf { it > 0 }?.let { Fact("Carbs", "$it g") }
+                order.glucose?.let {
+                    Fact(
+                        when (it) {
+                            is BolusGlucose.ByHand -> "Glucose, typed by you"
+                            is BolusGlucose.Sensor -> "Glucose, from the sensor"
+                            is BolusGlucose.Earlier -> "Glucose, entered earlier"
+                        },
+                        "${GlucoseConverter.format(it.mgdl, unit)} ${unit.abbreviation}",
                     )
-            ) {
-                Text("Deliver")
+                }
+                Fact("Insulin on board", "${unitsText(InsulinUnit.from1000To1(order.snapshot.iob))} u")
+            }
+            val warning = when {
+                order.units > left -> "Only $left units are left in the cartridge."
+                calculated != null && abs(calculated - order.units) >= 0.005 -> "You typed this dose. The calculator says ${unitsWords(calculated)}."
+                else -> null
+            }
+            if (warning != null) {
+                Spacer(Modifier.height(10.dp))
+                CxBanner(warning, tone = CxTone.WARNING)
+            }
+            val refusal = when (permission) {
+                is BolusPermission.Refused -> permission.words()
+                BolusPermission.NoAnswer -> "The pump has not answered. Nothing has been sent."
+                else -> null
+            }
+            if (refusal != null) {
+                Spacer(Modifier.height(10.dp))
+                CxBanner("Not possible now", text = refusal, tone = CxTone.DANGER)
+            }
+        },
+    ) {
+        val wide = Modifier.fillMaxWidth()
+        when (permission) {
+            BolusPermission.Asking -> CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide)
+            is BolusPermission.Granted -> CxButton("Deliver ${unitsWords(order.units)}", onClick = onConfirm, modifier = wide)
+            is BolusPermission.Refused, BolusPermission.NoAnswer -> CxButton("Ask the pump again", onClick = onAskAgain, style = CxButtonStyle.TONAL, modifier = wide)
+        }
+        CxButton("Go back", onClick = onBack, style = CxButtonStyle.TEXT, modifier = wide)
+    }
+}
+
+/** Second question, for a bolus from this phone or from the watch. It cannot be closed by accident, and runs out by itself. */
+@Composable
+fun BolusApprovalHost() {
+    val asked = PhoneBolus.approval ?: return
+    var now by remember(asked) { mutableStateOf(Instant.now()) }
+    LaunchedEffect(asked) {
+        while (true) {
+            delay(500)
+            now = Instant.now()
+            if (PhoneBolus.isApprovalOver(asked, now)) {
+                if (PhoneBolus.approval === asked) PhoneBolus.approval = null
+                break
             }
         }
-    )
+    }
+    BolusApprovalDialog(asked, now, onYes = { PhoneBolus.answerApproval(true) }, onNo = { PhoneBolus.answerApproval(false) })
 }
 
 @Composable
-fun InProgressDialogRegion(
-    onShowApproved: () -> Unit,
-    onShowCancelled: () -> Unit,
-    onCancel: () -> Unit,
-    context: Context,
-) {
-    val dataStore = LocalDataStore.current
-    val bolusInitiateResponse = dataStore.bolusInitiateResponse.observeAsState()
-    val bolusCancelResponse = dataStore.bolusCancelResponse.observeAsState()
-    val bolusCurrentParameters = dataStore.bolusCurrentParameters.observeAsState()
-    val bolusFinalParameters = dataStore.bolusFinalParameters.observeAsState()
-
-    val bolusMinNotifyThreshold = Prefs(context).bolusConfirmationInsulinThreshold()
-
-    LaunchedEffect(bolusInitiateResponse.value) {
-        if (bolusInitiateResponse.value != null) {
-            onShowApproved()
-        }
-    }
-
-    LaunchedEffect(bolusCancelResponse.value) {
-        if (bolusCancelResponse.value != null) {
-            onShowCancelled()
-        }
-    }
-
-    AlertDialog(
+internal fun BolusApprovalDialog(asked: BolusApproval, now: Instant, onYes: () -> Unit, onNo: () -> Unit) {
+    val left = asked.secondsLeft(now).coerceAtLeast(0)
+    val byItself = (asked.autoApproveSeconds - (asked.validSeconds - left)).coerceAtLeast(0)
+    CxDialog(
         onDismissRequest = {},
-        icon = {
-            Image(
-                if (isSystemInDarkTheme()) painterResource(R.drawable.bolus_icon_secondary)
-                else painterResource(R.drawable.bolus_icon),
-                "Bolus icon",
-                Modifier.size(ButtonDefaults.IconSize)
-            )
-        },
-        title = {
-            Text("Requesting ${bolusCurrentParameters.value?.units?.let { "${twoDecimalPlaces(it)}u " }}bolus")
-        },
-        text = {
+        dismissible = false,
+        title = if (asked.fromWatch) "Bolus from your watch" else "Approve this bolus?",
+        icon = if (asked.fromWatch) Icons.Rounded.Watch else CxIcons.Drop,
+        content = {
+            DoseFigure(asked.units)
+            Spacer(Modifier.height(10.dp))
             Text(
-                when {
-                    bolusInitiateResponse.value != null -> "Bolus request received by pump, waiting for response..."
-                    bolusFinalParameters.value != null -> when {
-                        bolusFinalParameters.value!!.units >= bolusMinNotifyThreshold -> "A notification was sent to approve the request."
-                        else -> "Sending request to pump..."
-                    }
-                    else -> "Sending request to pump..."
-                }
+                if (asked.autoApproveSeconds > 0) "It goes ahead by itself in $byItself s unless you reject it."
+                else "The pump starts as soon as you approve. The request runs out in $left s.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Cx.colors.textSecondary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         },
-        dismissButton = {
-            TextButton(
-                onClick = onCancel,
-                modifier = Modifier.padding(top = 16.dp)
-            ) {
-                Text("Cancel Bolus Delivery")
-            }
-        },
-        confirmButton = {}
-    )
-}
-
-@Composable
-fun ApprovedDialogRegion(
-    sendPumpCommands: (SendType, List<Message>) -> Unit,
-    refreshScopeLaunch: (suspend () -> Unit) -> Unit,
-    onCancel: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val dataStore = LocalDataStore.current
-    val bolusInitiateResponse = dataStore.bolusInitiateResponse.observeAsState()
-    val bolusCurrentResponse = dataStore.bolusCurrentResponse.observeAsState()
-    val bolusFinalParameters = dataStore.bolusFinalParameters.observeAsState()
-
-    AlertDialog(
-        onDismissRequest = onClose,
-        icon = {
-            Image(
-                if (isSystemInDarkTheme()) painterResource(R.drawable.bolus_icon_secondary)
-                else painterResource(R.drawable.bolus_icon),
-                "Bolus icon",
-                Modifier.size(ButtonDefaults.IconSize)
-            )
-        },
-        title = {
-            Text(
-                when {
-                    bolusInitiateResponse.value != null -> when {
-                        bolusInitiateResponse.value!!.wasBolusInitiated() -> "Bolus Initiated"
-                        else -> "Bolus Rejected by Pump"
-                    }
-                    else -> "Fetching Bolus Status..."
-                }
-            )
-        },
-        text = {
-            LaunchedEffect(Unit) {
-                sendPumpCommands(SendType.BUST_CACHE, listOf(CurrentBolusStatusRequest()))
-                refreshScopeLaunch {
-                    var requestCount = 0
-                    while (requestCount < 60) {
-                        delay(1000)
-                        val currentResponse = dataStore.bolusCurrentResponse.value
-                        if (currentResponse?.bolusId == 0) {
-                            Timber.d("BolusWindow: bolusId is 0, stopping status polling")
-                            break
-                        }
-                        sendPumpCommands(SendType.BUST_CACHE, listOf(CurrentBolusStatusRequest()))
-                        requestCount++
-                    }
-                }
-            }
-
-            LaunchedEffect(bolusCurrentResponse.value) {
-                Timber.i("bolusCurrentResponse: ${bolusCurrentResponse.value}")
-                if (bolusCurrentResponse.value?.bolusId != 0) {
-                    refreshScopeLaunch {
-                        repeat(5) {
-                            delay(1000)
-                            val currentResponse = dataStore.bolusCurrentResponse.value
-                            if (currentResponse?.bolusId == 0) {
-                                Timber.d("BolusWindow: bolusId is 0, stopping status polling")
-                                return@repeat
-                            }
-                            sendPumpCommands(SendType.BUST_CACHE, listOf(CurrentBolusStatusRequest()))
-                        }
-                    }
-                }
-            }
-
-            Text(
-                text = when {
-                    bolusInitiateResponse.value != null -> when {
-                        bolusInitiateResponse.value!!.wasBolusInitiated() -> "The ${bolusFinalParameters.value?.let { twoDecimalPlaces(it.units) }}u bolus ${
-                            when (bolusCurrentResponse.value) {
-                                null -> "was requested."
-                                else -> when (bolusCurrentResponse.value!!.status) {
-                                    CurrentBolusStatusResponse.CurrentBolusStatus.REQUESTING -> "is being prepared."
-                                    CurrentBolusStatusResponse.CurrentBolusStatus.DELIVERING -> "is being delivered."
-                                    else -> "was completed."
-                                }
-                            }
-                        }"
-                        else -> "The bolus could not be delivered: ${
-                            bolusInitiateResponse.value?.let { snakeCaseToSpace(it.statusType.toString()) }
-                        }"
-                    }
-                    else -> "The bolus status is unknown. Please check your pump to identify the status of the bolus."
-                }
-            )
-        },
-        dismissButton = {
-            val bolusStillActive = bolusCurrentResponse.value?.let {
-                it.bolusId != 0 && (it.status == CurrentBolusStatusResponse.CurrentBolusStatus.REQUESTING ||
-                    it.status == CurrentBolusStatusResponse.CurrentBolusStatus.DELIVERING)
-            } ?: false
-            if (bolusStillActive) {
-                TextButton(
-                    onClick = onCancel,
-                    modifier = Modifier.padding(top = 16.dp)
-                ) {
-                    Text("Cancel Bolus Delivery")
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onClose,
-                modifier = Modifier.padding(top = 16.dp)
-            ) {
-                Text(
-                    if (bolusCurrentResponse.value?.bolusId == 0 ||
-                        bolusCurrentResponse.value?.status?.let {
-                            it != CurrentBolusStatusResponse.CurrentBolusStatus.REQUESTING &&
-                            it != CurrentBolusStatusResponse.CurrentBolusStatus.DELIVERING
-                        } == true
-                    ) "Done" else "OK"
-                )
-            }
-        }
-    )
-}
-
-@Composable
-fun CancellingDialogRegion(
-    onShowCancelled: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val dataStore = LocalDataStore.current
-    val bolusCancelResponse = dataStore.bolusCancelResponse.observeAsState()
-
-    LaunchedEffect(bolusCancelResponse.value) {
-        if (bolusCancelResponse.value != null) {
-            onShowCancelled()
-        }
+    ) {
+        CxButton("Approve ${unitsWords(asked.units)}", onClick = onYes, modifier = Modifier.fillMaxWidth())
+        CxButton("Reject", onClick = onNo, style = CxButtonStyle.DANGER_SOFT, modifier = Modifier.fillMaxWidth())
     }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Image(
-                if (isSystemInDarkTheme()) painterResource(R.drawable.bolus_icon_secondary)
-                else painterResource(R.drawable.bolus_icon),
-                "Bolus icon",
-                Modifier.size(ButtonDefaults.IconSize)
-            )
-        },
-        title = {
-            Text("Cancelling..")
-        },
-        text = {
-            Text("The bolus is being cancelled...")
-        },
-        confirmButton = {}
-    )
-}
-
-@Composable
-fun CancelledDialogRegion(
-    mainHandler: Handler,
-    sendPumpCommands: (SendType, List<Message>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val dataStore = LocalDataStore.current
-    val bolusCancelResponse = dataStore.bolusCancelResponse.observeAsState()
-    val bolusInitiateResponse = dataStore.bolusInitiateResponse.observeAsState()
-    val lastBolusStatusResponse = dataStore.lastBolusStatusResponse.observeAsState()
-
-    fun apiVersion(): ApiVersion = PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()
-    fun lastBolusStatusRequest(): Message = LastBolusStatusRequestBuilder.create(apiVersion())
-
-    LaunchedEffect (bolusCancelResponse.value, Unit) {
-        Timber.d("showCancelledDialog querying LastBolusStatus")
-        sendPumpCommands(SendType.STANDARD, listOf(lastBolusStatusRequest()))
-        mainHandler.postDelayed({
-            sendPumpCommands(SendType.STANDARD, listOf(lastBolusStatusRequest()))
-        }, 500)
-    }
-
-    fun matchesBolusId(): Boolean? {
-        lastBolusStatusResponse.value?.let { last ->
-            bolusInitiateResponse.value?.let { initiate ->
-                return (last.bolusId == initiate.bolusId)
-            }
-        }
-        return null
-    }
-
-    LaunchedEffect (lastBolusStatusResponse.value) {
-        Timber.d("showCancelledDialog lastBolusStatusResponse effect: ${matchesBolusId()}")
-        if (matchesBolusId() == false) {
-            mainHandler.postDelayed({
-                Timber.d("showCancelledDialog lastBolusStatus postDelayed")
-                sendPumpCommands(
-                    SendType.STANDARD,
-                    listOf(lastBolusStatusRequest())
-                )
-            }, 500)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Image(
-                if (isSystemInDarkTheme()) painterResource(R.drawable.bolus_icon_secondary)
-                else painterResource(R.drawable.bolus_icon),
-                "Bolus icon",
-                Modifier.size(ButtonDefaults.IconSize)
-            )
-        },
-        title = {
-            Text(when (bolusCancelResponse.value?.status) {
-                CancelBolusResponse.CancelStatus.SUCCESS ->
-                    "Bolus Cancelled"
-                CancelBolusResponse.CancelStatus.FAILED ->
-                    when (bolusInitiateResponse.value) {
-                        null -> "Bolus Cancelled"
-                        else -> "Could Not Be Cancelled"
-                    }
-                else -> "Bolus Status Unknown"
-            })
-        },
-        text = {
-            Text(
-                "${when (bolusCancelResponse.value?.status) {
-                    CancelBolusResponse.CancelStatus.SUCCESS ->
-                        "The bolus was cancelled."
-                    CancelBolusResponse.CancelStatus.FAILED ->
-                        when (bolusInitiateResponse.value) {
-                            null -> "A bolus request was not sent to the pump, so there is nothing to cancel."
-                            else -> "The bolus could not be cancelled: ${
-                                snakeCaseToSpace(
-                                    bolusCancelResponse.value?.reason.toString()
-                                )
-                            }"
-                        }
-                    else -> "Please check your pump to confirm whether the bolus was cancelled."
-                }}\n\n${when {
-                    matchesBolusId() == true ->
-                        lastBolusStatusResponse.value?.deliveredVolume?.let {
-                            if (it == 0L) "A bolus was started and no insulin was delivered." else "${twoDecimalPlaces1000Unit(it)}u was delivered."
-                        } ?: ""
-                    matchesBolusId() == false -> "No insulin was delivered."
-                    else -> "Checking if any insulin was delivered..."
-                }}"
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("OK")
-            }
-        }
-    )
 }

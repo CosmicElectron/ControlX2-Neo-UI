@@ -1,0 +1,563 @@
+package com.jwoglom.controlx2.shared.bolus
+
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
+import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
+import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** A bolus followed from the tap to the pump's last word, with everything that has gone wrong on the way before. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class BolusFlowTest {
+    private class Port : BolusPort {
+        val log = mutableListOf<String>()
+        var connected = true
+        var approval = true
+        var waiting: Boolean? = true
+        override val approvalSeconds = 60
+        override fun isConnected() = connected
+        override fun askPermission() { log += "permission?" }
+        override fun releasePermission(bolusId: Int) { log += "release $bolusId" }
+        override fun request(order: BolusOrder, bolusId: Int) { log += "request $bolusId ${order.units}" }
+        override fun cancel(bolusId: Int) { log += "cancel $bolusId" }
+        override fun forgetRequest() { log += "forget" }
+        override fun askCurrent() { log += "current?" }
+        override fun askLast() { log += "last?" }
+        override fun needsApproval(units: Double) = approval
+        override fun isRequestWaiting() = waiting
+        fun count(what: String) = log.count { it == what }
+    }
+
+    private val port = Port()
+    private lateinit var flow: BolusFlow
+
+    private fun test(body: suspend TestScope.() -> Unit) = runTest {
+        val scope = CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
+        flow = BolusFlow(scope, port)
+        body()
+        scope.cancel()
+    }
+
+    private fun TestScope.wait(seconds: Int) {
+        advanceTimeBy(seconds * 1000L + 1)
+        runCurrent()
+    }
+
+    private val snapshot = BolusCalcDataSnapshotResponse(false, 126, 0, 180, 110, 36, true, 10_000, 10_000, 0, false, false, true)
+    private val answers = BolusAnswers(snapshot, LastBGResponse(0, 0, 0), TimeSinceResetResponse(1000, 1000))
+    private fun order(units: String = "4.1") = BolusOrder.from(
+        planBolus(BolusInput(units = units), GlucoseUnit.MMOL, answers, emptySet(), BolusGate(connected = true, deliveryActions = true)), answers,
+    )!!
+
+    private fun granted(id: Int = 77) = BolusPermissionResponse(0, id, 0)
+    private fun taken(id: Int = 77) = InitiateBolusResponse(0, id, 0)
+    private fun running(id: Int = 77, status: Int = 1, source: Int = 8) = CurrentBolusStatusResponse(status, id, 100, 4100, source, 0)
+    private fun nothingRunning() = CurrentBolusStatusResponse(0, 0, 0, 0, 0, 0)
+    private fun last(id: Int = 77, given: Long = 4100, status: BolusStatus = BolusStatus.COMPLETE) = LastBolusStatusResponse(1, id, 100, given, status.id(), 0, 0, 0, byteArrayOf(0, 0))
+    private fun cancelled(id: Int = 77) = CancelBolusResponse(0, id, 0)
+    private fun notCancelled(id: Int = 77) = CancelBolusResponse(1, id, 2)
+
+    private fun toSending(approval: Boolean = false, id: Int = 77) {
+        port.approval = approval
+        flow.deliver(order())
+        flow.onPermission(granted(id))
+        flow.confirm()
+    }
+
+    private fun toRunning() {
+        toSending()
+        flow.onInitiated(taken())
+        flow.onCurrent(running())
+    }
+
+    private val outcome get() = (flow.stage as? BolusStage.Finished)?.outcome
+
+    // --- Permission -------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun nothingIsSentBeforeThePumpAllowsIt() = test {
+        flow.deliver(order())
+        assertEquals(listOf("permission?"), port.log)
+        flow.confirm()
+        assertEquals("BOL-M1: no permission yet", listOf("permission?"), port.log)
+        flow.onPermission(granted(77))
+        flow.confirm()
+        assertEquals("request 77 4.1", port.log.last())
+    }
+
+    @Test
+    fun anEarlierPermissionDoesNotCount() = test {
+        // BOL-D17: after closing the question, the next one could be confirmed at once, with the old id
+        flow.deliver(order())
+        flow.onPermission(granted(77))
+        flow.backToEditing()
+        flow.deliver(order("2"))
+        assertEquals(BolusPermission.Asking, (flow.stage as BolusStage.Confirming).permission)
+        flow.confirm()
+        assertFalse(port.log.any { it.startsWith("request") })
+        flow.onPermission(granted(78))
+        flow.confirm()
+        assertEquals("request 78 2.0", port.log.last())
+    }
+
+    @Test
+    fun anAnswerToAClosedQuestionIsIgnored() = test {
+        flow.deliver(order())
+        flow.backToEditing()
+        flow.onPermission(granted())
+        assertEquals(BolusStage.Editing, flow.stage)
+    }
+
+    @Test
+    fun aRefusedPermissionSaysWhy() = test {
+        // BOL-D9, D18: the reason was lost and the button stayed grey for ever
+        flow.deliver(order())
+        flow.onPermission(BolusPermissionResponse(1, 0, 3))
+        assertEquals(BolusPermission.Refused(BolusPermissionResponse.NackReason.PUMP_HAS_PERMISSION), (flow.stage as BolusStage.Confirming).permission)
+        flow.confirm()
+        assertEquals(1, port.log.size)
+        flow.askPermissionAgain()
+        assertEquals(2, port.count("permission?"))
+    }
+
+    @Test
+    fun noAnswerToThePermissionIsSaid() = test {
+        flow.deliver(order())
+        wait(9)
+        assertEquals(BolusPermission.Asking, (flow.stage as BolusStage.Confirming).permission)
+        wait(1)
+        assertEquals(BolusPermission.NoAnswer, (flow.stage as BolusStage.Confirming).permission)
+        flow.onPermission(granted())
+        assertEquals("too late to count", BolusPermission.NoAnswer, (flow.stage as BolusStage.Confirming).permission)
+    }
+
+    @Test
+    fun aQuestionLeftOpenCloses() = test {
+        flow.deliver(order())
+        flow.onPermission(granted())
+        wait(61)
+        assertEquals("the numbers behind it have moved on", BolusStage.Editing, flow.stage)
+    }
+
+    @Test
+    fun aPlanWithAProblemGivesNoOrder() {
+        fun plan(units: String) = planBolus(BolusInput(units = units), GlucoseUnit.MMOL, answers, emptySet(), BolusGate(connected = true, deliveryActions = true))
+        assertNull(BolusOrder.from(plan("0.04"), answers))
+        assertNull(BolusOrder.from(plan("10"), answers))
+        assertNull(BolusOrder.from(plan("2"), answers.copy(timeSinceReset = null)))
+        assertNull(BolusOrder.from(null, answers))
+    }
+
+    @Test
+    fun aPermissionThatIsNotUsedIsGivenBack() = test {
+        // Kept, the pump may not take a bolus of its own until it times out
+        flow.deliver(order())
+        flow.onPermission(granted(77))
+        flow.backToEditing()
+        assertEquals("release 77", port.log.last())
+
+        flow.deliver(order())
+        flow.backToEditing()
+        assertEquals("nothing to give back yet", 1, port.log.count { it.startsWith("release") })
+        flow.onPermission(granted(78))
+        assertEquals("release 78", port.log.last())
+
+        flow.onPermission(granted(79))
+        assertEquals("the watch asked for this one and may be using it", 2, port.log.count { it.startsWith("release") })
+    }
+
+    @Test
+    fun aPermissionInUseIsNotGivenBack() = test {
+        toRunning()
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last())
+        flow.done()
+        assertEquals(0, port.log.count { it.startsWith("release") })
+    }
+
+    // --- Given ---------------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theWholeWay() = test {
+        toSending(approval = true)
+        assertTrue((flow.stage as BolusStage.Sending).needsApproval)
+        flow.approved()
+        flow.onInitiated(taken())
+        assertEquals(BolusPhase.PREPARING, (flow.stage as BolusStage.Running).phase)
+        flow.onCurrent(running(status = 2))
+        assertEquals(BolusPhase.PREPARING, (flow.stage as BolusStage.Running).phase)
+        flow.onCurrent(running(status = 1))
+        assertEquals(BolusPhase.DELIVERING, (flow.stage as BolusStage.Running).phase)
+        flow.onCurrent(nothingRunning())
+        assertEquals("not \"completed\" until the pump has said how much", BolusPhase.CHECKING, (flow.stage as BolusStage.Running).phase)
+        flow.onLast(last())
+        assertEquals(BolusOutcome.Delivered(4.1), outcome)
+        assertEquals(77, (flow.stage as BolusStage.Finished).bolusId)
+        assertEquals(0, port.log.count { it.startsWith("cancel") })
+        flow.done()
+        assertEquals(BolusStage.Editing, flow.stage)
+    }
+
+    @Test
+    fun stoppedEarlyIsNotCompleted() = test {
+        // BOL-D10: 1 of 5 units given, stopped on the pump, and the app said "was completed"
+        toRunning()
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(given = 1000, status = BolusStatus.STOPPED_USER_TERMINATED))
+        assertEquals(BolusOutcome.StoppedEarly(1.0, BolusStatus.STOPPED_USER_TERMINATED), outcome)
+    }
+
+    @Test
+    fun theRecordOfAnotherBolusIsNotTheResult() = test {
+        // BOL-D11: the bolus before this one was read as "No insulin was delivered."
+        toRunning()
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 76, given = 2000))
+        assertEquals(BolusPhase.CHECKING, (flow.stage as BolusStage.Running).phase)
+        val asked = port.count("last?")
+        wait(3)
+        assertTrue("keeps asking", port.count("last?") > asked)
+        flow.onLast(last())
+        assertEquals(BolusOutcome.Delivered(4.1), outcome)
+    }
+
+    @Test
+    fun aResultThatNeverComesIsUnknown() = test {
+        toRunning()
+        flow.onCurrent(nothingRunning())
+        wait(44)
+        assertNull(outcome)
+        wait(1)
+        assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
+    }
+
+    @Test
+    fun outOfReachIsNotTheEnd() = test {
+        toRunning()
+        flow.onCurrent(nothingRunning())
+        port.connected = false
+        wait(300)
+        assertNull("the clock stands still without a pump", outcome)
+        port.connected = true
+        flow.onLast(last())
+        assertEquals(BolusOutcome.Delivered(4.1), outcome)
+    }
+
+    @Test
+    fun aStatusLeftOverFromTheBolusBeforeDoesNotEndIt() = test {
+        // BOL-D16: the second bolus opened as "was completed"
+        toSending()
+        flow.onInitiated(taken())
+        flow.onCurrent(nothingRunning())
+        assertEquals(BolusPhase.PREPARING, (flow.stage as BolusStage.Running).phase)
+        flow.onCurrent(running(id = 76))
+        assertEquals(BolusPhase.PREPARING, (flow.stage as BolusStage.Running).phase)
+        flow.onCurrent(running())
+        assertEquals(BolusPhase.DELIVERING, (flow.stage as BolusStage.Running).phase)
+    }
+
+    @Test
+    fun itsRecordDoesNotCountWhileItStillRuns() = test {
+        toRunning()
+        flow.onLast(last(given = 1200, status = BolusStatus.STOPPED_USER_TERMINATED))
+        assertTrue(flow.stage is BolusStage.Running)
+    }
+
+    @Test
+    fun aRefusalByThePumpEndsIt() = test {
+        // BOL-D9: "A notification was sent to approve the request." for ever
+        toSending()
+        flow.onInitiated(InitiateBolusResponse(1, 77, 0))
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.REFUSED_BY_PUMP), outcome)
+
+        flow.done()
+        toSending()
+        flow.onInitiated(InitiateBolusResponse(0, 77, 2))
+        assertEquals("revoked", BolusOutcome.NotGiven(NotGivenReason.REFUSED_BY_PUMP), outcome)
+
+        flow.done()
+        toSending()
+        flow.onInitiateError()
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.REFUSED_BY_PUMP), outcome)
+    }
+
+    @Test
+    fun missedAnswersAreCaughtUp() = test {
+        // BOL-D5: approved on the lock screen, while the app was away
+        toSending(approval = true)
+        wait(5)
+        assertTrue(port.log.contains("current?"))
+        flow.onCurrent(running())
+        assertEquals(BolusPhase.DELIVERING, (flow.stage as BolusStage.Running).phase)
+
+        flow.stop(); flow.onCancelled(cancelled()); flow.onCurrent(nothingRunning()); flow.onLast(last(given = 100)); flow.done()
+        toSending(approval = true)
+        flow.onLast(last())
+        assertEquals("even one that is over already", BolusOutcome.Delivered(4.1), outcome)
+    }
+
+    @Test
+    fun sentButNeverConfirmed() = test {
+        toSending()
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 76))
+        assertTrue("silence is not a no", flow.stage is BolusStage.Sending)
+        wait(20)
+        assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
+    }
+
+    // --- Approval --------------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun turnedDownInTheApp() = test {
+        // BOL-D14: the screen went on waiting
+        toSending(approval = true)
+        flow.rejected()
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
+    }
+
+    @Test
+    fun turnedDownInTheNotification() = test {
+        toSending(approval = true)
+        wait(10)
+        port.waiting = false
+        wait(2)
+        assertNull("the pump may be the one that refused", outcome)
+        wait(1)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
+    }
+
+    @Test
+    fun theApprovalRunsOut() = test {
+        toSending(approval = true)
+        wait(60)
+        assertFalse(port.log.contains("forget"))
+        wait(1)
+        assertTrue("a late yes can no longer start it", port.log.contains("forget"))
+        assertNull("not certain before the pump has been asked", outcome)
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 76))
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED_IN_TIME), outcome)
+    }
+
+    @Test
+    fun anApprovalInTheLastSecondIsNotLost() = test {
+        toSending(approval = true)
+        wait(61)
+        flow.onInitiated(taken())
+        assertTrue(flow.stage is BolusStage.Running)
+    }
+
+    // --- Stop --------------------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun stopGoesOutAtOnceAndAgainUntilAnswered() = test {
+        // BOL-D4: the first cancel went out five seconds after the tap
+        toRunning()
+        flow.stop()
+        assertEquals(1, port.count("cancel 77"))
+        wait(5)
+        assertEquals(2, port.count("cancel 77"))
+        wait(5)
+        assertEquals(3, port.count("cancel 77"))
+        flow.onCancelled(cancelled())
+        wait(20)
+        assertEquals(3, port.count("cancel 77"))
+    }
+
+    @Test
+    fun stoppedShowsWhatWasReallyGiven() = test {
+        toRunning()
+        flow.stop()
+        flow.onCancelled(cancelled())
+        flow.onLast(last(id = 76))
+        assertNull("BOL-D11: the record of this bolus is not written yet", outcome)
+        flow.onCurrent(nothingRunning())
+        assertNull(outcome)
+        flow.onLast(last(given = 1350, status = BolusStatus.STOPPED_WIRELESS))
+        assertEquals(BolusOutcome.StoppedEarly(1.35, BolusStatus.STOPPED_WIRELESS), outcome)
+    }
+
+    @Test
+    fun stoppedBeforeItStarted() = test {
+        toSending(approval = true)
+        flow.stop()
+        assertTrue("the waiting request is thrown away first", port.log.indexOf("forget") < port.log.indexOf("cancel 77"))
+        flow.onCancelled(notCancelled())
+        assertNull("not certain yet", outcome)
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 76))
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.CANCELLED), outcome)
+    }
+
+    @Test
+    fun itStartsAfterStopWasTapped() = test {
+        toSending()
+        flow.stop()
+        flow.onCancelled(notCancelled())
+        flow.onInitiated(taken())
+        assertTrue(flow.stage is BolusStage.Stopping)
+        assertEquals("told again, now that there is something to stop", 2, port.count("cancel 77"))
+        flow.onCancelled(cancelled())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(given = 50, status = BolusStatus.STOPPED_WIRELESS))
+        assertEquals(BolusOutcome.StoppedEarly(0.05, BolusStatus.STOPPED_WIRELESS), outcome)
+    }
+
+    @Test
+    fun aRefusedStopIsSaidWhileItGoesOn() = test {
+        toRunning()
+        flow.stop()
+        flow.onCancelled(notCancelled())
+        flow.onCurrent(running())
+        val s = flow.stage as BolusStage.Running
+        assertTrue(s.stopRefused)
+        flow.stop()
+        assertEquals("can be tried again", 2, port.count("cancel 77"))
+    }
+
+    @Test
+    fun tooLateToStop() = test {
+        toRunning()
+        flow.stop()
+        flow.onCancelled(notCancelled())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last())
+        assertEquals(BolusOutcome.Delivered(4.1), outcome)
+    }
+
+    @Test
+    fun aYesIsNotTakenBackByALaterNo() = test {
+        // BOL-M9: several cancels are on their way, and only the first one finds a bolus
+        toRunning()
+        flow.stop()
+        flow.onCancelled(cancelled())
+        flow.onCancelled(notCancelled())
+        assertEquals(true, (flow.stage as BolusStage.Stopping).answered)
+    }
+
+    @Test
+    fun stoppedFromTheNotification() = test {
+        toRunning()
+        flow.onCancelled(cancelled())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(given = 800, status = BolusStatus.STOPPED_WIRELESS))
+        assertEquals(BolusOutcome.StoppedEarly(0.8, BolusStatus.STOPPED_WIRELESS), outcome)
+    }
+
+    @Test
+    fun stopKeepsTryingWithoutALink() = test {
+        toRunning()
+        port.connected = false
+        flow.stop()
+        wait(120)
+        assertTrue(flow.stage is BolusStage.Stopping)
+        assertEquals(25, port.count("cancel 77"))
+    }
+
+    @Test
+    fun stopNeverTouchesTheNextBolus() = test {
+        // BOL-D12: a cancel loop left over from one bolus cancelled the next one
+        toRunning()
+        flow.stop()
+        flow.onCancelled(cancelled())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(given = 1000, status = BolusStatus.STOPPED_WIRELESS))
+        flow.done()
+        val before = port.log.count { it.startsWith("cancel") }
+        toSending(id = 78)
+        flow.onInitiated(taken(78))
+        flow.onCurrent(running(78))
+        wait(30)
+        assertEquals(before, port.log.count { it.startsWith("cancel") })
+    }
+
+    // --- Boluses it did not start itself -------------------------------------------------------------------------------------------------
+
+    @Test
+    fun aBolusThatWasRunningWhenTheAppCameBackIsFollowed() = test {
+        // The app was swiped away during a bolus: no progress and no way to stop it, while the pump went on
+        flow.onCurrent(running())
+        val s = flow.stage as BolusStage.Running
+        assertEquals(4.1, s.order.units, 0.0)
+        flow.stop()
+        assertEquals(1, port.count("cancel 77"))
+        flow.onCancelled(cancelled())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(given = 2000, status = BolusStatus.STOPPED_WIRELESS))
+        assertEquals(BolusOutcome.StoppedEarly(2.0, BolusStatus.STOPPED_WIRELESS), outcome)
+    }
+
+    @Test
+    fun aBolusFromThePumpItselfIsLeftAlone() = test {
+        for (source in listOf(0, 1, 7)) flow.onCurrent(running(source = source))
+        flow.onCurrent(nothingRunning())
+        assertEquals("quick bolus, pump screen, Control-IQ", BolusStage.Editing, flow.stage)
+    }
+
+    @Test
+    fun aLaterBolusHidesWhatCameOfThisOne() = test {
+        // "No insulin was delivered" was said because the last bolus was another one. It had come after this one.
+        toSending()
+        flow.stop()
+        flow.onCancelled(notCancelled())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 78, given = 500))
+        assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
+    }
+
+    @Test
+    fun aLaterBolusAfterThisOneRan() = test {
+        toRunning()
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 78, given = 500))
+        assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
+    }
+
+    @Test
+    fun aControlIqBolusDuringTheApprovalChangesNothing() = test {
+        toSending(approval = true)
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 78, given = 500))
+        assertTrue(flow.stage is BolusStage.Sending)
+        flow.rejected()
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
+    }
+
+    @Test
+    fun theCounterStartsAgain() = test {
+        toSending(id = 3)
+        flow.stop()
+        flow.onCancelled(notCancelled(3))
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 65_530))
+        assertEquals("65530 came before 3", BolusOutcome.NotGiven(NotGivenReason.CANCELLED), outcome)
+    }
+
+    @Test
+    fun anotherBolusIsNoneOfItsBusiness() = test {
+        toRunning()
+        flow.onCancelled(cancelled(id = 99))
+        flow.onInitiated(taken(99))
+        assertTrue(flow.stage is BolusStage.Running)
+        flow.done(); flow.backToEditing(); flow.deliver(order("1"))
+        assertEquals("a running bolus cannot be pushed aside", 77, (flow.stage as BolusStage.Running).bolusId)
+    }
+}

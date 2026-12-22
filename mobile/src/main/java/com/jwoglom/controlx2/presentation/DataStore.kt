@@ -3,20 +3,9 @@ package com.jwoglom.controlx2.presentation
 import androidx.lifecycle.MutableLiveData
 import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
 import com.jwoglom.pumpx2.pump.messages.Message
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcCondition
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalculatorBuilder
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
-import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
-import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
-import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
-import com.jwoglom.pumpx2.pump.messages.response.control.RemoteCarbEntryResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HistoryLogStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
@@ -35,7 +24,6 @@ import com.jwoglom.pumpx2.pump.messages.response.controlStream.ExitFillTubingMod
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.FillCannulaStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.FillTubingStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.PumpingStateStreamResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BasalLimitSettingsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQSleepScheduleResponse
@@ -67,7 +55,7 @@ class DataStore {
     val cartridgeRemainingUnits = MutableLiveData<Int>()
     val cartridgeRemainingEstimate = MutableLiveData<Boolean>()
     val lastBolusStatus = MutableLiveData<String>()
-    /** The pump's full answer about the last bolus, for display. Unlike [lastBolusStatusResponse] the bolus screen never clears it. */
+    /** The pump's full answer about the last bolus. */
     val lastBolus = MutableLiveData<LastBolusStatusAbstractResponse>()
     val controlIQStatus = MutableLiveData<String>()
     val controlIQMode = MutableLiveData<UserMode>()
@@ -103,39 +91,12 @@ class DataStore {
     val savedG7PairingCode = MutableLiveData<Int>()
     val idpManager = MutableLiveData<IDPManager>(IDPManager())
 
-    val bolusCalcDataSnapshot = MutableLiveData<BolusCalcDataSnapshotResponse>()
-    val bolusCalcLastBG = MutableLiveData<LastBGResponse>()
-    val maxBolusAmount = MutableLiveData<Int>()
-
-    val landingBasalDisplayedText = MutableLiveData<String>()
-    val landingControlIQDisplayedText = MutableLiveData<String>()
-
-    val bolusCalculatorBuilder = MutableLiveData<BolusCalculatorBuilder>()
-    val bolusCurrentParameters = MutableLiveData<BolusParameters>()
-    val bolusCurrentConditions = MutableLiveData<List<BolusCalcCondition>>()
-    val bolusConditionsPrompt = MutableLiveData<MutableList<BolusCalcCondition>>()
-    val bolusConditionsPromptAcknowledged = MutableLiveData<MutableList<BolusCalcCondition>>()
-    val bolusConditionsExcluded = MutableLiveData<MutableSet<BolusCalcCondition>>()
-    val bolusFinalParameters = MutableLiveData<BolusParameters>()
-    val bolusFinalCalcUnits = MutableLiveData<BolusCalcUnits>()
-    val bolusFinalConditions = MutableLiveData<Set<BolusCalcCondition>>()
-
-    val bolusUnitsRawValue = MutableLiveData<String?>()
-    val bolusCarbsRawValue = MutableLiveData<String?>()
-    val bolusGlucoseRawValue = MutableLiveData<String?>()
-
     val tempRatePercentRawValue = MutableLiveData<String?>()
     val tempRateMinutesRawValue = MutableLiveData<String?>()
     val tempRateHoursRawValue = MutableLiveData<String?>()
 
     val timeSinceResetResponse = MutableLiveData<TimeSinceResetResponse>()
     val loadStatusResponse = MutableLiveData<LoadStatusResponse>()
-    val bolusPermissionResponse = MutableLiveData<BolusPermissionResponse>()
-    val bolusCarbEntryResponse = MutableLiveData<RemoteCarbEntryResponse>()
-    val bolusInitiateResponse = MutableLiveData<InitiateBolusResponse>()
-    val bolusCancelResponse = MutableLiveData<CancelBolusResponse>()
-    val lastBolusStatusResponse = MutableLiveData<LastBolusStatusAbstractResponse>()
-    val bolusCurrentResponse = MutableLiveData<CurrentBolusStatusResponse>()
 
     val inChangeCartridgeMode = MutableLiveData<Boolean>()
     val inFillTubingMode = MutableLiveData<Boolean>()
@@ -221,39 +182,12 @@ class DataStore {
         savedG7PairingCode.logOnChange("savedG7PairingCode")
         idpManager.logOnChange("idpManager")
 
-
-        bolusCalcDataSnapshot.logOnChange("bolusCalcDataSnapshot")
-        bolusCalcLastBG.logOnChange("bolusCalcLastBG")
-        maxBolusAmount.logOnChange("maxBolusAmount")
-
-        landingBasalDisplayedText.logOnChange("landingBasalDisplayedText")
-        landingControlIQDisplayedText.logOnChange("landingControlIQDisplayedText")
-
-        bolusCalculatorBuilder.logOnChange("bolusCalculatorBuilder")
-        bolusCurrentParameters.logOnChange("bolusCurrentParameters")
-        bolusCurrentConditions.logOnChange("bolusCurrentConditions")
-        bolusConditionsPrompt.logOnChange("bolusConditionsPrompt")
-        bolusConditionsPromptAcknowledged.logOnChange("bolusConditionsPromptAcknowledged")
-        bolusConditionsExcluded.logOnChange("bolusConditionsExcluded")
-        bolusFinalParameters.logOnChange("bolusFinalParameters")
-        bolusFinalCalcUnits.logOnChange("bolusFinalCalcUnits")
-        bolusFinalConditions.logOnChange("bolusFinalConditions")
-
-        bolusUnitsRawValue.logOnChange("bolusUnitsRawValue")
-        bolusCarbsRawValue.logOnChange("bolusCarbsRawValue")
-        bolusGlucoseRawValue.logOnChange("bolusGlucoseRawValue")
-
         tempRatePercentRawValue.logOnChange("tempRatePercentRawValue")
         tempRateMinutesRawValue.logOnChange("tempRateMinutesRawValue")
         tempRateHoursRawValue.logOnChange("tempRateHoursRawValue")
 
         timeSinceResetResponse.logOnChange("timeSinceResetResponse")
         loadStatusResponse.logOnChange("loadStatusResponse")
-        bolusPermissionResponse.logOnChange("bolusPermissionResponse")
-        bolusCarbEntryResponse.logOnChange("bolusCarbEntryResponse")
-        bolusInitiateResponse.logOnChange("bolusInitiateResponse")
-        bolusCancelResponse.logOnChange("bolusCancelResponse")
-        bolusCurrentResponse.logOnChange("bolusCurrentResponse")
 
         inChangeCartridgeMode.logOnChange("inChangeCartridgeMode")
         inFillTubingMode.logOnChange("inFillTubingMode")
@@ -272,7 +206,6 @@ class DataStore {
 
         glucoseUnitPreference.logOnChange("glucoseUnitPreference")
     }
-
 
 }
 
