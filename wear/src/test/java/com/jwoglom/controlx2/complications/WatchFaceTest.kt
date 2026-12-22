@@ -1,5 +1,9 @@
 package com.jwoglom.controlx2.complications
 
+import androidx.wear.watchface.complications.datasource.ComplicationRequest
+import com.jwoglom.controlx2.complications.internal.figureTimeline
+import kotlinx.coroutines.runBlocking
+import org.robolectric.Robolectric
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.wear.watchface.complications.data.ComplicationType
@@ -96,7 +100,7 @@ class WatchFaceTest {
         assertFalse(fresh.old)
         assertEquals("Glucose 7.2 mmol/L, in range, at 3:58 am", fresh.spoken)
 
-        val old = glucoseFace(g, now.plusSeconds(3600), ZoneOffset.UTC)
+        val old = glucoseFace(g, now.plusSeconds(1800), ZoneOffset.UTC)
         assertTrue(old.old)
         assertEquals("the colour of a range is only for a current reading", Wx.colors.textMuted, old.color)
         assertEquals("Glucose 7.2 mmol/L, old reading at 3:58 am", old.spoken)
@@ -113,6 +117,52 @@ class WatchFaceTest {
         face(3).let { assertEquals("HIGH", it.text); assertEquals(it.max, it.value) }
         face(4, mgdl = 110).let { assertEquals("--", it.text); assertNull(it.since) }
         face(1, mgdl = 390).let { assertEquals("21.6", it.text); assertEquals("a bar cannot be more than full", it.max, it.value) }
+    }
+
+    @Test
+    fun aReadingWithoutATimeIsNoNumberOnTheFace() {
+        val face = glucoseFace(GlucoseNow(GlucoseReading.Value(130), at = null, unit = GlucoseUnit.MMOL), now)
+        assertEquals("--", face.text)
+        assertEquals("Glucose, time unclear", face.spoken)
+        assertEquals("--", glucoseFace(GlucoseNow(GlucoseReading.Value(130), at = now.plusSeconds(3600), unit = GlucoseUnit.MMOL), now).text)
+    }
+
+    @Test
+    fun aFigureGrowsOldOnTheFaceWithoutAWordFromTheApp() {
+        val at = now.minusSeconds(120)
+        fun timeline(at: Instant?, asked: Instant = now) = figureTimeline(ComplicationType.SHORT_TEXT, at, GONE_AFTER, { iobFace("1.85", at, it) }, asked) { type, face ->
+            figureComplication(context, type, face, R.drawable.bolus_icon, null)
+        }!!
+        fun shownAt(time: Instant): Pair<String, String?> {
+            val line = timeline(at)
+            val data = line.timelineEntries.firstOrNull { it.validity.start <= time && time < it.validity.end }?.complicationData ?: line.defaultComplicationData
+            return (data as ShortTextComplicationData).run { text.getTextAt(context.resources, time).toString() to title?.getTextAt(context.resources, time)?.toString() }
+        }
+        assertEquals("1.85 u" to null, shownAt(now))
+        assertEquals("1.85 u" to "15m", shownAt(at.plusSeconds(15 * 60)))
+        assertEquals("--" to "2h 5m", shownAt(at.plusSeconds(125 * 60)))
+        assertEquals("--", shownAt(at.plus(Duration.ofDays(3))).first)
+        assertEquals("nothing stored, nothing to grow old", 0, timeline(null).timelineEntries.size)
+        assertEquals("one that is old already", 1, timeline(at, asked = at.plusSeconds(1800)).timelineEntries.size)
+        assertEquals("the battery lasts longer", "72%", batteryFace("72", now, now.plusSeconds(7200)).text)
+        assertEquals("--", batteryFace("72", now, now.plusSeconds(13 * 3600)).text)
+    }
+
+    /** The whole way: what the watch face asks this app for. */
+    @Test
+    fun theFaceIsAnsweredFromWhatIsKept() {
+        prefs.updateGlucoseUnit(GlucoseUnit.MMOL)
+        val service = Robolectric.buildService(CGMReadingComplicationDataSourceService::class.java).create().get()
+        fun answer() = runBlocking { service.onComplicationRequest(ComplicationRequest(1, ComplicationType.SHORT_TEXT, false)) }!!
+        fun text() = (answer().defaultComplicationData as ShortTextComplicationData).text.getTextAt(context.resources, Instant.now()).toString()
+        assertEquals("--", text())
+        prefs.remember(reading(130, Instant.now().minusSeconds(60)))
+        assertEquals("7.2", text())
+        assertEquals("it knows what comes next", 2, answer().timelineEntries.size)
+        prefs.remember(reading(0, Instant.now().minusSeconds(30), status = 2))
+        assertEquals("LOW", text())
+        prefs.remember(reading(140, Instant.now().minusSeconds(2 * 3600)))
+        assertEquals("--", text())
     }
 
     @Test
@@ -148,6 +198,13 @@ class WatchFaceTest {
         assertEquals(7.2f, ranged.value, 0.05f)
         assertTrue(ranged.value in ranged.min..ranged.max)
         assertEquals(0xFF3DD6A8.toInt(), ranged.colorRamp!!.colors.first())
+
+        // Two hours after the phone went away there is no number any more, only since when. Many faces leave out the age.
+        for ((name, face) in listOf("glucose" to glucoseFace(g, now.plusSeconds(7200)), "insulin" to iobFace("1.85", now, now.plusSeconds(7200)))) {
+            val later = figureComplication(context, ComplicationType.SHORT_TEXT, face, R.drawable.ic_face_glucose, null) as ShortTextComplicationData
+            assertEquals(name, "--", later.text.getTextAt(context.resources, now).toString())
+            assertTrue(name, later.title!!.getTextAt(context.resources, now.plusSeconds(7200)).toString().startsWith("2h"))
+        }
 
         assertNull("age is only shown for old figures", (figureComplication(context, ComplicationType.SHORT_TEXT, iobFace("1.85", now, now), R.drawable.bolus_icon, null) as ShortTextComplicationData).title)
         assertNull(figureComplication(context, ComplicationType.LONG_TEXT, glucoseFace(g, now), R.drawable.ic_face_glucose, null))

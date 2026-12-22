@@ -51,6 +51,10 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiData
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import com.jwoglom.controlx2.shared.alerts.PumpAlerts
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse.AlarmResponseType
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.MalfunctionBitmaskStatusResponse
+import java.math.BigInteger
 import java.time.Instant
 
 /** The watch's home page, waiting screens, questions and parts, in every state that matters. */
@@ -102,6 +106,20 @@ class WatchHomeGallery : WatchGalleryTest() {
     @Test fun mgdl() = home("mgdl") { dataStore.glucoseUnitPreference.value = GlucoseUnit.MGDL; dataStore.cgmReading.value = 188 }
     @Test fun unitUnknown() = home("unit-unknown") { dataStore.glucoseUnitPreference.value = null }
     @Test fun stopped() = home("stopped") { dataStore.basalStatus.value = BasalStatus.PUMP_SUSPENDED; dataStore.basalRate.value = "0.00u" }
+    @Test fun alarm() = home("alarm") { dataStore.alerts(2, AlarmResponseType.OCCLUSION_ALARM) }
+    @Test fun alarmRow() = home("alarm-row", act = { scroll(2f) }) { dataStore.alerts(2, AlarmResponseType.OCCLUSION_ALARM) }
+    @Test fun malfunction() = home("malfunction") { dataStore.notificationBundle.value = calmPump().add(MalfunctionBitmaskStatusResponse(BigInteger.TWO)) }
+    /** The app comes back after hours in the background, and the pump has not answered yet. */
+    private fun hoursLater() {
+        dataStore.iobHeardAt.value = now.minusSeconds(5 * 3600 + 1200); dataStore.homeHeardAt.value = now.minusSeconds(5 * 3600 + 1200)
+        dataStore.cgmReadingTime.value = now.minusSeconds(5 * 3600 + 1300)
+        dataStore.notificationBundle.value = PumpAlerts()
+    }
+    @Test fun backAfterHours() = home("back-after-hours", change = ::hoursLater)
+    @Test @Config(qualifiers = SMALL_WATCH) fun backAfterHoursSmall() = home("back-after-hours-small", change = ::hoursLater)
+    @Test fun backAfterHoursLarge() { RuntimeEnvironment.setFontScale(1.6f); home("back-after-hours-large", change = ::hoursLater) }
+    @Test fun backAfterHoursRows() = home("back-after-hours-rows", act = { scroll(1.4f) }, change = ::hoursLater)
+    @Test @Config(qualifiers = SMALL_WATCH) fun alarmSmall() = home("alarm-small") { dataStore.alerts(2, AlarmResponseType.OCCLUSION_ALARM) }
     @Test fun disconnected() = home("disconnected") { dataStore.pumpConnected.value = false; dataStore.cgmReadingTime.value = now.minusSeconds(6 * 60) }
     @Test fun noPhone() = home("no-phone") { dataStore.phoneAnswers.value = false; dataStore.cgmReadingTime.value = now.minusSeconds(65 * 60) }
     @Test fun error() = home("error") { dataStore.connectionStatus.value = "Error: Another app is connected to the pump" }
@@ -131,7 +149,7 @@ class WatchHomeGallery : WatchGalleryTest() {
     @Test fun rowsC() = home("rows-c", act = { scroll(3f) }) { dataStore.alerts(2) }
     @Test fun rowsTrouble() = home("rows-trouble", act = { scroll(1.0f) }) {
         dataStore.basalStatus.value = BasalStatus.PUMP_SUSPENDED; dataStore.basalRate.value = "0.00u"
-        dataStore.lastBolus.value = lastBolus(1.2, now.minusSeconds(600), status = 0)
+        dataStore.lastBolus.value = lastBolus(1.2, now.minusSeconds(600), status = 0); dataStore.lastBolusAt.value = now.minusSeconds(600)
         dataStore.cgmTransmitterStatus.value = "Expired"; dataStore.controlIQStatus.value = "CIQ Off"
         dataStore.connectionStatus.value = "Error: Another app is connected to the pump"
     }
@@ -177,6 +195,10 @@ class WatchHomeGallery : WatchGalleryTest() {
     @Test fun waitingPairing() = waiting("pairing", Waiting.PAIRING, known = false)
     @Test fun waitingPairingNeeded() = waiting("pairing-needed", Waiting.PAIRING_NEEDED, known = false)
     @Test fun waitingReconnecting() = waiting("reconnecting", Waiting.RECONNECTING)
+    @Test fun waitingError() = shoot("waiting-error") {
+        val glucose = GlucoseNow(GlucoseReading.Value(130), at = now.minusSeconds(400), unit = GlucoseUnit.MMOL)
+        WaitingContent(waitingText(Waiting.PUMP, PumpLink.RECONNECTING, false, now.minusSeconds(300), null, now, error = "Another app is connected to the pump."), glucose, now) {}
+    }
     @Test fun waitingOff() = waiting("off", Waiting.PHONE, PumpLink.OFF, ownLink = true)
     @Test @Config(qualifiers = SMALL_WATCH) fun waitingSmall() = waiting("small", Waiting.PHONE, PumpLink.NO_PHONE, heardMinutes = 26)
 
@@ -206,6 +228,15 @@ class WatchHomeGallery : WatchGalleryTest() {
     @Test fun silence() = question("silence", act = {
         onNodeWithText("Turn on").performClick()
         mainClock.advanceTimeBy(13_000)
+    }) { SleepQuestion({ _, _ -> }, {}) }
+    /** The pump goes to sleep by itself while the question is open. */
+    private fun overtaken(name: String) = question(name, act = { runOnUiThread { dataStore.controlIQMode.value = UserMode.SLEEP } }) { SleepQuestion({ _, _ -> }, {}) }
+    @Test fun outOfDate() = overtaken("out-of-date")
+    @Test @Config(qualifiers = SMALL_WATCH) fun outOfDateSmall() = overtaken("out-of-date-small")
+    @Test fun outOfDateLarge() { RuntimeEnvironment.setFontScale(1.6f); overtaken("out-of-date-large") }
+    @Test @Config(qualifiers = SMALL_WATCH) fun refusedSmall() = question("refused-small", act = {
+        onNodeWithText("Turn on").performClick()
+        runOnUiThread { PumpAnswers.deliver(SetModesResponse(byteArrayOf(1))) }
     }) { SleepQuestion({ _, _ -> }, {}) }
     @Test fun blocked() = question("blocked", act = { onNodeWithText("Turn on").performClick() }, change = { dataStore.phoneAnswers.value = false }) { SleepQuestion({ _, _ -> }, {}) }
     @Test @Config(qualifiers = SMALL_WATCH) fun stopSmall() = question("stop-small") { InsulinQuestion({ _, _ -> }, {}) }

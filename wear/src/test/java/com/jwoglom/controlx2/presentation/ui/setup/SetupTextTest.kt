@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.ui.setup
 
+import com.jwoglom.controlx2.sync.xdrip.XdripPayloadGroup
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.navigation.PumpSetupStage
 import com.jwoglom.controlx2.shared.FeatureFlag
@@ -204,6 +205,18 @@ class SetupTextTest {
     }
 
     @Test
+    fun aSiteThatIsInOrderWithNothingToSendIsNotLate() {
+        val sent = now.minusSeconds(3600).toEpochMilli()
+        val checked = now.minusSeconds(120).toEpochMilli()
+        val s = state(ready, NightscoutSyncStatus(sent).copy(lastCheckedMillis = checked))
+        assertEquals("Last sent 1 h ago", s.title)
+        assertEquals("Checked 2 min ago, nothing new.", s.detail)
+        assertEquals(WxTone.NEUTRAL, s.tone)
+        assertEquals("Checked 2 min ago, nothing to send.", state(ready, NightscoutSyncStatus().copy(lastCheckedMillis = checked)).detail)
+        assertEquals("Last checked 1 h ago", state(ready, NightscoutSyncStatus().copy(lastCheckedMillis = sent)).title)
+    }
+
+    @Test
     fun theAddressIsCheckedBeforeItIsKept() {
         assertEquals(UrlCheck.Valid("https://my.site.example", plainHttp = false), checkNightscoutUrl("my.site.example/"))
         assertEquals(UrlCheck.Valid("http://192.168.1.5:1337", plainHttp = true), checkNightscoutUrl(" http://192.168.1.5:1337 "))
@@ -264,6 +277,14 @@ class SetupTextTest {
         assertEquals(WxTone.OK, ok.tone)
         assertEquals("Sending 4 of 4 kinds", ok.detail)
         assertEquals("Sending 3 of 4 kinds", xdripState(on.copy(sendStatusLine = false), true).detail)
+    }
+
+    @Test
+    fun xdripPromisesOnlyWhatIsSent() {
+        val words = xdripPayloads.associate { it.group to "${it.title}: ${it.line}" }
+        assertEquals("Boluses: Sent when a bolus has ended. No carbs.", words[XdripPayloadGroup.TREATMENTS])
+        assertEquals("CGM readings: Only when xDrip+ is a Sync Follower", words[XdripPayloadGroup.CGM])
+        assertEquals("Pump status: Battery and insulin left", words[XdripPayloadGroup.PUMP_DEVICE_STATUS])
     }
 
     @Test

@@ -70,3 +70,18 @@ large text size (1.6) and scrolled states.
 - `ReminderStatusRequest` and the other requests now asked are unverified on a real X2.
 - The chart's host-role history, the basal events and the History page read the database, which pictures cannot use.
 - Crown behaviour on the wheels and the chart is untested on a watch.
+
+## The protections of the phone
+
+- Alerts: "No alerts" belongs to one visit. A visit starts anew when the page comes back to the front or the link comes back, answers count for
+  two minutes, and answers from the phone's memory do not count as new. The page names what has not answered yet.
+- Alerts, out of reach: "No alerts when last read" with its age, only when every kind was read. Otherwise "Alerts are not known" and what was
+  never read.
+- Alerts: on a small watch and with large text a long word such as "malfunction" is not broken. The icon gives way.
+- Clearing an alert, switching a profile, setting or stopping a temp rate, starting or stopping a sensor: locked with "Out of date" when that
+  has changed on the pump since the question opened, and closed when the app goes out of sight.
+- Temp rate: after the app was away the pump is asked again before anything is offered, and the wheels start anew after five minutes.
+- Temp rate and basal: the time left is right when the pump's clock is not. The basal page shows a temp rate only once the pump has said in this
+  visit that it runs; it showed the one of the last visit.
+- Chart: a sensor below or above its scale is drawn at the edge of it and called LOW or HIGH. It was a hole in the line, just when the glucose was
+  lowest, and the number above it was the last one before.

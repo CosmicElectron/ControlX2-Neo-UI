@@ -29,6 +29,11 @@ import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMAlertStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HighestAamResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.MalfunctionBitmaskStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse
+import com.jwoglom.controlx2.shared.alerts.PumpAlerts
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusResponse
 import org.junit.Rule
@@ -111,6 +116,8 @@ fun DataStore.ordinary(now: Instant = Instant.now()) {
     cgmSensorStarted.value = now.minusSeconds(6 * 86400 + 5000)
     cgmTransmitterStatus.value = "OK"
     iobUnits.value = 1.85
+    iobHeardAt.value = now
+    homeHeardAt.value = now
     batteryPercent.value = 72
     cartridgeRemainingUnits.value = 142
     cartridgeRemainingEstimate.value = false
@@ -119,10 +126,16 @@ fun DataStore.ordinary(now: Instant = Instant.now()) {
     controlIQStatus.value = "Increase"
     controlIQMode.value = UserMode.NONE
     lastBolus.value = lastBolus(4.1, now.minusSeconds(2 * 3600 + 300))
+    lastBolusAt.value = now.minusSeconds(2 * 3600 + 300)
     alerts(0)
 }
 
-fun DataStore.alerts(count: Int) {
+/** The pump has answered about everything: [count] alerts, and these alarms. */
+fun DataStore.alerts(count: Int, vararg alarms: AlarmStatusResponse.AlarmResponseType) {
     val bits = BigInteger.ONE.shiftLeft(count).subtract(BigInteger.ONE)
-    notificationBundle.value = NotificationBundle().add(AlertStatusResponse(bits)).add(AlarmStatusResponse(BigInteger.ZERO))
+    notificationBundle.value = calmPump().add(AlertStatusResponse(bits)).add(AlarmStatusResponse(*alarms))
 }
+
+fun calmPump(): NotificationBundle = PumpAlerts()
+    .add(AlertStatusResponse(BigInteger.ZERO)).add(AlarmStatusResponse(BigInteger.ZERO)).add(CGMAlertStatusResponse(0))
+    .add(ReminderStatusResponse(BigInteger.ZERO)).add(MalfunctionBitmaskStatusResponse(BigInteger.ZERO)).add(HighestAamResponse(0, 0, byteArrayOf(5, 0, 0)))

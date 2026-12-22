@@ -26,10 +26,17 @@ import com.jwoglom.controlx2.presentation.navigation.PumpSetupStage
 import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.pump.PumpAnswers
 import com.jwoglom.controlx2.presentation.pump.WatchBolus
+import com.jwoglom.controlx2.presentation.takeLastBolus
+import com.jwoglom.controlx2.presentation.takePumpTime
+import com.jwoglom.controlx2.presentation.takeReadingTime
+import com.jwoglom.controlx2.presentation.takeSensorStart
+import com.jwoglom.controlx2.presentation.takeTempRate
+import com.jwoglom.controlx2.pump.Severity
 import com.jwoglom.controlx2.pump.pairing.PairingCodeEntry
 import com.jwoglom.controlx2.shared.messaging.MessageBus
 import com.jwoglom.controlx2.shared.messaging.MessageBusSender
 import com.jwoglom.controlx2.shared.messaging.MessageListener
+import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
@@ -37,17 +44,16 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.util.triggerAppReload
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
+import com.jwoglom.controlx2.shared.alerts.CACHED_ANSWER_AGE
+import com.jwoglom.controlx2.shared.alerts.heard
 import com.jwoglom.controlx2.shared.PumpQualifyingEventsSerializer
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.determinePumpModel
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.util.setupTimber
 import com.jwoglom.controlx2.util.StatePrefs
-import com.jwoglom.controlx2.shared.util.shortTime
-import com.jwoglom.controlx2.shared.util.shortTimeAgo
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.controlx2.util.UpdateComplication
 import com.jwoglom.controlx2.util.WearX2Complication
@@ -55,7 +61,6 @@ import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.controlx2.presentation.ui.chart.GlucoseTrace
 import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
-import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
@@ -75,6 +80,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorR
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import com.jwoglom.pumpx2.pump.messages.response.qualifyingEvent.QualifyingEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -83,8 +89,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.time.Duration
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 
 var dataStore = DataStore()
 val LocalDataStore = compositionLocalOf { dataStore }
@@ -129,6 +135,11 @@ class MainActivity : ComponentActivity() {
         StatePrefs(this).let { kept ->
             if (dataStore.glucoseUnitPreference.value == null) kept.knownGlucoseUnit?.let { dataStore.glucoseUnitPreference.value = it }
             if (dataStore.pumpModel.value == null) dataStore.pumpModel.value = kept.pumpModel
+            // So that the first reading has its right age, before the pump has said again what its clock shows.
+            if (dataStore.pumpTime.value == null) dataStore.startWithClock(kept.pumpTime, kept.pumpTimeConfirmed)
+            if (dataStore.pumpName == null) dataStore.pumpName = kept.pumpName
+            // Only a watch that holds the link itself hears it from the library.
+            kept.pumpApi?.let(PumpState::setPumpAPIVersion)
         }
 
         // Before anything is asked, so that it hears the first answers as well.
@@ -333,9 +344,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onPumpMessageReceived(message: Message, cached: Boolean) {
-        if (!cached) {
-            PumpAnswers.deliver(message)
-            StatePrefs(applicationContext).remember(message)
+        if (!cached) PumpAnswers.deliver(message)
+        // The service does the same, but it is told only of some answers. A reading has a time of its own, so it may also
+        // come from the phone's memory. Anything else counts from the moment it is heard.
+        if (!cached || message is CurrentEGVGuiDataResponse) {
+            if (StatePrefs(applicationContext).remember(message)) UpdateComplication(applicationContext, WearX2Complication.CGM_READING)
         }
         if (IDPManager.isIDPManagerResponse(message)) {
             synchronized(dataStore.idpManager) {
@@ -345,16 +358,22 @@ class MainActivity : ComponentActivity() {
         }
         if (NotificationBundle.isNotificationResponse(message)) {
             synchronized(dataStore.notificationBundle) {
-                val updated = (dataStore.notificationBundle.value ?: NotificationBundle()).add(message)
-                // Re-create the bundle to trigger LiveData state-change observers; mirrors mobile MainActivity.kt:820-825.
-                dataStore.notificationBundle.value = NotificationBundle(updated)
+                // a new object each time, to trigger the state update
+                dataStore.notificationBundle.value = dataStore.notificationBundle.value.heard(message, fromMemory = cached)
             }
         }
+        // What the phone repeats from its memory is up to half a minute old.
+        val heardAt = Instant.now().minus(if (cached) CACHED_ANSWER_AGE else Duration.ZERO)
         when (message) {
+            is TimeSinceResetResponse -> {
+                dataStore.takePumpTime(message, cached)
+                dataStore.cgmTrace.value = GlucoseTrace.load(applicationContext)
+            }
             is CurrentBatteryAbstractResponse -> {
                 dataStore.batteryPercent.value = message.batteryPercent
             }
             is ControlIQIOBResponse -> {
+                dataStore.iobHeardAt.value = heardAt
                 dataStore.iobUnits.value = InsulinUnit.from1000To1(message.pumpDisplayedIOB)
             }
             is ControlIQInfoAbstractResponse -> {
@@ -369,11 +388,7 @@ class MainActivity : ComponentActivity() {
                 dataStore.cartridgeRemainingUnits.value = message.currentInsulinAmount
             }
             is LastBolusStatusAbstractResponse -> {
-                // No bolus yet: the pump sends time zero.
-                dataStore.lastBolusStatus.value = if (message.timestamp > 0)
-                    "${twoDecimalPlaces1000Unit(message.deliveredVolume)}u at ${shortTime(pumpTimeToLocalTz(message.timestampInstant))}"
-                else null
-                dataStore.lastBolus.value = message
+                dataStore.takeLastBolus(message)
             }
             is HomeScreenMirrorResponse -> {
                 dataStore.controlIQStatus.value = when (message.apControlStateIcon) {
@@ -412,14 +427,14 @@ class MainActivity : ComponentActivity() {
                     else -> BasalStatus.UNKNOWN
                 }
                 dataStore.cartridgeRemainingEstimate.value = message.remainingInsulinPlusIcon
+                dataStore.homeHeardAt.value = heardAt
             }
             is CurrentBasalStatusResponse -> {
                 dataStore.basalRate.value = "${twoDecimalPlaces1000Unit(message.currentBasalRate)}u"
                 dataStore.basalStatusResponse.value = message
             }
             is TempRateResponse -> {
-                dataStore.tempRateActive.value = message.active
-                dataStore.tempRateDetails.value = message
+                dataStore.takeTempRate(message)
             }
             is CGMStatusResponse -> {
                 dataStore.cgmSessionState.value = when (message.sessionState) {
@@ -429,22 +444,7 @@ class MainActivity : ComponentActivity() {
                     SessionState.SESSION_STOP_PENDING -> "Stopping"
                     else -> "Unknown"
                 }
-                dataStore.cgmSensorStarted.value = message.sensorStartedTimestamp.takeIf { it > 0 }?.let {
-                    pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
-                }
-                dataStore.cgmSessionExpireRelative.value = when (message.sessionState) {
-                    SessionState.SESSION_ACTIVE -> shortTimeAgo(
-                        pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
-                            .plus(10, ChronoUnit.DAYS),
-                        suffix = "left")
-                    else -> ""
-                }
-                dataStore.cgmSessionExpireExact.value = when (message.sessionState) {
-                    SessionState.SESSION_ACTIVE -> shortTime(
-                        pumpTimeToLocalTz(message.sensorStartedTimestampInstant)
-                            .plus(10, ChronoUnit.DAYS))
-                    else -> ""
-                }
+                dataStore.takeSensorStart(message)
                 dataStore.cgmTransmitterStatus.value = when (message.transmitterBatteryStatus) {
                     TransmitterBatteryStatus.ERROR -> "Error"
                     TransmitterBatteryStatus.EXPIRED -> "Expired"
@@ -455,12 +455,10 @@ class MainActivity : ComponentActivity() {
             }
             is CurrentEGVGuiDataResponse -> {
                 // Time and state first: whoever watches the number must find them in place.
-                dataStore.cgmReadingTime.value = message.bgReadingTimestampSeconds.takeIf { it > 0 }?.let {
-                    pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(it))
-                }
+                dataStore.takeReadingTime(message)
                 dataStore.cgmReadingStatus.value = message.egvStatus
                 dataStore.cgmReading.value = message.cgmReading
-                GlucoseTrace.record(applicationContext, dataStore, message)
+                dataStore.cgmTrace.value = GlucoseTrace.load(applicationContext)
                 dataStore.cgmDelta.value = message.trendRate
                 UpdateComplication(applicationContext, WearX2Complication.CGM_READING)
             }
@@ -556,6 +554,8 @@ class MainActivity : ComponentActivity() {
                         leaveWaiting()
                     }
                 }
+                StatePrefs(applicationContext).pumpIs(String(data))
+                dataStore.pumpIs(String(data))
                 determinePumpModel(String(data))?.let(::rememberPumpModel)
                 dataStore.connectionStatus.value = ""
                 dataStore.pumpConnected.value = true
@@ -592,6 +592,8 @@ class MainActivity : ComponentActivity() {
                     val error = com.jwoglom.controlx2.pump.ErrorPresentation.fromJson(payload)
                     // The pump's no to a request that is on the screen right now is told there.
                     if (PumpAnswers.deliver(error) || WatchBolus.bridge.shows(error)) return
+                    // It passes by itself: the pump was busy for a moment. The phone keeps it to itself as well.
+                    if (error.severity == Severity.TRANSIENT) return
                     error.headline
                 } catch (e: Exception) {
                     payload
@@ -723,7 +725,7 @@ class MainActivity : ComponentActivity() {
     internal fun stopPumpService() {
         if (StatePrefs(applicationContext).deviceRole() != DeviceRole.PUMP_HOST) return
         WearPrefs(applicationContext).setServiceEnabled(false)
-        uiScope.launch {
+        afterSaving.launch {
             kotlinx.coroutines.delay(250)
             sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
         }
@@ -749,7 +751,7 @@ class MainActivity : ComponentActivity() {
      */
     internal fun forceReloadService() {
         if (StatePrefs(applicationContext).deviceRole() != DeviceRole.PUMP_HOST) return
-        uiScope.launch {
+        afterSaving.launch {
             kotlinx.coroutines.delay(250)
             sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
             kotlinx.coroutines.delay(250)
@@ -793,6 +795,9 @@ class MainActivity : ComponentActivity() {
         dataStore.pumpPairingError.value = null
     }
 }
+
+/** For a restart that a saved setting needs. It must also come when the app is left right after the tap. */
+private val afterSaving = kotlinx.coroutines.CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /** How long the phone gets to answer a connection check. */
 private const val PHONE_ANSWER_MS = 10_000L

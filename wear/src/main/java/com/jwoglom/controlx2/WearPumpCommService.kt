@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -30,7 +31,9 @@ import com.jwoglom.controlx2.pump.PumpCommState
 import com.jwoglom.controlx2.pump.PumpFinderCommHandler
 import com.jwoglom.controlx2.pump.PumpHistoryLogFetcher
 import com.jwoglom.controlx2.pump.PumpHistoryLogSyncWorker
+import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.PumpSession
+import com.jwoglom.controlx2.pump.pumpNotice
 import com.jwoglom.controlx2.shared.CommServiceCodes
 import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
 import com.jwoglom.controlx2.shared.MessagePaths
@@ -43,7 +46,6 @@ import com.jwoglom.controlx2.shared.messaging.MessageListener
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.setupTimber
 import com.jwoglom.controlx2.shared.util.triggerAppReload
-import com.jwoglom.controlx2.shared.util.shortTime
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncWorker
 import com.jwoglom.controlx2.sync.xdrip.XdripMessageDispatcher
 import com.jwoglom.controlx2.util.HistoryLogFetcher
@@ -52,15 +54,19 @@ import com.jwoglom.controlx2.util.UpdateComplication
 import com.jwoglom.controlx2.util.WearX2Complication
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.TandemError
+import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.CurrentBatteryRequestBuilder
+import com.jwoglom.pumpx2.pump.messages.builders.LastBolusStatusRequestBuilder
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
@@ -70,6 +76,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import timber.log.Timber
 import java.time.Instant
+import java.util.Date
+
+/** What the service asks the pump for as long as it runs, with the app open or not. The same as the phone's CommService. */
+internal fun everyFiveMinutes(api: ApiVersion): List<Message> = listOf(
+    CurrentBatteryRequestBuilder.create(api),
+    ControlIQIOBRequest(),
+    InsulinStatusRequest(),
+    HistoryLogStatusRequest(),
+    // For what goes to xDrip+: a bolus that was given out of reach is found here, and its time can only be read with the
+    // time the pump's clock shows.
+    CurrentBasalStatusRequest(),
+    TimeSinceResetRequest(),
+    LastBolusStatusRequestBuilder.create(api),
+)
 
 /**
  * Watch-side pump-host service. Manages the BT connection to the Tandem pump
@@ -128,12 +148,7 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
             }
 
             Timber.i("running periodicUpdateTask")
-            sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
-                CurrentBatteryRequestBuilder.create(apiVersion()),
-                ControlIQIOBRequest(),
-                InsulinStatusRequest(),
-                HistoryLogStatusRequest()
-            )))
+            sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(everyFiveMinutes(apiVersion())))
         }
     }
 
@@ -382,7 +397,7 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
     override fun onPumpMessageReceived(message: com.jwoglom.pumpx2.pump.messages.Message, source: SendType) {
         Timber.d("WearPumpCommService: onPumpMessageReceived: $message source=$source")
         // PumpCommHandler asks the watch face to draw itself again right after this.
-        StatePrefs(applicationContext).remember(message)
+        if (StatePrefs(applicationContext).remember(message)) UpdateComplication(this, WearX2Complication.CGM_READING)
     }
 
     override fun onPumpCriticalError(error: TandemError, source: SendType) {
@@ -421,7 +436,22 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
 
     override fun markConnectionTime() {
         currentPumpData.connectionTime = Instant.now()
+        if (isConnected()) currentPumpData.run {
+            // Connected again. What was heard before that may be hours old, and nothing of it is known to hold still.
+            iobUnits = null
+            cartridgeRemainingUnits = null
+            batteryPercent = null
+        }
     }
+
+    private fun isConnected() = pumpCommHandler?.currentSession != null
+
+    /** The numbers of the notification at once. The next regular round is up to five minutes away. */
+    override fun onPumpReady() = sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
+        CurrentBatteryRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()),
+        ControlIQIOBRequest(),
+        InsulinStatusRequest(),
+    )))
 
     override fun showToast(text: String, duration: Int) {
         Toast.makeText(this, text, duration).show()
@@ -433,19 +463,16 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
 
     // --- Notification ---
     private data class DisplayablePumpData(
-        var statusText: String = "Initializing...",
         var connectionTime: Instant? = null,
         var lastMessageTime: Instant? = null,
         var batteryPercent: Int? = null,
         var iobUnits: Double? = null,
+        var cartridgeRemainingUnits: Int? = null,
     )
 
     private val currentPumpData = DisplayablePumpData()
 
     override fun updateNotification(statusText: String?) {
-        if (statusText != null) {
-            currentPumpData.statusText = statusText
-        }
         val notification = createNotification()
         try {
             startForeground(1, notification, FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
@@ -466,18 +493,24 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
                 changed = currentPumpData.iobUnits != InsulinUnit.from1000To1(message.pumpDisplayedIOB)
                 currentPumpData.iobUnits = InsulinUnit.from1000To1(message.pumpDisplayedIOB)
             }
+            is InsulinStatusResponse -> {
+                changed = currentPumpData.cartridgeRemainingUnits != message.currentInsulinAmount
+                currentPumpData.cartridgeRemainingUnits = message.currentInsulinAmount
+            }
+            else -> return
         }
-        if (changed) {
-            currentPumpData.lastMessageTime = Instant.now()
-            updateNotification()
-        }
+        // The notification says how old its numbers are, so it also moves on when they stay the same.
+        val now = Instant.now()
+        val isOld = currentPumpData.lastMessageTime?.isBefore(now.minusSeconds(60)) ?: true
+        currentPumpData.lastMessageTime = now
+        if (changed || isOld) updateNotification()
     }
 
     private fun createNotification(): Notification {
         val channelId = "ControlX2 Pump Host"
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(channelId, "Pump Host Service", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "ControlX2 pump host service"
+        val channel = NotificationChannel(channelId, "Pump connection", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Shows that the watch is looking after your pump, and its latest numbers"
             setShowBadge(false)
         }
         notificationManager.createNotificationChannel(channel)
@@ -486,11 +519,18 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
         }
 
-        var title = currentPumpData.statusText
-        currentPumpData.lastMessageTime?.let { title += " at ${shortTime(it)}" }
+        val connected = isConnected()
+        val numbers = PumpNumbers(currentPumpData.iobUnits, currentPumpData.cartridgeRemainingUnits, currentPumpData.batteryPercent)
+        val lastHeard = if (connected && numbers != PumpNumbers()) currentPumpData.lastMessageTime
+        else listOfNotNull(currentPumpData.lastMessageTime, currentPumpData.connectionTime).maxOrNull()
+        val notice = pumpNotice(connected, numbers, lastHeard) { DateFormat.getTimeFormat(this).format(Date.from(it)) }
 
         return NotificationCompat.Builder(this, channelId)
-            .setContentTitle(title)
+            .setContentTitle(notice.title)
+            .setContentText(notice.text)
+            // How old the numbers are
+            .setShowWhen(connected && lastHeard != null)
+            .setWhen(lastHeard?.toEpochMilli() ?: 0)
             .setContentIntent(pendingIntent)
             .setSmallIcon(IconCompat.createWithResource(this, R.drawable.pump))
             .setPriority(NotificationCompat.PRIORITY_LOW)

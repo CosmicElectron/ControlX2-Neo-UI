@@ -17,9 +17,14 @@ import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.data.TimeDifferenceComplicationText
 import androidx.wear.watchface.complications.data.TimeDifferenceStyle
+import androidx.wear.watchface.complications.datasource.ComplicationDataTimeline
+import androidx.wear.watchface.complications.datasource.TimelineEntry
 import com.jwoglom.controlx2.MainActivity
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.complications.FaceText
+import com.jwoglom.controlx2.complications.laterFaces
+import java.time.Duration
+import java.time.Instant
 
 /**
  * Turns a figure into what the watch face draws. Glucose, insulin on board and the pump battery all go through here.
@@ -60,6 +65,20 @@ internal fun figureComplication(
             .build()
         else -> null
     }
+}
+
+/** The figure of now, and what becomes of it when nothing new comes. */
+internal fun figureTimeline(
+    type: ComplicationType,
+    since: Instant?,
+    goneAfter: Duration,
+    face: (Instant) -> FaceText,
+    now: Instant = Instant.now(),
+    data: (ComplicationType, FaceText) -> ComplicationData?,
+): ComplicationDataTimeline? {
+    // Where the later ones are not understood, the one of now stands until the next regular update.
+    val first = data(type, face(now)) ?: return null
+    return ComplicationDataTimeline(first, laterFaces(since, now, goneAfter, face).mapNotNull { (time, later) -> data(type, later)?.let { TimelineEntry(time, it) } })
 }
 
 internal fun openApp(context: Context): PendingIntent =

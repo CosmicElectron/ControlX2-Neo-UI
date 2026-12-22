@@ -1,4 +1,4 @@
-package com.jwoglom.controlx2.presentation.pump
+package com.jwoglom.controlx2.shared.util
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect

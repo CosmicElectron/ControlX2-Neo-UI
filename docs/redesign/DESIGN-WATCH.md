@@ -63,7 +63,10 @@ WxChangeQuestion(
 )
 ```
 
-Work the request out from the same value as the words, and freeze both once it is sent (`ModeQuestions.kt` shows how).
+Work the request out from the same value as the words, and keep both as they were when the question opened (`ModeQuestions.kt`
+shows how). A question never follows the pump: it would turn into its opposite under the finger. Tell `WxChangeQuestion` with
+`overtaken` when what it names has changed meanwhile (`rememberOvertaken`), and it says "Out of date" and can only be closed. It
+closes by itself when the app goes out of sight, and what was refused or not answered before that is not offered again.
 
 **What a t:slim X2 cannot do is not offered.** `isMobi()` tells; a pump not known yet counts as an X2. `PumpChange` refuses it as
 well, before anything is sent. The phone's switch "Insulin delivery actions" cannot be seen from the watch: with it off the phone
@@ -71,6 +74,16 @@ sends nothing, and the change ends as "No answer".
 
 **Glucose** never stands without its age. `rememberGlucoseNow()` gives the reading with its own time, `glucoseLine()` the words,
 `isCurrent()` whether it may have its colour. A reading from more than ten minutes in the future has an unclear time, not a new one.
+
+**Times of the pump** are readings of its own clock, which can be hours off. They go through `presentation/StoredTimes.kt`, which puts
+real moments into the store and corrects them once the pump has said what its clock shows. A page that shows an age asks
+`TimeSinceResetRequest` along with the rest. `StatePrefs` does the same for what is kept between starts and for the watch face.
+
+**Nothing is only empty.** "None" and "No alerts" need an answer to every question, in this visit and not older than two minutes
+(`alertsKnowledge`). Insulin on board, the levels and the rows turn grey after eleven minutes without an answer.
+
+**On the watch face** a figure has to grow old without the app: `figureTimeline` gives the face its later looks along with the first.
+After eleven minutes it is an old one with its age, after an hour there is no number any more (battery: twelve hours).
 
 ## Pictures
 

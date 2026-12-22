@@ -38,6 +38,7 @@ import com.jwoglom.controlx2.presentation.design.WxType
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.isMobi
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
@@ -57,6 +58,7 @@ import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CGMStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import java.time.Instant
 
 /** Which page of the sensor is open. */
@@ -75,7 +77,7 @@ fun SensorScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, initial: I
     val link = rememberPumpLink()
     val mobi = isMobi()
     intervalOf(30)
-    val refresh = rememberPumpRefresh(listOf(ds.cgmSessionState), sendPumpCommands) { listOf(CGMStatusRequest()) }
+    val refresh = rememberPumpRefresh(listOf(ds.cgmSessionState), sendPumpCommands) { listOf(TimeSinceResetRequest(), CGMStatusRequest()) }
     val now = Instant.now()
     val change = rememberPumpChange(sendPumpCommands)
 
@@ -97,18 +99,21 @@ fun SensorScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, initial: I
     val codeLauncher = rememberRemoteTextInputLauncher("Sensor code (4 digits)") { code = cleanDigits(it ?: code) }
     val pairLauncher = rememberRemoteTextInputLauncher("Pairing code (4 digits)") { pairing = cleanDigits(it ?: pairing) }
 
+    val overtaken = rememberOvertaken(session to started, key = step)
     when (step) {
         Step.ASK_G6 -> WxChangeQuestion(
             change, title = "Start a G6?", text = g6AskText(txId, choice, code),
             confirmText = "Start sensor", doneText = "The pump accepted", icon = Icons.Rounded.Sensors,
             onConfirm = { change.send(g6StartRequests(txId, choice, code), thenRead = read(), readTimes = 3) },
             onClose = { leave() },
+            overtaken = "The sensor".takeIf { overtaken },
         )
         Step.ASK_G7 -> WxChangeQuestion(
             change, title = "Pair a G7?", text = g7ConfirmText(pairing),
             confirmText = "Pair sensor", doneText = "The pump accepted the code", icon = Icons.Rounded.Sensors,
             onConfirm = { change.send(g7StartRequests(pairing), thenRead = read(), readTimes = 3) },
             onClose = { leave() },
+            overtaken = "The sensor".takeIf { overtaken },
         )
         Step.ASK_STOP -> WxChangeQuestion(
             change, title = "Stop the sensor?", text = STOP_WARNING_WATCH,
@@ -116,6 +121,7 @@ fun SensorScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, initial: I
             tone = WxTone.DANGER, confirmStyle = WxButtonStyle.DANGER,
             onConfirm = { change.send(stopRequests(), thenRead = read(), readTimes = 3) },
             onClose = { leave() },
+            overtaken = "The sensor".takeIf { overtaken },
         )
         Step.G6 -> {
             val check = g6Check(txId, choice, code, tried)

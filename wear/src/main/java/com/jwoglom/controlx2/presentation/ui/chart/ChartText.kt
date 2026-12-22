@@ -5,6 +5,7 @@ import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.ui.home.Line
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.design.GlucoseRange
+import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.design.hourTicks
 import com.jwoglom.controlx2.shared.design.splitAtGaps
@@ -104,9 +105,6 @@ fun chartData(points: List<CgmDataPoint>, window: ChartWindow, now: Instant, zon
     )
 }
 
-/** The figure of a reading in the user's unit, as the watch's home page shows it. */
-fun chartFigure(mgdl: Float, unit: GlucoseUnit): String = GlucoseConverter.format(mgdl.toInt().coerceAtLeast(0), unit)
-
 /** The limits of the target band, written for the axis in the user's unit: "3.9" and "10.0". */
 fun bandLimits(unit: GlucoseUnit): Pair<String, String> =
     GlucoseConverter.format(GlucoseRange.TARGET_LOW, unit) to GlucoseConverter.format(GlucoseRange.TARGET_HIGH, unit)
@@ -120,10 +118,10 @@ fun chartHeadline(latest: CgmDataPoint?, unit: GlucoseUnit, now: Instant): Chart
     val stale = ReadingAge.isStale(at, now)
     val words = ReadingAge.words(at, now)
     return ChartHeadline(
-        figure = chartFigure(latest.value, unit),
-        unit = unit.abbreviation,
+        figure = latest.reading.text(unit),
+        unit = if (latest.reading is GlucoseReading.Value) unit.abbreviation else "",
         age = if (stale) Line("Old reading", words, WxTone.WARNING) else Line(words, null),
-        range = GlucoseRange.of(latest.value.toInt()),
+        range = latest.reading.range,
     )
 }
 
@@ -168,8 +166,8 @@ fun chartEmptyWords(reason: ChartEmpty): Pair<String, String> = when (reason) {
 fun spokenChart(data: ChartData, unit: GlucoseUnit, headline: ChartHeadline?): String {
     headline ?: return "Glucose chart, no readings"
     val all = data.segments.flatten()
-    val low = all.minOf { it.value }
-    val high = all.maxOf { it.value }
-    return "Glucose chart, last ${data.window.words}. Now ${headline.figure} ${headline.unit}, ${headline.age.text}. " +
-        "Lowest ${chartFigure(low, unit)}, highest ${chartFigure(high, unit)}."
+    val low = all.minBy { it.value }.reading
+    val high = all.maxBy { it.value }.reading
+    return "Glucose chart, last ${data.window.words}. Now ${listOf(headline.figure, headline.unit).filter { it.isNotEmpty() }.joinToString(" ")}, ${headline.age.text}. " +
+        "Lowest ${low.text(unit)}, highest ${high.text(unit)}."
 }

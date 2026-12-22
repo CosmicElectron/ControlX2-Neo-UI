@@ -120,7 +120,7 @@ class WearAppNavigationTest {
                 "ControlIQIOBRequest", "InsulinStatusRequest", "HomeScreenMirrorRequest", "CurrentBasalStatusRequest",
                 "CGMStatusRequest", "CurrentEGVGuiDataRequest", "GlobalMaxBolusSettingsRequest",
             ),
-            first.second.map { it.javaClass.simpleName }.filter { n -> listOf("Battery", "ControlIQInfo", "LastBolus").none { it in n } }.take(7),
+            first.second.map { it.javaClass.simpleName }.filter { n -> listOf("Battery", "ControlIQInfo", "LastBolus").none { it in n } }.drop(1).take(7),
         )
         assertTrue(first.second.any { it.javaClass.simpleName == "AlertStatusRequest" })
         assertTrue("reading only", first.second.none { it.props().modifiesInsulinDelivery })

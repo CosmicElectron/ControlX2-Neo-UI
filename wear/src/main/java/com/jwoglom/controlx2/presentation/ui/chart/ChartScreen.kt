@@ -75,47 +75,29 @@ import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.pump.watchHoldsLink
+import com.jwoglom.controlx2.shared.cgm.CgmReadingHistoryLogs
+import com.jwoglom.controlx2.shared.cgm.recordedGlucose
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.real
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CGMStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataFsl2HistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataFsl3HistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataGxHistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG7CGMHistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
-private val ReadingLogs: List<Class<out HistoryLog>> = listOf(
-    DexcomG6CGMHistoryLog::class.java,
-    DexcomG7CGMHistoryLog::class.java,
-    CgmDataGxHistoryLog::class.java,
-    CgmDataFsl2HistoryLog::class.java,
-    CgmDataFsl3HistoryLog::class.java,
-)
-
 /** The readings in the pump's history log, which only a watch that holds the pump link has. Times are real moments. */
-private fun HistoryLogItem.toPoint(): CgmDataPoint? {
-    val parsed = parse()
-    val value = when (parsed) {
-        is DexcomG6CGMHistoryLog -> parsed.currentGlucoseDisplayValue.toFloat()
-        is DexcomG7CGMHistoryLog -> parsed.currentGlucoseDisplayValue.toFloat()
-        is CgmDataGxHistoryLog -> parsed.value.toFloat()
-        is CgmDataFsl2HistoryLog -> parsed.value.toFloat()
-        is CgmDataFsl3HistoryLog -> parsed.value.toFloat()
-        else -> null
-    }
-    if (value == null || value <= 0f) return null
-    return CgmDataPoint(pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(parsed.pumpTimeSec)).epochSecond, value)
+private fun HistoryLogItem.toPoint(clock: PumpTime?): CgmDataPoint? {
+    val log = parse()
+    val mgdl = log.recordedGlucose() ?: return null
+    return CgmDataPoint(clock.real(Dates.fromJan12008EpochSecondsToDate(log.pumpTimeSec)).epochSecond, mgdl.toFloat())
 }
 
 @Composable
@@ -129,8 +111,9 @@ private fun rememberHostPoints(active: Boolean): List<CgmDataPoint> {
         key = "chart-pump-$pumpSid",
         factory = HistoryLogViewModelFactory(repo, pumpSid.coerceAtLeast(0)),
     )
-    val items by remember(viewModel) { viewModel.latestItemsForTypes(ReadingLogs, 200) }.observeAsState(emptyList())
-    return remember(items, pumpSid) { if (pumpSid < 0) emptyList() else items.mapNotNull { it.toPoint() } }
+    val items by remember(viewModel) { viewModel.latestItemsForTypes(CgmReadingHistoryLogs, 200) }.observeAsState(emptyList())
+    val clock by ds.pumpTime.observeAsState()
+    return remember(items, pumpSid, clock) { if (pumpSid < 0) emptyList() else items.mapNotNull { it.toPoint(clock) } }
 }
 
 /**
@@ -154,7 +137,7 @@ fun ChartScreen(
     LaunchedEffect(Unit) {
         if (ds.cgmTrace.value == null) ds.cgmTrace.value = GlucoseTrace.load(context)
     }
-    val refresh = rememberPumpRefresh(listOf(ds.cgmReading), sendPumpCommands) { listOf(CurrentEGVGuiDataRequest(), CGMStatusRequest()) }
+    val refresh = rememberPumpRefresh(listOf(ds.cgmReading), sendPumpCommands) { listOf(TimeSinceResetRequest(), CurrentEGVGuiDataRequest(), CGMStatusRequest()) }
     val fromLog = rememberHostPoints(host)
 
     val now = Instant.now()
@@ -263,7 +246,7 @@ private fun Headline(h: ChartHeadline, small: Boolean) {
             color = if (stale) c.textMuted else c.glucose(h.range),
             maxLines = 1,
         )
-        Text(h.unit, style = WxType.Note, color = c.textMuted, modifier = Modifier.padding(bottom = 3.dp), maxLines = 1)
+        if (h.unit.isNotEmpty()) Text(h.unit, style = WxType.Note, color = c.textMuted, modifier = Modifier.padding(bottom = 3.dp), maxLines = 1)
     }
     Text(
         h.age.text,

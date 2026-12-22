@@ -42,6 +42,7 @@ import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.ChangeState
 import com.jwoglom.controlx2.presentation.pump.isMobi
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.watchHoldsLink
@@ -99,11 +100,15 @@ fun ProfilesScreen(sendPumpCommands: (SendType, List<Message>) -> Unit) {
     val from = profiles?.let { activeAndOthers(it).first }
     if (target != null) {
         val q = switchQuestion(from, target)
+        // The request names the place of the profile on the pump, and the question what is in both. While the profiles are
+        // read again there is nothing to compare with, and the last complete set stands.
+        val overtaken = rememberOvertaken(from to profiles?.firstOrNull { it.id == target.id }, key = target)
         WxChangeQuestion(
             change, title = q.title, text = q.text, confirmText = q.confirm, doneText = q.done,
             icon = Icons.Rounded.Person,
             onConfirm = { change.send(target.makeActive()) },
             onClose = { asking = null },
+            overtaken = "A profile".takeIf { overtaken },
         )
         return
     }

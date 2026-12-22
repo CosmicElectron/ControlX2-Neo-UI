@@ -61,6 +61,61 @@
 - WCR-D09 to D12, and the rest of D13 and D18: the pages they are about are redrawn later.
 - G18: whether the phone app survives a command it may not send while "Insulin delivery actions" is off is not known. That code is off
   limits here. The watch cannot see the switch, so it can only say "No answer" and name it.
-- The pump's clock is taken to show the time of the zone the watch is in, as everywhere in the app. If the pump's clock is slow or in
-  another zone, readings look older than they are. If it is fast by more than ten minutes they say "Time unclear". If it is fast by
-  less, an old reading can look up to ten minutes younger.
+- A reading for which the pump gives no time says "Time unclear", also when it is a live one.
+
+## The protections of the phone
+
+- **The pump's clock.** The ages of the glucose, of the last bolus and of the sensor, on every page, in the chart and on the watch face,
+  are right when the pump's clock is not. The pump is asked what its clock shows with every refresh, and what it said is kept between
+  starts. When somebody sets the pump's clock, what happened before stays where it was. Readings heard before the pump first said its
+  time are moved to their place once.
+- **Alarms.** The word under the clock is red and says "Pump alarm", "2 alarms" or "Malfunction", before everything except a lost link.
+  An occlusion was one of "3 alerts" in amber. The row names it. A malfunction is no longer hidden by a reminder or an alert with the
+  same number. "None" stands there only when the pump has just answered about every kind; before, two of six kinds were enough, and an
+  answer from last night counted.
+- The home page also asks for reminders, which it counts, and no longer for what the pump's software does not know. A pump that does not
+  know a request answers with an error, and that could stand on watch and phone as "The pump rejected a request".
+- The watch learns the version of the pump's software from the pump's answer, which passes by on its way to the phone, and asks for it as
+  long as it does not know it. The library in the watch only guessed.
+- **Basal.** A stopped pump shows 0.00 whatever was heard before. In a language with a decimal comma "0,85" became "085".
+- **Hours later.** When the app comes back to the front, insulin on board from five hours ago is grey and says so until the pump answers. So
+  are the levels at the edge and the rows. It all looked like now.
+- **Questions.** "Stop insulin?" became "Start insulin?" in the same place when somebody stopped the pump itself. Now it says "Out of date".
+  Questions close when the app goes out of sight, and "Try again" is not offered for something from before that, nor when the pump has
+  meanwhile done it.
+- When the pump says no, the words are those of the phone, without the numbers of the protocol.
+- "Pump error" is no longer said for something that passes by itself, such as a pump that is busy for a moment. The phone never did. The
+  waiting screens say what is wrong instead of only waiting.
+- When another pump is paired, nothing of the last one stays on the watch or its face.
+
+## The watch face
+
+- A figure grows old by itself, also while neither the app nor its service runs: after eleven minutes it is an old one with its age, after
+  an hour the number is gone and only its age is left ("--", "2h"). Many watch faces leave out the small signs of age, and then a
+  number from two hours ago looked like one of now. The battery keeps its number for twelve hours.
+- A reading without a time, or with one that lies ahead, is no number there. It was one, without any age.
+- After a restart of the watch, or an update of the app, the watch listens to the phone again by itself. The face got nothing new until the
+  app was opened. This needs the permission to be told of a restart, which Android gives without a question.
+- The chart also fills while the app is closed, from the same readings as the face.
+
+## Services and storage
+
+- The notification of the service that listens to the phone names the time it last heard something, and notices a pump that is away. It said
+  "Pump connected" for as long as nobody said otherwise.
+- On a watch that holds the link itself: the service asks for the same things every five minutes as the phone's (basal, clock and last bolus
+  are new), its notification says what the phone's says, and forgets the old numbers on a reconnect. A restart after a setting also comes when
+  the app is left right after the tap.
+- Nothing of the watch goes into a backup or to a new watch. The pairing code, the keys to the pump and the secret of the Nightscout site were
+  in it.
+- New `StatePrefs_` keys: `pumpClockShown`, `pumpClockAt`, `pumpClockConfirmed`, `cgmReadingSent`, `cgmReadingHeard`, `pumpName`, `pumpApi`. None is
+  changed.
+
+## Left
+
+- The watch cannot take over the link to the pump: its service waits for an agreement to the terms (`tos-accepted`) that nothing on the watch asks
+  for, and for the permission for nearby devices, which nothing asks for either. This was so before the redesign, and the way there is hidden behind
+  a feature flag. The pages for it are kept right, and that is all.
+- The history of a watch that holds the link itself is put in its place by the pump's clock of now. If that clock was set lately, what the pump
+  wrote down before is off by that much there. The phone reads the change from the records.
+- Not tried on a watch: that the face of a Galaxy Watch goes through the later looks by itself. If it does not, it draws them with its
+  next regular update, as before.

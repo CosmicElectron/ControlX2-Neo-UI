@@ -4,7 +4,8 @@ import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.shared.alerts.alarmText
 import com.jwoglom.controlx2.shared.alerts.alertText
 import com.jwoglom.controlx2.shared.pump.clockWords
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.real
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.AlarmActivatedHistoryLog
@@ -39,8 +40,8 @@ data class HistoryEvent(val words: String, val topic: HistoryTopic, val at: Inst
 private fun units(thousandths: Long) = twoDecimalPlaces1000Unit(thousandths)
 
 /** What the pump's log says in plain words, or null for an entry that is not worth a row here (it is dropped, not shown by class name). */
-fun historyEventOf(log: HistoryLog): HistoryEvent? {
-    val at = pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(log.pumpTimeSec))
+fun historyEventOf(log: HistoryLog, clock: PumpTime? = null): HistoryEvent? {
+    val at = clock.real(Dates.fromJan12008EpochSecondsToDate(log.pumpTimeSec))
     return when (log) {
         is BolusDeliveryHistoryLog -> HistoryEvent("Bolus ${units(log.deliveredTotal.toLong())} u", HistoryTopic.BOLUS, at)
         // The delivery says what was given. This one only matters when the bolus was stopped before it was all given.

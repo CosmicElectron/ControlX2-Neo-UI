@@ -166,8 +166,8 @@ fun rememberPumpChange(sendPumpCommands: (SendType, List<Message>) -> Unit): Pum
                     link = link,
                     model = ds.pumpModel.value,
                     deliveryActions = if (ownLink) WearPrefs(context).insulinDeliveryActions() else null,
-                    // Without the link of its own the watch never hears the pump's version, and pumpX2 then answers with a guess.
-                    api = if (ownLink) PumpState.getPumpAPIVersion() else null,
+                    // While the pump has not said its version, pumpX2 answers with a guess.
+                    api = if (ownLink || StatePrefs(context).pumpApi != null) PumpState.getPumpAPIVersion() else null,
                 )
             },
         )

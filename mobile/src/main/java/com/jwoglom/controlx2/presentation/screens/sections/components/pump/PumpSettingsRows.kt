@@ -21,7 +21,7 @@ import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
-import com.jwoglom.controlx2.presentation.pump.observeFresh
+import com.jwoglom.controlx2.shared.util.observeFresh
 import com.jwoglom.controlx2.presentation.screens.LandingSection
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.sensorText
 import com.jwoglom.controlx2.shared.enums.CGMSessionState

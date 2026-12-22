@@ -79,7 +79,8 @@ fun HistoryScreen() {
         WxLoading("Reading the history")
         return
     }
-    val events = remember(rows) { historyEvents(rows.mapNotNull { item -> runCatching { historyEventOf(item.parse()) }.getOrNull() }) }
+    val clock by ds.pumpTime.observeAsState()
+    val events = remember(rows, clock) { historyEvents(rows.mapNotNull { item -> runCatching { historyEventOf(item.parse(), clock) }.getOrNull() }) }
     HistoryContent(events.takeIf { it.isNotEmpty() }, HistoryEmpty.NOTHING_YET, Instant.now())
 }
 

@@ -12,7 +12,6 @@ import com.jwoglom.controlx2.MainActivity
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.phoneClock
-import com.jwoglom.controlx2.shared.bolus.unitsText
 import java.time.Instant
 
 // The notification that stands for as long as the app looks after the pump. Android asks for one, so it may as well be
@@ -23,24 +22,6 @@ private const val PUMP_CHANNEL = "ControlX2 Background Notification"
 
 /** False when it is known to be a t:slim X2, which only takes one on its own screen. */
 internal fun takesTempRates(prefs: Prefs): Boolean = prefs.pumpModelName() != "t:slim X2"
-
-internal data class PumpNumbers(val insulinOnBoard: Double? = null, val insulinLeft: Int? = null, val battery: Int? = null)
-
-internal data class PumpNotice(val title: String, val text: String?)
-
-/** [lastHeard] is null when the pump has not been in reach since the app started. */
-internal fun pumpNotice(connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, clock: (Instant) -> String): PumpNotice {
-    if (!connected) {
-        return if (lastHeard == null) PumpNotice("Looking for the pump", null)
-        else PumpNotice("The pump is out of reach", "Last heard from it at ${clock(lastHeard)}")
-    }
-    val rest = listOfNotNull(
-        numbers.insulinLeft?.let { "$it u left in the pump" },
-        numbers.battery?.let { "battery $it %" },
-    ).joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { null }
-    return if (numbers.insulinOnBoard != null) PumpNotice("${unitsText(numbers.insulinOnBoard)} u of insulin on board", rest)
-    else PumpNotice("Connected to the pump", rest)
-}
 
 internal fun pumpNotification(context: Context, connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?): Notification {
     val channel = NotificationChannel(PUMP_CHANNEL, "Pump connection", NotificationManager.IMPORTANCE_LOW).apply {

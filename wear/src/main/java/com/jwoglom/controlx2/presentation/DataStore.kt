@@ -2,10 +2,13 @@ package com.jwoglom.controlx2.presentation
 
 import androidx.lifecycle.MutableLiveData
 import com.jwoglom.controlx2.presentation.navigation.PumpSetupStage
+import com.jwoglom.controlx2.shared.alerts.PumpAlerts
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
+import com.jwoglom.controlx2.shared.util.PumpMoments
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
@@ -39,8 +42,11 @@ class DataStore {
     val iobUnits = MutableLiveData<Double>()
     val cartridgeRemainingUnits = MutableLiveData<Int>()
     val cartridgeRemainingEstimate = MutableLiveData<Boolean>()
-    val lastBolusStatus = MutableLiveData<String>()
+    // When iobUnits was heard. It works off by the hour, so an old figure must not pass for the one of now.
+    val iobHeardAt = MutableLiveData<Instant?>()
     val lastBolus = MutableLiveData<LastBolusStatusAbstractResponse>()
+    // When it ended, as a real moment. Times of the pump go through StoredTimes.kt and are never set directly.
+    val lastBolusAt = MutableLiveData<Instant?>()
     val controlIQStatus = MutableLiveData<String>()
     val controlIQMode = MutableLiveData<UserMode>()
     val basalRate = MutableLiveData<String>()
@@ -54,10 +60,11 @@ class DataStore {
     // directly and tempRateDetails carries the percent + duration for display.
     val tempRateActive = MutableLiveData<Boolean>()
     val tempRateDetails = MutableLiveData<TempRateResponse>()
+    val tempRateStarted = MutableLiveData<Instant?>()
+    // When the pump last said what its home screen shows: basal, Control-IQ and the arrow come with it.
+    val homeHeardAt = MutableLiveData<Instant?>()
     val cgmSessionState = MutableLiveData<String>()
     val cgmSensorStarted = MutableLiveData<Instant?>()
-    val cgmSessionExpireRelative = MutableLiveData<String>()
-    val cgmSessionExpireExact = MutableLiveData<String>()
     val cgmTransmitterStatus = MutableLiveData<String>()
     val cgmReading = MutableLiveData<Int>()
     // When the sensor took cgmReading (a real moment, not the pump's clock face), and what the pump thinks of it.
@@ -70,9 +77,42 @@ class DataStore {
     val cgmHighLowState = MutableLiveData<String>()
     val cgmDeltaArrow = MutableLiveData<String>()
     val idpManager = MutableLiveData<IDPManager?>(IDPManager())
-    // Active alerts / alarms / reminders / CGM alerts. Aggregated from
-    // pumpx2 NotificationBundle.add(message), same shape mobile uses.
-    val notificationBundle = MutableLiveData<NotificationBundle>(NotificationBundle())
+    // Active alerts / alarms / reminders / CGM alerts, as the phone keeps them: a malfunction is never hidden by another
+    // alert, and each answer has its own age. Add to it with heard(message).
+    val notificationBundle = MutableLiveData<NotificationBundle>(PumpAlerts())
+
+    // What the pump's clock shows, and the real moments of the times it has sent. See StoredTimes.kt.
+    val pumpTime = MutableLiveData<PumpTime?>()
+    var moments = PumpMoments()
+        private set
+
+    /** What the pump's clock showed before the app was started again. Only a start: the pump is asked right away. */
+    fun startWithClock(known: PumpTime?, confirmed: Instant?) {
+        moments = PumpMoments(known, confirmed)
+        pumpTime.value = known
+    }
+
+    /** The name in Bluetooth of the pump that all of this is about. */
+    var pumpName: String? = null
+
+    /** Tells which pump the phone is connected to. When it is another one than before, nothing that the last one said is true of it. */
+    fun pumpIs(name: String) {
+        if (name.isBlank() || name == pumpName) return
+        if (pumpName != null) forgetPump()
+        pumpName = name
+    }
+
+    private fun forgetPump() {
+        startWithClock(null, null)
+        listOf(
+            batteryPercent, iobUnits, iobHeardAt, cartridgeRemainingUnits, cartridgeRemainingEstimate, lastBolus, lastBolusAt, controlIQStatus,
+            controlIQMode, basalRate, basalStatusResponse, basalStatus, tempRateActive, tempRateDetails, tempRateStarted, homeHeardAt,
+            cgmSessionState, cgmSensorStarted, cgmTransmitterStatus, cgmReading, cgmReadingTime, cgmReadingStatus, cgmDelta, cgmTrace,
+            cgmStatusText, cgmHighLowState, cgmDeltaArrow,
+        ).forEach { it.value = null }
+        idpManager.value = IDPManager()
+        notificationBundle.value = PumpAlerts()
+    }
 
     // Watch-as-pump-host pairing flow state (populated only when DeviceRole.PUMP_HOST).
     val pumpSetupStage = MutableLiveData<PumpSetupStage>()
@@ -107,7 +147,7 @@ class DataStore {
         iobUnits.logOnChange("iobUnits")
         cartridgeRemainingUnits.logOnChange("cartridgeRemainingUnits")
         cartridgeRemainingEstimate.logOnChange("cartridgeRemainingEstimate")
-        lastBolusStatus.logOnChange("lastBolusStatus")
+        lastBolusAt.logOnChange("lastBolusAt")
         controlIQStatus.logOnChange("controlIQStatus")
         controlIQMode.logOnChange("controlIQMode")
         basalRate.logOnChange("basalRate")
@@ -115,11 +155,10 @@ class DataStore {
         tempRateActive.logOnChange("tempRateActive")
         tempRateDetails.logOnChange("tempRateDetails")
         cgmSessionState.logOnChange("cgmSessionState")
-        cgmSessionExpireExact.logOnChange("cgmSessionExpireExact")
-        cgmSessionExpireRelative.logOnChange("cgmSessionExpireRelative")
         cgmTransmitterStatus.logOnChange("cgmTransmitterStatus")
         cgmReading.logOnChange("cgmLastReading")
         cgmReadingTime.logOnChange("cgmReadingTime")
+        pumpTime.logOnChange("pumpTime")
         cgmReadingStatus.logOnChange("cgmReadingStatus")
         cgmDelta.logOnChange("cgmDelta")
         cgmStatusText.logOnChange("cgmStatusText")

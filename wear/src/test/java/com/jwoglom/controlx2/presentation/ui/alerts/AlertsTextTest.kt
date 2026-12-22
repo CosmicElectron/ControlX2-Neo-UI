@@ -23,9 +23,9 @@ import java.time.Instant
 class AlertsTextTest {
     private val opened = Instant.parse("2031-03-04T10:00:00Z")
     private val all = RequiredAnswers.associateWith { opened.plusSeconds(5) }
-    private val complete = alertsKnowledge(all, opened)
-    private val partial = alertsKnowledge(all.entries.take(2).associate { it.key to it.value }, opened)
-    private val none = alertsKnowledge(emptyMap(), opened)
+    private val complete = alertsKnowledge(all, opened, opened.plusSeconds(10))
+    private val partial = alertsKnowledge(all.entries.take(2).associate { it.key to it.value }, opened, opened.plusSeconds(10))
+    private val none = alertsKnowledge(emptyMap(), opened, opened.plusSeconds(10))
 
     private fun low() = alertEntries(listOf(AlertResponseType.LOW_INSULIN_ALERT)).single()
     private fun alarm() = alertEntries(listOf(AlarmResponseType.OCCLUSION_ALARM)).single()
@@ -63,17 +63,23 @@ class AlertsTextTest {
         // Out of reach: what was last read is not a fact about now.
         val old = alertsEmpty(AlertsMode.OFFLINE, complete, "9 min ago")!!
         assertFalse(old.sure)
-        assertEquals("None when read", old.title)
+        assertEquals("No alerts when last read", old.title)
+        assertEquals("That was 9 min ago. The pump is out of reach now.", old.text)
+        // One answer is not all of them, and an old whole list is still a whole list.
+        val part = alertsEmpty(AlertsMode.OFFLINE, partial, "9 min ago")!!
+        assertEquals("Alerts are not known", part.title)
+        assertTrue(part.text, part.text!!.contains("malfunctions"))
+        assertEquals("No alerts when last read", alertsEmpty(AlertsMode.OFFLINE, alertsKnowledge(all, opened, opened.plusSeconds(9 * 3600)), "9 h ago")!!.title)
         val unknown = alertsEmpty(AlertsMode.OFFLINE, none, null)!!
         assertFalse(unknown.sure)
-        assertEquals("Nothing to show", unknown.title)
+        assertEquals("Alerts are not known", unknown.title)
     }
 
     @Test
     fun aSlowPumpSaysWhatItHasNotAnswered() {
         val b = alertsBanner(AlertsMode.SLOW, partial, null)!!
         assertTrue(b.askAgain)
-        assertTrue(b.text, b.text.startsWith("The pump has not answered everything"))
+        assertTrue(b.text, b.text.startsWith("Still waiting for: ") && b.text.contains("malfunctions"))
         assertEquals(WxTone.WARNING, b.tone)
     }
 
@@ -81,6 +87,7 @@ class AlertsTextTest {
     fun anOfflinePageSaysWhenItWasRead() {
         assertTrue(alertsBanner(AlertsMode.OFFLINE, complete, "9 min ago")!!.text.contains("Last read 9 min ago"))
         assertTrue(alertsBanner(AlertsMode.OFFLINE, none, null)!!.text.contains("Nothing has been read"))
+        assertTrue(alertsBanner(AlertsMode.OFFLINE, partial, "9 min ago")!!.text.startsWith("Never read: "))
         assertNull(alertsBanner(AlertsMode.LIVE, complete, null))
         assertNull(alertsBanner(AlertsMode.ASKING, none, null))
     }

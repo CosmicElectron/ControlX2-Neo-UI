@@ -59,6 +59,7 @@ class BolusTextTest {
         fun sensor(minutes: Long?) = glucoseCell(BolusGlucose.Sensor(130), GlucoseUnit.MMOL, minutes?.let { now.minusSeconds(it * 60 + 5) }, now)
         assertEquals(Cell("7.2", null, "Sensor 2 min"), sensor(2))
         assertEquals("Sensor now", sensor(0).about)
+        assertEquals("a time that has not come yet is not now", "Time unclear", sensor(-60).about)
         assertEquals("10 min ago", sensor(10).about)
         assertEquals(Cell("7.2", null, "Old, 26 min", WxTone.WARNING), sensor(26))
         assertEquals("Old, 3 h", sensor(190).about)
