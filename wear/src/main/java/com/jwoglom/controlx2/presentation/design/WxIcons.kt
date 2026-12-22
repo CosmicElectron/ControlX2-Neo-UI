@@ -99,9 +99,9 @@ object WxIcons {
 fun WxTrendArrow(trend: GlucoseTrend, color: Color, modifier: Modifier = Modifier, size: Dp = 26.dp) {
     Canvas(modifier.size(size)) {
         val s = this.size.minDimension
-        val stroke = Stroke(width = s * 0.115f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(width = s * 0.135f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         fun arrow(shift: Float) {
-            val head = s * 0.27f
+            val head = s * if (trend.arrows == 1) 0.27f else 0.2f
             val from = s * 0.16f
             val to = s * 0.84f
             translate(top = shift) {
@@ -118,8 +118,8 @@ fun WxTrendArrow(trend: GlucoseTrend, color: Color, modifier: Modifier = Modifie
         rotate(trend.degrees, Offset(s / 2, s / 2)) {
             if (trend.arrows == 1) arrow(0f) else {
                 // Two arrows beside each other. The canvas is already turned, so "beside" is up and down here.
-                arrow(-s * 0.27f)
-                arrow(s * 0.27f)
+                arrow(-s * 0.26f)
+                arrow(s * 0.26f)
             }
         }
     }

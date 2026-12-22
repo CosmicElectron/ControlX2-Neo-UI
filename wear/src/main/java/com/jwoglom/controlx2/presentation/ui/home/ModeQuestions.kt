@@ -65,7 +65,7 @@ internal fun exerciseQuestion(mode: UserMode?): PumpQuestion = when (mode) {
 internal fun insulinQuestion(status: BasalStatus?): PumpQuestion = when (status) {
     BasalStatus.PUMP_SUSPENDED -> PumpQuestion("Start insulin?", "The pump gives basal again.", "Start insulin", "Insulin started", ResumePumpingRequest())
     BasalStatus.UNKNOWN, null -> PumpQuestion("Not known yet", "The pump has not said whether insulin is running. Try again in a moment.")
-    else -> PumpQuestion("Stop insulin?", "Basal and any running bolus stop. Nothing is given until you start insulin again.", "Stop insulin", "Insulin stopped", SuspendPumpingRequest(), stops = true)
+    else -> PumpQuestion("Stop insulin?", "Basal stops, and a bolus that is running stops too.", "Stop insulin", "Insulin stopped", SuspendPumpingRequest(), stops = true)
 }
 
 @Composable

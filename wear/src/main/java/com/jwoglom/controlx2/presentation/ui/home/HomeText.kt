@@ -133,7 +133,7 @@ internal fun spokenGlucose(g: GlucoseNow, iob: Double?, link: PumpLink, now: Ins
 
 // --- The one thing the first view must not leave out ------------------------------------------------------------------
 
-/** A short word above the bolus button, for what changes how the figures are to be read. */
+/** A short word under the clock, for what changes how the figures are to be read. */
 data class Flag(val words: String, val tone: WxTone, val kind: Kind) {
     enum class Kind { LINK, ERROR, STOPPED, ALERTS, TEMP_RATE, SLEEP, EXERCISE }
 }
@@ -241,7 +241,7 @@ internal fun controlIqText(status: String?, mode: UserMode?): RowText {
     }
 }
 
-private val DayAndTime = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH)
+private val DayAndTime = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH)
 
 /**
  * The sensor. The pump tells when it was started, not how long this kind lasts, so the row counts days in use and names

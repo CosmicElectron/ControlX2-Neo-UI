@@ -175,7 +175,7 @@ class WatchHomeGallery : WatchGalleryTest() {
     @Test fun asking() = question("asking", act = { mainClock.autoAdvance = false; onNodeWithText("Turn on").performClick(); mainClock.advanceTimeBy(500) }) { SleepQuestion({ _, _ -> }, {}) }
     @Test fun refused() = question("refused", act = {
         onNodeWithText("Turn on").performClick()
-        runOnUiThread { PumpAnswers.deliver(SetModesResponse(1)) }
+        runOnUiThread { PumpAnswers.deliver(SetModesResponse(byteArrayOf(1))) }
     }) { SleepQuestion({ _, _ -> }, {}) }
     @Test fun done() = question("done", act = {
         onNodeWithText("Turn on").performClick()

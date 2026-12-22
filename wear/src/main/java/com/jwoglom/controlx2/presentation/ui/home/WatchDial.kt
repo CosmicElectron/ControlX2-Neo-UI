@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
+import com.jwoglom.controlx2.presentation.design.CapFontScale
 import com.jwoglom.controlx2.presentation.design.Wx
+import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.WxEdgeButtonHeight
 import com.jwoglom.controlx2.presentation.design.WxGaugeArc
 import com.jwoglom.controlx2.presentation.design.WxIcons
@@ -63,18 +65,20 @@ private fun Dp.fixed(): TextUnit = with(LocalDensity.current) { this@fixed.toSp(
 internal fun glucoseColor(g: GlucoseNow, link: PumpLink, now: Instant): Color =
     if (g.isCurrent(link, now)) Wx.colors.glucose(g.reading.range) else Wx.colors.textMuted
 
-/** The big number with its arrow. [size] is the height of the digits' line. */
+/** The big number with its arrow. [size] is the type size; the row is a little lower, as digits have no descenders. */
 @Composable
-internal fun GlucoseFigure(g: GlucoseNow, color: Color, size: Dp, modifier: Modifier = Modifier) {
+internal fun GlucoseFigure(g: GlucoseNow, color: Color, size: Dp, modifier: Modifier = Modifier, showTrend: Boolean = true) {
     // LOW and HIGH are wider than numbers.
     val text = if (g.reading is GlucoseReading.Value || !g.hasFigure) size else size * 0.74f
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val height = size * 0.86f
+    Row(modifier.height(height), verticalAlignment = Alignment.CenterVertically) {
         Text(
             g.text,
-            style = WxNumbers.Hero.copy(fontSize = text.fixed(), lineHeight = size.fixed()),
+            style = WxNumbers.Hero.copy(fontSize = text.fixed(), lineHeight = height.fixed()),
             color = color, maxLines = 1, softWrap = false,
         )
-        if (g.trend != null) {
+        // An arrow on an old number would tell where the glucose went, not where it goes.
+        if (g.trend != null && showTrend) {
             Spacer(Modifier.width(size * 0.11f))
             WxTrendArrow(g.trend, color, size = size * 0.46f)
         }
@@ -120,46 +124,49 @@ internal fun WatchDial(
 ) {
     val c = Wx.colors
     val size = screenSize()
+    val small = isSmallScreen()
     val color = glucoseColor(g, link, now)
     val line = glucoseLine(g, link, now)
-    Column(
-        modifier.fillMaxWidth().height(size).padding(top = size * 0.115f, bottom = WxEdgeButtonHeight + 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    CapFontScale(if (small) 1f else 1.15f) {
         Column(
-            Modifier.clearAndSetSemantics { contentDescription = spokenGlucose(g, iob, link, now) },
+            modifier.fillMaxWidth().height(size).padding(top = if (small) 19.dp else 23.dp, bottom = WxEdgeButtonHeight),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            GlucoseFigure(g, color, size * 0.27f)
-            LineText(
-                line,
-                strongColor = if (line.tone == WxTone.WARNING) c.glucoseHigh else if (g.isCurrent(link, now)) color else c.text,
-                modifier = Modifier.padding(horizontal = 18.dp),
-            )
-            // Until the phone has said which unit is wanted, the number is the pump's own.
-            if (g.unit == null && g.reading is GlucoseReading.Value) Text("in mg/dL", style = WxType.Note, color = c.textMuted)
-            Spacer(Modifier.height(size * 0.025f))
-            Text(
-                buildAnnotatedString {
-                    append(iobText(iob))
-                    withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)) { append(" u") }
-                    withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.textMuted, letterSpacing = 0.sp)) { append(" on board") }
-                },
-                style = WxNumbers.Large,
-                color = if (link == PumpLink.CONNECTED) c.bolus else c.textMuted,
-                maxLines = 1,
-            )
-        }
-        // The line keeps its place when there is nothing to say, so the number never jumps.
-        Row(
-            Modifier.height(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (flag != null) {
-                Icon(flag.icon(), null, tint = flag.tone.strong, modifier = Modifier.size(14.dp))
-                Text(flag.words, style = WxType.Note.copy(fontWeight = FontWeight.SemiBold), color = flag.tone.strong, maxLines = 1)
+            // The word keeps its place when there is nothing to say, so the number never jumps.
+            Row(
+                Modifier.height(if (small) 15.dp else 19.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (flag != null) {
+                    Icon(flag.icon(), null, tint = flag.tone.strong, modifier = Modifier.size(14.dp))
+                    Text(flag.words, style = WxType.Note.copy(fontWeight = FontWeight.SemiBold), color = flag.tone.strong, maxLines = 1)
+                }
+            }
+            Column(
+                Modifier.clearAndSetSemantics { contentDescription = spokenGlucose(g, iob, link, now) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                GlucoseFigure(g, color, size * if (small) 0.245f else 0.275f, showTrend = g.isCurrent(link, now))
+                Spacer(Modifier.height(if (small) 0.dp else 3.dp))
+                LineText(
+                    line,
+                    strongColor = if (line.tone == WxTone.WARNING) c.glucoseHigh else if (g.isCurrent(link, now)) color else c.text,
+                    style = if (small) WxType.Note else WxType.Body,
+                )
+                // Until the phone has said which unit is wanted, the number is the pump's own.
+                if (g.unit == null && g.reading is GlucoseReading.Value) Text("in mg/dL", style = WxType.Note, color = c.textMuted)
+                else Spacer(Modifier.height(size * if (small) 0.005f else 0.022f))
+                Text(
+                    buildAnnotatedString {
+                        append(iobText(iob))
+                        withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)) { append(" u") }
+                        withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.textMuted, letterSpacing = 0.sp)) { append(" on board") }
+                    },
+                    style = if (small) WxNumbers.Large.copy(fontSize = 19.sp, lineHeight = 22.sp) else WxNumbers.Large,
+                    color = if (link == PumpLink.CONNECTED) c.bolus else c.textMuted,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -169,16 +176,19 @@ internal fun WatchDial(
 @Composable
 internal fun DialEdge(battery: Gauge, insulin: Gauge, dimmed: Boolean, modifier: Modifier = Modifier) {
     val size = screenSize()
+    // On a small watch the arcs end higher, so that their figures stay clear of the bolus button.
+    val below = if (isSmallScreen()) 6f else 15f
+    val down = size * if (isSmallScreen()) 0.155f else 0.212f
     Box(
         modifier.fillMaxSize().clearAndSetSemantics {
             contentDescription = "Pump battery ${battery.text}, insulin left ${insulin.text.replace("+", " or more")}"
         },
     ) {
         fun tint(g: Gauge) = if (dimmed) Wx.colors.textMuted else g.tone.strong
-        WxGaugeArc(battery.level, tint(battery), WxSide.LEFT, Modifier.fillMaxSize())
-        WxGaugeArc(insulin.level, tint(insulin), WxSide.RIGHT, Modifier.fillMaxSize())
-        EdgeFigure(Icons.Rounded.BatteryStd, battery, tint(battery), dimmed, Modifier.align(Alignment.CenterStart).offset(x = size * 0.062f, y = size * 0.205f))
-        EdgeFigure(Icons.Rounded.WaterDrop, insulin, tint(insulin), dimmed, Modifier.align(Alignment.CenterEnd).offset(x = -size * 0.062f, y = size * 0.205f))
+        WxGaugeArc(battery.level, tint(battery), WxSide.LEFT, Modifier.fillMaxSize(), below = below)
+        WxGaugeArc(insulin.level, tint(insulin), WxSide.RIGHT, Modifier.fillMaxSize(), below = below)
+        EdgeFigure(Icons.Rounded.BatteryStd, battery, tint(battery), dimmed, Modifier.align(Alignment.CenterStart).offset(x = size * 0.06f, y = down))
+        EdgeFigure(Icons.Rounded.WaterDrop, insulin, tint(insulin), dimmed, Modifier.align(Alignment.CenterEnd).offset(x = -size * 0.06f, y = down))
     }
 }
 
@@ -187,6 +197,6 @@ private fun EdgeFigure(icon: ImageVector, gauge: Gauge, tint: Color, dimmed: Boo
     val low = !dimmed && (gauge.tone == WxTone.WARNING || gauge.tone == WxTone.DANGER)
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(12.dp))
-        Text(gauge.text, style = WxType.Note, color = if (low) tint else if (dimmed) Wx.colors.textMuted else Wx.colors.textSecondary, maxLines = 1)
+        CapFontScale(1.1f) { Text(gauge.text, style = WxType.Note, color = if (low) tint else if (dimmed) Wx.colors.textMuted else Wx.colors.textSecondary, maxLines = 1) }
     }
 }

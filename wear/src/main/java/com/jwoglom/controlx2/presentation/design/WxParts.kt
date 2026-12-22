@@ -41,7 +41,7 @@ import androidx.wear.compose.material.Text
 enum class WxSide { LEFT, RIGHT }
 
 /** Where the side arcs start and end, in degrees below and above the middle of the screen. */
-internal const val ArcBelow = 16f
+internal const val ArcBelow = 15f
 internal const val ArcAbove = 42f
 
 /**
@@ -49,6 +49,7 @@ internal const val ArcAbove = 42f
  * (`Modifier.fillMaxSize()`), and always a figure next to its lower end: an arc alone says too little.
  *
  * @param level 0 to 1, or null when it is not known: then only the track is drawn
+ * @param below where it starts, in degrees below the middle of the screen
  */
 @Composable
 fun WxGaugeArc(
@@ -58,14 +59,15 @@ fun WxGaugeArc(
     modifier: Modifier = Modifier,
     width: Dp = 5.dp,
     gap: Dp = 4.dp,
+    below: Float = ArcBelow,
 ) {
     val track = Wx.colors.surfaceInput
     Canvas(modifier) {
         val stroke = Stroke(width.toPx(), cap = StrokeCap.Round)
         val inset = gap.toPx() + width.toPx() / 2
         val box = Size(size.width - 2 * inset, size.height - 2 * inset)
-        val start = if (side == WxSide.LEFT) 180f - ArcBelow else ArcBelow
-        val whole = (ArcBelow + ArcAbove) * if (side == WxSide.LEFT) 1f else -1f
+        val start = if (side == WxSide.LEFT) 180f - below else below
+        val whole = (below + ArcAbove) * if (side == WxSide.LEFT) 1f else -1f
         drawArc(track, start, whole, false, Offset(inset, inset), box, style = stroke)
         // Even a nearly empty battery shows a dot, so that the colour can be seen.
         if (level != null) drawArc(color, start, whole * level.coerceIn(0.015f, 1f), false, Offset(inset, inset), box, style = stroke)
@@ -74,14 +76,14 @@ fun WxGaugeArc(
 
 /** A light that runs around the edge of the screen while the app waits for something. */
 @Composable
-fun WxEdgeWait(color: Color, modifier: Modifier = Modifier, width: Dp = 4.dp) {
+fun WxEdgeWait(color: Color, modifier: Modifier = Modifier, width: Dp = 3.dp) {
     val still = LocalInspectionMode.current
     val turn by rememberInfiniteTransition(label = "wait").animateFloat(
         0f, 360f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "turn",
     )
     Canvas(modifier.fillMaxSize()) {
         val stroke = Stroke(width.toPx(), cap = StrokeCap.Round)
-        val inset = 4.dp.toPx() + width.toPx() / 2
+        val inset = 1.5.dp.toPx() + width.toPx() / 2
         val box = Size(size.width - 2 * inset, size.height - 2 * inset)
         drawArc(color.copy(alpha = 0.16f), 0f, 360f, false, Offset(inset, inset), box, style = stroke)
         drawArc(color, (if (still) 0f else turn) - 60f, 70f, false, Offset(inset, inset), box, style = stroke)

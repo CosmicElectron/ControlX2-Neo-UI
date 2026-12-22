@@ -15,8 +15,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -49,24 +51,30 @@ fun WxQuestion(
     busy: Boolean = false,
     closeText: String = "Cancel",
 ) {
-    WxStill(modifier, clock = false, bottomSpace = 4.dp) {
-        if (icon != null) {
-            WxBadge(icon, tone, size = 34.dp)
-            Spacer(Modifier.height(6.dp))
-        }
-        Text(title, style = WxType.Title, color = Wx.colors.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
-        if (text != null) {
-            Spacer(Modifier.height(3.dp))
-            Text(text, style = WxType.Body, color = Wx.colors.textSecondary, textAlign = TextAlign.Center)
-        }
-        Spacer(Modifier.height(10.dp))
+    WxStill(
+        modifier, clock = false, bottomSpace = if (confirmText == null) WxEdgeButtonHeight + 6.dp else 4.dp,
+        bottom = if (confirmText != null) null else ({ WxEdgeButton(closeText, onClose, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET) }),
+    ) {
+        PageHead(icon, tone, title, text)
         if (confirmText != null) {
+            Spacer(Modifier.height(10.dp))
             WxButton(if (busy) "Asking the pump" else confirmText, onConfirm, style = confirmStyle, enabled = !busy, busy = busy)
             WxTextButton(closeText, onClose, enabled = !busy)
-        } else {
-            WxButton(closeText, onClose, style = WxButtonStyle.QUIET)
-            Spacer(Modifier.height(20.dp))
         }
+    }
+}
+
+/** Icon, title and text of a full-screen page. The icon gives way first when room is short. */
+@Composable
+private fun PageHead(icon: ImageVector?, tone: WxTone, title: String, text: String?) {
+    if (icon != null && !isSmallScreen() && LocalDensity.current.fontScale < 1.3f) {
+        WxBadge(icon, tone, size = 34.dp)
+        Spacer(Modifier.height(6.dp))
+    }
+    Text(title, style = WxType.Title, color = Wx.colors.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+    if (text != null) {
+        Spacer(Modifier.height(3.dp))
+        Text(text, style = WxType.Body, color = Wx.colors.textSecondary, textAlign = TextAlign.Center)
     }
 }
 
@@ -80,6 +88,9 @@ fun WxResult(
     tone: WxTone = WxTone.OK,
     /** Closes by itself after a moment. Only for something that worked. */
     autoClose: (() -> Unit)? = null,
+    /** The way out along the lower edge, when there are no [buttons]. */
+    onClose: (() -> Unit)? = null,
+    /** What can be done about it. */
     buttons: (@Composable () -> Unit)? = null,
 ) {
     val close by rememberUpdatedState(autoClose)
@@ -88,14 +99,17 @@ fun WxResult(
         delay(1600)
         close?.invoke()
     }
-    WxStill(modifier.semantics { liveRegion = LiveRegionMode.Assertive }, clock = false, bottomSpace = if (buttons == null) 26.dp else 4.dp) {
-        WxBadge(icon, tone, size = if (buttons == null) 64.dp else 34.dp)
-        Spacer(Modifier.height(if (buttons == null) 12.dp else 6.dp))
-        Text(title, style = WxType.Title, color = Wx.colors.text, textAlign = TextAlign.Center)
-        if (text != null) {
-            Spacer(Modifier.height(3.dp))
-            Text(text, style = WxType.Body, color = Wx.colors.textSecondary, textAlign = TextAlign.Center)
-        }
+    val plain = buttons == null && onClose == null
+    WxStill(
+        modifier.semantics { liveRegion = LiveRegionMode.Assertive }, clock = false,
+        bottomSpace = if (plain) 26.dp else if (buttons != null) 4.dp else WxEdgeButtonHeight + 6.dp,
+        bottom = if (buttons != null || onClose == null) null else ({ WxEdgeButton("Close", onClose, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET) }),
+    ) {
+        if (plain) {
+            WxBadge(icon, tone, size = 64.dp)
+            Spacer(Modifier.height(12.dp))
+            PageHead(null, tone, title, text)
+        } else PageHead(icon, tone, title, text)
         if (buttons != null) {
             Spacer(Modifier.height(10.dp))
             buttons()
@@ -155,17 +169,15 @@ fun WxChangeQuestion(
             onConfirm = onConfirm, onClose = close, modifier = modifier,
         )
         ChangeState.Done -> WxResult(Icons.Rounded.Check, q.done, modifier, autoClose = close)
-        is ChangeState.Blocked -> WxResult(Icons.Rounded.Block, "Nothing was sent", modifier, text = state.blocker.words, tone = WxTone.WARNING) {
-            WxButton("Close", close, style = WxButtonStyle.QUIET)
-            Spacer(Modifier.height(20.dp))
-        }
+        is ChangeState.Blocked -> WxResult(Icons.Rounded.Block, "Nothing was sent", modifier, text = state.blocker.words, tone = WxTone.WARNING, onClose = close)
         is ChangeState.Refused -> WxResult(Icons.Rounded.ErrorOutline, "Not changed", modifier, text = state.words, tone = WxTone.DANGER) {
             if (mayRepeat) WxButton("Try again", onConfirm)
             WxTextButton("Close", close)
         }
         ChangeState.Silence -> WxResult(
             Icons.Rounded.HourglassEmpty, "No answer", modifier, tone = WxTone.WARNING,
-            text = "The pump may have done it or not. Look at the pump first. If it did not, check that insulin delivery actions are on in the phone app.",
+            // The phone keeps silent when its switch for insulin delivery actions is off, so that is worth a word.
+            text = "It may have worked or not. Look at the pump. If not, check on the phone that insulin delivery actions are on.",
         ) {
             if (mayRepeat) WxButton("Try again", onConfirm, style = WxButtonStyle.QUIET)
             WxTextButton("Close", close)

@@ -19,7 +19,7 @@ enum class PumpLink(val words: String) {
     RECONNECTING("Reconnecting"),
 
     /** The phone does not answer. The pump may be fine: the watch just cannot know. */
-    NO_PHONE("Phone not answering"),
+    NO_PHONE("No phone link"),
 
     /** Only when the watch itself holds the link: its pump service has been turned off. */
     OFF("Pump link is off"),

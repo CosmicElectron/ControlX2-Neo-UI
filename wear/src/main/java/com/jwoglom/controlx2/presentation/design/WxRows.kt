@@ -52,7 +52,7 @@ private fun RowFrame(modifier: Modifier, back: Color, content: @Composable RowSc
             .background(back)
             .then(modifier)
             .heightIn(min = 54.dp)
-            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
 }

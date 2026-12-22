@@ -133,7 +133,7 @@ fun WxEdgeButton(
 ) {
     val colors = colorsOf(style, enabled)
     val round = LocalConfiguration.current.isScreenRound
-    val shape = remember(round) { if (round) EdgeShape(gap = 4.dp, corner = 20.dp) else RoundedCornerShape(24.dp) }
+    val shape = remember(round) { if (round) EdgeShape(gap = 4.dp, corner = 13.dp) else RoundedCornerShape(24.dp) }
     Box(
         modifier
             .fillMaxWidth()
@@ -143,7 +143,7 @@ fun WxEdgeButton(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(bottom = 6.dp),
         contentAlignment = Alignment.Center,
-    ) { ButtonContent(text, icon, false, contentColor?.takeIf { enabled } ?: colors.front, WxType.Title) }
+    ) { CapFontScale(1.15f) { ButtonContent(text, icon, false, contentColor?.takeIf { enabled } ?: colors.front, if (style == WxButtonStyle.QUIET && icon == null) WxType.Label else WxType.Title) } }
 }
 
 /**

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -28,12 +29,14 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumnDefaults
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
@@ -50,6 +53,20 @@ import androidx.wear.compose.material.TimeTextDefaults
 @Composable
 fun screenSize(): Dp = LocalConfiguration.current.let { min(it.screenWidthDp.dp, it.screenHeightDp.dp) }
 
+/** True on the smallest watches (192 dp), where some things have to stand closer or stay away. */
+@Composable
+fun isSmallScreen(): Boolean = screenSize() < 210.dp
+
+/**
+ * For a view that must fit the screen whole, such as the first view of the home page: large text grows only up to
+ * [max]. Everything in a list grows as much as the user has asked for.
+ */
+@Composable
+fun CapFontScale(max: Float, content: @Composable () -> Unit) {
+    val now = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(now.density, now.fontScale.coerceAtMost(max)), content = content)
+}
+
 private object PictureTime : TimeSource {
     override val currentTime: String @Composable get() = "10:08"
 }
@@ -57,11 +74,13 @@ private object PictureTime : TimeSource {
 /** The time of day along the top edge. [WxList] and [WxStill] bring it, so a screen seldom needs it itself. */
 @Composable
 fun WxClock(modifier: Modifier = Modifier) {
-    TimeText(
-        modifier = modifier,
-        timeSource = if (LocalInspectionMode.current) PictureTime else TimeTextDefaults.timeSource(TimeTextDefaults.timeFormat()),
-        timeTextStyle = WxType.Note.copy(fontSize = 13.sp, color = Wx.colors.textSecondary),
-    )
+    CapFontScale(1.15f) {
+        TimeText(
+            modifier = modifier,
+            timeSource = if (LocalInspectionMode.current) PictureTime else TimeTextDefaults.timeSource(TimeTextDefaults.timeFormat()),
+            timeTextStyle = WxType.Note.copy(fontSize = 13.sp, color = Wx.colors.textSecondary),
+        )
+    }
 }
 
 /** How far a list has been scrolled from its top, in pixels. Large once its first item has left the screen. */
@@ -99,6 +118,8 @@ fun WxList(
     title: String? = null,
     state: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
     contentPadding: PaddingValues? = null,
+    /** The mark that shows where you are only appears once the list has moved. For a page whose edge is in use. */
+    quietMark: Boolean = false,
     /** Drawn over the list, for things that belong to the edge of the screen. */
     overlay: @Composable BoxScope.() -> Unit = {},
     content: ScalingLazyListScope.() -> Unit,
@@ -114,6 +135,8 @@ fun WxList(
             contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(5.dp),
             autoCentering = null,
+            // Narrower towards the round edge than Wear's default, so that the value at the end of a row stays on the screen.
+            scalingParams = ScalingLazyColumnDefaults.scalingParams(edgeScale = 0.62f, edgeAlpha = 0.55f, minTransitionArea = 0.42f, maxTransitionArea = 0.62f),
             flingBehavior = ScrollableDefaults.flingBehavior(),
             rotaryScrollableBehavior = RotaryScrollableDefaults.behavior(state),
         ) {
@@ -128,7 +151,7 @@ fun WxList(
                 translationY = -gone * fadeOver / 2
             }
         )
-        PositionIndicator(state)
+        PositionIndicator(state, if (quietMark) Modifier.graphicsLayer { alpha = (scrolled / fadeOver).coerceIn(0f, 1f) } else Modifier)
     }
 }
 

@@ -33,6 +33,8 @@ import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxBadge
 import com.jwoglom.controlx2.presentation.design.WxButtonStyle
 import com.jwoglom.controlx2.presentation.design.WxEdgeButton
+import com.jwoglom.controlx2.presentation.design.WxEdgeButtonHeight
+import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.WxEdgeWait
 import com.jwoglom.controlx2.presentation.design.WxStill
 import com.jwoglom.controlx2.presentation.design.WxTone
@@ -65,6 +67,8 @@ data class WaitingText(
     val action: WaitingAction?,
     /** Something is being tried right now. Drawn as a light that runs around the edge. */
     val trying: Boolean = true,
+    /** [text] says how long nothing has been heard. */
+    val old: Boolean = false,
 )
 
 /**
@@ -77,7 +81,8 @@ internal fun waitingText(waiting: Waiting, link: PumpLink, ownLink: Boolean, las
     val heard = lastHeard?.let { "Last heard ${ReadingAge.words(it, now)}" }
     val phone = WaitingAction.OPEN_PHONE.takeIf { !ownLink }
     val stop = WaitingAction.STOP.takeIf { ownLink }
-    return when {
+    fun late(t: WaitingText) = t.copy(old = heard != null && t.text == heard && t.tone == WxTone.WARNING)
+    return late(when {
         link == PumpLink.OFF -> WaitingText("The pump link is off", heard, Icons.Rounded.BluetoothDisabled, WxTone.WARNING, WaitingAction.TURN_ON, trying = false)
         waiting == Waiting.PAIRING_NEEDED -> WaitingText(
             "The pump is not paired", "Pair it in ControlX2 on the phone.", Icons.Rounded.Key, WxTone.WARNING, phone, trying = false,
@@ -93,7 +98,7 @@ internal fun waitingText(waiting: Waiting, link: PumpLink, ownLink: Boolean, las
         // The app was opened while the pump was away.
         lastHeard == null -> WaitingText("Looking for the pump", if (ownLink) null else "Set it up on the phone first.", Icons.Rounded.BluetoothSearching, WxTone.ACCENT, phone ?: stop)
         else -> WaitingText("Reconnecting", heard, Icons.Rounded.BluetoothSearching, WxTone.WARNING, phone ?: stop)
-    }
+    })
 }
 
 /**
@@ -128,24 +133,23 @@ internal fun WaitingContent(t: WaitingText, glucose: GlucoseNow, now: Instant, o
     Box(Modifier.fillMaxSize()) {
         WxStill(
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            bottomSpace = if (t.action != null) 58.dp else 26.dp,
+            bottomSpace = if (t.action != null) WxEdgeButtonHeight + 4.dp else 26.dp,
             bottom = {
                 if (t.trying) WxEdgeWait(t.tone.strong)
                 if (t.action != null) WxEdgeButton(
                     t.action.words, { onAction(t.action) }, Modifier.align(Alignment.BottomCenter),
                     style = if (t.action == WaitingAction.TURN_ON) WxButtonStyle.MAIN else WxButtonStyle.QUIET,
-                    height = 50.dp,
                 )
             },
         ) {
             if (glucose.hasFigure) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlucoseFigure(glucose, c.textMuted, 36.dp)
+                    GlucoseFigure(glucose, c.textMuted, if (isSmallScreen()) 30.dp else 36.dp)
                     Spacer(Modifier.width(10.dp))
                     val line = glucoseLine(glucose, PumpLink.RECONNECTING, now)
                     Text(listOfNotNull(line.strong, line.rest).joinToString("\n"), style = WxType.Note, color = c.textMuted)
                 }
-                Spacer(Modifier.height(9.dp))
+                Spacer(Modifier.height(if (isSmallScreen()) 3.dp else 9.dp))
             } else {
                 WxBadge(t.icon, t.tone)
                 Spacer(Modifier.height(9.dp))
@@ -153,7 +157,7 @@ internal fun WaitingContent(t: WaitingText, glucose: GlucoseNow, now: Instant, o
             Text(t.title, style = WxType.Title, color = c.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
             if (t.text != null) {
                 Spacer(Modifier.height(3.dp))
-                Text(t.text, style = WxType.Body, color = if (t.tone == WxTone.WARNING) t.tone.strong else c.textSecondary, textAlign = TextAlign.Center)
+                Text(t.text, style = WxType.Body, color = if (t.old) t.tone.strong else c.textSecondary, textAlign = TextAlign.Center)
             }
         }
     }

@@ -170,11 +170,13 @@ fun WatchHome(
         modifier = Modifier.pullRefresh(pull),
         state = listState,
         contentPadding = PaddingValues(bottom = 40.dp),
+        quietMark = true,
         overlay = {
             // At the edge of the screen, not of the list: they stay in place and fade when the list moves.
             DialEdge(batteryGauge(battery), insulinGauge(units, estimate, model), dimmed = away, modifier = fade)
-            if (refresh.refreshing && !away) CircularProgressIndicator(
-                fade.align(Alignment.TopCenter).padding(top = 22.dp).size(11.dp),
+            // In the place of the short word under the clock, which matters more.
+            if (refresh.refreshing && !away && flag == null) CircularProgressIndicator(
+                fade.align(Alignment.TopCenter).padding(top = 24.dp).size(12.dp),
                 indicatorColor = Wx.colors.textMuted, trackColor = Wx.colors.surfaceInput, strokeWidth = 2.dp,
             )
         },
