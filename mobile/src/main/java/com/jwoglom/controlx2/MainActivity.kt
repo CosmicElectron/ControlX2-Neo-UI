@@ -17,7 +17,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -52,7 +51,6 @@ import com.jwoglom.controlx2.presentation.theme.ThemeSetting
 import com.jwoglom.controlx2.presentation.screens.sections.messagePairToJson
 import com.jwoglom.controlx2.presentation.screens.sections.verbosePumpMessage
 import com.jwoglom.controlx2.presentation.util.ShouldLogToFile
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.idpManagerAfter
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.pumpx2.shared.Hex
@@ -62,6 +60,7 @@ import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
 import com.jwoglom.controlx2.shared.util.setupTimber
 import com.jwoglom.controlx2.shared.util.triggerAppReload
@@ -120,6 +119,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Objects
 import java.util.function.Supplier
 import kotlin.system.exitProcess
+import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
 
 
 var dataStore = DataStore()
@@ -506,7 +506,6 @@ class MainActivity : ComponentActivity() {
 
             MessagePaths.TO_SERVER_SET_PAIRING_CODE -> {
                 val pairingCodeText = String(data)
-                Toast.makeText(applicationContext, "Set pairing code: $pairingCodeText", Toast.LENGTH_SHORT).show()
                 when (dataStore.pumpSetupStage.value) {
                     PumpSetupStage.WAITING_PUMP_FINDER_CLEANUP -> {
                         Prefs(applicationContext).setPumpFinderServiceEnabled(false)
@@ -914,6 +913,8 @@ class MainActivity : ComponentActivity() {
             }
             is TimeSinceResetResponse -> {
                 dataStore.timeSinceResetResponse.value = message
+                // An answer from the cache shows the clock of up to half a minute ago. Better than nothing, but no more.
+                if (!cached || dataStore.pumpTime.value == null) dataStore.pumpTime.value = PumpTime(message)
             }
             is LoadStatusResponse -> {
                 dataStore.loadStatusResponse.value = message
@@ -929,7 +930,9 @@ class MainActivity : ComponentActivity() {
                 dataStore.fillTubingState.value = message
             }
             is ExitFillTubingModeStateStreamResponse -> {
-                dataStore.exitFillTubingState.value = message
+                // The library gives this name to three kinds of message. The long one is about the pump in general, and
+                // its first byte would read as "tubing filled".
+                if (message.cargo.size < 5) dataStore.exitFillTubingState.value = message
             }
             is FillCannulaStateStreamResponse -> {
                 dataStore.fillCannulaState.value = message

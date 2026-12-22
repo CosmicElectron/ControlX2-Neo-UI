@@ -5,6 +5,9 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import com.jwoglom.controlx2.shared.design.splitAtGaps
+import com.jwoglom.controlx2.shared.design.hourTicks
 
 class GlucoseChartTest {
     private fun at(vararg readings: Pair<Long, Int>) = readings.map { CgmDataPoint(it.first, it.second.toFloat()) }

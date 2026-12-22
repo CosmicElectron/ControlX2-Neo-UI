@@ -16,8 +16,6 @@ import kotlin.math.roundToInt
  * Ranges and steps are the ones in Tandem's t:slim X2 user guide, technical specifications.
  */
 
-const val MINUTES_PER_DAY = 24 * 60
-
 /** What a t:slim X2 and a Mobi have room for. */
 const val MAX_SEGMENTS = 16
 const val MAX_PROFILES = 6
@@ -137,19 +135,6 @@ internal fun sameNumber(a: String, b: String): Boolean {
 
 /** Thousandths of a unit as units with two decimals: "19.35". */
 fun unitsText(milliunits: Long): String = BigDecimal.valueOf(milliunits, 3).setScale(2, RoundingMode.HALF_UP).toPlainString()
-
-/** A time of day: "6:00 am", or "06:00" when the phone shows 24 hours. */
-fun timeText(minutes: Int, is24h: Boolean): String {
-    val m = Math.floorMod(minutes, MINUTES_PER_DAY)
-    val hour = m / 60
-    val minute = m % 60
-    return if (is24h) String.format(Locale.US, "%02d:%02d", hour, minute)
-    else String.format(Locale.US, "%d:%02d %s", if (hour % 12 == 0) 12 else hour % 12, minute, if (hour < 12) "am" else "pm")
-}
-
-/** "12:00 am to 6:00 am", or "All day". */
-fun timeRangeText(start: Int, end: Int, is24h: Boolean): String =
-    if (start == 0 && end == MINUTES_PER_DAY) "All day" else "${timeText(start, is24h)} to ${timeText(end, is24h)}"
 
 /** "5 hours", "4 hours 30 minutes". */
 fun durationText(minutes: Int): String {

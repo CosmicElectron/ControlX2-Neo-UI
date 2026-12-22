@@ -44,6 +44,28 @@ class BolusWordsTest {
     }
 
     @Test
+    fun theShortWordsFitAWatch() {
+        for (p in BolusProblem.values()) {
+            val words = p.shortWords(snapshot())
+            assertTrue("$words is ${words.length} long", words.length in 5..25)
+            assertFalse(words.endsWith(".") || words.contains("_"))
+        }
+        assertEquals("no two reasons look alike", BolusProblem.values().size, BolusProblem.values().map { it.shortWords(snapshot()) }.toSet().size)
+        assertEquals("Must be below 10 u", BolusProblem.TOO_LARGE.shortWords(snapshot()))
+        assertEquals("Must be below 25 u", BolusProblem.TOO_LARGE.shortWords(null))
+        assertEquals("Smallest is 0.05 u", BolusProblem.TOO_SMALL.shortWords(null))
+    }
+
+    @Test
+    fun nothingNeededIsTrueAlsoAboveTarget() {
+        // Above target, with more on board than the correction needs. It said "Your glucose is below target".
+        val covered = snapshot(cgm = 0, iob = 3000)
+        val p = plan(covered, BolusInput(glucose = "9.0"))
+        assertEquals(BolusProblem.NOTHING_NEEDED, p.problem)
+        assertFalse(p.problem!!.words(covered, GlucoseUnit.MMOL).contains("below"))
+    }
+
+    @Test
     fun carbsThatWereRoundedSaySo() {
         assertEquals("Counts as 13 g", carbsNote("12.5"))
         assertEquals("Counts as 12 g", carbsNote("12,4"))
@@ -128,6 +150,27 @@ class BolusWordsTest {
         assertEquals("the title alone tells them apart", stages.size - 1, stages.map { it.words(clock)!!.title }.toSet().size)
         assertEquals("Since 14:32", stages[4].words(clock)!!.text)
         assertEquals("4.10 units delivered", BolusStage.Finished(order, 77, BolusOutcome.Delivered(4.1)).words(clock)!!.title)
+    }
+
+    @Test
+    fun onTheWatchThePhoneIsAsked() {
+        fun words(p: PhoneApproval) = stages[0].words(clock, p)!!
+        assertEquals("Asking the phone", words(PhoneApproval(heard = false, asksUser = true, secondsLeft = 60, goesAheadIn = null)).title)
+        val waiting = words(PhoneApproval(heard = true, asksUser = true, secondsLeft = 52, goesAheadIn = null))
+        assertEquals(StageWords("Approve it on your phone", "52 s left"), waiting)
+        assertEquals("Goes ahead by itself in 12 s", words(PhoneApproval(true, true, 42, 12)).title)
+        assertEquals("Going ahead", words(PhoneApproval(true, true, 30, 0)).title)
+        assertEquals("The phone passes it on", words(PhoneApproval(true, false, 60, null)).title)
+        assertEquals("once approved it is as on the phone", stages[1].words(clock), stages[1].words(clock, PhoneApproval(true, true, 52, null)))
+        assertEquals("The phone does not answer", stages[4].advice(false, t0, phoneSilent = true)!!.title)
+        assertEquals("the pump's own trouble is not blamed on the phone", stages[6].advice(true, t0), stages[6].advice(true, t0, phoneSilent = true))
+    }
+
+    @Test
+    fun everyReasonForNoInsulinHasItsOwnWords() {
+        val all = NotGivenReason.values().map { BolusOutcome.NotGiven(it) }
+        assertEquals(all.size, all.map { it.title() }.toSet().size)
+        for (o in all) assertTrue("$o", o.text(4.1)!!.contains("No insulin was delivered."))
     }
 
     @Test

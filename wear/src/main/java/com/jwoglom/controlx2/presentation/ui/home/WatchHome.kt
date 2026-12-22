@@ -57,10 +57,13 @@ import com.jwoglom.controlx2.presentation.design.rememberScrolled
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.pump.PumpLink
+import com.jwoglom.controlx2.presentation.pump.WatchBolusBridge
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.ui.ReportFullyDrawn
+import com.jwoglom.controlx2.presentation.ui.bolus.HomeBolusButton
+import com.jwoglom.controlx2.presentation.ui.bolus.homeBolus
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.presentation.intervalOf
@@ -129,6 +132,8 @@ fun WatchHome(
     onTurnLinkOn: () -> Unit,
     sendPumpCommands: (SendType, List<Message>) -> Unit,
     listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
+    /** The bolus that may be under way. Its button takes the place of "Bolus". */
+    bolus: WatchBolusBridge? = null,
 ) {
     val ds = LocalDataStore.current
     val refresh = rememberPumpRefresh(homeFields(ds), sendPumpCommands) { homeCommands() }
@@ -185,7 +190,9 @@ fun WatchHome(
             ReportFullyDrawn()
             Box(Modifier.fillMaxWidth().height(screenSize())) {
                 WatchDial(glucose, iob, link, flag, now)
-                WxEdgeButton(
+                val running = bolus?.let { homeBolus(it.session.flow.stage) }
+                if (running != null) HomeBolusButton(bolus, running, onBolus, Modifier.align(Alignment.BottomCenter))
+                else WxEdgeButton(
                     "Bolus", onBolus, Modifier.align(Alignment.BottomCenter),
                     icon = WxIcons.Drop,
                     // Still there without a pump, but it stops asking to be tapped.

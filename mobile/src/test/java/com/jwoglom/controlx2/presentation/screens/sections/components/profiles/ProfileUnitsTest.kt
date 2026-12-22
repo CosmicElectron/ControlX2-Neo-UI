@@ -11,6 +11,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
+import com.jwoglom.controlx2.shared.profiles.timeText
+import com.jwoglom.controlx2.shared.profiles.timeRangeText
 
 /** The scales between the pump and the page. A slip here is a wrong dose. */
 class ProfileUnitsTest {

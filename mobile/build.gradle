@@ -9,10 +9,11 @@ plugins {
 android {
     signingConfigs {
         release {
-            storeFile file(System.properties.getOrDefault('RELEASE_STORE_FILE', '../debug.keystore'))
-            storePassword System.properties.getOrDefault('RELEASE_STORE_PASSWORD', 'password')
-            keyAlias System.properties.getOrDefault('RELEASE_KEY_ALIAS', 'alias_name')
-            keyPassword System.properties.getOrDefault('RELEASE_KEY_PASSWORD', 'password')
+            def key = project.release_keystore
+            storeFile file(System.properties.getOrDefault('RELEASE_STORE_FILE', key.getProperty('storeFile', '../debug.keystore')))
+            storePassword System.properties.getOrDefault('RELEASE_STORE_PASSWORD', key.getProperty('storePassword', 'password'))
+            keyAlias System.properties.getOrDefault('RELEASE_KEY_ALIAS', key.getProperty('keyAlias', 'alias_name'))
+            keyPassword System.properties.getOrDefault('RELEASE_KEY_PASSWORD', key.getProperty('keyPassword', 'password'))
         }
     }
     namespace 'com.jwoglom.controlx2'
@@ -22,7 +23,7 @@ android {
         applicationId "com.jwoglom.controlx2"
         minSdk 26
         targetSdk 35
-        versionCode 1
+        versionCode project.fork_release
         versionName "${project.controlx2_version}"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

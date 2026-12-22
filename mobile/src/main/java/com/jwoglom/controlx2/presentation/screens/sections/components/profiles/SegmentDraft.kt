@@ -2,6 +2,9 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.profiles
 
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import java.math.BigDecimal
+import com.jwoglom.controlx2.shared.profiles.SegmentValues
+import com.jwoglom.controlx2.shared.profiles.PumpProfile
+import com.jwoglom.controlx2.shared.profiles.timeText
 
 /**
  * What the user has entered so far for a segment.

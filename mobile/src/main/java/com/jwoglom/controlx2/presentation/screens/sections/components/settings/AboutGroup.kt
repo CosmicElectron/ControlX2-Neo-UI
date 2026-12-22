@@ -44,14 +44,15 @@ import com.jwoglom.controlx2.presentation.theme.ThemeSetting
 import com.jwoglom.controlx2.presentation.util.SupportBundleSummary
 import com.jwoglom.controlx2.presentation.util.formatLogLineCount
 import com.jwoglom.controlx2.presentation.util.getSupportBundleSummary
-import com.jwoglom.controlx2.presentation.util.sendSupportBundleEmail
 import com.jwoglom.controlx2.presentation.util.shareSupportBundle
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncStatusStore
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
-import com.jwoglom.controlx2.util.AppVersionCheck
 import com.jwoglom.controlx2.util.AppVersionInfo
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.util.UpdateAnswer
+import com.jwoglom.controlx2.util.checkForUpdate
+import com.jwoglom.pumpx2.pump.PumpState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,7 +130,9 @@ fun AboutGroup(openDebug: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val facts = remember { buildFacts(context) }
+    val api = runCatching { PumpState.getPumpAPIVersion() }.getOrNull()
     var askUpdate by remember { mutableStateOf(false) }
+    var update by remember { mutableStateOf<UpdateAnswer?>(null) }
     var showLicence by remember { mutableStateOf(false) }
     var bundle by remember { mutableStateOf<SupportBundleSummary?>(null) }
     var reading by remember { mutableStateOf(false) }
@@ -137,7 +140,11 @@ fun AboutGroup(openDebug: () -> Unit) {
     CxRowCard {
         CxRow(
             title = "ControlX2 ${facts.version}",
-            subtitle = "Build ${facts.build}, made ${dayWords(facts.builtAt)}\nTalks to the pump with PumpX2 ${facts.pumpX2}",
+            subtitle = listOfNotNull(
+                "Build ${facts.build}, made ${dayWords(facts.builtAt)}",
+                "Talks to the pump with PumpX2 ${facts.pumpX2}",
+                SettingsText.protocolLine(api?.major, api?.minor),
+            ).joinToString("\n"),
             icon = Icons.Rounded.Info,
         )
         CxDivider(inset = CxRowTextInset)
@@ -167,7 +174,11 @@ fun AboutGroup(openDebug: () -> Unit) {
             title = SettingsText.UPDATE_TITLE,
             subtitle = SettingsText.UPDATE_ROW_LINE,
             icon = Icons.Rounded.SystemUpdate,
-            onClick = { askUpdate = true },
+            onClick = {
+                askUpdate = true
+                update = null
+                checkForUpdate(context) { update = it }
+            },
         )
         CxDivider(inset = CxRowTextInset)
         CxRow(
@@ -203,23 +214,7 @@ fun AboutGroup(openDebug: () -> Unit) {
         )
     }
 
-    if (askUpdate) CxDialog(
-        onDismissRequest = { askUpdate = false },
-        title = SettingsText.UPDATE_DIALOG_TITLE,
-        text = SettingsText.UPDATE_DIALOG_TEXT,
-        icon = Icons.Rounded.SystemUpdate,
-    ) {
-        CxButton(
-            SettingsText.UPDATE_DIALOG_CONFIRM,
-            onClick = {
-                askUpdate = false
-                Toast.makeText(context, "Asked the original project", Toast.LENGTH_SHORT).show()
-                AppVersionCheck(context)
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        CxButton("Do not ask", onClick = { askUpdate = false }, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
-    }
+    if (askUpdate) UpdateDialog(update, open = { open(context, it) }, onClose = { askUpdate = false })
 
     bundle?.let { summary ->
         CxDialog(
@@ -229,7 +224,6 @@ fun AboutGroup(openDebug: () -> Unit) {
             icon = Icons.Rounded.Upload,
         ) {
             CxButton("Share", onClick = { shareSupportBundle(context); bundle = null }, modifier = Modifier.fillMaxWidth())
-            CxButton("Send email", onClick = { sendSupportBundleEmail(context); bundle = null }, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
             CxButton("Cancel", onClick = { bundle = null }, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
         }
     }
@@ -242,6 +236,24 @@ fun AboutGroup(openDebug: () -> Unit) {
     ) {
         CxButton("Read the licence", onClick = { open(context, SettingsText.INTER_LICENCE_URL) }, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
         CxButton("Close", onClick = { showLicence = false }, style = CxButtonStyle.TEXT, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Asks when it opens, and says what came of it. */
+@Composable
+internal fun UpdateDialog(answer: UpdateAnswer?, open: (String) -> Unit, onClose: () -> Unit) {
+    val (title, text) = SettingsText.updateWords(answer)
+    val wide = Modifier.fillMaxWidth()
+    CxDialog(
+        onDismissRequest = onClose, title = title, text = text, icon = Icons.Rounded.SystemUpdate,
+        tone = if (answer == UpdateAnswer.UpToDate) CxTone.OK else CxTone.ACCENT,
+    ) {
+        when (answer) {
+            null -> CxButton("Asking", onClick = {}, enabled = false, busy = true, modifier = wide)
+            is UpdateAnswer.Newer -> CxButton("Open its page", onClick = { open(answer.page); onClose() }, modifier = wide)
+            else -> {}
+        }
+        CxButton("Close", onClick = onClose, style = CxButtonStyle.TEXT, modifier = wide)
     }
 }
 
