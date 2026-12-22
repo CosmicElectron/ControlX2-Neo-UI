@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
 import com.jwoglom.controlx2.presentation.design.CapFontScale
@@ -122,8 +123,10 @@ private fun Key(
 private fun Readout(code: String, modifier: Modifier = Modifier) {
     val c = Wx.colors
     val next = code.length
+    // Scaled with the screen, so that the digits stay inside the round edge on a 192 dp face.
+    val size = (screenSize().value * 0.09f).sp
     Row(
-        modifier.height(screenSize() * 0.1f).semantics(mergeDescendants = true) {
+        modifier.heightIn(min = screenSize() * 0.1f).semantics(mergeDescendants = true) {
             contentDescription = codeSpoken(code)
             liveRegion = LiveRegionMode.Polite
         },
@@ -133,7 +136,7 @@ private fun Readout(code: String, modifier: Modifier = Modifier) {
         codeSlots(code).forEachIndexed { i, digit ->
             if (i == 3) Spacer(Modifier.width(screenSize() * 0.04f))
             Box(Modifier.width(screenSize() * 0.07f), contentAlignment = Alignment.Center) {
-                if (digit != null) Text(digit.toString(), style = WxNumbers.Large, color = c.text, maxLines = 1)
+                if (digit != null) Text(digit.toString(), style = WxNumbers.Large.copy(fontSize = size, lineHeight = size * 1.15f), color = c.text, maxLines = 1)
                 else Box(
                     Modifier.size(if (i == next) 7.dp else 5.dp).clip(CircleShape).background(if (i == next) c.accent else c.outline),
                 )

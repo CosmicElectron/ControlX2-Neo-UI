@@ -26,50 +26,45 @@ internal object RoleText {
     const val HEAD = "Who talks to the pump?"
     const val IN_USE = "In use"
     const val CHOOSE = "Use"
-    const val PAIR_AGAIN_NOTE = "Changing it means pairing the pump again."
+    const val PAIR_AGAIN_NOTE = "Changing it means pairing again."
 
     const val RESET_ROW = "Pair the pump again"
-    const val RESET_LINE = "Forget the pump on this watch and start over"
+    const val RESET_LINE = "Forgets it first"
 
     fun name(t: Talker): String = when (t) {
         Talker.PHONE -> "Phone"
         Talker.WATCH -> "Watch"
     }
 
-    /** What each device does when it is the one in charge. */
+    /** What each device does when it is the one in charge: who follows whom. */
     fun line(t: Talker): String = when (t) {
-        Talker.PHONE -> "Holds the Bluetooth link to the pump. The watch follows it."
-        Talker.WATCH -> "Holds the Bluetooth link itself. The phone then follows the watch."
+        Talker.PHONE -> "The watch follows it"
+        Talker.WATCH -> "The phone follows it"
     }
 
-    /** How to pair the pump with whichever device has just taken over. */
-    fun repairHow(mobi: Boolean): String =
-        if (mobi) "Place the Mobi on its charging pad to pair it."
-        else "On the pump, open Options, Device Settings, Bluetooth Settings. If it lists the old pairing, choose Unpair Device, then choose Pair Device."
-
-    /** The question before the pump is handed to the other device. [current] is who holds it now. */
-    fun switchQuestion(current: Talker, mobi: Boolean): RoleQuestion = when (current) {
+    /**
+     * The question before the pump is handed to the other device. [current] is who holds it now. The words do not name
+     * a pump model: how to pair is told where it is done, on the pump-finder pages.
+     */
+    fun switchQuestion(current: Talker): RoleQuestion = when (current) {
         Talker.PHONE -> RoleQuestion(
-            title = "Let the watch talk to the pump?",
-            text = "The watch restarts and takes over, and the phone is asked to step back. The pump has to be paired again, on the watch. ${repairHow(mobi)} " +
-                "Afterwards check on the phone that it has stepped back.",
-            confirm = "Hand over to the watch",
-            close = "Keep the phone",
+            title = "Use the watch?",
+            text = "The app restarts. Then pair the pump again.",
+            confirm = "Use the watch",
+            close = "Cancel",
         )
         Talker.WATCH -> RoleQuestion(
-            title = "Give the pump back to the phone?",
-            text = "The watch restarts as the phone's helper, and the phone is asked to take over. The pump has to be paired again, on the phone. ${repairHow(mobi)} " +
-                "Afterwards check on the phone that it has taken over.",
-            confirm = "Hand over to the phone",
-            close = "Keep the watch",
+            title = "Use the phone?",
+            text = "The app restarts. Then pair the pump again.",
+            confirm = "Use the phone",
+            close = "Cancel",
         )
     }
 
     /** "Start over": the watch becomes the one in charge whatever state it was in, and forgets the pump. */
-    fun resetQuestion(mobi: Boolean): RoleQuestion = RoleQuestion(
-        title = "Forget the pump and pair again?",
-        text = "This watch forgets the pump's pairing, restarts, and asks the phone to step back. " +
-            "Until you have paired again the watch gets no glucose or alerts. ${repairHow(mobi)}",
+    fun resetQuestion(): RoleQuestion = RoleQuestion(
+        title = "Forget the pump?",
+        text = "No glucose or alerts until you pair again. The app restarts.",
         confirm = "Forget the pump",
         close = "Cancel",
         danger = true,

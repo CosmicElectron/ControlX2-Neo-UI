@@ -53,8 +53,8 @@ class WatchSetupGallery : WatchGalleryTest() {
 
     // --- Who talks to the pump -------------------------------------------------------------------------------------------
 
-    private fun role(name: String, current: Talker, mobi: Boolean = false, act: ComposeContentTestRule.() -> Unit = {}) =
-        shoot("setup-role-$name", act) { RoleContent(current, mobi, {}, {}) }
+    private fun role(name: String, current: Talker, act: ComposeContentTestRule.() -> Unit = {}) =
+        shoot("setup-role-$name", act) { RoleContent(current, {}, {}) }
 
     @Test fun rolePhone() = role("phone", Talker.PHONE)
     @Test fun roleWatch() = role("watch", Talker.WATCH)
@@ -62,8 +62,9 @@ class WatchSetupGallery : WatchGalleryTest() {
     @Test fun roleAskWatch() = role("ask-watch", Talker.PHONE, act = { onNodeWithText("Watch").performClick() })
     @Test fun roleAskPhone() = role("ask-phone", Talker.WATCH, act = { onNodeWithText("Phone").performClick() })
     @Test fun roleAskReset() = role("ask-reset", Talker.WATCH, act = { scroll(0.8f); onNodeWithText("Pair the pump again").performClick() })
-    @Test fun roleAskResetMobi() = role("ask-reset-mobi", Talker.WATCH, mobi = true, act = { scroll(0.8f); onNodeWithText("Pair the pump again").performClick() })
+    @Test @Config(qualifiers = SMALL_WATCH) fun roleAskResetSmall() = role("ask-reset-small", Talker.WATCH, act = { scroll(0.8f); onNodeWithText("Pair the pump again").performClick() })
     @Test @Config(qualifiers = SMALL_WATCH) fun rolePhoneSmall() = role("phone-small", Talker.PHONE)
+    @Test @Config(qualifiers = SMALL_WATCH) fun roleWatchSmall() = role("watch-small", Talker.WATCH)
     @Test @Config(qualifiers = SMALL_WATCH) fun roleAskWatchSmall() = role("ask-watch-small", Talker.PHONE, act = { onNodeWithText("Watch").performClick() })
     @Test fun roleLargeText() {
         RuntimeEnvironment.setFontScale(1.6f)
@@ -75,10 +76,12 @@ class WatchSetupGallery : WatchGalleryTest() {
     private val one = listOf("tslim X2 ***789" to "00:1A:2B:3C:4D:5E")
     private val two = one + ("tslim X2 ***123" to "00:1A:2B:3C:4D:6F")
 
-    private fun finder(name: String, pumps: List<Pair<String, String>>, waited: Int = 0) =
-        shoot("setup-finder-$name") { PumpFinderContent(pumps, waited, {}, {}) }
+    private fun finder(name: String, pumps: List<Pair<String, String>>, waited: Int = 0, mobi: Boolean = false) =
+        shoot("setup-finder-$name") { PumpFinderContent(pumps, waited, {}, {}, mobi) }
 
     @Test fun finderScanning() = finder("scanning", emptyList())
+    @Test fun finderScanningMobi() = finder("scanning-mobi", emptyList(), mobi = true)
+    @Test fun finderSameName() = finder("same-name", listOf("tslim X2 ***789" to "00:1A:2B:3C:4D:5E", "tslim X2 ***789" to "00:1A:2B:3C:4D:6F"))
     @Test fun finderHelp() = finder("help", emptyList(), waited = 60)
     @Test fun finderOne() = finder("one", one)
     @Test fun finderTwo() = finder("two", two)
@@ -169,7 +172,7 @@ class WatchSetupGallery : WatchGalleryTest() {
     @Test fun nightscoutLate() = nightscout("late", ready, NightscoutSyncStatus(now.minusSeconds(3 * 3600).toEpochMilli()))
     @Test fun nightscoutNoPump() = nightscout("no-pump", ready, pumpKnown = false)
     @Test fun nightscoutPlain() = nightscout("plain-http", ready.copy(nightscoutUrl = "http://192.168.1.20:1337"), sentOk)
-    @Test fun nightscoutProblem() = nightscout("problem", ready, sentOk, problem = "The address was not saved. That is not a web address. It looks like https://yourname.example.com")
+    @Test fun nightscoutProblem() = nightscout("problem", ready, sentOk, problem = "Not a web address. It looks like https://yourname.example.com")
     @Test fun nightscoutFew() = nightscout("few", ready.copy(enabledProcessors = setOf(ProcessorType.CGM_READING, ProcessorType.BOLUS), syncIntervalMinutes = 90), sentOk, act = { scroll(1.0f) })
     @Test @Config(qualifiers = SMALL_WATCH) fun nightscoutOkSmall() = nightscout("ok-small", ready, sentOk)
     @Test @Config(qualifiers = SMALL_WATCH) fun nightscoutFailedSmall() = nightscout("failed-small", ready, NightscoutSyncStatus(now.minusSeconds(3600).toEpochMilli(), "HTTP 401 Unauthorized", now.minusSeconds(300).toEpochMilli()))
@@ -204,7 +207,7 @@ class WatchSetupGallery : WatchGalleryTest() {
     // --- Feature flags ---------------------------------------------------------------------------------------------------
 
     @Test fun flags() = shoot("setup-flags") { com.jwoglom.controlx2.presentation.ui.setup.FeatureFlagsScreen() }
-    @Test fun flagsOn() = shoot("setup-flags-on", act = { scroll(0.9f); onNodeWithText("Choose which device talks to the pump").performClick() }) {
+    @Test fun flagsOn() = shoot("setup-flags-on", act = { scroll(0.9f); onNodeWithText("Who talks to the pump").performClick() }) {
         com.jwoglom.controlx2.presentation.ui.setup.FeatureFlagsScreen()
     }
     @Test @Config(qualifiers = SMALL_WATCH) fun flagsSmall() = shoot("setup-flags-small") { com.jwoglom.controlx2.presentation.ui.setup.FeatureFlagsScreen() }

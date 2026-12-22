@@ -132,60 +132,19 @@ internal fun PairingCodeContent(
     onLongCode: () -> Unit,
     onStartOver: () -> Unit,
 ) {
+    val start = NoteEdge(CodeText.START_OVER, onStartOver)
     when (page) {
         CodePage.PAD -> CodePad(code, onDigit, onBack, onPair)
-        CodePage.INTRO -> CodeNote(
+        CodePage.INTRO -> SetupNote(
             Icons.Rounded.Key, WxTone.ACCENT, CodeText.INTRO_TITLE, CodeText.INTRO_LINE,
-            edge = CodeText.ENTER to onEnter, quiet = CodeText.LONG_CODE to onLongCode,
+            edge = NoteEdge(CodeText.ENTER, onEnter, WxButtonStyle.MAIN),
+            extra = { WxTextButton(CodeText.LONG_CODE, onLongCode) },
         )
-        CodePage.CHECKING -> CodeNote(
+        CodePage.CHECKING -> SetupNote(
             Icons.Rounded.Key, WxTone.ACCENT, CodeText.CHECKING, CodeText.CHECKING_LINE, waiting = true,
         )
-        CodePage.SILENT -> CodeNote(
-            Icons.Rounded.HourglassEmpty, WxTone.WARNING, CodeText.SILENT_TITLE, CodeText.SILENT_LINE,
-            edge = CodeText.START_OVER to onStartOver,
-        )
-        CodePage.REFUSED -> CodeNote(
-            Icons.Rounded.ErrorOutline, WxTone.DANGER, CodeText.REFUSED_TITLE, CodeText.REFUSED_LINE,
-            edge = CodeText.START_OVER to onStartOver,
-        )
-        CodePage.NOT_ASKING -> CodeNote(
-            Icons.Rounded.HourglassEmpty, WxTone.WARNING, CodeText.NOT_ASKING_TITLE, CodeText.NOT_ASKING_LINE,
-            edge = CodeText.START_OVER to onStartOver,
-        )
-    }
-}
-
-/** One thing said on the whole screen: what it is, and the one way on along the lower edge. */
-@Composable
-private fun CodeNote(
-    icon: ImageVector,
-    tone: WxTone,
-    title: String,
-    line: String,
-    edge: Pair<String, () -> Unit>? = null,
-    quiet: Pair<String, () -> Unit>? = null,
-    waiting: Boolean = false,
-) {
-    val c = Wx.colors
-    Box(Modifier.fillMaxSize()) {
-        WxStill(
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            bottomSpace = if (edge != null) WxEdgeButtonHeight + 4.dp else 26.dp,
-            bottom = {
-                if (waiting) WxEdgeWait(tone.strong)
-                if (edge != null) WxEdgeButton(
-                    edge.first, edge.second, Modifier.align(Alignment.BottomCenter),
-                    style = if (tone == WxTone.ACCENT) WxButtonStyle.MAIN else WxButtonStyle.QUIET,
-                )
-            },
-        ) {
-            WxBadge(icon, tone)
-            Spacer(Modifier.height(8.dp))
-            Text(title, style = WxType.Title, color = c.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.height(3.dp))
-            Text(line, style = WxType.Body, color = c.textSecondary, textAlign = TextAlign.Center)
-            if (quiet != null) WxTextButton(quiet.first, quiet.second)
-        }
+        CodePage.SILENT -> SetupNote(Icons.Rounded.HourglassEmpty, WxTone.WARNING, CodeText.SILENT_TITLE, CodeText.SILENT_LINE, edge = start)
+        CodePage.REFUSED -> SetupNote(Icons.Rounded.ErrorOutline, WxTone.DANGER, CodeText.REFUSED_TITLE, CodeText.REFUSED_LINE, edge = start)
+        CodePage.NOT_ASKING -> SetupNote(Icons.Rounded.HourglassEmpty, WxTone.WARNING, CodeText.NOT_ASKING_TITLE, CodeText.NOT_ASKING_LINE, edge = start)
     }
 }

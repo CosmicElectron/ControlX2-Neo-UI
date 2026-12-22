@@ -11,10 +11,6 @@ import com.jwoglom.controlx2.sync.xdrip.XdripPayloadGroup
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 // Words for the Nightscout, xDrip+ and Feature flags pages, and the checks on what is typed. The wording is that of the
 // phone's pages (ConnectionText in settings), which a test there holds to. On the watch it is the WATCH's own settings:
@@ -35,7 +31,7 @@ internal sealed interface UrlCheck {
 
 internal fun checkNightscoutUrl(text: String): UrlCheck {
     val normalized = normalizeNightscoutUrl(text)
-        ?: return UrlCheck.Bad("That is not a web address. It looks like https://yourname.example.com")
+        ?: return UrlCheck.Bad("Not a web address. It looks like https://yourname.example.com")
     if (normalized.isEmpty()) return UrlCheck.Empty
     return UrlCheck.Valid(normalized, plainHttp = normalized.startsWith("http://", ignoreCase = true))
 }
@@ -87,16 +83,6 @@ internal fun intervalWords(minutes: Int): String = when {
     else -> "every ${minutes / 60} h ${minutes % 60} min"
 }
 
-private val clockFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
-private val dayFormat = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH)
-
-/** "3:05 pm" for today, "Mon 21 Dec, 3:05 pm" for another day. */
-internal fun clockWords(at: Instant, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
-    val t = LocalDateTime.ofInstant(at, zone)
-    val sameDay = t.toLocalDate() == LocalDateTime.ofInstant(now, zone).toLocalDate()
-    return (if (sameDay) clockFormat else dayFormat).format(t).replace("AM", "am").replace("PM", "pm")
-}
-
 /**
  * What to tell about the Nightscout upload. "Connected" must not appear for something that is switched on and has had no
  * error, if nothing has ever been sent: a time is named, or the lack of one.
@@ -108,57 +94,54 @@ internal fun nightscoutState(
     status: NightscoutSyncStatus,
     now: Instant,
     pumpKnown: Boolean = true,
-    zone: ZoneId = ZoneId.systemDefault(),
 ): ConnectionState {
     val lastOk = status.lastSuccessfulSyncMillis?.let(Instant::ofEpochMilli)
-    val lastFail = status.lastErrorMillis?.let(Instant::ofEpochMilli)
     return when {
-        !config.enabled -> ConnectionState(WxTone.NEUTRAL, "Off", "Nothing is sent to Nightscout.")
+        !config.enabled -> ConnectionState(WxTone.NEUTRAL, "Off", "Nothing is sent.")
         !isComplete(config) -> ConnectionState(
             WxTone.WARNING, "Not set up yet",
-            if (config.nightscoutUrl.isBlank()) "Add the address and the secret of your Nightscout site."
-            else "Add the secret of your Nightscout site.",
+            if (config.nightscoutUrl.isBlank()) "Add the address and the secret."
+            else "Add the secret.",
         )
-        !pumpKnown -> ConnectionState(WxTone.WARNING, "No pump yet", "Uploads start once the pump has connected at least once.")
+        !pumpKnown -> ConnectionState(WxTone.WARNING, "No pump yet", "Uploads start once the pump has connected.")
         !status.lastError.isNullOrBlank() -> ConnectionState(
-            WxTone.DANGER, "The last attempt failed",
+            WxTone.DANGER, "Last upload failed",
             listOfNotNull(
                 status.lastError?.trim()?.let { if (it.last() in ".!?") it else "$it." },
-                lastFail?.let { "At ${clockWords(it, now, zone)}." },
-                lastOk?.let { "The last upload that worked was ${ReadingAge.words(it, now)}." } ?: "Nothing has been sent yet.",
+                lastOk?.let { "Last good one ${ReadingAge.words(it, now)}." } ?: "Nothing sent yet.",
             ).joinToString(" "),
         )
         lastOk == null -> ConnectionState(
             WxTone.WARNING, "Nothing sent yet",
-            "The first upload happens within ${config.syncIntervalMinutes} min.",
+            "First upload within ${config.syncIntervalMinutes} min.",
         )
         Duration.between(lastOk, now) > Duration.ofMinutes(config.syncIntervalMinutes * 3L) -> ConnectionState(
             WxTone.WARNING, "Last sent ${ReadingAge.words(lastOk, now)}",
-            "That is longer than expected for ${intervalWords(config.syncIntervalMinutes)}. Check that the watch has internet.",
+            "Later than ${intervalWords(config.syncIntervalMinutes)}. Is the watch online?",
         )
-        else -> ConnectionState(WxTone.OK, "Last sent ${ReadingAge.words(lastOk, now)}", "Uploads run ${intervalWords(config.syncIntervalMinutes)}.")
+        else -> ConnectionState(WxTone.OK, "Last sent ${ReadingAge.words(lastOk, now)}", "Uploads ${intervalWords(config.syncIntervalMinutes)}.")
     }
 }
 
 internal object NightscoutText {
     const val SWITCH = "Send to Nightscout"
-    const val SWITCH_ON = "Pump data goes to your site in the background."
-    const val SWITCH_OFF = "Nothing is sent."
+    const val SWITCH_ON = "Runs in the background"
     const val ADDRESS = "Address"
     const val ADDRESS_NOTE = "Type it or say it"
     const val SECRET = "API secret"
     const val SECRET_SET = "Saved"
     const val SECRET_NOT_SET = "Not set"
-    const val SECRET_NOTE_SET = "Never shown here. Type or say a new one to replace it."
-    const val SECRET_NOTE_NOT_SET = "The API_SECRET of your Nightscout site. Type it or say it."
+    const val SECRET_NOTE_SET = "Never shown. Type a new one."
+    const val SECRET_NOTE_NOT_SET = "Type it or say it"
     const val WHAT_IS_SENT = "What is sent"
     const val FIXED = "The watch has no way to change this."
     const val FIRST_UPLOAD = "First upload"
-    const val PLAIN_HTTP = "This address is not encrypted, so anyone on the same network could read your secret."
+    const val PLAIN_HTTP_TITLE = "Not encrypted"
+    const val PLAIN_HTTP = "Others on the network could read your secret."
 
     fun lookback(hours: Int) = "$hours h back"
 
-    fun addressProblem(words: String) = "The address was not saved. $words"
+    fun addressProblem(words: String) = words
 }
 
 // --- xDrip+ ------------------------------------------------------------------------------------------------------------
@@ -166,35 +149,35 @@ internal object NightscoutText {
 internal data class XdripPayloadInfo(val group: XdripPayloadGroup, val title: String, val line: String)
 
 internal val xdripPayloads: List<XdripPayloadInfo> = listOf(
-    XdripPayloadInfo(XdripPayloadGroup.CGM, "CGM readings", "Glucose readings, so xDrip+ can show them."),
-    XdripPayloadInfo(XdripPayloadGroup.PUMP_DEVICE_STATUS, "Pump status", "Battery, insulin on board, insulin left and the basal rate."),
-    XdripPayloadInfo(XdripPayloadGroup.TREATMENTS, "Boluses and carbs", "Each bolus, and the carbs entered with it."),
-    XdripPayloadInfo(XdripPayloadGroup.STATUS_LINE, "Status line", "One line of pump text, for xDrip+'s status line."),
+    XdripPayloadInfo(XdripPayloadGroup.CGM, "CGM readings", "Glucose readings"),
+    XdripPayloadInfo(XdripPayloadGroup.PUMP_DEVICE_STATUS, "Pump status", "Battery, insulin and basal"),
+    XdripPayloadInfo(XdripPayloadGroup.TREATMENTS, "Boluses and carbs", "Each bolus and its carbs"),
+    XdripPayloadInfo(XdripPayloadGroup.STATUS_LINE, "Status line", "One line of pump text"),
 )
 
 internal const val XDRIP_PACKAGE = "com.eveningoutpost.dexdrip"
 
 internal fun xdripState(config: XdripSyncConfig, installed: Boolean): ConnectionState = when {
     !config.enabled -> ConnectionState(WxTone.NEUTRAL, "Off", "Nothing is sent to xDrip+.")
-    !installed -> ConnectionState(WxTone.WARNING, "On, but xDrip+ is not here", "xDrip+ is not installed on this watch, so nothing can arrive.")
-    config.enabledPayloads().isEmpty() -> ConnectionState(WxTone.WARNING, "On, but nothing is selected", "Switch on at least one kind of data below.")
-    else -> ConnectionState(WxTone.OK, "On", "Sending ${config.enabledPayloads().size} of 4 kinds. Android has no word on whether xDrip+ took them.")
+    !installed -> ConnectionState(WxTone.WARNING, "xDrip+ not installed", "Nothing can arrive on this watch.")
+    config.enabledPayloads().isEmpty() -> ConnectionState(WxTone.WARNING, "Nothing selected", "Switch on a kind of data below.")
+    else -> ConnectionState(WxTone.OK, "On", "Sending ${config.enabledPayloads().size} of 4 kinds")
 }
 
 internal object XdripText {
     const val SWITCH = "Send to xDrip+"
-    const val RESTART = "Switching this on or off restarts the app, and the link to the pump reconnects."
+    const val RESTART = "The app restarts and the pump link reconnects."
     const val SWITCH_NOTE = "Restarts the pump link"
 
-    fun switchQuestion(want: Boolean) = if (want) "Switch on and restart?" else "Switch off and restart?"
+    fun switchQuestion(want: Boolean) = if (want) "Switch xDrip+ on?" else "Switch xDrip+ off?"
     fun switchConfirm(want: Boolean) = if (want) "Switch on" else "Switch off"
 
-    const val INSTALLED = "xDrip+ is on this watch"
-    const val NOT_INSTALLED = "xDrip+ is not on this watch"
-    const val INSTALLED_NOTE = "The readings stay on the watch: xDrip+ has to run here to take them."
-    const val NOT_INSTALLED_NOTE = "Nothing can arrive until it is installed on the watch."
-    const val UNPROVEN = "Whether xDrip+ for Wear OS listens for these has not been checked."
-    const val TWICE = "If xDrip+ already gets glucose from the sensor, switch CGM readings off here, or each reading may show up twice."
+    const val INSTALLED = "Installed"
+    const val NOT_INSTALLED = "Not installed"
+    const val INSTALLED_NOTE = "Data stays on this watch"
+    const val NOT_INSTALLED_NOTE = "Install it here to use this"
+    const val UNPROVEN = "Not checked: whether xDrip+ on Wear OS picks these up."
+    const val TWICE = "If xDrip+ also reads the sensor, switch CGM readings off, or readings may show twice."
     const val WHAT_IS_SENT = "What is sent"
 }
 
@@ -202,14 +185,14 @@ internal object XdripText {
 
 internal object FlagText {
     const val UNFINISHED = "Unfinished features"
-    const val NOTE = "Each device keeps its own list, so switching one on here does nothing on the phone. Leave them off unless you know why you want one."
+    const val NOTE = "Only for this watch. Leave off if unsure."
 
     fun title(flag: FeatureFlag): String = when (flag) {
-        FeatureFlag.BTHostSwitch -> "Choose which device talks to the pump"
+        FeatureFlag.BTHostSwitch -> "Who talks to the pump"
     }
 
     fun line(flag: FeatureFlag): String = when (flag) {
         FeatureFlag.BTHostSwitch ->
-            "Adds a row to Settings that hands the pump to the watch, or back to the phone. Using it means pairing the pump again."
+            "Adds a Settings row"
     }
 }

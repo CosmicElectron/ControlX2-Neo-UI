@@ -113,20 +113,21 @@ internal fun NightscoutContent(
         item {
             WxSwitchRow(
                 NightscoutText.SWITCH, config.enabled, onSwitch,
-                note = if (config.enabled) NightscoutText.SWITCH_ON else NightscoutText.SWITCH_OFF,
+                note = if (config.enabled) NightscoutText.SWITCH_ON else null,
             )
         }
         item { WxGroupTitle("Your site") }
         item {
+            val blank = config.nightscoutUrl.isBlank()
             WxRow(
                 NightscoutText.ADDRESS, icon = Icons.Rounded.Link,
-                value = if (config.nightscoutUrl.isBlank()) NightscoutText.SECRET_NOT_SET else compactUrl(config.nightscoutUrl),
-                note = if (plain) NightscoutText.PLAIN_HTTP else NightscoutText.ADDRESS_NOTE,
-                tone = if (plain) WxTone.WARNING else WxTone.NEUTRAL,
-                dimmed = config.nightscoutUrl.isBlank(),
+                value = if (blank) NightscoutText.SECRET_NOT_SET else null,
+                note = if (blank) NightscoutText.ADDRESS_NOTE else compactUrl(config.nightscoutUrl),
+                dimmed = blank,
                 onClick = onAddress,
             )
         }
+        if (plain) item { WxRow(NightscoutText.PLAIN_HTTP_TITLE, icon = Icons.Rounded.ErrorOutline, note = NightscoutText.PLAIN_HTTP, tone = WxTone.WARNING) }
         item {
             val set = config.apiSecret.isNotBlank()
             WxRow(

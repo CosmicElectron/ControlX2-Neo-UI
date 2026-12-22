@@ -100,7 +100,7 @@ internal fun XdripContent(
     WxList(title = "xDrip+") {
         item { WxRow(state.title, icon = if (state.tone == WxTone.OK) Icons.Rounded.Check else if (state.tone == WxTone.NEUTRAL) Icons.Rounded.Sync else Icons.Rounded.ErrorOutline, note = state.detail, tone = state.tone) }
         item { WxSwitchRow(XdripText.SWITCH, config.enabled, { asking = it }, note = XdripText.SWITCH_NOTE) }
-        item { WxGroupTitle("On this watch") }
+        item { WxGroupTitle("xDrip+ on this watch") }
         item {
             WxRow(
                 if (installed) XdripText.INSTALLED else XdripText.NOT_INSTALLED,

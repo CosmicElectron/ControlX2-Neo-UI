@@ -44,6 +44,7 @@ import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.design.WxType
 import com.jwoglom.controlx2.presentation.navigation.PumpSetupStage
 import com.jwoglom.controlx2.presentation.navigation.Screen
+import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import kotlinx.coroutines.delay
 
@@ -76,6 +77,7 @@ fun PumpFinderSelectScreen(
     PumpFinderContent(
         pumps = pumps,
         waitedSeconds = waited,
+        mobi = isMobi(),
         // sendPhoneCommand prepends the prefix, so only the suffix is given.
         onScanAgain = { sendPhoneCommand("restart-pump-finder") },
         onPick = { (_, mac) ->
@@ -95,38 +97,27 @@ internal fun PumpFinderContent(
     waitedSeconds: Int,
     onScanAgain: () -> Unit,
     onPick: (Pair<String, String>) -> Unit,
+    mobi: Boolean = false,
 ) {
     if (pumps.isEmpty()) {
         val late = waitedSeconds >= FinderText.HELP_AFTER_SECONDS
-        Box(Modifier.fillMaxSize()) {
-            WxStill(
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                bottomSpace = WxEdgeButtonHeight + 4.dp,
-                bottom = {
-                    WxEdgeWait(if (late) WxTone.WARNING.strong else Wx.colors.accent)
-                    WxEdgeButton(FinderText.SCAN_AGAIN, onScanAgain, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET)
-                },
-            ) {
-                WxBadge(Icons.Rounded.BluetoothSearching, if (late) WxTone.WARNING else WxTone.ACCENT)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    if (late) FinderText.HELP_TITLE else FinderText.SCANNING, style = WxType.Title, color = Wx.colors.text,
-                    textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    if (late) FinderText.HELP_LINE else FinderText.SCANNING_LINE, style = WxType.Body, color = Wx.colors.textSecondary,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
+        SetupNote(
+            Icons.Rounded.BluetoothSearching, if (late) WxTone.WARNING else WxTone.ACCENT,
+            if (late) FinderText.HELP_TITLE else FinderText.SCANNING,
+            if (late) FinderText.HELP_LINE else FinderText.scanningLine(mobi),
+            edge = NoteEdge(FinderText.SCAN_AGAIN, onScanAgain),
+            waiting = true,
+        )
         return
     }
+    // The address only helps to tell two pumps with the same name apart.
+    val sameName = pumps.groupingBy { foundPumpName(it.first) }.eachCount()
     WxList(title = FinderText.head(pumps.size)) {
         pumps.forEach { pump ->
             item(key = pump.second) {
                 WxRow(
-                    name = foundPumpName(pump.first), icon = WxIcons.Pump, tone = WxTone.ACCENT, note = pump.second,
+                    name = foundPumpName(pump.first), icon = WxIcons.Pump, tone = WxTone.ACCENT,
+                    note = pump.second.takeIf { (sameName[foundPumpName(pump.first)] ?: 0) > 1 },
                     clickLabel = "Pair with this pump", onClick = { onPick(pump) },
                 )
             }
