@@ -45,6 +45,7 @@ import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.navigation.Screen
+import com.jwoglom.controlx2.presentation.screens.setup.UPDATE_CHECK_TEXT
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.util.AppVersionInfo
@@ -98,7 +99,9 @@ fun FirstLaunch(
                 }
             }
             Text(
-                "Version ${version.version}, with PumpX2 ${version.pumpX2}",
+                // Said here because the first check happens during the pairing, before its switch is on screen.
+                "While it runs, the app looks for updates of itself. $UPDATE_CHECK_TEXT You can turn that off after the pairing.\n\n" +
+                    "Version ${version.version}, with PumpX2 ${version.pumpX2}",
                 style = MaterialTheme.typography.bodySmall,
                 color = Cx.colors.textMuted,
                 textAlign = TextAlign.Center,

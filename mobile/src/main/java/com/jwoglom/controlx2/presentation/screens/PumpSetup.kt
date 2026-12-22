@@ -579,5 +579,6 @@ enum class PumpSetupStage(val step: Int, val description: String) {
 @Composable
 internal fun PumpSetupDefaultPreview() = CxPreview {
     LocalDataStore.current.pumpSetupStage.value = PumpSetupStage.PUMP_FINDER_SEARCHING_FOR_PUMPS
+    LocalDataStore.current.pumpCriticalError.value = null
     PumpSetup(sendMessage = { _, _ -> })
 }
