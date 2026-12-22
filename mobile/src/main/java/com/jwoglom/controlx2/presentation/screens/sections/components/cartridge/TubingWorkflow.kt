@@ -1,9 +1,10 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.cartridge
 
+import com.jwoglom.controlx2.shared.alerts.clearRequests
+import com.jwoglom.controlx2.LocalDataStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.HourglassTop
@@ -23,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxChangeDialog
-import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.ChangeState
@@ -63,8 +63,12 @@ fun FillTubingWorkflow(
     val filled = tubingFilled(run.exitAsked, exitMessage?.let { ExitStream(it.stateId, pumpingForm = it.cargo.size == 5) })
     val entered = run.entered || now.inFillMode || now.load.pumpInFillMode()
     val step = tubingStep(TubingFacts(now.insulin, entered, run.exitAsked, filled))
-    val unconfirmed = step == TubingStep.EXITING && run.exitAccepted &&
-        (System.currentTimeMillis() - run.exitAskedAtMs) / 1000 >= EXIT_CONFIRM_SECONDS
+    val ds = LocalDataStore.current
+    val unconfirmed = step == TubingStep.EXITING && run.overdue
+    LaunchedEffect(run, step) {
+        if (step != TubingStep.EXITING) run.stopWaiting() else if (!run.waiting) run.waitFor(EXIT_CONFIRM_SECONDS)
+        run.finished = step == TubingStep.DONE
+    }
 
     var stopping by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
@@ -86,19 +90,20 @@ fun FillTubingWorkflow(
         if (!run.exitAsked) return@LaunchedEffect
         when (stepState) {
             is ChangeState.Blocked, is ChangeState.Refused -> if (!run.exitAccepted) run.exitAsked = false
-            ChangeState.Done -> { run.exitAccepted = true; run.exitAskedAtMs = System.currentTimeMillis() }
+            ChangeState.Done -> { run.exitAccepted = true; run.waitFor(EXIT_CONFIRM_SECONDS) }
             else -> {}
         }
     }
 
     val rule = leaveRule(
         run.modeMaybeOpen || now.inFillMode || now.load.pumpInFillMode(),
-        exitPossible = !run.exitAccepted,
+        exitPossible = !run.exitAccepted && !unconfirmed,
         finished = step == TubingStep.DONE,
         insulin = now.insulin,
     )
     fun finish() {
         if (step == TubingStep.DONE) CartridgeRuns.close(Workflow.FILL_TUBING)
+        if (unconfirmed) giveUp(Workflow.FILL_TUBING, ds)
         onLeave()
     }
     val leave = LeaveButton(
@@ -135,8 +140,8 @@ fun FillTubingWorkflow(
                     FillLook.RELEASED -> MainButton(
                         "Finish tubing fill",
                         {
+                            run.forgetMessage(1, now.exitFill)
                             run.exitAsked = true
-                            run.exitAskedAtMs = System.currentTimeMillis()
                             env.step.send(ExitFillTubingModeRequest(), thenRead = env.readsAfter())
                         },
                         enabled = canFinish,
@@ -148,8 +153,10 @@ fun FillTubingWorkflow(
                         MainButton("Ask the pump again", {
                             env.step.send(ExitFillTubingModeRequest(), thenRead = env.readsAfter())
                         }, style = CxButtonStyle.TONAL)
+                    } else if (unconfirmed) {
+                        MainButton(GIVE_UP, { finish() }, style = CxButtonStyle.TONAL)
                     } else {
-                        MainButton("Finishing", {}, enabled = false, busy = !unconfirmed)
+                        MainButton("Finishing", {}, enabled = false, busy = true)
                     }
                 TubingStep.DONE -> MainButton("Fill the cannula next", {
                     CartridgeRuns.close(Workflow.FILL_TUBING)
@@ -161,6 +168,7 @@ fun FillTubingWorkflow(
         if (!deliveryOn) item { DeliveryOffBanner() }
         if (!now.connected) item { OutOfReachBanner() }
         if (pumpWants != null && pumpWants != Workflow.FILL_TUBING && step != TubingStep.DONE) item { PumpWantsBanner(pumpWants, onOpen) }
+        if (run.broken && step == TubingStep.STOP_INSULIN) item { BrokenRunBanner() }
         if (step != TubingStep.DONE) {
             item { CxBanner(DISCONNECT_TITLE, text = DISCONNECT_TEXT, tone = CxTone.DANGER, icon = Icons.Rounded.LinkOff) }
         }
@@ -214,7 +222,7 @@ fun FillTubingWorkflow(
             )
         }
         if (step == TubingStep.START || step == TubingStep.FILLING) {
-            item { NotesCard(notes, mobi = true, change = env.notes, onClear = { n -> dismissRequest(n)?.let { env.notes.send(it, thenRead = cartridgeNotificationCommands) } }) }
+            item { NotesCard(notes, mobi = true, change = env.notes, onClear = { n -> clearRequests(n)?.let { env.notes.send(it, thenRead = cartridgeNotificationCommands) } }) }
         }
     }
 
@@ -233,7 +241,9 @@ fun FillTubingWorkflow(
             tone = CxTone.DANGER,
             onConfirm = {
                 enterPending = true
+                if (!run.enterUncertain) run.forgetMessage(0, now.fillTubing)
                 run.enterUncertain = true
+                run.broken = false
                 env.dialog.send(EnterFillTubingModeRequest(), thenRead = env.readsAfter()) {
                     run.entered = true
                     run.enterUncertain = false
@@ -253,7 +263,7 @@ fun FillTubingWorkflow(
         )
     }
     if (asking) {
-        val words = leaveWords(Workflow.FILL_TUBING, rule, now.insulin)
+        val words = leaveWords(Workflow.FILL_TUBING, rule, now.insulin, unsure = unconfirmed)
         if (rule.sendExit) {
             EndModeDialog(
                 env, words, ExitFillTubingModeRequest(),

@@ -30,14 +30,20 @@ data class ChangeFacts(
     val inserted: Boolean = false,
 )
 
-fun changeStep(f: ChangeFacts): ChangeStep = when {
-    f.detecting is Detecting.Percent && f.detecting.value >= 100 -> ChangeStep.DONE
-    f.detecting != Detecting.None || f.inserted -> ChangeStep.DETECTING
-    // The cartridge may only be touched when the pump said "ready" and also said yes to the request.
-    f.ready && f.entered -> ChangeStep.SWAP
-    f.entered -> ChangeStep.WAITING
-    f.insulin == Insulin.STOPPED -> ChangeStep.START
-    else -> ChangeStep.STOP_INSULIN
+fun changeStep(f: ChangeFacts): ChangeStep {
+    val counted = f.detecting is Detecting.Percent && f.detecting.value >= 100
+    return when {
+        // Only the check that this run asked for finishes it. An earlier change can still be sending its last figures.
+        f.inserted && counted -> ChangeStep.DONE
+        f.inserted || (f.detecting != Detecting.None && !counted) -> ChangeStep.DETECTING
+        // Whatever this page remembers, the pump is not changing its cartridge while it gives insulin.
+        f.insulin == Insulin.RUNNING || f.insulin == Insulin.PAUSED_BY_BASAL_IQ -> ChangeStep.STOP_INSULIN
+        // The cartridge may only be touched when the pump said "ready", said yes to the request, and says insulin is stopped.
+        f.ready && f.entered && f.insulin == Insulin.STOPPED -> ChangeStep.SWAP
+        f.entered -> ChangeStep.WAITING
+        f.insulin == Insulin.STOPPED -> ChangeStep.START
+        else -> ChangeStep.STOP_INSULIN
+    }
 }
 
 // --- Fill tubing --------------------------------------------------------------------------------------------------------
@@ -71,6 +77,7 @@ const val TUBING_FILLED_ID = 1
 fun tubingStep(f: TubingFacts): TubingStep = when {
     f.exitAsked && f.filled -> TubingStep.DONE
     f.exitAsked -> TubingStep.EXITING
+    f.insulin == Insulin.RUNNING -> TubingStep.STOP_INSULIN
     f.entered -> TubingStep.FILLING
     f.insulin == Insulin.STOPPED -> TubingStep.START
     else -> TubingStep.STOP_INSULIN
@@ -91,8 +98,16 @@ fun fillLook(button: Button): FillLook = when (button) {
 /** Ending the fill needs a finger off the pump's button, after at least one fill, and no alert in the way. */
 fun mayCompleteTubing(look: FillLook, gate: NotesGate): Boolean = look == FillLook.RELEASED && gate == NotesGate.Open
 
-/** How long after the pump said yes to leaving fill mode the app waits for "filled" before it says it cannot confirm. */
+// How long a step waits for the pump's word before the page says that it has not come. How long the pump really takes is
+// not documented, so nothing more is claimed then, and a word that comes later still counts.
+
+const val READY_WAIT_SECONDS = 60L
+
+/** Counted from the pump's last message about its check. */
+const val DETECT_WAIT_SECONDS = 60L
 const val EXIT_CONFIRM_SECONDS = 20L
+const val FILL_WAIT_SECONDS = 90L
+const val START_WAIT_SECONDS = 30L
 
 // --- Fill cannula -------------------------------------------------------------------------------------------------------
 

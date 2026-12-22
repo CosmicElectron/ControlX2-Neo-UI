@@ -1,15 +1,7 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.cartridge
 
 import com.jwoglom.controlx2.shared.enums.BasalStatus
-import com.jwoglom.pumpx2.pump.messages.models.NotificationEnum
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMAlertStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HighestAamResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse
-import java.time.Duration
-import java.time.Instant
 
 // What the cartridge pages know about the pump, as plain values. Nothing here draws anything or talks to the pump,
 // so every rule can be tested.
@@ -101,29 +93,6 @@ fun <T : Any> fresh(current: T?, atStart: Any?): T? = if (current != null && cur
 
 // --- Alerts that stand in the way ---------------------------------------------------------------------------------------
 
-enum class NoteKind(val label: String) {
-    ALERT("Alert"), ALARM("Alarm"), REMINDER("Reminder"), CGM_ALERT("Sensor alert"), MALFUNCTION("Malfunction"),
-}
-
-data class Note(val kind: NoteKind, val title: String, val detail: String?, val key: Any)
-
-/** "LOW_INSULIN_ALERT" as people read it: "Low insulin alert". */
-fun humanize(code: String): String =
-    code.trim().lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
-
-fun noteOf(n: NotificationEnum): Note? = when (n) {
-    is AlertStatusResponse.AlertResponseType -> Note(NoteKind.ALERT, humanize(n.name), n.description?.takeIf { it.isNotBlank() }, n)
-    is AlarmStatusResponse.AlarmResponseType -> Note(NoteKind.ALARM, humanize(n.name), n.description?.takeIf { it.isNotBlank() }, n)
-    is ReminderStatusResponse.ReminderType -> Note(NoteKind.REMINDER, humanize(n.name), null, n)
-    is CGMAlertStatusResponse.CGMAlert -> Note(NoteKind.CGM_ALERT, humanize(n.name), null, n)
-    is HighestAamResponse -> Note(NoteKind.MALFUNCTION, "Malfunction ${n.errorString}", "The app cannot clear this. Tandem support can help, quote the code.", n)
-    else -> null
-}
-
-/** Whether the app has heard the pump on alerts, and how long ago. Without it, "none" must not be believed. */
-fun notesKnown(readAt: Instant?, now: Instant, maxAge: Duration = Duration.ofMinutes(2)): Boolean =
-    readAt != null && Duration.between(readAt, now) <= maxAge
-
 sealed interface NotesGate {
     /** Nothing in the way, and the pump has been asked. */
     data object Open : NotesGate
@@ -138,6 +107,3 @@ fun notesGate(known: Boolean, count: Int): NotesGate = when {
     count > 0 -> NotesGate.Blocked(count)
     else -> NotesGate.Open
 }
-
-/** Alerts can be cleared from a phone only on a Mobi. */
-fun canClearHere(mobi: Boolean, note: Note): Boolean = mobi && note.kind != NoteKind.MALFUNCTION

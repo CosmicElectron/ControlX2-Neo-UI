@@ -64,6 +64,9 @@ import com.jwoglom.controlx2.shared.alerts.AlertEntry
 import com.jwoglom.controlx2.shared.alerts.AlertKind
 import com.jwoglom.controlx2.shared.alerts.AlertTopic
 
+/** The one name of this action, wherever an alert is shown. */
+const val CLEAR_BUTTON = "Clear on pump"
+
 internal fun AlertTopic.icon(): ImageVector = when (this) {
     AlertTopic.INSULIN -> Icons.Rounded.WaterDrop
     AlertTopic.BATTERY -> Icons.Rounded.BatteryAlert
@@ -145,7 +148,7 @@ fun AlertCard(
         }
         if (onClear != null) {
             Spacer(Modifier.height(14.dp))
-            CxButton("Clear on pump", onClick = onClear, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Clear ${entry.title} on the pump" })
+            CxButton(CLEAR_BUTTON, onClick = onClear, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Clear ${entry.title} on the pump" })
         }
     }
 }
@@ -170,7 +173,7 @@ fun NoAlerts(checkedWords: String?, modifier: Modifier = Modifier) {
         Text("No alerts", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(
-            "The pump reports no alarms, alerts or malfunctions.",
+            "The pump reports no alarms, alerts, reminders or malfunctions.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, textAlign = TextAlign.Center,
         )
         if (checkedWords != null) {

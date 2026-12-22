@@ -30,6 +30,7 @@ import com.google.android.gms.common.GoogleApiAvailability
 import com.google.common.base.Strings
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.messaging.MessageBusFactory
+import com.jwoglom.controlx2.shared.alerts.heard
 import com.jwoglom.controlx2.shared.messaging.MessageBus
 import com.jwoglom.controlx2.shared.messaging.MessageBusSender
 import com.jwoglom.controlx2.shared.messaging.MessageListener
@@ -735,9 +736,8 @@ class MainActivity : ComponentActivity() {
 
         if (NotificationBundle.isNotificationResponse(message)) {
             synchronized(dataStore.notificationBundle) {
-                val updated = (dataStore.notificationBundle.value ?: NotificationBundle()).add(message)
-                // re-create to trigger state update via object change
-                dataStore.notificationBundle.value = NotificationBundle(updated)
+                // a new object each time, to trigger the state update
+                dataStore.notificationBundle.value = dataStore.notificationBundle.value.heard(message, fromMemory = cached)
             }
         }
 

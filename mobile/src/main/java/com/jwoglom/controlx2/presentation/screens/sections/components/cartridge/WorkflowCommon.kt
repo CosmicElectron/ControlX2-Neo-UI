@@ -1,5 +1,16 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.cartridge
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.CLEAR_BUTTON
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.tone
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.icon
+import com.jwoglom.controlx2.shared.alerts.canClearFromPhone
+import com.jwoglom.controlx2.shared.alerts.requiredAnswers
+import com.jwoglom.controlx2.shared.alerts.alertsKnowledge
+import com.jwoglom.controlx2.shared.alerts.alertEntries
+import com.jwoglom.controlx2.shared.alerts.AlertKind
+import com.jwoglom.controlx2.shared.alerts.AlertEntry
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
@@ -58,7 +67,6 @@ import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
-import com.jwoglom.pumpx2.pump.messages.request.control.DismissNotificationRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SuspendPumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
@@ -68,10 +76,6 @@ import com.jwoglom.pumpx2.pump.messages.response.controlStream.EnterChangeCartri
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.ExitFillTubingModeStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.FillCannulaStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.FillTubingStateStreamResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMAlertStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse
 import kotlinx.coroutines.delay
 import java.time.Instant
 
@@ -137,7 +141,7 @@ fun cartridgeApiVersion(): com.jwoglom.pumpx2.pump.messages.models.ApiVersion =
 
 @Stable
 class NotesState(
-    val items: List<Note>,
+    val items: List<AlertEntry>,
     val known: Boolean,
     val refreshing: Boolean,
     val refresh: () -> Unit,
@@ -166,29 +170,13 @@ fun rememberNotes(sendPumpCommands: (SendType, List<Message>) -> Unit, now: Inst
         delay(500)
         refreshing = false
     }
-    val times = bundle?.lastUpdatedTimes
-    val readAt = listOf(AlertStatusResponse::class.java, AlarmStatusResponse::class.java, CGMAlertStatusResponse::class.java)
-        .map { times?.get(it) }
-        .let { list -> if (list.any { it == null }) null else list.filterNotNull().min() }
-    val items = bundle?.get()?.mapNotNull(::noteOf).orEmpty()
-    return NotesState(items, notesKnown(readAt, now), refreshing) { tick++ }
-}
-
-/** The id the pump needs to clear one alert. */
-fun dismissRequest(note: Note): DismissNotificationRequest? = when (val key = note.key) {
-    is AlertStatusResponse.AlertResponseType ->
-        DismissNotificationRequest(DismissNotificationRequest.NotificationType.ALERT, key.bitmask().toLong())
-    is ReminderStatusResponse.ReminderType ->
-        DismissNotificationRequest(DismissNotificationRequest.NotificationType.REMINDER, key.id().toLong())
-    is AlarmStatusResponse.AlarmResponseType ->
-        DismissNotificationRequest(DismissNotificationRequest.NotificationType.ALARM, key.bitmask().toLong())
-    is CGMAlertStatusResponse.CGMAlert ->
-        DismissNotificationRequest(DismissNotificationRequest.NotificationType.CGM_ALERT, key.id().toLong())
-    else -> null
+    // Every kind must have answered lately, as on the Alerts page: "none" lets the user go on.
+    val known = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), Instant.EPOCH, now, requiredAnswers(cartridgeApiVersion())).complete
+    return NotesState(alertEntries(bundle?.get().orEmpty()), known, refreshing) { tick++ }
 }
 
 @Composable
-fun NotesCard(notes: NotesState, mobi: Boolean, change: PumpChange, onClear: (Note) -> Unit, modifier: Modifier = Modifier) {
+fun NotesCard(notes: NotesState, mobi: Boolean, change: PumpChange, onClear: (AlertEntry) -> Unit, modifier: Modifier = Modifier) {
     val c = Cx.colors
     CxCard(modifier, contentPadding = PaddingValues(start = CxSpace.Card + 4.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -202,24 +190,23 @@ fun NotesCard(notes: NotesState, mobi: Boolean, change: PumpChange, onClear: (No
                 Spacer(Modifier.width(10.dp))
                 Text("No alerts on the pump", style = MaterialTheme.typography.bodyLarge)
             }
-            else -> notes.items.forEach { note ->
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CxIconTile(
-                        if (note.kind == NoteKind.ALARM || note.kind == NoteKind.MALFUNCTION) Icons.Rounded.ErrorOutline else Icons.Rounded.NotificationsActive,
-                        tone = if (note.kind == NoteKind.ALARM || note.kind == NoteKind.MALFUNCTION) CxTone.DANGER else CxTone.WARNING,
-                    )
+            else -> notes.items.forEach { entry ->
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp, end = 12.dp), verticalAlignment = Alignment.Top) {
+                    CxIconTile(entry.text.topic.icon(), tone = entry.tone)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(note.title, style = MaterialTheme.typography.titleMedium)
-                        Text(note.kind.label, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-                        note.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary) }
-                        if (!canClearHere(mobi, note) && note.kind != NoteKind.MALFUNCTION) {
+                        Text(entry.title, style = MaterialTheme.typography.titleMedium)
+                        Text(entry.line, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                        entry.code?.let { Text("Code $it", style = MaterialTheme.typography.bodySmall, color = c.textSecondary) }
+                        if (canClearFromPhone(mobi, entry)) {
+                            Spacer(Modifier.height(4.dp))
+                            CxButton(
+                                CLEAR_BUTTON, { onClear(entry) }, Modifier.semantics { contentDescription = "Clear ${entry.title} on the pump" },
+                                style = CxButtonStyle.TONAL, enabled = !change.busy,
+                            )
+                        } else if (entry.kind != AlertKind.MALFUNCTION) {
                             Text("Clear it on the pump.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                         }
-                    }
-                    if (canClearHere(mobi, note)) {
-                        Spacer(Modifier.width(8.dp))
-                        CxButton("Clear", { onClear(note) }, style = CxButtonStyle.TONAL, enabled = !change.busy)
                     }
                 }
             }
@@ -393,6 +380,21 @@ fun EndModeDialog(
     onConfirm = { env.dialog.send(request, thenRead = env.readsAfter()) { onEnded() } },
     onClose = onClose,
 )
+
+/** Closes a run whose wait led to nothing, with what the app itself remembers of the pump's modes. */
+fun giveUp(w: Workflow, ds: com.jwoglom.controlx2.presentation.DataStore) {
+    CartridgeRuns.close(w)
+    when (w) {
+        Workflow.CHANGE_CARTRIDGE -> ds.inChangeCartridgeMode.value = false
+        Workflow.FILL_TUBING -> ds.inFillTubingMode.value = false
+        Workflow.FILL_CANNULA -> {}
+    }
+}
+
+/** Said at the first step after the pump gave insulin again in the middle of a run. */
+@Composable
+fun BrokenRunBanner(modifier: Modifier = Modifier) =
+    com.jwoglom.controlx2.presentation.design.CxBanner(BROKEN_TITLE, modifier, text = BROKEN_TEXT, tone = CxTone.WARNING)
 
 /** The pump is waiting for another workflow than the one that is open. Said, not jumped to. */
 @Composable

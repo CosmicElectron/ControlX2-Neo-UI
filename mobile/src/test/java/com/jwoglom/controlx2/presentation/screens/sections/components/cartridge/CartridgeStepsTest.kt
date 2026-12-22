@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.cartridge
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,7 +22,25 @@ class CartridgeStepsTest {
         assertEquals(ChangeStep.SWAP, change(entered = true, ready = true))
         assertEquals(ChangeStep.DETECTING, change(entered = true, ready = true, detecting = Detecting.Percent(40)))
         assertEquals(ChangeStep.DETECTING, change(detecting = Detecting.Busy))
-        assertEquals(ChangeStep.DONE, change(detecting = Detecting.Percent(100)))
+        assertEquals(ChangeStep.DONE, change(detecting = Detecting.Percent(100), inserted = true))
+    }
+
+    // "End cartridge change" closes the run while the pump still sends 40, 60, 80, 100 about it.
+    @Test
+    fun theEndOfAnEarlierCheckDoesNotFinishThisRun() {
+        assertEquals(ChangeStep.DETECTING, change(detecting = Detecting.Percent(80)))
+        assertEquals(ChangeStep.START, change(detecting = Detecting.Percent(100)))
+        assertEquals(ChangeStep.STOP_INSULIN, change(Insulin.RUNNING, detecting = Detecting.Percent(100)))
+        assertEquals(ChangeStep.SWAP, change(entered = true, ready = true, detecting = Detecting.Percent(100)))
+    }
+
+    // What the page remembers never beats what the pump says about its insulin.
+    @Test
+    fun theCartridgeComesOutOnlyWhileInsulinIsStopped() {
+        for (i in Insulin.entries.filter { it != Insulin.STOPPED }) assertNotEquals("$i", ChangeStep.SWAP, change(i, entered = true, ready = true))
+        assertEquals(ChangeStep.STOP_INSULIN, change(Insulin.RUNNING, entered = true, ready = true))
+        assertEquals(ChangeStep.WAITING, change(Insulin.UNKNOWN, entered = true, ready = true))
+        assertEquals(TubingStep.STOP_INSULIN, tubing(Insulin.RUNNING, entered = true))
     }
 
     // CRT-D13: "take out the cartridge" only while the pump is in change mode.
@@ -41,7 +60,7 @@ class CartridgeStepsTest {
     @Test
     fun doneOnlyAtOneHundredPercent() {
         assertEquals(ChangeStep.DETECTING, change(detecting = Detecting.Percent(99)))
-        assertEquals(ChangeStep.DONE, change(detecting = Detecting.Percent(100)))
+        assertEquals(ChangeStep.DONE, change(detecting = Detecting.Percent(100), inserted = true))
     }
 
     private fun tubing(

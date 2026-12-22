@@ -64,7 +64,8 @@ class CgmTextTest {
         assertEquals("Day 11", c.day)
         assertEquals(1f, c.used!!, 0.001f)
         assertEquals(CxTone.WARNING, c.stateTone)
-        assertTrue(c.note!!.startsWith("Past 10 days"))
+        assertEquals("not 'Day 11 of 10 days'", "past the usual 10 days", c.measure)
+        assertTrue(c.note!!.startsWith("Check the pump"))
     }
 
     @Test

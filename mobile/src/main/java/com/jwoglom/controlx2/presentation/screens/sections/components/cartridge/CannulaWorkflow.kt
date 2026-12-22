@@ -1,5 +1,7 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.cartridge
 
+import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.LocalDataStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -7,12 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -39,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxChangeDialog
@@ -115,6 +111,8 @@ fun FillCannulaWorkflow(
     startTenths: Int = PRIME_DEFAULT_TENTHS,
 ) {
     var tenths by remember { mutableIntStateOf(startTenths) }
+    intervalOf(5) // the wait for the pump's word is counted in seconds
+    val ds = LocalDataStore.current
     val filledMessage = fresh(now.fillCannula, run.baseline[0])
     val step = cannulaStep(CannulaFacts(now.insulin, run.sentTenths, filledMessage?.state == FillCannulaState.CANNULA_FILLED))
     val resumed = run.resumed && now.insulin == Insulin.RUNNING
@@ -123,7 +121,6 @@ fun FillCannulaWorkflow(
     var starting by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf<Int?>(null) }
     var pendingFill by remember { mutableStateOf<Int?>(null) }
-    var silent by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
 
     // Read here: the dialog resets the state as soon as the pump has said yes.
@@ -132,16 +129,28 @@ fun FillCannulaWorkflow(
         val sent = pendingFill ?: return@LaunchedEffect
         when (dialogState) {
             // Nothing answered, so the pump may be filling: the page must not offer the fill again.
-            ChangeState.Silence -> { run.sentTenths = sent; silent = true; pendingFill = null }
+            ChangeState.Silence -> { run.sentTenths = sent; run.silent = true; pendingFill = null }
             is ChangeState.Blocked, is ChangeState.Refused -> pendingFill = null
             else -> {}
         }
     }
 
     val filling = step == CannulaStep.FILLING
+    val overdue = filling && run.overdue
+    // Insulin was started here, and the pump does not say that it runs.
+    val notStarted = step == CannulaStep.DONE && run.resumed && !resumed && run.overdue
+    LaunchedEffect(run, step, run.resumed) {
+        when {
+            filling -> if (!run.waiting) run.waitFor(FILL_WAIT_SECONDS)
+            step == CannulaStep.DONE && run.resumed -> run.waitFor(START_WAIT_SECONDS)
+            else -> run.stopWaiting()
+        }
+        run.finished = step == CannulaStep.DONE
+    }
     val rule = leaveRule(filling, exitPossible = false, finished = step == CannulaStep.DONE && resumed, insulin = now.insulin)
     fun finish() {
         if (step == CannulaStep.DONE) CartridgeRuns.close(Workflow.FILL_CANNULA)
+        if (overdue) giveUp(Workflow.FILL_CANNULA, ds)
         onLeave()
     }
     val leave = LeaveButton(leaveButtonText(Workflow.FILL_CANNULA, rule, now.insulin), CxButtonStyle.TEXT) {
@@ -161,10 +170,12 @@ fun FillCannulaWorkflow(
             when (step) {
                 CannulaStep.STOP_INSULIN -> MainButton("Stop insulin", { stopping = true }, style = CxButtonStyle.DANGER, icon = Icons.Rounded.PauseCircle)
                 CannulaStep.AMOUNT -> MainButton("Fill with ${primeText(tenths)} units", { confirming = tenths })
-                CannulaStep.FILLING -> MainButton("Filling the cannula", {}, enabled = false, busy = true)
+                CannulaStep.FILLING ->
+                    if (overdue) MainButton(GIVE_UP, { finish() }, style = CxButtonStyle.TONAL)
+                    else MainButton(if (run.silent) "Waiting for the pump" else "Filling the cannula", {}, enabled = false, busy = true)
                 CannulaStep.DONE -> when {
                     resumed -> MainButton("Done", { finish() })
-                    run.resumed -> MainButton("Waiting for the pump", {}, enabled = false, busy = true)
+                    run.resumed && !notStarted -> MainButton("Waiting for the pump", {}, enabled = false, busy = true)
                     else -> MainButton("Start insulin", { starting = true })
                 }
             }
@@ -173,6 +184,7 @@ fun FillCannulaWorkflow(
         if (!deliveryOn) item { DeliveryOffBanner() }
         if (!now.connected) item { OutOfReachBanner() }
         if (pumpWants != null && pumpWants != Workflow.FILL_CANNULA && step != CannulaStep.DONE) item { PumpWantsBanner(pumpWants, onOpen) }
+        if (run.broken && step == CannulaStep.STOP_INSULIN) item { BrokenRunBanner() }
         if (step == CannulaStep.AMOUNT) {
             item {
                 CxBanner(
@@ -195,14 +207,14 @@ fun FillCannulaWorkflow(
                     CannulaStep.STOP_INSULIN -> CxTone.WARNING
                     else -> CxTone.ACCENT
                 },
-                copy = if (step == CannulaStep.STOP_INSULIN) stopInsulinCopy("Filling the cannula", now.insulin) else cannulaCopy(step, run.sentTenths, resumed),
-                busy = filling,
+                copy = if (step == CannulaStep.STOP_INSULIN) stopInsulinCopy("Filling the cannula", now.insulin) else cannulaCopy(step, run.sentTenths, resumed, run.silent, overdue),
+                busy = filling && !overdue && !run.silent,
                 extra = if (step == CannulaStep.AMOUNT) {
                     { AmountPicker(tenths, { tenths = it }) }
                 } else null,
             )
         }
-        if (step == CannulaStep.FILLING && silent) {
+        if (filling && run.silent && !overdue) {
             item {
                 CxBanner(
                     "No answer from the pump",
@@ -220,7 +232,7 @@ fun FillCannulaWorkflow(
                         "Cannula fill",
                         when (step) {
                             CannulaStep.STOP_INSULIN, CannulaStep.AMOUNT -> "Not started"
-                            CannulaStep.FILLING -> "Sent ${primeText(run.sentTenths ?: tenths)} u"
+                            CannulaStep.FILLING -> if (overdue || run.silent) "Not confirmed" else "Sent ${primeText(run.sentTenths ?: tenths)} u"
                             CannulaStep.DONE -> "Finished"
                         },
                         if (step == CannulaStep.DONE) CxTone.OK else CxTone.NEUTRAL,
@@ -232,7 +244,7 @@ fun FillCannulaWorkflow(
     }
 
     if (stopping) StopInsulinDialog(env) { stopping = false }
-    if (starting) StartInsulinDialog(env, onStarted = { run.resumed = true }) { starting = false }
+    if (starting) StartInsulinDialog(env, onStarted = { run.resumed = true; run.waitFor(START_WAIT_SECONDS) }) { starting = false }
     confirming?.let { amount ->
         CxChangeDialog(
             env.dialog,
@@ -245,6 +257,8 @@ fun FillCannulaWorkflow(
             mayRepeat = false,
             onConfirm = {
                 pendingFill = amount
+                run.forgetMessage(0, now.fillCannula)
+                run.broken = false
                 env.dialog.send(FillCannulaRequest(primeMilliunits(amount)), thenRead = env.readsAfter()) {
                     run.sentTenths = amount
                     pendingFill = null
@@ -266,7 +280,7 @@ fun FillCannulaWorkflow(
     }
     if (asking) {
         PlainLeaveDialog(
-            leaveWords(Workflow.FILL_CANNULA, rule, now.insulin, filling = filling),
+            leaveWords(Workflow.FILL_CANNULA, rule, now.insulin, filling = filling, unsure = overdue || run.silent),
             onLeave = { asking = false; finish() },
             onStay = { asking = false },
         )

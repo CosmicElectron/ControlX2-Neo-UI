@@ -13,6 +13,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetRes
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.pump.ErrorPresentation
+import com.jwoglom.controlx2.shared.alerts.PumpAlerts
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
@@ -52,7 +53,7 @@ class DataStore {
     /** "name=address" of a pump that Android itself still has paired and does not let go of. The user has to remove it there. */
     val pumpStillBonded = MutableLiveData<String?>()
 
-    val notificationBundle = MutableLiveData<NotificationBundle>(NotificationBundle())
+    val notificationBundle = MutableLiveData<NotificationBundle>(PumpAlerts())
     val batteryPercent = MutableLiveData<Int>()
     val batteryCharging = MutableLiveData<Boolean>()
     val iobUnits = MutableLiveData<Double>()
