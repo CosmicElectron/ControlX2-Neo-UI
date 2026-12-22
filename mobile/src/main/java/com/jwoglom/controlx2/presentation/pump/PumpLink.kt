@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
@@ -35,7 +34,7 @@ fun rememberPumpLink(): PumpLink {
     val connected by ds.pumpConnected.observeAsState()
     return when {
         connected == true -> PumpLink.CONNECTED
-        LocalInspectionMode.current || Prefs(context).serviceEnabled() -> PumpLink.RECONNECTING
+        Prefs(context).serviceEnabled() -> PumpLink.RECONNECTING
         else -> PumpLink.OFF
     }
 }

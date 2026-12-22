@@ -60,6 +60,7 @@ import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
 import com.jwoglom.controlx2.shared.util.setupTimber
 import com.jwoglom.controlx2.shared.util.triggerAppReload
@@ -912,6 +913,8 @@ class MainActivity : ComponentActivity() {
             }
             is TimeSinceResetResponse -> {
                 dataStore.timeSinceResetResponse.value = message
+                // An answer from the cache shows the clock of up to half a minute ago. Better than nothing, but no more.
+                if (!cached || dataStore.pumpTime.value == null) dataStore.pumpTime.value = PumpTime(message)
             }
             is LoadStatusResponse -> {
                 dataStore.loadStatusResponse.value = message
