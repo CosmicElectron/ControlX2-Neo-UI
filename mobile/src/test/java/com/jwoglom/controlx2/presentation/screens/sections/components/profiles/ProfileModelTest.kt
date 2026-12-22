@@ -16,6 +16,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jwoglom.controlx2.shared.profiles.SegmentValues
+import com.jwoglom.controlx2.shared.profiles.PumpProfile
+import com.jwoglom.controlx2.shared.profiles.toProfiles
+import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
+import com.jwoglom.controlx2.shared.profiles.awaitsSlots
 
 /** What is read from the pump, and the exact bytes that go back to it. */
 class ProfileModelTest {

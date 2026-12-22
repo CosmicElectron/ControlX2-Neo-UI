@@ -1,4 +1,4 @@
-package com.jwoglom.controlx2.presentation.screens.sections.components.alerts
+package com.jwoglom.controlx2.shared.alerts
 
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse.AlarmResponseType
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse.AlertResponseType
@@ -186,10 +186,10 @@ fun malfunctionText(): AlertText = AlertText(
 )
 
 /** True when the name is the library's placeholder for an id it knows nothing about. */
-internal fun AlertResponseType.isPlaceholder() = slugIsPlaceholder(name)
-internal fun AlarmResponseType.isPlaceholder() = slugIsPlaceholder(name)
-internal fun ReminderType.isPlaceholder() = slugIsPlaceholder(name)
-internal fun CGMAlert.isPlaceholder() = slugIsPlaceholder(name)
+fun AlertResponseType.isPlaceholder() = slugIsPlaceholder(name)
+fun AlarmResponseType.isPlaceholder() = slugIsPlaceholder(name)
+fun ReminderType.isPlaceholder() = slugIsPlaceholder(name)
+fun CGMAlert.isPlaceholder() = slugIsPlaceholder(name)
 
 /** The pump's malfunction answer in the words above, for [HighestAamResponse]. */
-internal fun HighestAamResponse.code(): String = malfunctionCode(aamId, faultId)
+fun HighestAamResponse.code(): String = malfunctionCode(aamId, faultId)

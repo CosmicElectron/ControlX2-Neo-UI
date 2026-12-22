@@ -52,7 +52,6 @@ import com.jwoglom.controlx2.presentation.theme.ThemeSetting
 import com.jwoglom.controlx2.presentation.screens.sections.messagePairToJson
 import com.jwoglom.controlx2.presentation.screens.sections.verbosePumpMessage
 import com.jwoglom.controlx2.presentation.util.ShouldLogToFile
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.idpManagerAfter
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.pumpx2.shared.Hex
@@ -120,6 +119,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Objects
 import java.util.function.Supplier
 import kotlin.system.exitProcess
+import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
 
 
 var dataStore = DataStore()

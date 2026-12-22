@@ -21,9 +21,6 @@ import com.jwoglom.controlx2.presentation.screens.Landing
 import com.jwoglom.controlx2.presentation.screens.LandingSection
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.FakeProfilePump
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.GIVE_UP_MS
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.PumpProfile
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.SegmentValues
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.idpManagerAfter
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
@@ -31,6 +28,9 @@ import com.jwoglom.pumpx2.pump.messages.models.StatusMessage
 import org.junit.Before
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
+import com.jwoglom.controlx2.shared.profiles.SegmentValues
+import com.jwoglom.controlx2.shared.profiles.PumpProfile
+import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
 
 /** The insulin profiles on a made-up pump that answers. */
 class ProfilesGallery : GalleryTest() {

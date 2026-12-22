@@ -28,6 +28,7 @@ import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.pumpx2.pump.messages.request.control.CreateIDPRequest
+import com.jwoglom.controlx2.shared.profiles.SegmentValues
 
 private data class NewProfileReview(val name: String, val request: CreateIDPRequest, val changes: List<ProfileChange>)
 

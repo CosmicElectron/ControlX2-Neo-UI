@@ -56,16 +56,13 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pump.NotFr
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.PumpStepsCard
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TempRateInput
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TempRateMode
-import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TempRateNow
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TempRateStrip
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TimeCard
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.askedForWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.checkTempRate
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.followUp
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.questionWords
-import com.jwoglom.controlx2.presentation.screens.sections.components.pump.tempRateCaveat
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.tempRateMeaning
-import com.jwoglom.controlx2.presentation.screens.sections.components.pump.tempRateNow
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
@@ -85,6 +82,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import timber.log.Timber
 import java.time.Instant
+import com.jwoglom.controlx2.shared.pump.TempRateNow
+import com.jwoglom.controlx2.shared.pump.tempRateNow
+import com.jwoglom.controlx2.shared.pump.tempRateCaveat
 
 /** What stands in the way of setting a temp rate from here at all. */
 private enum class TempRateObstacle { WRONG_PUMP, ACTIONS_OFF, NO_PUMP }
