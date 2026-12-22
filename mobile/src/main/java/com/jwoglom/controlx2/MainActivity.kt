@@ -21,6 +21,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.compositionLocalOf
@@ -44,7 +45,9 @@ import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchRequest
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchTarget
 import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
+import com.jwoglom.controlx2.presentation.pump.PumpAnswers
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
+import com.jwoglom.controlx2.presentation.theme.ThemeSetting
 import com.jwoglom.controlx2.presentation.screens.sections.messagePairToJson
 import com.jwoglom.controlx2.presentation.screens.sections.verbosePumpMessage
 import com.jwoglom.controlx2.presentation.util.ShouldLogToFile
@@ -169,6 +172,8 @@ class MainActivity : ComponentActivity() {
             shouldLog = ShouldLogToFile(this),
             writeCharacteristicFailedCallback = writeCharacteristicFailedCallback
         )
+        ThemeSetting.load(applicationContext)
+        enableEdgeToEdge()
         val startDestination = determineStartDestination()
         Timber.d("startDestination=%s", startDestination)
         logIncomingIntent("onCreate", intent)
@@ -710,6 +715,10 @@ class MainActivity : ComponentActivity() {
                 Timber.w("pump-critical-error: $payload")
                 try {
                     val presentation = com.jwoglom.controlx2.pump.ErrorPresentation.fromJson(payload)
+                    if (PumpAnswers.deliver(presentation)) {
+                        Timber.i("pump-critical-error is the answer to a request on screen: shown there")
+                        return
+                    }
                     val now = Instant.now()
                     val prev = dataStore.pumpCriticalError.value
                     val coalesced = if (prev != null && prev.presentation.name == presentation.name) {
@@ -841,11 +850,14 @@ class MainActivity : ComponentActivity() {
                 .show()
         }
 
+        // A page that is waiting for this answer shows what came of it, so there is no alert on top of that.
+        val shownByPage = !cached && PumpAnswers.deliver(message)
+
         // Always process error handlers first
         when (message) {
             is StatusMessage -> {
                 if (!message.isStatusOK) {
-                    unsuccessfulAlert(message.messageName())
+                    if (!shownByPage) unsuccessfulAlert(message.messageName())
                     return
                 }
             }

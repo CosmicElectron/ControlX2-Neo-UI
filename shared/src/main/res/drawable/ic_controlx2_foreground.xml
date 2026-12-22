@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A drop of insulin with a glucose line in it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M54,25.5C54,25.5 35,46.2 35,60.6A19,19 0 0,0 73,60.6C73,46.2 54,25.5 54,25.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="25" android:endX="54" android:endY="80"
+                android:startColor="#FF9CC4FF" android:endColor="#FF3D7BFF" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M41.5,63.5C45.5,63.5 46.6,55.5 50.6,55.5C55,55.5 55.4,67.5 60,67.5C63.4,67.5 63.6,62 66.5,62" android:strokeColor="#FF0B0D11" android:strokeWidth="4.2"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

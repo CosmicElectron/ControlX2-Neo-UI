@@ -1,0 +1,74 @@
+package com.jwoglom.controlx2.presentation.pump
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.dp
+import com.jwoglom.controlx2.LocalDataStore
+import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.shared.util.determinePumpModel
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+
+/** The link to the pump, in the words and the colour the app uses for it everywhere. */
+enum class PumpLink { CONNECTED, RECONNECTING, OFF }
+
+@Composable
+fun rememberPumpLink(): PumpLink {
+    val ds = LocalDataStore.current
+    val context = LocalContext.current
+    val connected by ds.pumpConnected.observeAsState()
+    return when {
+        connected == true -> PumpLink.CONNECTED
+        LocalInspectionMode.current || Prefs(context).serviceEnabled() -> PumpLink.RECONNECTING
+        else -> PumpLink.OFF
+    }
+}
+
+/** True for a Tandem Mobi. Everything else, a pump not known yet included, gets the t:slim X2's smaller set of actions. */
+@Composable
+fun isMobi(): Boolean {
+    val name by LocalDataStore.current.setupDeviceName.observeAsState()
+    return name?.let(::determinePumpModel) == KnownDeviceModel.MOBI
+}
+
+@Composable
+internal fun PumpLink.color(): Color = when (this) {
+    PumpLink.CONNECTED -> Cx.colors.glucoseInRange
+    PumpLink.RECONNECTING -> Cx.colors.glucoseHigh
+    PumpLink.OFF -> Cx.colors.textMuted
+}
+
+/** For the title line of a page: says when the pump is out of reach, and nothing while all is well. */
+@Composable
+fun PumpLinkPill(modifier: Modifier = Modifier) {
+    val link = rememberPumpLink()
+    if (link == PumpLink.CONNECTED) return
+    Row(
+        modifier.clip(CircleShape).background(link.color().copy(alpha = 0.14f)).padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(link.color()))
+        Text(
+            if (link == PumpLink.RECONNECTING) "Reconnecting" else "Link off",
+            style = MaterialTheme.typography.labelMedium,
+            color = link.color(),
+        )
+    }
+}

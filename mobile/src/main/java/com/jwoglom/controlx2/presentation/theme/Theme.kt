@@ -1,6 +1,9 @@
 package com.jwoglom.controlx2.presentation.theme
 
 import android.app.Activity
+import android.app.UiModeManager
+import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -23,6 +26,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.shared.design.CxColors
 import com.jwoglom.controlx2.shared.design.CxDarkColors
 import com.jwoglom.controlx2.shared.design.CxLightColors
@@ -37,9 +41,29 @@ enum class ThemeMode(val label: String) {
     }
 }
 
-/** The theme picked in Settings. MainActivity fills it from Prefs before anything is drawn. */
+/** The theme picked in Settings. MainActivity loads it before anything is drawn. */
 object ThemeSetting {
     var mode by mutableStateOf(ThemeMode.SYSTEM)
+        private set
+
+    fun load(context: Context) {
+        mode = ThemeMode.fromName(Prefs(context).themeMode())
+    }
+
+    fun set(context: Context, choice: ThemeMode) {
+        mode = choice
+        Prefs(context).setThemeMode(choice.name)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android remembers this for the window it shows before the app has started, and for system dialogs.
+            context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
+                when (choice) {
+                    ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+                    ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+                    ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+                }
+            )
+        }
+    }
 }
 
 val LocalCxColors = staticCompositionLocalOf { CxDarkColors }

@@ -19,21 +19,16 @@ import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.Observer
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
@@ -47,8 +42,9 @@ import com.jwoglom.controlx2.presentation.design.CxRefreshBox
 import com.jwoglom.controlx2.presentation.design.CxSegmented
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
-import com.jwoglom.controlx2.presentation.screens.PumpLink
-import com.jwoglom.controlx2.presentation.screens.rememberPumpLink
+import com.jwoglom.controlx2.presentation.pump.PumpLink
+import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
+import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.sections.components.ChartPreviewData
 import com.jwoglom.controlx2.presentation.screens.sections.components.GlucoseChart
 import com.jwoglom.controlx2.presentation.screens.sections.components.TimeRange
@@ -60,10 +56,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.remem
 import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGlucoseChartData
 import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
 import com.jwoglom.controlx2.presentation.theme.Cx
-import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.UserMode
-import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.pumpx2.pump.PumpState
@@ -83,48 +77,6 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.GlobalMaxBolusSett
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
-import timber.log.Timber
-import kotlin.coroutines.resume
-
-/** How long a refresh waits for the pump to answer everything before the moving line stops. */
-private const val REFRESH_TIMEOUT_MS = 12_000L
-
-/**
- * Suspends until every one of [fields] has been written again, whether or not its value changed. The old values stay
- * in place meanwhile, so a refresh never blanks the screen, least of all when the pump is out of reach.
- */
-internal suspend fun awaitRewritten(fields: List<LiveData<*>>, timeoutMs: Long = REFRESH_TIMEOUT_MS): Boolean =
-    withTimeoutOrNull(timeoutMs) {
-        coroutineScope {
-            fields.map { field ->
-                async {
-                    @Suppress("UNCHECKED_CAST")
-                    val live = field as LiveData<Any?>
-                    var observer: Observer<Any?>? = null
-                    try {
-                        suspendCancellableCoroutine { done ->
-                            // LiveData repeats its current value to a new observer; that one does not count.
-                            var skip = live.isInitialized
-                            observer = Observer<Any?> {
-                                if (skip) skip = false else if (done.isActive) done.resume(Unit)
-                            }.also { live.observeForever(it) }
-                        }
-                    } finally {
-                        observer?.let { live.removeObserver(it) }
-                    }
-                }
-            }.awaitAll()
-        }
-        true
-    } ?: false
 
 @Composable
 fun Dashboard(
@@ -137,86 +89,14 @@ fun Dashboard(
     openPump: () -> Unit = {},
     chartPreview: ChartPreviewData? = null,
 ) {
-    val context = LocalContext.current
     val ds = LocalDataStore.current
-    val pumpConnected = ds.pumpConnected.observeAsState()
-    val connected = pumpConnected.value == true
-
-    val refreshScope = rememberCoroutineScope()
-    var refreshing by remember { mutableStateOf(true) }
-
-    fun fetchDataStoreFields(type: SendType) {
-        if (pumpConnected.value != true) {
-            Timber.d("Dashboard skipping fetch while pump disconnected")
-            refreshing = false
-            return
-        }
-        sendPumpCommands(type, dashboardCommands)
-    }
-
-    fun waitForLoaded() = refreshScope.launch {
-        if (!Prefs(context).serviceEnabled()) return@launch
-        var sinceLastFetchTime = 0
-        while (true) {
-            val nullFields = dashboardFields.filter { field -> field.value == null }.toSet()
-            if (nullFields.isEmpty()) {
-                break
-            }
-
-            if (sinceLastFetchTime >= 2500) {
-                fetchDataStoreFields(SendType.CACHED)
-                sinceLastFetchTime = 0
-            }
-
-            delay(250)
-            sinceLastFetchTime += 250
-        }
-        Timber.i("Dashboard loading done: ${dashboardFields.map { it.value }}")
-        refreshing = false
-    }
-
-    fun refresh() = refreshScope.launch {
-        if (!Prefs(context).serviceEnabled() || pumpConnected.value != true) return@launch
-        Timber.i("reloading Dashboard with force")
-        refreshing = true
-        val answered = async { awaitRewritten(dashboardFields) }
-        fetchDataStoreFields(SendType.BUST_CACHE)
-        answered.await()
-        refreshing = false
-    }
-
-    LifecycleStateObserver(lifecycleOwner = LocalLifecycleOwner.current, onStop = {
-        // Only what is running now. Cancelling the scope itself would leave refreshing dead for good.
-        refreshScope.coroutineContext.cancelChildren()
-        refreshing = false
-    }) {
-        Timber.i("reloading Dashboard from onStart lifecyclestate")
-        fetchDataStoreFields(SendType.STANDARD)
-        waitForLoaded()
-    }
-
-    LaunchedEffect(intervalOf(60)) {
-        Timber.i("reloading Dashboard from interval")
-        fetchDataStoreFields(SendType.STANDARD)
-    }
-
-    LaunchedEffect(pumpConnected.value) {
-        if (pumpConnected.value != true) {
-            refreshing = false
-        }
-    }
-
-    val pumpLastConnectionTimestamp = ds.pumpLastConnectionTimestamp.observeAsState()
-    LaunchedEffect(pumpLastConnectionTimestamp.value) {
-        Timber.d("pumpLastConnectionTimestamp effect: ${pumpLastConnectionTimestamp.value}")
-        if (pumpConnected.value == true) {
-            sendPumpCommands(SendType.CACHED, dashboardCommands)
-        }
-    }
+    val pumpConnected by ds.pumpConnected.observeAsState()
+    val connected = pumpConnected == true
+    val refresh = rememberPumpRefresh(dashboardFields, sendPumpCommands) { dashboardCommands }
 
     CxRefreshBox(
-        refreshing = refreshing && connected,
-        onRefresh = { refresh() },
+        refreshing = refresh.refreshing && connected,
+        onRefresh = { refresh.refresh() },
         topInset = innerPadding.calculateTopPadding(),
     ) {
         LazyColumn(

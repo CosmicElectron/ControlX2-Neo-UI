@@ -17,6 +17,15 @@ class Prefs(val context: Context) {
         prefs().edit().putBoolean("tos-accepted", b).commit()
     }
 
+    /** Name of the ThemeMode picked in Settings. Null follows the phone. */
+    fun themeMode(): String? {
+        return prefs().getString("theme-mode", null)
+    }
+
+    fun setThemeMode(name: String) {
+        prefs().edit().putString("theme-mode", name).apply()
+    }
+
     fun serviceEnabled(): Boolean {
         return prefs().getBoolean("service-enabled", false)
     }

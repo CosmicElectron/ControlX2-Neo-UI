@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -50,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.jwoglom.controlx2.presentation.pump.PumpLinkPill
 import com.jwoglom.controlx2.presentation.theme.Cx
 
 /** Title line of a page. [closes] shows a cross instead of an arrow, for something that was opened on top. */
@@ -137,16 +140,30 @@ fun CxPage(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    /** A cross in place of the arrow, for a page that was opened on top of everything. */
+    closes: Boolean = false,
     innerPadding: PaddingValues = PaddingValues(),
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
+    /** Says in the title line when the pump is out of reach. Off for pages that have nothing to do with the pump. */
+    showsLink: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxSize().background(Cx.colors.background)) {
-        CxTopBar(title, onBack = onBack, actions = actions)
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(Cx.colors.background)
+            // The keyboard covers the bottom bar, so only what sticks out above that bar has to be made room for.
+            .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
+            .imePadding()
+    ) {
+        CxTopBar(title, onBack = onBack, closes = closes) {
+            if (showsLink) PumpLinkPill(Modifier.padding(end = 8.dp))
+            actions()
+        }
         val list: @Composable () -> Unit = {
             LazyColumn(
                 state = listState,

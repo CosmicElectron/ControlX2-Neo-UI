@@ -41,9 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -51,37 +48,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.design.CxIconButton
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.pump.PumpLink
+import com.jwoglom.controlx2.presentation.pump.PumpLinkPill
+import com.jwoglom.controlx2.presentation.pump.color
+import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.linkWords
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.prettyPumpName
 import com.jwoglom.controlx2.shared.util.shortTimeAgo
-
-/** The link to the pump, in the words and the colour the app uses for it everywhere. */
-internal enum class PumpLink { CONNECTED, RECONNECTING, OFF }
-
-@Composable
-internal fun rememberPumpLink(): PumpLink {
-    val ds = LocalDataStore.current
-    val context = LocalContext.current
-    val connected by ds.pumpConnected.observeAsState()
-    return when {
-        connected == true -> PumpLink.CONNECTED
-        LocalInspectionMode.current || Prefs(context).serviceEnabled() -> PumpLink.RECONNECTING
-        else -> PumpLink.OFF
-    }
-}
-
-@Composable
-private fun PumpLink.color(): Color = when (this) {
-    PumpLink.CONNECTED -> Cx.colors.glucoseInRange
-    PumpLink.RECONNECTING -> Cx.colors.glucoseHigh
-    PumpLink.OFF -> Cx.colors.textMuted
-}
 
 /** "Updated 12s ago" while connected, "Last heard 4m ago" when not. */
 @Composable
@@ -146,7 +124,6 @@ internal fun PumpHeader(onRefresh: () -> Unit, modifier: Modifier = Modifier) {
 /** Top of the other tabs: a large title, and the link when something is wrong with it. */
 @Composable
 internal fun TabHeader(title: String, modifier: Modifier = Modifier) {
-    val link = rememberPumpLink()
     Row(
         modifier
             .fillMaxWidth()
@@ -156,20 +133,7 @@ internal fun TabHeader(title: String, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f).semantics { heading() })
-        if (link != PumpLink.CONNECTED) {
-            Row(
-                Modifier.clip(CircleShape).background(link.color().copy(alpha = 0.14f)).padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(link.color()))
-                Text(
-                    if (link == PumpLink.RECONNECTING) "Reconnecting" else "Link off",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = link.color(),
-                )
-            }
-        }
+        PumpLinkPill()
     }
 }
 
