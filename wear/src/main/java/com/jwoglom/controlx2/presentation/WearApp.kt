@@ -53,7 +53,6 @@ import com.google.android.horologist.compose.layout.fadeAway
 import com.google.android.horologist.compose.layout.fadeAwayScalingLazyList
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.presentation.components.BottomText
 import com.jwoglom.controlx2.presentation.components.TopText
 import com.jwoglom.controlx2.presentation.navigation.DestinationScrollType
 import com.jwoglom.controlx2.presentation.navigation.SCROLL_TYPE_NAV_ARGUMENT
@@ -80,13 +79,6 @@ import com.jwoglom.controlx2.presentation.ui.home.WaitingScreen
 import com.jwoglom.controlx2.presentation.ui.home.WatchHome
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.prettyPumpName
-import com.jwoglom.controlx2.presentation.ui.NightscoutSettingsScreen
-import com.jwoglom.controlx2.presentation.ui.PairingCodeEntryScreen
-import com.jwoglom.controlx2.presentation.ui.PairingUnsupportedOnWatchScreen
-import com.jwoglom.controlx2.presentation.ui.PumpBondedNeedsUnbondScreen
-import com.jwoglom.controlx2.presentation.ui.PumpFinderSelectScreen
-import com.jwoglom.controlx2.presentation.ui.RoleSelectionScreen
-import com.jwoglom.controlx2.presentation.ui.FeatureFlagsScreen
 import com.jwoglom.controlx2.presentation.ui.alerts.AlertsScreen
 import com.jwoglom.controlx2.presentation.ui.basal.BasalScreen
 import com.jwoglom.controlx2.presentation.ui.chart.ChartScreen
@@ -94,8 +86,15 @@ import com.jwoglom.controlx2.presentation.ui.history.HistoryScreen
 import com.jwoglom.controlx2.presentation.ui.more.MoreScreen
 import com.jwoglom.controlx2.presentation.ui.profiles.ProfilesScreen
 import com.jwoglom.controlx2.presentation.ui.sensor.SensorScreen
+import com.jwoglom.controlx2.presentation.ui.setup.FeatureFlagsScreen
+import com.jwoglom.controlx2.presentation.ui.setup.NightscoutSettingsScreen
+import com.jwoglom.controlx2.presentation.ui.setup.PairingCodeEntryScreen
+import com.jwoglom.controlx2.presentation.ui.setup.PairingUnsupportedOnWatchScreen
+import com.jwoglom.controlx2.presentation.ui.setup.PumpBondedNeedsUnbondScreen
+import com.jwoglom.controlx2.presentation.ui.setup.PumpFinderSelectScreen
+import com.jwoglom.controlx2.presentation.ui.setup.RoleSelectionScreen
+import com.jwoglom.controlx2.presentation.ui.setup.XdripSettingsScreen
 import com.jwoglom.controlx2.presentation.ui.temprate.TempRateScreen
-import com.jwoglom.controlx2.presentation.ui.XdripSettingsScreen
 import com.jwoglom.controlx2.presentation.ui.ScalingLazyListStateViewModel
 import com.jwoglom.controlx2.presentation.ui.ScrollStateViewModel
 import com.jwoglom.controlx2.shared.enums.DeviceRole
@@ -276,10 +275,10 @@ fun WearApp(
                     )
                 }
                 composable(Screen.PairingCodeEntry.route) {
-                    PairingCodeEntryScreen()
+                    PairingCodeEntryScreen(navController = navController)
                 }
                 composable(Screen.PairingUnsupportedOnWatch.route) {
-                    PairingUnsupportedOnWatchScreen()
+                    PairingUnsupportedOnWatchScreen(onUsePhone = { navController.navigate(Screen.RoleSelection.route) })
                 }
                 composable(Screen.PumpBondedNeedsUnbond.route) {
                     PumpBondedNeedsUnbondScreen()
@@ -324,7 +323,6 @@ fun WearApp(
                     RoleSelectionScreen(
                         onCancel = { navController.popBackStack() },
                     )
-                    BottomText()
                 }
 
                 composable(Screen.SleepModeSet.route) { SleepQuestion(sendPumpCommands, goBack) }
