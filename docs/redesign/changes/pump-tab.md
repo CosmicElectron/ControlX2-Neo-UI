@@ -47,6 +47,12 @@
 - Control-IQ being on is a warning on the temp rate screen, not a stop. pumpX2 and the 7.4 guide say it must be off, but Tandem's
   support page says that Control-IQ+ accepts a temp rate and goes on adjusting it.
 
+## Settings rows
+- The rows for profiles, Control-IQ, limits and quick bolus show what the pump said on this visit. They are asked for on opening, on a pull, after a reconnect and every five minutes, not with every reading.
+- Quick bolus reads "On, 1 unit per press".
+- With a very large font, the start and end of a temp rate sit one above the other.
+- A temp rate question stays closed while the app is away, and is locked if the basal changes under it.
+
 ## Not fixed
 
 - ACT-D02, the other half: the missing `catch` around sending is in `pumpcomm`, which is not touched here.

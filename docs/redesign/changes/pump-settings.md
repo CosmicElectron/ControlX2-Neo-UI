@@ -4,7 +4,7 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 
 ## Defects fixed (id: before, now)
 - PST-D06: quick bolus page guessed the state from a switch and a step. Now it reads the pump's own setting, lists every choice, marks the current one, and sends one decision.
-- PST-D07: weight unit ignored (kg shown as pounds). Now the page shows and takes the pump's unit. The library can only send pounds, so kg is converted and the dialog says so. Unit unknown: Control-IQ changes are refused.
+- PST-D07: weight unit ignored (kg shown as pounds). Now the page shows and takes the pump's unit. The library can only send pounds, so a pump in kg is read and shown but not changed from here. Unit unknown: Control-IQ changes are refused.
 - PST-D08: total daily insulin read as a negative number above 127 and could be sent out of range. Now read as an unsigned byte and sent only within 10 to 255.
 - PST-D09: sleep days were decoded with a broken library routine. Now decoded from the real bits ("Every day", "Mon to Fri").
 - PST-D10: sleep schedule edit was offered on a pump that rejects it. Now editable on Mobi only; X2 shows it read-only with a note.
@@ -17,17 +17,25 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 - PST-D24: unclear words and units. Now plain sentences with units beside every figure.
 - PST-D27: snooze dialog preselected a value the pump had not said. Now nothing is preselected.
 
+## Also different
+- A question about something that can change on the pump (a limit, quick bolus, a sound, Control-IQ, a sleep schedule) is locked when the pump reports something else after it opened: the button is off and a notice says why. A question already being sent is left alone.
+- A t:slim X2 names the general sound "Fill tubing" and the button row "Keypad". The page says "the button on the pump" for quick bolus.
+- The safety limit hint says "From this app" for the range the app sends, and the max basal text says Control-IQ is not held by the limit.
+- A sleep schedule is set with the same time picker as the profile editor, not typed in fields.
+- Refusals read "The pump did not accept this. Look at the pump's screen to see why." on every page.
+
 ## Not fixed
 - PST-D25 / PST-Q01: library rule about the active profile; in the library, not this area.
 - PST-E03: navigation highlight quirk is in Landing.kt (shared, not touched).
 - The profile page belongs to another area.
 
 ## Weight unit choice
-`ChangeControlIQSettingsRequest` hard-codes the pounds byte. For a pump in kg we convert to whole pounds (rounding changes the stored weight slightly) and say so before sending. Whether the pump then shows pounds is not known.
+`ChangeControlIQSettingsRequest` has a fixed pounds byte, and every capture of it is in pounds. A pump that keeps kilograms is read and shown in kilograms, but nothing proves what it does with a weight sent in pounds, so the app does not offer the change for it and says so on the page.
 
 ## Not proven on a pump
-- Sound change bitmask meaning (library captures use other bits); General maps to the fill-tubing byte (inferred from old code).
-- If the pump ignores the bitmask, untouched CGM alerts would be sent as vibrate.
+- The change mask follows the library's captures: 2 quick bolus, 4 general, 8 reminders, 16 alerts, 32 alarms, 128 CGM. Bits 1 and 64 are in no capture. A CGM sound is sent with 128, as Tandem's own app does.
+- Which sound the pump changes for the "general" byte is not proven. The row is read from the fill tubing byte, so a t:slim X2 calls it "Fill tubing".
+- The pump never reports the CGM alert sound, so the app says it was sent and to check it on the pump.
 - Weight 55 to 400 lb and TDI 10 to 255 are sanity limits, not pump limits.
 - Sleep write flag kept at 0 (library capture shows 3).
 - The Silence state is not drawn in the gallery; it is covered by the foundation's PumpChangeTest.

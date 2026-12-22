@@ -41,6 +41,11 @@ Changing
 - Nothing can be changed while the profiles are being read, or when the segment changed on the pump in the meantime.
 - A new segment starts as a copy of what holds at that time, the way the pump does it. All fields were empty before.
 
+Also different
+- A question about a profile or a segment is locked when the profile, its slot or its segments change on the pump after it opened. A notice says why.
+- A segment the pump shows late no longer leaves the red banner on.
+- The time picker of the profile editor is also used for sleep schedules.
+
 Not fixed here
 - PST-Q02: whether a t:slim X2 takes a segment change from a phone at all is not known. The form says so, and the pump's answer shows.
 - A basal rate of 0 can be kept but not entered: the app never sent a zero, and this rule was kept. The pump itself allows it.
