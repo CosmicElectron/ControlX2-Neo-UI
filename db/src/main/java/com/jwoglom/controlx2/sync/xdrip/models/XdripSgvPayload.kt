@@ -22,26 +22,35 @@ data class XdripSgvPayload(
     companion object {
         const val EXTRA_KEY = "sgvs"
 
+        /** What xDrip+ itself writes as LOW and as HIGH: a reading below or above the scale of the sensor. */
+        const val LOW = 39
+        const val HIGH = 400
+
+        /** Dexcom's mark for "no trend". */
+        private const val NO_TREND = 127
+
         /**
-         * Map a numeric trend rate (mg/dL per minute) to an xDrip-compatible direction string.
-         * Thresholds follow the standard Dexcom CGM trend arrow ranges.
+         * The arrow for the pump's trend rate, which is in tenths of a mg/dL per minute, as Dexcom sends it.
+         * Thresholds follow the standard Dexcom CGM trend arrow ranges. xDrip+ hides the arrow for "NOT_COMPUTABLE", and
+         * drops a reading that has no direction at all.
          */
-        fun directionFromTrendRate(trendRate: Int): String {
+        fun directionFromTrendRate(tenths: Int): String {
             return when {
-                trendRate <= -3 -> "DoubleDown"
-                trendRate <= -2 -> "SingleDown"
-                trendRate <= -1 -> "FortyFiveDown"
-                trendRate < 1 -> "Flat"
-                trendRate < 2 -> "FortyFiveUp"
-                trendRate < 3 -> "SingleUp"
+                tenths == NO_TREND -> "NOT_COMPUTABLE"
+                tenths <= -30 -> "DoubleDown"
+                tenths <= -20 -> "SingleDown"
+                tenths <= -10 -> "FortyFiveDown"
+                tenths < 10 -> "Flat"
+                tenths < 20 -> "FortyFiveUp"
+                tenths < 30 -> "SingleUp"
                 else -> "DoubleUp"
             }
         }
 
-        fun fromValue(mgdl: Int, trendRate: Int, receivedAt: Instant): XdripSgvPayload {
+        fun fromValue(mgdl: Int, trendRate: Int, readAt: Instant): XdripSgvPayload {
             return XdripSgvPayload(
                 mgdl = mgdl,
-                mills = receivedAt.toEpochMilli(),
+                mills = readAt.toEpochMilli(),
                 direction = directionFromTrendRate(trendRate)
             )
         }

@@ -3,13 +3,12 @@ package com.jwoglom.controlx2.sync.xdrip
 import com.jwoglom.controlx2.sync.xdrip.models.XdripDeviceStatusPayload
 import com.jwoglom.controlx2.sync.xdrip.models.XdripDeviceStatusSnapshot
 import com.jwoglom.controlx2.sync.xdrip.models.XdripSgvPayload
+import com.jwoglom.controlx2.sync.xdrip.models.XdripTimedValue
 import com.jwoglom.controlx2.sync.xdrip.models.XdripTreatmentPayload
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
-import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,15 +32,15 @@ class XdripPayloadModelsTest {
 
     @Test
     fun sgvPayload_directionFromTrendRate_mapsCorrectly() {
-        assertEquals("DoubleDown", XdripSgvPayload.directionFromTrendRate(-4))
-        assertEquals("DoubleDown", XdripSgvPayload.directionFromTrendRate(-3))
-        assertEquals("SingleDown", XdripSgvPayload.directionFromTrendRate(-2))
-        assertEquals("FortyFiveDown", XdripSgvPayload.directionFromTrendRate(-1))
+        assertEquals("DoubleDown", XdripSgvPayload.directionFromTrendRate(-40))
+        assertEquals("DoubleDown", XdripSgvPayload.directionFromTrendRate(-30))
+        assertEquals("SingleDown", XdripSgvPayload.directionFromTrendRate(-20))
+        assertEquals("FortyFiveDown", XdripSgvPayload.directionFromTrendRate(-10))
         assertEquals("Flat", XdripSgvPayload.directionFromTrendRate(0))
-        assertEquals("FortyFiveUp", XdripSgvPayload.directionFromTrendRate(1))
-        assertEquals("SingleUp", XdripSgvPayload.directionFromTrendRate(2))
-        assertEquals("DoubleUp", XdripSgvPayload.directionFromTrendRate(3))
-        assertEquals("DoubleUp", XdripSgvPayload.directionFromTrendRate(5))
+        assertEquals("FortyFiveUp", XdripSgvPayload.directionFromTrendRate(10))
+        assertEquals("SingleUp", XdripSgvPayload.directionFromTrendRate(20))
+        assertEquals("DoubleUp", XdripSgvPayload.directionFromTrendRate(30))
+        assertEquals("DoubleUp", XdripSgvPayload.directionFromTrendRate(50))
     }
 
     @Test
@@ -57,7 +56,7 @@ class XdripPayloadModelsTest {
         snapshot.applyIobResponse(ControlIQIOBResponse(1450, 0, 0, 0, 0), iobAt)
         snapshot.applyReservoirResponse(InsulinStatusResponse(120, 0, 20), reservoirAt)
         snapshot.applyBasalResponse(CurrentBasalStatusResponse(0, 850, 0), basalAt)
-        snapshot.applySgvValue(111, sgvAt)
+        snapshot.sgvMgdl = XdripTimedValue(111, sgvAt)
 
         val json = JSONObject(snapshot.toPayload(createdAt = Instant.parse("2026-01-01T00:05:00Z")).toJsonString())
 
@@ -75,49 +74,15 @@ class XdripPayloadModelsTest {
     }
 
     @Test
-    fun treatmentPayload_includesMillsTimestamp() {
-        val receivedAt = Instant.parse("2026-01-01T00:00:00Z")
-        val initiated = XdripTreatmentPayload
-            .fromInitiateBolusResponse(
-                InitiateBolusResponse(0, 42, 0),
-                receivedAt
-            )
-            .toJsonArrayString()
-        val initiatedObj = JSONArray(initiated).getJSONObject(0)
+    fun treatmentPayload_isTheGivenInsulinAtItsEnd() {
+        val endedAt = Instant.parse("2026-01-01T00:00:00Z")
+        val obj = JSONArray(XdripTreatmentPayload.bolus(77, 2300, isLaterPart = false, endedAt).toJsonArrayString()).getJSONObject(0)
 
         assertEquals("treatments", XdripTreatmentPayload.EXTRA_KEY)
-        assertEquals("Bolus", initiatedObj.getString("eventType"))
-        assertEquals(receivedAt.toEpochMilli(), initiatedObj.getLong("mills"))
-        assertEquals(receivedAt.toString(), initiatedObj.getString("created_at"))
-        assertTrue(initiatedObj.getString("notes").contains("bolusId=42"))
-
-        val currentStatus = XdripTreatmentPayload
-            .fromCurrentBolusStatusResponse(
-                CurrentBolusStatusResponse(0, 77, 1710001234, 2300, 0, 0)
-            )
-            .toJsonArrayString()
-        val statusObj = JSONArray(currentStatus).getJSONObject(0)
-        assertEquals(InsulinUnit.from1000To1(2300), statusObj.getDouble("insulin"), 0.0001)
-        assertTrue(statusObj.getLong("mills") > 0)
-        assertTrue(statusObj.getString("notes").contains("bolusId=77"))
-    }
-
-    @Test
-    fun treatmentPayload_forBasalRate_includesBasalFields() {
-        val timestamp = Instant.parse("2026-01-01T00:00:00Z")
-        val payload = XdripTreatmentPayload
-            .forBasalRate(unitsPerHour = 0.85, durationMinutes = 5, timestamp = timestamp)
-            .toJsonArrayString()
-        val obj = JSONArray(payload).getJSONObject(0)
-
-        assertEquals("Temp Basal", obj.getString("eventType"))
-        assertEquals(timestamp.toEpochMilli(), obj.getLong("mills"))
-        assertEquals(timestamp.toString(), obj.getString("created_at"))
-        assertEquals(5, obj.getInt("duration"))
-        assertEquals(0.85, obj.getDouble("rate"), 0.0001)
-        assertEquals(0.85, obj.getDouble("absolute"), 0.0001)
-        assertTrue(obj.getString("notes").contains("0.85U/h"))
-        // Basal treatments should not have insulin field
-        assertTrue(!obj.has("insulin"))
+        assertEquals("Bolus", obj.getString("eventType"))
+        assertEquals(endedAt.toEpochMilli(), obj.getLong("mills"))
+        assertEquals(endedAt.toString(), obj.getString("created_at"))
+        assertEquals(2.3, obj.getDouble("insulin"), 0.0001)
+        assertTrue(obj.getString("notes").contains("77"))
     }
 }

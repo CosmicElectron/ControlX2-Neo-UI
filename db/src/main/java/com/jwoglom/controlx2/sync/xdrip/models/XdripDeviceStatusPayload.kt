@@ -70,6 +70,7 @@ internal data class XdripDeviceStatusSnapshot(
     var iobUnits: XdripTimedValue<Double>? = null,
     var cartridgeUnits: XdripTimedValue<Int>? = null,
     var basalUnitsPerHour: XdripTimedValue<Double>? = null,
+    /** Its time is that of the reading, not when it was received. */
     var sgvMgdl: XdripTimedValue<Int>? = null,
 ) {
     fun applyBatteryResponse(response: CurrentBatteryAbstractResponse, receivedAt: Instant) {
@@ -88,8 +89,12 @@ internal data class XdripDeviceStatusSnapshot(
         basalUnitsPerHour = XdripTimedValue(InsulinUnit.from1000To1(response.currentBasalRate), receivedAt)
     }
 
-    fun applySgvValue(mgdl: Int, receivedAt: Instant) {
-        sgvMgdl = XdripTimedValue(mgdl, receivedAt)
+    /** The same without what was last heard before [oldest]. */
+    fun notOlderThan(oldest: Instant): XdripDeviceStatusSnapshot {
+        fun <T> XdripTimedValue<T>?.known() = this?.takeIf { it.receivedAt >= oldest }
+        return XdripDeviceStatusSnapshot(
+            batteryPercent.known(), iobUnits.known(), cartridgeUnits.known(), basalUnitsPerHour.known(), sgvMgdl.known()
+        )
     }
 
     fun toPayload(createdAt: Instant): XdripDeviceStatusPayload {
