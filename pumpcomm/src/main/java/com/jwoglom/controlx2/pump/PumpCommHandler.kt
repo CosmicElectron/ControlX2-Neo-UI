@@ -576,7 +576,7 @@ class PumpCommHandler(
         }
 
         @Synchronized
-        fun command(message: com.jwoglom.pumpx2.pump.messages.Message?) {
+        fun command(message: com.jwoglom.pumpx2.pump.messages.Message?, isWanted: () -> Boolean = { true }) {
             if (message == null) {
                 Timber.w("Not sending null message")
                 return
@@ -599,7 +599,7 @@ class PumpCommHandler(
             }
 
             Timber.i("Pump send command: $message")
-            runBlocking { session.sendCommand(message) }
+            runBlocking { session.sendCommand(message, isWanted) }
         }
 
         override fun toString(): String {
@@ -809,7 +809,12 @@ class PumpCommHandler(
                         return
                     }
                     try {
-                        pump.command(pumpMsg as InitiateBolusRequest)
+                        // Whoever cancels a bolus takes the stored request away. That counts until the very moment it is sent: it
+                        // may have waited in this queue, or for the pump to take commands again.
+                        val request = Hex.encodeHexString(PumpMessageSerializer.toBytes(pumpMsg))
+                        pump.command(pumpMsg as InitiateBolusRequest) {
+                            callbacks.getWearPrefs()?.getString("initiateBolusRequest", null) == request
+                        }
                     } catch (e: Packetize.ActionsAffectingInsulinDeliveryNotEnabledInPumpX2Exception) {
                         Timber.e(e)
                         callbacks.sendWearCommMessage(MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED, "from_pumpx2_lib".toByteArray())

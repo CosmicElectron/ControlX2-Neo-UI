@@ -30,6 +30,7 @@ import com.jwoglom.pumpx2.shared.Hex
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
+import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.verify
 import io.mockk.unmockkAll
@@ -64,6 +65,7 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequ
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import com.welie.blessed.BluetoothPeripheral
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Integration tests for CommService covering all major behaviors:
@@ -488,6 +490,41 @@ class CommServiceIntegrationTest {
         assertNull("read in the app, so the notification goes", shown())
         serviceController.destroy()
         assertFalse("without the service there is no way to the pump", PhoneBolus.isConnected)
+    }
+
+    /** The boluses that are really written to the pump while [body] runs and shortly after, with a pump that takes nothing for a moment. */
+    private fun writtenAfterAPause(body: () -> Unit): List<Int> {
+        startServiceAndConnectPump()
+        prefs.edit().putBoolean("insulin-delivery-actions", true).commit()
+        PumpState.enableActionsAffectingInsulinDelivery()
+        mockkObject(capturedPump!!)
+        val written = CopyOnWriteArrayList<Int>()
+        every { capturedPump!!.sendCommand(any(), any()) } answers { (secondArg<Any>() as? InitiateBolusRequest)?.let { written += it.bolusID } }
+        service.getPumpSession()!!.pauseSends(700) // what the pump asks for with PUMP_COMMUNICATIONS_SUSPENDED
+        body()
+        assertEquals("nothing goes out during the pause", emptyList<Int>(), written.toList())
+        Thread.sleep(1500)
+        shadowOf(Looper.getMainLooper()).idle()
+        return written.toList()
+    }
+
+    private fun confirm(request: InitiateBolusRequest) {
+        storeRequest(request, "secret")
+        sendMessage(MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS, InitiateConfirmedBolusSerializer.toBytes("secret", request))
+    }
+
+    @Test
+    fun bolus_thatWaitsForThePump_isWrittenInItsTurn() {
+        assertEquals(listOf(5), writtenAfterAPause { confirm(InitiateBolusRequest(1500, 5, 0, 0, 0, 0, 0, 0)) })
+    }
+
+    /** It has passed every check by then and only waits for its turn, so "Cancel" has to count to the very end. */
+    @Test
+    fun bolus_cancelledWhileItWaitsForThePump_isNotWritten() {
+        assertEquals(emptyList<Int>(), writtenAfterAPause {
+            confirm(InitiateBolusRequest(1500, 5, 0, 0, 0, 0, 0, 0))
+            sendMessage(MessagePaths.TO_SERVER_BOLUS_CANCEL, "5".toByteArray())
+        })
     }
 
     /** With no page open: the service itself asks for the last bolus, and xDrip+ gets it once, also across a restart. */

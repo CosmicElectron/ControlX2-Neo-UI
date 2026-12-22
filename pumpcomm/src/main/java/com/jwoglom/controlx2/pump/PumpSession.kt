@@ -33,7 +33,8 @@ class PumpSession private constructor(
 
     val isActive: Boolean get() = !closed
 
-    suspend fun sendCommand(message: com.jwoglom.pumpx2.pump.messages.Message): Boolean {
+    /** @param isWanted asked in the last moment, because a command can wait here for seconds. */
+    suspend fun sendCommand(message: com.jwoglom.pumpx2.pump.messages.Message, isWanted: () -> Boolean = { true }): Boolean {
         if (closed) {
             Timber.w("PumpSession($token): closed, dropping $message")
             return false
@@ -41,6 +42,10 @@ class PumpSession private constructor(
         rateLimiter.acquire()
         if (closed) {
             Timber.w("PumpSession($token): closed during rate-limit wait, dropping $message")
+            return false
+        }
+        if (!isWanted()) {
+            Timber.w("PumpSession($token): withdrawn before it was sent, dropping $message")
             return false
         }
         pump.sendCommand(peripheral, message)
