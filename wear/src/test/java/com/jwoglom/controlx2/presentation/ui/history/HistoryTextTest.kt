@@ -61,7 +61,7 @@ class HistoryTextTest {
     fun stoppedInsulinAndSuppliesAndTempRates() {
         assertEquals("Insulin stopped", historyEventOf(PumpingSuspendedHistoryLog(sec, 6, 0, 1))!!.words)
         assertEquals("Cartridge filled", historyEventOf(CartridgeFilledHistoryLog(sec, 7, 150, 150f))!!.words)
-        assertEquals("Temp rate started, 150\u00A0%", historyEventOf(TempRateActivatedHistoryLog(sec, 8, 150f, 60f, 1))!!.words)
+        assertEquals("Temp rate started, 150 %", historyEventOf(TempRateActivatedHistoryLog(sec, 8, 150f, 60f, 1))!!.words)
     }
 
     @Test
@@ -98,5 +98,13 @@ class HistoryTextTest {
         HistoryEmpty.values().forEach { assertNotNull(historyEmptyWords(it)) }
         assertTrue(historyEmptyWords(HistoryEmpty.NO_LOG_ON_WATCH).second.contains("phone"))
         assertFalse(historyEmptyWords(HistoryEmpty.NO_LOG_ON_WATCH).second.contains("will appear"))
+    }
+
+    @Test
+    fun aNumberStaysWithItsUnit() {
+        assertEquals("Bolus 4.10\u00A0u", keepUnits("Bolus 4.10 u"))
+        assertEquals("Carbs 45\u00A0g", keepUnits("Carbs 45 g"))
+        assertEquals("Temp rate 150\u00A0% for 1\u00A0h", keepUnits("Temp rate 150 % for 1 h"))
+        assertEquals("Insulin stopped", keepUnits("Insulin stopped"))
     }
 }

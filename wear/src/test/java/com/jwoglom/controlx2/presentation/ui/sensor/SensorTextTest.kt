@@ -136,4 +136,10 @@ class SensorTextTest {
         assertEquals("Enter", enteredOrAsk("", "Enter"))
         assertEquals("AB12CD", enteredOrAsk("AB12CD", "Enter"))
     }
+
+    @Test
+    fun theG6QuestionNamesWhatThePumpIsGiven() {
+        assertEquals("Transmitter ID 8X1234, sensor code 1234.", g6AskText("8X1234", SensorCodeChoice.CODE, "1234"))
+        assertEquals("Transmitter ID 8X1234, no sensor code.", g6AskText("8X1234", SensorCodeChoice.NO_CODE, ""))
+    }
 }

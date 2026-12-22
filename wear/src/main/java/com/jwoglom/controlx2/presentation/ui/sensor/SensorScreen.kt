@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.HourglassEmpty
+import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import androidx.wear.compose.material.Text
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.presentation.design.Wx
@@ -45,7 +47,6 @@ import com.jwoglom.controlx2.shared.cgm.ON_THE_PUMP
 import com.jwoglom.controlx2.shared.cgm.SensorCodeChoice
 import com.jwoglom.controlx2.shared.cgm.cleanDigits
 import com.jwoglom.controlx2.shared.cgm.cleanTransmitterId
-import com.jwoglom.controlx2.shared.cgm.g6ConfirmText
 import com.jwoglom.controlx2.shared.cgm.g6StartRequests
 import com.jwoglom.controlx2.shared.cgm.g7ConfirmText
 import com.jwoglom.controlx2.shared.cgm.g7StartRequests
@@ -98,13 +99,13 @@ fun SensorScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, initial: I
 
     when (step) {
         Step.ASK_G6 -> WxChangeQuestion(
-            change, title = "Start a G6 sensor?", text = g6ConfirmText(txId, choice, code),
+            change, title = "Start a G6?", text = g6AskText(txId, choice, code),
             confirmText = "Start sensor", doneText = "The pump accepted", icon = Icons.Rounded.Sensors,
             onConfirm = { change.send(g6StartRequests(txId, choice, code), thenRead = read(), readTimes = 3) },
             onClose = { leave() },
         )
         Step.ASK_G7 -> WxChangeQuestion(
-            change, title = "Pair a G7 sensor?", text = g7ConfirmText(pairing),
+            change, title = "Pair a G7?", text = g7ConfirmText(pairing),
             confirmText = "Pair sensor", doneText = "The pump accepted the code", icon = Icons.Rounded.Sensors,
             onConfirm = { change.send(g7StartRequests(pairing), thenRead = read(), readTimes = 3) },
             onClose = { leave() },
@@ -120,7 +121,7 @@ fun SensorScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, initial: I
             val check = g6Check(txId, choice, code, tried)
             FormList("Start a G6", check, "Review", onReview = { if (g6Check(txId, choice, code, true).ready) step = Step.ASK_G6 else tried = true }) {
                 item { Field("Transmitter ID", enteredOrAsk(txId, "Enter"), Icons.Rounded.SettingsInputAntenna, txLauncher) }
-                item { WxSwitchRow("No sensor code", noCode, { noCode = it }, Modifier.padding(horizontal = screenSize() * 0.055f), Icons.Rounded.Lock) }
+                item { WxSwitchRow("No code", noCode, { noCode = it }, Modifier.padding(horizontal = screenSize() * 0.055f), Icons.Rounded.Lock) }
                 if (!noCode) item { Field("Sensor code", enteredOrAsk(code, "Enter"), Icons.Rounded.Numbers, codeLauncher) }
             }
         }
@@ -133,7 +134,7 @@ fun SensorScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, initial: I
         Step.OVERVIEW -> SensorContent(
             view = sensorView(session, started, transmitter, now),
             actions = sensorActions(mobi, sessionOf(session), link == PumpLink.CONNECTED, if (mobi) PumpState.getPumpAPIVersion() else null),
-            link = link, mobi = mobi, asking = refresh.refreshing && session == null,
+            link = link, mobi = mobi, asking = refresh.refreshing && session == null, onAskAgain = { refresh.refresh() },
             onAction = {
                 tried = false
                 step = when (it) {
@@ -148,7 +149,12 @@ fun SensorScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, initial: I
 
 @Composable
 private fun Field(name: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    WxRow(name, Modifier.padding(horizontal = screenSize() * 0.055f), icon, value, clickLabel = "Enter ${name.lowercase()}", onClick = onClick)
+    // On the small watch a value beside the name would leave no room for it, so it goes below.
+    val small = isSmallScreen()
+    WxRow(
+        name, Modifier.padding(horizontal = screenSize() * 0.055f), if (small) null else icon, if (small) null else value, note = if (small) value else null,
+        clickLabel = "Enter ${name.lowercase()}", onClick = onClick,
+    )
 }
 
 @Composable
@@ -181,12 +187,19 @@ internal fun SensorContent(
     mobi: Boolean,
     asking: Boolean,
     onAction: (CgmAction) -> Unit,
+    onAskAgain: () -> Unit = {},
 ) {
     val side = Modifier.padding(horizontal = screenSize() * 0.055f)
     val away = link != PumpLink.CONNECTED
+    val small = isSmallScreen()
     val unknown = view.day.value == "--"
-    if (unknown && !away && asking) {
-        com.jwoglom.controlx2.presentation.design.WxLoading("Asking the pump")
+    if (unknown && !away) {
+        if (asking) com.jwoglom.controlx2.presentation.design.WxLoading("Asking the pump")
+        else com.jwoglom.controlx2.presentation.design.WxStill(bottomSpace = 8.dp) {
+            // Nothing turns for ever: when the pump has not answered, the page says so and offers to ask again.
+            com.jwoglom.controlx2.presentation.design.WxEmpty(Icons.Rounded.HourglassEmpty, "No answer yet", text = "The pump has not sent the sensor.", tone = WxTone.WARNING)
+            com.jwoglom.controlx2.presentation.design.WxButton("Ask again", onAskAgain, Modifier.padding(top = 6.dp))
+        }
         return
     }
     WxList(title = "Sensor") {
@@ -197,11 +210,19 @@ internal fun SensorContent(
             item { WxRow("Sensor", side, Icons.Rounded.Sensors, view.day.value, view.day.unit, view.day.note, view.day.tone, dimmed = away) }
         }
         view.started?.let { item { WxRow("Started", side, Icons.Rounded.Today, it.value, note = it.note, dimmed = away) } }
-        view.transmitter?.let { item { WxRow("Transmitter", side, Icons.Rounded.SettingsInputAntenna, it.value, note = it.note, tone = it.tone, dimmed = away) } }
+        view.transmitter?.let {
+            // On the small watch a value beside a long name leaves no room for the name, so it goes below.
+            item {
+                WxRow(
+                    "Transmitter", side, if (small) null else Icons.Rounded.SettingsInputAntenna, if (small) null else it.value,
+                    note = if (small) listOfNotNull(it.value, it.note).joinToString(". ") else it.note, tone = it.tone, dimmed = away,
+                )
+            }
+        }
         if (!mobi) {
             item { WxRow("Start or stop", side, WxIcons.Pump, note = ON_THE_PUMP) }
         } else {
-            item { WxGroupTitle("Sensor") }
+            item { WxGroupTitle("Start or stop") }
             actions.forEach { a ->
                 item {
                     WxRow(

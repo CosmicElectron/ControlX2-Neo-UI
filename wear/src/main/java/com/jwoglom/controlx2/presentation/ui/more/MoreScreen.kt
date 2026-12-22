@@ -30,6 +30,7 @@ import com.jwoglom.controlx2.presentation.design.WxIcons
 import com.jwoglom.controlx2.presentation.design.WxList
 import com.jwoglom.controlx2.presentation.design.WxRow
 import com.jwoglom.controlx2.presentation.design.WxType
+import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.pump.isMobi
@@ -96,7 +97,8 @@ internal fun MoreContent(
                 item {
                     val go = e.id.screen()
                     WxRow(
-                        e.name, side, e.id.icon(), note = e.note, quiet = true,
+                        // On the small watch a word like Nightscout needs the width an icon would take.
+                        e.name, side, if (isSmallScreen()) null else e.id.icon(), note = e.note, quiet = true,
                         onClick = when {
                             go != null -> ({ onOpen(go) })
                             e.id == MoreId.OPEN_ON_PHONE -> onOpenOnPhone

@@ -70,6 +70,9 @@ fun tempRateMeaning(choice: TempRateChoice, profileRate: Long?, now: Instant, zo
     }
 }
 
+/** "u/h" is never broken at the slash when a line wraps. */
+fun noBreakUnits(words: String): String = words.replace("u/h", "u/\u2060h")
+
 /** The question before it is sent. What is shown is what is sent. */
 data class AskTempRate(val title: String, val text: String, val confirm: String, val done: String, val zero: Boolean)
 
@@ -88,11 +91,11 @@ fun askTempRate(
         tempRateMeaning(choice, profileRate, now, zone) + ".",
         tempRateCaveat(choice.percent, profileRate, null),
         "Insulin is stopped, so nothing is given until it starts.".takeIf { insulinStopped },
-        "One is running. The pump may refuse a second.".takeIf { running },
-        "Control-IQ may still change the rate.".takeIf { controlIqOn },
+        "One is running; the pump may refuse a second.".takeIf { running },
+        "Control-IQ may adjust it.".takeIf { controlIqOn },
     ).joinToString(" ")
     return AskTempRate(
-        title = if (zero) "Set basal to zero?" else "Set this temp rate?",
+        title = if (zero) "Set basal to zero?" else "Set temp rate?",
         text = text,
         confirm = if (zero) "Set basal to zero" else "Set temp rate",
         done = "Temp rate set",
@@ -135,17 +138,17 @@ fun runningRow(running: TempRateNow, profileRate: Long?, now: Instant, zone: Zon
 enum class TempRateObstacle(val title: String, val text: String, val tone: WxTone) {
     ON_THE_PUMP(
         "Set it on the pump",
-        "A t:slim X2 does not take a temp rate from a watch or phone. Nothing is sent from here. Set it on the pump itself.",
+        "A t:slim X2 takes no temp rate from a watch or phone. Set it on the pump itself.",
         WxTone.ACCENT,
     ),
     ACTIONS_OFF(
         "Delivery actions are off",
-        "While insulin delivery actions are off on this watch, it sets no temp rate. They can be turned on in the app's settings.",
+        "Turn them on in the app's settings to set a temp rate.",
         WxTone.WARNING,
     ),
     OUT_OF_REACH(
         "Pump out of reach",
-        "A temp rate can be set once the pump is back. Nothing is sent meanwhile.",
+        "Nothing is sent until the pump is back.",
         WxTone.WARNING,
     ),
 }

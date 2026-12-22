@@ -159,7 +159,7 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
         Step.ASK -> {
             val (c, q) = asked ?: return
             WxChangeQuestion(
-                change, title = q.title, text = q.text, confirmText = q.confirm, doneText = q.done,
+                change, title = q.title, text = noBreakUnits(q.text), confirmText = q.confirm, doneText = q.done,
                 icon = Icons.Rounded.Timelapse, tone = if (q.zero) WxTone.DANGER else WxTone.ACCENT,
                 confirmStyle = if (q.zero) WxButtonStyle.DANGER else WxButtonStyle.MAIN,
                 onConfirm = { change.send(c.request(), thenRead = tempRateCommands(), readTimes = 5, onDone = { accepted = true }) },
@@ -220,7 +220,7 @@ internal fun RunningContent(running: com.jwoglom.controlx2.shared.pump.TempRateN
     val side = Modifier.padding(horizontal = screenSize() * 0.055f)
     WxList(title = "Temp rate") {
         item { WxRow("Running", side, Icons.Rounded.Timelapse, row.percent, "%", row.note, WxTone.WARNING) }
-        row.figures?.let { item { WxRow("Rate", side, value = null, note = it) } }
+        row.figures?.let { item { WxRow("Rate", side, value = null, note = noBreakUnits(it)) } }
         item { WxButton("Stop temp rate", onStop, side, style = WxButtonStyle.DANGER) }
         item { WxRow("Set a new one", side, quiet = true, onClick = onNew) }
     }
@@ -256,18 +256,21 @@ internal fun TempWheelsFrame(
     val small = isSmallScreen()
     val bandHeight = if (small) 40.dp else 48.dp
     val buttonHeight = if (small) 46.dp else 54.dp
+    // Where the chosen line is, and the meaning below it. The small watch needs both a little higher.
+    val centre = size * (if (small) 0.40f else 0.43f)
+    val meaningAt = size * (if (small) 0.575f else 0.62f)
     // The wheels and the lines around them have a fixed place. Their words grow a little with the text size, and the
     // meaning line is read out in full by the page's description.
     CapFontScale(1.15f) {
     Box(Modifier.fillMaxSize().background(c.background)) {
         // Where the chosen line is.
         Box(
-            Modifier.align(Alignment.TopCenter).offset(y = size * 0.43f - bandHeight / 2)
+            Modifier.align(Alignment.TopCenter).offset(y = centre - bandHeight / 2)
                 .fillMaxWidth().padding(horizontal = 22.dp).height(bandHeight)
                 .clip(RoundedCornerShape(bandHeight / 2)).background(c.surface),
         )
         Row(
-            Modifier.align(Alignment.TopCenter).offset(y = size * 0.43f - size * 0.17f)
+            Modifier.align(Alignment.TopCenter).offset(y = centre - size * 0.17f)
                 .fillMaxWidth().padding(horizontal = 26.dp).height(size * 0.34f),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -279,9 +282,9 @@ internal fun TempWheelsFrame(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = size * 0.075f),
         )
         Text(
-            tempRateMeaning(choice, profileRate, now),
+            noBreakUnits(tempRateMeaning(choice, profileRate, now)),
             style = WxType.Note, color = if (choice.percent == 0) c.glucoseHigh else c.textSecondary, textAlign = TextAlign.Center,
-            modifier = Modifier.align(Alignment.TopCenter).offset(y = size * 0.62f).fillMaxWidth(0.72f)
+            modifier = Modifier.align(Alignment.TopCenter).offset(y = meaningAt).fillMaxWidth(0.72f)
                 .semantics { contentDescription = tempRateSpoken(choice, profileRate, now) },
         )
         WxEdgeButton("Continue", onConfirm, Modifier.align(Alignment.BottomCenter), height = buttonHeight)

@@ -63,7 +63,7 @@ class AlertsTextTest {
         // Out of reach: what was last read is not a fact about now.
         val old = alertsEmpty(AlertsMode.OFFLINE, complete, "9 min ago")!!
         assertFalse(old.sure)
-        assertEquals("None when last read", old.title)
+        assertEquals("None when read", old.title)
         val unknown = alertsEmpty(AlertsMode.OFFLINE, none, null)!!
         assertFalse(unknown.sure)
         assertEquals("Nothing to show", unknown.title)

@@ -50,7 +50,7 @@ fun historyEventOf(log: HistoryLog): HistoryEvent? {
                 HistoryTopic.BOLUS, at, WxTone.WARNING,
             ) else null
         is CarbEnteredHistoryLog -> HistoryEvent("Carbs ${if (log.carbs % 1f == 0f) log.carbs.toInt().toString() else "%.1f".format(java.util.Locale.US, log.carbs)} g", HistoryTopic.CARBS, at)
-        is TempRateActivatedHistoryLog -> HistoryEvent("Temp rate started, ${log.percent.roundToInt()}\u00A0%", HistoryTopic.TEMP_RATE, at, WxTone.WARNING)
+        is TempRateActivatedHistoryLog -> HistoryEvent("Temp rate started, ${log.percent.roundToInt()} %", HistoryTopic.TEMP_RATE, at, WxTone.WARNING)
         is TempRateCompletedHistoryLog -> HistoryEvent("Temp rate ended", HistoryTopic.TEMP_RATE, at)
         is PumpingSuspendedHistoryLog -> HistoryEvent("Insulin stopped", HistoryTopic.STOPPED, at, WxTone.DANGER)
         is PumpingResumedHistoryLog -> HistoryEvent("Insulin started", HistoryTopic.STARTED, at)
@@ -97,11 +97,14 @@ fun historyEvents(events: List<HistoryEvent>): List<HistoryEvent> =
 fun historyWhen(e: HistoryEvent, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
     clockWords(e.at, now, zone).replaceFirstChar { it.uppercase() }
 
+/** A number stays with its unit when a row wraps: "4.10 u" is never split across two lines. */
+fun keepUnits(words: String): String = words.replace(Regex("(\\d) (u|g|%|h|min)(?![A-Za-z0-9])"), "$1\u00A0$2")
+
 /** What the page says when there is no list. */
 enum class HistoryEmpty { NO_LOG_ON_WATCH, NO_PUMP_YET, NOTHING_YET }
 
 fun historyEmptyWords(e: HistoryEmpty): Pair<String, String> = when (e) {
-    HistoryEmpty.NO_LOG_ON_WATCH -> "No history here" to "This watch keeps no history while the phone holds the pump link. The phone app has it."
+    HistoryEmpty.NO_LOG_ON_WATCH -> "No history here" to "The phone app keeps the history."
     HistoryEmpty.NO_PUMP_YET -> "No pump yet" to "History appears after the first pump connection."
     HistoryEmpty.NOTHING_YET -> "Nothing yet" to "Events show here once the pump has sent them."
 }

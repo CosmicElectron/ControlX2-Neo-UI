@@ -94,7 +94,7 @@ internal fun HistoryContent(events: List<HistoryEvent>?, empty: HistoryEmpty, no
     val side = Modifier.padding(horizontal = screenSize() * 0.055f)
     WxList(title = "History") {
         events.forEach { e ->
-            item { WxRow(e.words, side, e.topic.icon(), note = historyWhen(e, now), tone = e.tone) }
+            item { WxRow(keepUnits(e.words), side, e.topic.icon(), note = historyWhen(e, now), tone = e.tone) }
         }
     }
 }

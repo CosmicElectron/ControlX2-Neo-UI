@@ -73,7 +73,7 @@ data class AlertsEmpty(val title: String, val text: String?, val sure: Boolean)
 
 fun alertsEmpty(mode: AlertsMode, knowledge: AlertsKnowledge, lastRead: String?): AlertsEmpty? = when {
     mode == AlertsMode.LIVE -> AlertsEmpty("No alerts", lastRead?.let { "Checked $it" }, sure = true)
-    mode == AlertsMode.OFFLINE && knowledge.complete -> AlertsEmpty("None when last read", "The pump is out of reach.", sure = false)
+    mode == AlertsMode.OFFLINE && knowledge.complete -> AlertsEmpty("None when read", "The pump is out of reach.", sure = false)
     mode == AlertsMode.OFFLINE -> AlertsEmpty("Nothing to show", "Alerts appear here once the pump is connected.", sure = false)
     else -> null
 }

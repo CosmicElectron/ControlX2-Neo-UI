@@ -49,9 +49,10 @@ import com.jwoglom.controlx2.presentation.ui.temprate.TempRateWait
 import com.jwoglom.controlx2.presentation.ui.temprate.TempRateWaiting
 import com.jwoglom.controlx2.presentation.ui.temprate.TempWheels
 import com.jwoglom.controlx2.presentation.ui.temprate.askTempRate
+import com.jwoglom.controlx2.presentation.ui.temprate.noBreakUnits
 import com.jwoglom.controlx2.presentation.ui.temprate.stopTempRate
 import com.jwoglom.controlx2.shared.cgm.SensorCodeChoice
-import com.jwoglom.controlx2.shared.cgm.g6ConfirmText
+import com.jwoglom.controlx2.presentation.ui.sensor.g6AskText
 import com.jwoglom.controlx2.shared.cgm.g7ConfirmText
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.enums.BasalStatus
@@ -297,15 +298,15 @@ open class WatchDailyGallery : WatchGalleryTest() {
     @Test fun sensorAskStop() = sensorPage("sensor-ask-stop", 5)
     @Test fun sensorAskG6() = shoot(name("sensor-ask-g6")) {
         val change = rememberPumpChange(send)
-        WxChangeQuestion(change, title = "Start a G6 sensor?", text = g6ConfirmText("8X1234", SensorCodeChoice.CODE, "1234"), confirmText = "Start sensor", doneText = "The pump accepted", icon = Icons.Rounded.Sensors, onConfirm = {}, onClose = {})
+        WxChangeQuestion(change, title = "Start a G6?", text = g6AskText("8X1234", SensorCodeChoice.CODE, "1234"), confirmText = "Start sensor", doneText = "The pump accepted", icon = Icons.Rounded.Sensors, onConfirm = {}, onClose = {})
     }
     @Test fun sensorAskG6NoCode() = shoot(name("sensor-ask-g6-no-code")) {
         val change = rememberPumpChange(send)
-        WxChangeQuestion(change, title = "Start a G6 sensor?", text = g6ConfirmText("8X1234", SensorCodeChoice.NO_CODE, ""), confirmText = "Start sensor", doneText = "The pump accepted", icon = Icons.Rounded.Sensors, onConfirm = {}, onClose = {})
+        WxChangeQuestion(change, title = "Start a G6?", text = g6AskText("8X1234", SensorCodeChoice.NO_CODE, ""), confirmText = "Start sensor", doneText = "The pump accepted", icon = Icons.Rounded.Sensors, onConfirm = {}, onClose = {})
     }
     @Test fun sensorAskG7() = shoot(name("sensor-ask-g7")) {
         val change = rememberPumpChange(send)
-        WxChangeQuestion(change, title = "Pair a G7 sensor?", text = g7ConfirmText("1234"), confirmText = "Pair sensor", doneText = "The pump accepted the code", icon = Icons.Rounded.Sensors, onConfirm = {}, onClose = {})
+        WxChangeQuestion(change, title = "Pair a G7?", text = g7ConfirmText("1234"), confirmText = "Pair sensor", doneText = "The pump accepted the code", icon = Icons.Rounded.Sensors, onConfirm = {}, onClose = {})
     }
     @Test fun sensorFormLargeText() { large(); sensorPage("sensor-form-g6-large-text", 1, act = { pressReview() }) }
 
@@ -383,11 +384,12 @@ open class WatchDailyGallery : WatchGalleryTest() {
     @Test fun tempRunningLargeText() { large(); shoot(name("temp-running-large-text")) { RunningContent(running, 800, now, {}, {}) } }
 
     private fun ask(n: String, q: AskTempRate, tone: WxTone = WxTone.ACCENT, style: WxButtonStyle = WxButtonStyle.MAIN, change: () -> Unit = {}, act: ComposeContentTestRule.() -> Unit = {}, sender: typeAlias = send) {
+        dataStore.ordinary(now)
         change()
         shoot(name(n), act) {
             val change = rememberPumpChange(sender)
             WxChangeQuestion(
-                change, title = q.title, text = q.text, confirmText = q.confirm, doneText = q.done, icon = Icons.Rounded.Timelapse,
+                change, title = q.title, text = noBreakUnits(q.text), confirmText = q.confirm, doneText = q.done, icon = Icons.Rounded.Timelapse,
                 tone = tone, confirmStyle = style, onConfirm = { change.send(TempRateChoice(85, 90).request()) }, onClose = {},
             )
         }
@@ -407,7 +409,7 @@ open class WatchDailyGallery : WatchGalleryTest() {
         mainClock.advanceTimeBy(500)
     }, sender = { _, messages ->
         if (messages.firstOrNull() is com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest) {
-            PumpAnswers.deliver(com.jwoglom.pumpx2.pump.messages.response.control.SetTempRateResponse(byteArrayOf(1)))
+            PumpAnswers.deliver(com.jwoglom.pumpx2.pump.messages.response.control.SetTempRateResponse(byteArrayOf(1, 15, 0, 0)))
         }
     })
     @Test fun tempStop() {

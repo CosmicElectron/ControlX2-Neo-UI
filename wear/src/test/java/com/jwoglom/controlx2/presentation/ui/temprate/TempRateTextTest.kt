@@ -104,11 +104,11 @@ class TempRateTextTest {
     @Test
     fun theQuestionHoldsWhatIsSentAndWhatIsKnown() {
         val q = askTempRate(TempRateChoice(120, 90), 850, controlIqOn = true, insulinStopped = false, running = false, now = now, zone = zone)
-        assertEquals("Set this temp rate?", q.title)
+        assertEquals("Set temp rate?", q.title)
         assertEquals("Set temp rate", q.confirm)
         assertFalse(q.zero)
         assertTrue(q.text, q.text.startsWith("120 % for 1 h 30 min. 0.85 becomes 1.02 u/h until 4:30 pm."))
-        assertTrue(q.text.contains("Control-IQ may still change the rate."))
+        assertTrue(q.text.contains("Control-IQ may adjust it."))
     }
 
     @Test
@@ -124,7 +124,7 @@ class TempRateTextTest {
         val q = askTempRate(TempRateChoice(10, 30), 850, false, insulinStopped = true, running = true, now = now, zone = zone)
         assertTrue(q.text.contains("less than 0.10 u/h"))
         assertTrue(q.text.contains("Insulin is stopped"))
-        assertTrue(q.text.contains("One is running. The pump may refuse a second."))
+        assertTrue(q.text.contains("One is running; the pump may refuse a second."))
         assertFalse(askTempRate(TempRateChoice(100, 30), 850, false, false, false, now, zone).text.contains("Control-IQ"))
     }
 
