@@ -16,11 +16,8 @@ package com.jwoglom.controlx2.presentation
  * limitations under the License.
  */
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,9 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -47,16 +41,12 @@ import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.ScalingLazyListState
-import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.Vignette
 import androidx.wear.compose.material.VignettePosition
-import androidx.wear.compose.material.dialog.Alert
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.currentBackStackEntryAsState
@@ -64,32 +54,30 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.google.android.horologist.compose.layout.fadeAway
 import com.google.android.horologist.compose.layout.fadeAwayScalingLazyList
 import com.jwoglom.pumpx2.pump.messages.Message
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
-import com.jwoglom.pumpx2.pump.messages.request.currentStatus.GlobalMaxBolusSettingsRequest
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.R
-import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.presentation.components.BottomText
-import com.jwoglom.controlx2.presentation.components.DecimalNumberPicker
 import com.jwoglom.controlx2.presentation.components.SingleNumberPicker
 import com.jwoglom.controlx2.presentation.components.TopText
 import com.jwoglom.controlx2.presentation.navigation.DestinationScrollType
 import com.jwoglom.controlx2.presentation.navigation.SCROLL_TYPE_NAV_ARGUMENT
 import com.jwoglom.controlx2.presentation.navigation.Screen
-import com.jwoglom.controlx2.presentation.ui.BolusScreen
 import com.jwoglom.controlx2.presentation.ui.CGMTransmitterScreen
 import com.jwoglom.controlx2.presentation.ui.CgmChartScreen
 import com.jwoglom.controlx2.presentation.ui.BasalDetailScreen
-import com.jwoglom.controlx2.presentation.ui.FullScreenText
 import com.jwoglom.controlx2.presentation.ui.HistoryLogScreen
 import com.jwoglom.controlx2.MainActivity
 import com.jwoglom.controlx2.navigateClearBackStack
 import com.jwoglom.controlx2.presentation.design.LocalSwipeLock
 import com.jwoglom.controlx2.presentation.design.SwipeLock
 import com.jwoglom.controlx2.presentation.pump.LocalAppScope
+import com.jwoglom.controlx2.presentation.pump.WatchBolus
+import com.jwoglom.controlx2.presentation.ui.bolus.BolusNumber
+import com.jwoglom.controlx2.presentation.ui.bolus.BolusPage
+import com.jwoglom.controlx2.presentation.ui.bolus.BolusVisit
+import com.jwoglom.controlx2.presentation.ui.bolus.CarbsWheel
+import com.jwoglom.controlx2.presentation.ui.bolus.DoseWheel
+import com.jwoglom.controlx2.presentation.ui.bolus.GlucoseWheel
+import com.jwoglom.controlx2.shared.presentation.LifecycleStateObserver
 import com.jwoglom.controlx2.presentation.ui.home.ExerciseQuestion
 import com.jwoglom.controlx2.presentation.ui.home.InsulinQuestion
 import com.jwoglom.controlx2.presentation.ui.home.SleepQuestion
@@ -97,7 +85,6 @@ import com.jwoglom.controlx2.presentation.ui.home.Waiting
 import com.jwoglom.controlx2.presentation.ui.home.WaitingAction
 import com.jwoglom.controlx2.presentation.ui.home.WaitingScreen
 import com.jwoglom.controlx2.presentation.ui.home.WatchHome
-import com.jwoglom.controlx2.presentation.ui.resetBolusDataStoreState
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.prettyPumpName
 import com.jwoglom.controlx2.presentation.ui.NightscoutSettingsScreen
@@ -117,10 +104,7 @@ import com.jwoglom.controlx2.presentation.ui.ScrollStateViewModel
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.util.StatePrefs
 import com.jwoglom.controlx2.WearPrefs
-import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.util.SendType
-import kotlin.math.abs
-import kotlin.math.pow
 import kotlinx.coroutines.awaitCancellation
 
 @Composable
@@ -128,8 +112,6 @@ fun WearApp(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberSwipeDismissableNavController(),
     sendPumpCommands: (SendType, List<Message>) -> Unit,
-    sendPhoneBolusRequest: (Int, BolusParameters, BolusCalcUnits, BolusCalcDataSnapshotResponse, TimeSinceResetResponse) -> Unit,
-    sendPhoneBolusCancel: () -> Unit,
     sendPhoneConnectionCheck: () -> Unit,
     sendPhoneCommand: (String) -> Unit,
     sendPhoneOpenActivity: () -> Unit,
@@ -147,17 +129,6 @@ fun WearApp(
         val scrollType =
             currentBackStackEntry?.arguments?.getSerializable(SCROLL_TYPE_NAV_ARGUMENT)
                 ?: DestinationScrollType.NONE
-
-        // What has been entered for a bolus so far. Kept here because each of the figures is chosen on a page of its own.
-        var bolusUnitsUserInput by remember { mutableStateOf<Double?>(null) }
-        var bolusCarbsGramsUserInput by remember { mutableStateOf<Int?>(null) }
-        var bolusBgMgdlUserInput by remember { mutableStateOf<Int?>(null) }
-
-        val resetSavedBolusEnteredState: () -> Unit = {
-            bolusUnitsUserInput = null
-            bolusCarbsGramsUserInput = null
-            bolusBgMgdlUserInput = null
-        }
 
         val initialContext = LocalContext.current
         val initialRoute = remember {
@@ -199,6 +170,9 @@ fun WearApp(
         LaunchedEffect(everyMinute) {
             if (everyMinute > 0) requestConnectionCheck()
         }
+
+        // The bolus page and its wheels are one visit. While the app is away its numbers grow old.
+        LifecycleStateObserver(onStop = { WatchBolus.session.appLeft() }) { WatchBolus.session.appBack() }
 
         val backToHome: () -> Unit = { navController.backToHome() }
         val goBack: () -> Unit = { navController.popBackStack() }
@@ -442,11 +416,8 @@ fun WearApp(
                     val context = LocalContext.current
                     WatchHome(
                         onOpen = { navController.navigate(it.route) },
-                        onBolus = {
-                            resetSavedBolusEnteredState()
-                            resetBolusDataStoreState(dataStore)
-                            navController.navigate(Screen.Bolus.route)
-                        },
+                        onBolus = { navController.navigate(Screen.Bolus.route) },
+                        bolus = WatchBolus.bridge,
                         onTurnLinkOn = { (context as? MainActivity)?.reEnablePumpService() },
                         sendPumpCommands = sendPumpCommands,
                     )
@@ -463,171 +434,25 @@ fun WearApp(
                 composable(Screen.ExerciseModeSet.route) { ExerciseQuestion(sendPumpCommands, goBack) }
                 composable(Screen.SuspendPumpingSet.route) { InsulinQuestion(sendPumpCommands, goBack) }
 
-                composable(
-                    route = Screen.Bolus.route,
-                    arguments = listOf(
-                        // In this case, the argument isn't part of the route, it's just attached
-                        // as information for the destination.
-                        navArgument(SCROLL_TYPE_NAV_ARGUMENT) {
-                            type = NavType.EnumType(DestinationScrollType::class.java)
-                            defaultValue = DestinationScrollType.SCALING_LAZY_COLUMN_SCROLLING
-                        }
+                composable(Screen.Bolus.route) { entry ->
+                    val visit: BolusVisit = viewModel(entry)
+                    LaunchedEffect(visit) { visit.begin(WatchBolus.bridge) }
+                    BolusPage(
+                        onChoose = {
+                            navController.navigate(
+                                when (it) {
+                                    BolusNumber.DOSE -> Screen.BolusSelectUnitsScreen
+                                    BolusNumber.CARBS -> Screen.BolusSelectCarbsScreen
+                                    BolusNumber.GLUCOSE -> Screen.BolusSelectBGScreen
+                                }.route
+                            ) { launchSingleTop = true }
+                        },
+                        onHome = backToHome,
                     )
-                ) {
-                    val scalingLazyListState = scalingLazyListState(it)
-
-                    val focusRequester = remember { FocusRequester() }
-
-                    BolusScreen(
-                        scalingLazyListState = scalingLazyListState,
-                        focusRequester = focusRequester,
-                        bolusUnitsUserInput = bolusUnitsUserInput,
-                        bolusCarbsGramsUserInput = bolusCarbsGramsUserInput,
-                        bolusBgMgdlUserInput = bolusBgMgdlUserInput,
-                        onClickUnits = {
-                            navController.navigate(Screen.BolusSelectUnitsScreen.route)
-                        },
-                        onClickCarbs = {
-                            navController.navigate(Screen.BolusSelectCarbsScreen.route)
-                        },
-                        onClickBG = {
-                            navController.navigate(Screen.BolusSelectBGScreen.route)
-                        },
-                        onClickLanding = backToHome,
-                        sendPumpCommands = sendPumpCommands,
-                        sendPhoneBolusRequest = sendPhoneBolusRequest,
-                        sendPhoneBolusCancel = sendPhoneBolusCancel,
-                        resetSavedBolusEnteredState = resetSavedBolusEnteredState,
-                    )
-
-                    RequestFocusOnResume(focusRequester)
-                    BottomText()
                 }
-
-                composable(Screen.BolusSelectUnitsScreen.route) {
-                    val ds = LocalDataStore.current
-                    val bolusCalculatorBuilder = ds.bolusCalculatorBuilder.observeAsState()
-                    val maxBolusAmount = ds.maxBolusAmount.observeAsState()
-                    val currentUnits = bolusCalculatorBuilder.value?.insulinUnits?.total
-                    LaunchedEffect(Unit) {
-                        sendPumpCommands(SendType.CACHED, listOf(GlobalMaxBolusSettingsRequest()))
-                    }
-
-                    DecimalNumberPicker(
-                        label = "Units",
-                        onNumberConfirm = {
-                            navController.popBackStack()
-                            bolusUnitsUserInput = it
-                        },
-                        labelColors = defaultTheme.colors,
-                        rotaryScrollCalc = rotaryExponentialScroll(1.3f),
-                        maxNumber = when (maxBolusAmount.value) {
-                            null -> 30
-                            else -> maxBolusAmount.value!!.toInt()
-                        },
-                        defaultNumber = when {
-                            bolusUnitsUserInput != null -> bolusUnitsUserInput
-                            currentUnits != null -> currentUnits
-                            else -> 0.0
-                         },
-                    )
-                    BottomText()
-                }
-
-                composable(Screen.BolusSelectCarbsScreen.route) {
-                    val ds = LocalDataStore.current
-                    val bolusCalculatorBuilder = ds.bolusCalculatorBuilder.observeAsState()
-                    val maxCarbAmount = ds.maxCarbAmount.observeAsState()
-                    val currentCarbs = bolusCalculatorBuilder.value?.carbsValueGrams?.orElse(null)
-                    SingleNumberPicker(
-                        label = "Carbs",
-                        maxNumber = when {
-                            maxCarbAmount.value != null -> maxCarbAmount.value!!
-                            else -> 100
-                        },
-                        defaultNumber = when {
-                            currentCarbs != null -> currentCarbs
-                            bolusCarbsGramsUserInput != null -> bolusCarbsGramsUserInput!!
-                            else -> 0
-                        },
-                        rotaryScrollCalc = rotaryExponentialScroll(1.3f),
-                        onNumberConfirm = {
-                            navController.popBackStack()
-                            bolusCarbsGramsUserInput = it
-                        }
-                    )
-                    BottomText()
-                }
-
-                composable(Screen.BolusSelectBGScreen.route) {
-                    val ds = LocalDataStore.current
-                    val bolusCalculatorBuilder = ds.bolusCalculatorBuilder.observeAsState()
-                    val glucoseUnitPreference = ds.glucoseUnitPreference.observeAsState()
-                    val currentBG = bolusCalculatorBuilder.value?.glucoseMgdl?.orElse(null)
-                    val glucoseUnit = glucoseUnitPreference.value ?: GlucoseUnit.MGDL
-
-                    SingleNumberPicker(
-                        label = "BG (${glucoseUnit.abbreviation})",
-                        minNumber = 40,
-                        maxNumber = 400,
-                        defaultNumber = when {
-                            currentBG != null -> currentBG
-                            else -> 120
-                        },
-                        rotaryScrollCalc = rotaryExponentialScroll(1.5f),
-                        onNumberConfirm = {
-                            navController.popBackStack()
-                            bolusBgMgdlUserInput = it
-                        }
-                    )
-                    BottomText()
-                }
-
-                composable(Screen.BolusBlocked.route) {
-                    FullScreenText("A bolus was blocked which didn't match the units requested. This is either a bug in ControlX2 or another actor is attempting to bolus via your phone and/or watch unsuccessfully.")
-                    BottomText()
-                }
-                composable(Screen.BolusNotEnabled.route) {
-                    FullScreenText("A bolus was requested, but actions affecting insulin delivery are not enabled in the phone app settings.")
-                    BottomText()
-                }
-                composable(Screen.BolusRejectedOnPhone.route) {
-                    Alert(
-                        title = {
-                            Text(
-                                text = "Bolus Rejected on Phone",
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colors.onBackground
-                            )
-                        },
-                        negativeButton = {
-                            Button(
-                                onClick = backToHome,
-                                colors = ButtonDefaults.secondaryButtonColors(),
-                                modifier = Modifier.fillMaxWidth()
-
-                            ) {
-                                Text("Cancel")
-                            }
-                        },
-                        positiveButton = {},
-                        icon = {
-                            Image(
-                                painterResource(R.drawable.bolus_icon),
-                                "Bolus icon",
-                                Modifier.size(24.dp)
-                            )
-                        },
-                    ) {
-                        Text(
-                            text = "The bolus request was rejected by the connected phone.",
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.body2,
-                            color = MaterialTheme.colors.onBackground
-                        )
-                    }
-                    BottomText()
-                }
+                composable(Screen.BolusSelectUnitsScreen.route) { DoseWheel(WatchBolus.bridge, goBack) }
+                composable(Screen.BolusSelectCarbsScreen.route) { CarbsWheel(WatchBolus.bridge, goBack) }
+                composable(Screen.BolusSelectBGScreen.route) { GlucoseWheel(WatchBolus.bridge, goBack) }
             }
         }
       }
@@ -640,13 +465,6 @@ fun WearApp(
  */
 internal fun NavController.backToHome() {
     if (!popBackStack(Screen.Landing.route, inclusive = false)) navigateClearBackStack(Screen.Landing.route)
-}
-
-private fun rotaryExponentialScroll(factor: Float): (Float) -> Float {
-    return { weight -> when {
-        weight < 0f -> -1f * abs(weight).pow(factor)
-        else -> weight.pow(factor)
-    }}
 }
 
 @Composable

@@ -44,9 +44,6 @@ sealed class Screen(
     object BolusSelectUnitsScreen : Screen("BolusSelectUnits")
     object BolusSelectCarbsScreen : Screen("BolusSelectCarbs")
     object BolusSelectBGScreen : Screen("BolusSelectBG")
-    object BolusBlocked : Screen("BolusBlocked")
-    object BolusNotEnabled : Screen("BolusNotEnabled")
-    object BolusRejectedOnPhone : Screen("BolusRejectedOnPhone")
 
     // Watch-as-pump-host pairing flow (DeviceRole.PUMP_HOST).
     object PumpFinderSelect : Screen("PumpFinderSelect")

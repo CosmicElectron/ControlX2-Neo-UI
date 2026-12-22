@@ -1,7 +1,6 @@
 package com.jwoglom.controlx2
 
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.Uri
@@ -26,6 +25,7 @@ import com.jwoglom.controlx2.presentation.WearApp
 import com.jwoglom.controlx2.presentation.navigation.PumpSetupStage
 import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.pump.PumpAnswers
+import com.jwoglom.controlx2.presentation.pump.WatchBolus
 import com.jwoglom.controlx2.pump.pairing.PairingCodeEntry
 import com.jwoglom.controlx2.shared.messaging.MessageBus
 import com.jwoglom.controlx2.shared.messaging.MessageBusSender
@@ -34,8 +34,6 @@ import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
-import com.jwoglom.controlx2.presentation.ui.resetBolusDataStoreState
-import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.util.triggerAppReload
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
@@ -55,20 +53,10 @@ import com.jwoglom.controlx2.util.UpdateComplication
 import com.jwoglom.controlx2.util.WearX2Complication
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
-import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
-import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.RemoteCarbEntryRequest
-import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
-import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
-import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
-import com.jwoglom.pumpx2.pump.messages.response.control.RemoteCarbEntryResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMStatusResponse.SessionState
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMStatusResponse.TransmitterBatteryStatus
@@ -77,19 +65,14 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoAbst
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoAbstractResponse.UserModeType
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryAbstractResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.GlobalMaxBolusSettingsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse.ApControlStateIcon
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse.BasalStatusIcon
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse.CGMAlertIcon
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.qualifyingEvent.QualifyingEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -100,7 +83,6 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import kotlin.math.roundToInt
 
 var dataStore = DataStore()
 val LocalDataStore = compositionLocalOf { dataStore }
@@ -147,6 +129,9 @@ class MainActivity : ComponentActivity() {
             if (dataStore.pumpModel.value == null) dataStore.pumpModel.value = kept.pumpModel
         }
 
+        // Before anything is asked, so that it hears the first answers as well.
+        WatchBolus.start(this)
+
         setContent {
             navController = rememberSwipeDismissableNavController()
 
@@ -156,78 +141,6 @@ class MainActivity : ComponentActivity() {
 
             val sendPhoneConnectionCheck: () -> Unit = {
                 this.askWhetherConnected("phone_connection_check")
-            }
-
-            val sendPhoneBolusRequest: (Int, BolusParameters, BolusCalcUnits, BolusCalcDataSnapshotResponse, TimeSinceResetResponse) -> Unit = { bolusId, params, unitBreakdown, dataSnapshot, timeSinceReset ->
-                val numUnits = InsulinUnit.from1To1000(params.units)
-                val numCarbs = params.carbsGrams
-                val bgValue = params.glucoseMgdl
-
-                val bolusTypes = mutableListOf(BolusDeliveryHistoryLog.BolusType.FOOD2)
-
-                val foodVolume = InsulinUnit.from1To1000(unitBreakdown.fromCarbs)
-                if (foodVolume > 0) {
-                    bolusTypes.add(BolusDeliveryHistoryLog.BolusType.FOOD1)
-                }
-
-                var corrVolume = InsulinUnit.from1To1000(unitBreakdown.fromBG) + InsulinUnit.from1To1000(unitBreakdown.fromIOB)
-                if (corrVolume > 0) {
-                    bolusTypes.add(BolusDeliveryHistoryLog.BolusType.CORRECTION)
-                } else {
-                    corrVolume = 0 // negative correction volume is not passed through
-                }
-
-                val preCommands: MutableList<Message> = mutableListOf()
-                if (bgValue > 0 && timeSinceReset.pumpTimeSecondsSinceReset > 0) {
-                    val autopopBg = when {
-                        !dataSnapshot.isAutopopAllowed -> false
-                        dataSnapshot.correctionFactor == 0 -> false
-                        bgValue != dataSnapshot.correctionFactor -> false
-                        else -> true
-                    }
-                    val remoteBgRequest = RemoteBgEntryRequest(
-                        bgValue,
-                        false, // useForCgmCalibration
-                        autopopBg,
-                        timeSinceReset.pumpTimeSecondsSinceReset,
-                        bolusId
-                    )
-                    Timber.i("sendPhoneBolusRequest: sending remoteBgRequest=$remoteBgRequest")
-                    preCommands.add(remoteBgRequest)
-                }
-
-                if (numCarbs > 0 && timeSinceReset.pumpTimeSecondsSinceReset > 0) {
-                    val remoteCarbRequest = RemoteCarbEntryRequest(
-                        numCarbs,
-                        timeSinceReset.pumpTimeSecondsSinceReset,
-                        bolusId
-                    )
-                    Timber.i("sendPhoneBolusRequest: sending remoteCarbRequest=$remoteCarbRequest")
-                    preCommands.add(remoteCarbRequest)
-                }
-
-                if (preCommands.isNotEmpty()) {
-                    this.sendPumpCommands(SendType.STANDARD, preCommands)
-                }
-
-                val iobUnits = dataSnapshot.iob
-                val bolusRequest = InitiateBolusRequest(
-                    numUnits,
-                    bolusId,
-                    BolusDeliveryHistoryLog.BolusType.toBitmask(*bolusTypes.toTypedArray()),
-                    foodVolume,
-                    corrVolume,
-                    numCarbs,
-                    bgValue,
-                    iobUnits
-                )
-
-                Timber.i("sendPhoneBolusRequest: numUnits=$numUnits numCarbs=$numCarbs bgValue=$bgValue foodVolume=$foodVolume corrVolume=$corrVolume iobUnits=$iobUnits: bolusRequest=$bolusRequest preCommands=$preCommands")
-                this.sendMessage(MessagePaths.TO_SERVER_BOLUS_REQUEST_WEAR, PumpMessageSerializer.toBytes(bolusRequest))
-            }
-
-            val sendPhoneBolusCancel: () -> Unit = {
-                this.sendMessage(MessagePaths.TO_SERVER_BOLUS_CANCEL, "".toByteArray())
             }
 
             val sendPhoneOpenActivity: () -> Unit = {
@@ -262,8 +175,6 @@ class MainActivity : ComponentActivity() {
                     navController = navController,
                     sendPumpCommands = sendPumpCommands,
                     sendPhoneConnectionCheck = sendPhoneConnectionCheck,
-                    sendPhoneBolusRequest = sendPhoneBolusRequest,
-                    sendPhoneBolusCancel = sendPhoneBolusCancel,
                     sendPhoneCommand = sendPhoneCommand,
                     sendPhoneOpenActivity = sendPhoneOpenActivity,
                 )
@@ -343,9 +254,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** From the watch face or the bolus icon. A pump reply left over from an earlier bolus must not end up in this one. */
+    /** From the watch face or the bolus icon. The page itself decides between an empty form and a bolus that is under way. */
     private fun openBolusFromOutside() {
-        resetBolusDataStoreState(dataStore)
         navController.navigateClearBackStack(Screen.Landing.route)
         navController.navigate(Screen.Bolus.route)
     }
@@ -467,7 +377,6 @@ class MainActivity : ComponentActivity() {
                     "${twoDecimalPlaces1000Unit(message.deliveredVolume)}u at ${shortTime(pumpTimeToLocalTz(message.timestampInstant))}"
                 else null
                 dataStore.lastBolus.value = message
-                dataStore.lastBolusStatusResponse.value = message
             }
             is HomeScreenMirrorResponse -> {
                 dataStore.controlIQStatus.value = when (message.apControlStateIcon) {
@@ -556,38 +465,6 @@ class MainActivity : ComponentActivity() {
                 dataStore.cgmDelta.value = message.trendRate
                 UpdateComplication(applicationContext, WearX2Complication.CGM_READING)
             }
-            is BolusCalcDataSnapshotResponse -> {
-                dataStore.bolusCalcDataSnapshot.value = message
-                dataStore.maxCarbAmount.value = (InsulinUnit.from1000To1(message.maxBolusAmount.toLong()) * InsulinUnit.from1000To1(message.carbRatio)).roundToInt()
-            }
-            is LastBGResponse -> {
-                dataStore.bolusCalcLastBG.value = message
-            }
-            is GlobalMaxBolusSettingsResponse -> {
-                dataStore.maxBolusAmount.value = InsulinUnit.from1000To1(message.maxBolus.toLong())
-            }
-            is BolusPermissionResponse -> {
-                dataStore.bolusPermissionResponse.value = message
-            }
-            is RemoteCarbEntryResponse -> {
-                dataStore.bolusCarbEntryResponse.value = message
-            }
-            is InitiateBolusResponse -> {
-                dataStore.bolusInitiateResponse.value = message
-            }
-            is CancelBolusResponse -> {
-                if (dataStore.bolusCancelResponse.value == null || message.wasCancelled()) {
-                    dataStore.bolusCancelResponse.value = message
-                } else {
-                    Timber.w("skipping population of bolusCancelResponse: $message because a successful cancellation already existed in the state: ${dataStore.bolusCancelResponse.value}");
-                }
-            }
-            is CurrentBolusStatusResponse -> {
-                dataStore.bolusCurrentResponse.value = message
-            }
-            is TimeSinceResetResponse -> {
-                dataStore.timeSinceResetResponse.value = message
-            }
         }
     }
 
@@ -613,12 +490,6 @@ class MainActivity : ComponentActivity() {
                 }
                 dataStore.connectionStatus.value = "Waiting to find pump"
             }
-            MessagePaths.TO_CLIENT_BOLUS_MIN_NOTIFY_THRESHOLD -> {
-                dataStore.bolusMinNotifyThreshold.value = String(data).toDoubleOrNull()
-            }
-            MessagePaths.TO_CLIENT_WEAR_AUTO_APPROVE_TIMEOUT -> {
-                dataStore.wearAutoApproveTimeout.value = String(data).toIntOrNull() ?: 0
-            }
             MessagePaths.TO_CLIENT_GLUCOSE_UNIT -> {
                 val unitName = String(data)
                 val unit = com.jwoglom.controlx2.shared.enums.GlucoseUnit.fromName(unitName)
@@ -628,55 +499,10 @@ class MainActivity : ComponentActivity() {
                     com.jwoglom.controlx2.util.UpdateComplication(this, com.jwoglom.controlx2.util.WearX2Complication.CGM_READING)
                 }
             }
-            MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS -> {
-                uiScope.launch {
-                    if (inWaitingState()) {
-                        Timber.e("in invalid state for initiate-confirmed-bolus")
-                        navController.navigate(Screen.BolusBlocked.route)
-                        return@launch
-                    }
-
-                    if (navController.currentDestination?.route != Screen.Bolus.route) {
-                        Timber.e("in non-bolus state for initiate-confirmed-bolus")
-                        navController.navigate(Screen.BolusBlocked.route)
-                        return@launch
-                    }
-
-                    val dataStoreUnits = dataStore.bolusFinalParameters.value?.units
-                    val initiateBolusRequest = withContext(Dispatchers.Default) {
-                        val confirmedBolus = InitiateConfirmedBolusSerializer.fromBytes("IGNORED_BY_WEAR", data)
-                        confirmedBolus.right as InitiateBolusRequest
-                    }
-
-                    if (initiateBolusRequest.totalVolume != InsulinUnit.from1To1000(dataStoreUnits)) {
-                        Timber.e("blocked bolus with different volume amount $initiateBolusRequest vs $dataStoreUnits")
-                        navController.navigate(Screen.BolusBlocked.route)
-                        return@launch
-                    }
-
-                    Timber.i("sending initiate-confirmed-bolus from wearable to phone")
-                    sendMessage(MessagePaths.TO_SERVER_INITIATE_CONFIRMED_BOLUS, data)
-                }
-            }
-            MessagePaths.TO_CLIENT_BLOCKED_BOLUS_SIGNATURE -> {
-                Timber.w("blocked bolus signature")
-                runOnUiThread {
-                    navController.navigate(Screen.BolusBlocked.route)
-                }
-            }
-            MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED -> {
-                Timber.w("bolus not enabled")
-                runOnUiThread {
-                    navController.navigate(Screen.BolusNotEnabled.route)
-                }
-            }
-            MessagePaths.TO_CLIENT_BOLUS_REJECTED -> {
-                Timber.w("bolus rejected")
-                runOnUiThread {
-                    resetBolusDataStoreState(dataStore)
-                    navController.navigate(Screen.BolusRejectedOnPhone.route)
-                }
-            }
+            // The bolus listens on its own, also while this activity is gone: see WatchBolus.
+            MessagePaths.TO_CLIENT_BOLUS_MIN_NOTIFY_THRESHOLD, MessagePaths.TO_CLIENT_WEAR_AUTO_APPROVE_TIMEOUT,
+            MessagePaths.TO_CLIENT_INITIATE_CONFIRMED_BOLUS, MessagePaths.TO_CLIENT_BOLUS_REJECTED, MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED,
+            MessagePaths.TO_CLIENT_BLOCKED_BOLUS_SIGNATURE, MessagePaths.TO_CLIENT_BOLUS_BLOCKED_SIGNATURE -> {}
             MessagePaths.FROM_PUMP_PUMP_MODEL -> {
                 KnownDeviceModel.values().firstOrNull { it.name == String(data) }?.let(::rememberPumpModel)
                 if (inWaitingState()) {
@@ -766,7 +592,7 @@ class MainActivity : ComponentActivity() {
                 val text = try {
                     val error = com.jwoglom.controlx2.pump.ErrorPresentation.fromJson(payload)
                     // The pump's no to a request that is on the screen right now is told there.
-                    if (PumpAnswers.deliver(error)) return
+                    if (PumpAnswers.deliver(error) || WatchBolus.bridge.shows(error)) return
                     error.headline
                 } catch (e: Exception) {
                     payload
