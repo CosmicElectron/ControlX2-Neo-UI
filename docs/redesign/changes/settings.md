@@ -45,8 +45,8 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
 - SET-D02: "Send diagnostics test payload" put a made-up 6.8 mmol/L reading into xDrip+ with no confirmation and even when
   the page was off. It is gone from this page. It lives in Debug under Dangerous, shows what will be sent, and asks first.
 - SET-D15: the switch restarted the app with no word. It now asks and says that the app and the pump link restart.
-- The page tells whether xDrip+ is installed on this phone (if not, it says so and what to do), warns that CGM readings
-  may show twice if xDrip+ already gets glucose from the sensor, and warns when nothing is selected or no CGM.
+- The page tells whether xDrip+ is installed on this phone (if not, it says so and what to do), and warns when nothing is
+  selected. What is sent, and what the page says about it: see `sync.md`.
 - The "at least this long between messages" rows are choices with words ("No limit", "1 min") instead of raw seconds.
 
 ### Debug

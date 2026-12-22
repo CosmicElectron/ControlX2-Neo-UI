@@ -48,6 +48,11 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatu
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusResponse
+import com.jwoglom.controlx2.sync.xdrip.XdripMessageDispatcher
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.LastBolusStatusV2Request
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import com.welie.blessed.BluetoothPeripheral
 import java.time.Instant
 
@@ -452,6 +457,38 @@ class CommServiceIntegrationTest {
         assertNull("read in the app, so the notification goes", shown())
         serviceController.destroy()
         assertFalse("without the service there is no way to the pump", PhoneBolus.isConnected)
+    }
+
+    /** With no page open: the service itself asks for the last bolus, and xDrip+ gets it once, also across a restart. */
+    @Test
+    fun xdrip_getsABolusOnce_withNoPageOpen() {
+        prefs.edit().putBoolean("xdrip_enabled", true).commit()
+        val written = java.util.Collections.synchronizedList(mutableListOf<ByteArray>())
+        every { mockPeripheral.writeCharacteristic(any(), any(), capture(written), any()) } returns true
+        startServiceAndConnectPump()
+        val looper = CommService::class.java.getDeclaredField("serviceLooper").apply { isAccessible = true }.get(service) as Looper
+        shadowOf(looper).idleFor(java.time.Duration.ofMinutes(5))
+        val asked = written.map { it[2] }
+        listOf(LastBolusStatusV2Request(), TimeSinceResetRequest(), CurrentBasalStatusRequest()).forEach {
+            assertTrue("${it.javaClass.simpleName} is not asked for", it.opCode() in asked)
+        }
+
+        fun pumpSays(message: com.jwoglom.pumpx2.pump.messages.Message) = capturedPump!!.onReceiveMessage(mockPeripheral, message)
+        fun bolusesSent() = shadowOf(context as android.app.Application).broadcastIntents
+            .filter { it.action == "info.nightscout.client.NEW_TREATMENT" }
+            .map { org.json.JSONArray(it.getStringExtra("treatments")).getJSONObject(0).getDouble("insulin") }
+        pumpSays(TimeSinceResetResponse(500_000_000, 1000))
+        val ended = 500_000_030L
+        pumpSays(LastBolusStatusResponse(1, 5, ended, 600, BolusStatus.STOPPED_USER_TERMINATED.id(), 0, 0, 0, byteArrayOf(0, 0)))
+        pumpSays(LastBolusStatusResponse(1, 5, ended, 600, BolusStatus.STOPPED_USER_TERMINATED.id(), 0, 0, 0, byteArrayOf(0, 0)))
+        assertEquals(listOf(0.6), bolusesSent())
+
+        // A new process knows only what is in the preferences.
+        XdripMessageDispatcher(context).apply {
+            onReceiveMessage(TimeSinceResetResponse(500_000_060, 1000))
+            onReceiveMessage(LastBolusStatusResponse(1, 5, ended, 600, BolusStatus.STOPPED_USER_TERMINATED.id(), 0, 0, 0, byteArrayOf(0, 0)))
+        }
+        assertEquals(listOf(0.6), bolusesSent())
     }
 
     @Test
