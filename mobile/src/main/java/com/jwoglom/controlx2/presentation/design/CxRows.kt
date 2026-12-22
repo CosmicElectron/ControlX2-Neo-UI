@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.shared.design.forValue
 
 /** Where the text of a row with an icon starts. Give it to [CxDivider] so the hairline lines up. */
 val CxRowTextInset = 70.dp
@@ -47,7 +48,7 @@ fun CxValueLine(label: String, value: String, modifier: Modifier = Modifier, str
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = m)
     }
     val valueText = @Composable { m: Modifier ->
-        Text(value, style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, color = valueColor, modifier = m)
+        Text(value, style = (if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall).forValue(value), color = valueColor, modifier = m)
     }
     if (stacksValues()) {
         Column(modifier.fillMaxWidth()) {
@@ -104,7 +105,7 @@ fun CxRow(
         }
         if (value != null && !stacked) {
             Spacer(Modifier.width(12.dp))
-            Text(value, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, textAlign = TextAlign.End)
+            Text(value, style = MaterialTheme.typography.bodyMedium.forValue(value), color = Cx.colors.textSecondary, textAlign = TextAlign.End)
         }
         if (trailing != null) {
             Spacer(Modifier.width(12.dp))

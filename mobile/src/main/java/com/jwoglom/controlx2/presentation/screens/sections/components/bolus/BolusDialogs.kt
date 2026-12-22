@@ -34,6 +34,7 @@ import com.jwoglom.controlx2.presentation.pump.BolusApproval
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
+import com.jwoglom.controlx2.shared.design.forValue
 import com.jwoglom.controlx2.shared.bolus.BolusGlucose
 import com.jwoglom.controlx2.shared.bolus.BolusPermission
 import com.jwoglom.controlx2.shared.bolus.BolusStage
@@ -66,7 +67,7 @@ internal fun ColumnScope.DoseFigure(units: Double) {
 private fun Fact(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.text)
+        Text(value, style = MaterialTheme.typography.bodyMedium.forValue(value), color = Cx.colors.text)
     }
 }
 

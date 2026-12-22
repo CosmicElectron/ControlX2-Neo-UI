@@ -15,13 +15,14 @@ private fun style(
     weight: FontWeight,
     tracking: TextUnit = 0.sp,
     family: FontFamily = CxFonts.Text,
+    features: String = CxFonts.WORDS,
 ) = TextStyle(
     fontFamily = family,
     fontWeight = weight,
     fontSize = size.sp,
     lineHeight = line.sp,
     letterSpacing = tracking,
-    fontFeatureSettings = CxFonts.NUMBERS,
+    fontFeatureSettings = features,
 )
 
 /** Nothing on screen is smaller than 12 sp. */
@@ -46,11 +47,14 @@ val CxTypography = Typography(
 /** Styles for the figures people act on. Digits have equal widths, so a changing number does not jump about. */
 object CxNumbers {
     /** The current glucose. */
-    val Hero = style(84, 84, FontWeight.SemiBold, (-0.045).em, CxFonts.Display)
+    val Hero = figure(84, 84, (-0.045).em)
 
     /** The dose about to be given. */
-    val Dose = style(60, 64, FontWeight.SemiBold, (-0.035).em, CxFonts.Display)
-    val Large = style(34, 40, FontWeight.SemiBold, (-0.025).em, CxFonts.Display)
-    val Medium = style(24, 30, FontWeight.SemiBold, (-0.02).em, CxFonts.Display)
-    val Small = style(18, 24, FontWeight.SemiBold, (-0.01).em)
+    val Dose = figure(60, 64, (-0.035).em)
+    val Large = figure(34, 40, (-0.025).em)
+    val Medium = figure(24, 30, (-0.02).em)
+    val Small = figure(18, 24, (-0.01).em, CxFonts.Text)
+
+    private fun figure(size: Int, line: Int, tracking: TextUnit, family: FontFamily = CxFonts.Display) =
+        style(size, line, FontWeight.SemiBold, tracking, family, CxFonts.NUMBERS)
 }

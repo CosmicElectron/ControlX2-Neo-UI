@@ -34,13 +34,14 @@ private fun style(
     weight: FontWeight,
     tracking: TextUnit = 0.sp,
     family: FontFamily = CxFonts.Text,
+    features: String = CxFonts.WORDS,
 ) = TextStyle(
     fontFamily = family,
     fontWeight = weight,
     fontSize = size.sp,
     lineHeight = line.sp,
     letterSpacing = tracking,
-    fontFeatureSettings = CxFonts.NUMBERS,
+    fontFeatureSettings = features,
 )
 
 /** Words. Nothing on the watch is smaller than 12 sp. */
@@ -59,12 +60,15 @@ object WxType {
 /** Figures. Digits have equal widths, so a changing number does not jump about. */
 object WxNumbers {
     /** Glucose. Drawn at a size that follows the screen, see WatchDial. */
-    val Hero = style(60, 60, FontWeight.SemiBold, (-0.045).em, CxFonts.Display)
+    val Hero = figure(60, 60, (-0.045).em)
 
     /** A figure being chosen, on a number wheel. */
-    val Wheel = style(40, 44, FontWeight.SemiBold, (-0.03).em, CxFonts.Display)
-    val Large = style(22, 26, FontWeight.SemiBold, (-0.02).em, CxFonts.Display)
-    val Row = style(15, 19, FontWeight.SemiBold, (-0.01).em)
+    val Wheel = figure(40, 44, (-0.03).em)
+    val Large = figure(22, 26, (-0.02).em)
+    val Row = figure(15, 19, (-0.01).em, CxFonts.Text)
+
+    private fun figure(size: Int, line: Int, tracking: TextUnit, family: FontFamily = CxFonts.Display) =
+        style(size, line, FontWeight.SemiBold, tracking, family, CxFonts.NUMBERS)
 }
 
 /** What a part is about. Never the only sign: there is a word or an icon as well. */

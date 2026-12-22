@@ -42,7 +42,7 @@ private fun style(size: Int, line: Int, weight: FontWeight, tracking: TextUnit =
     fontSize = size.sp,
     lineHeight = line.sp,
     letterSpacing = tracking,
-    fontFeatureSettings = CxFonts.NUMBERS,
+    fontFeatureSettings = CxFonts.WORDS,
 )
 
 val WearTypography = Typography(
