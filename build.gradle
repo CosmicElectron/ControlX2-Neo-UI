@@ -13,6 +13,16 @@ buildscript {
             use_local_pumpx2 = (properties.getProperty('use_local_pumpx2') ?: '') == 'true'
         }
         m2_repository = "${System.properties['user.home']}/.m2/repository"
+        // Releases are signed with a private key that is not in this repository. local.properties names the file that
+        // describes it: release_keystore=/path/to/keystore.properties, with storeFile, storePassword, keyAlias and
+        // keyPassword. RELEASE_* system properties do the same. Without either, the public debug key is used.
+        release_keystore = new Properties()
+        Properties local = new Properties()
+        def localFile = project.rootProject.file('local.properties')
+        if (localFile.exists()) localFile.withInputStream { local.load(it) }
+        if (local.getProperty('release_keystore')) {
+            new File(local.getProperty('release_keystore')).withInputStream { release_keystore.load(it) }
+        }
         compose_version = '1.7.8'
         androidx_watchface_version = '1.2.1'
         kotlin_version = "2.2.0"

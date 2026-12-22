@@ -94,7 +94,7 @@ class DataStore {
     val cgmSetupG6SensorCode = MutableLiveData<String>()
     val cgmSetupG7SensorCode = MutableLiveData<String>()
     val savedG7PairingCode = MutableLiveData<Int>()
-    val idpManager = MutableLiveData<IDPManager>(IDPManager())
+    val idpManager = MutableLiveData<IDPManager?>(IDPManager())
 
     val tempRatePercentRawValue = MutableLiveData<String?>()
     val tempRateMinutesRawValue = MutableLiveData<String?>()

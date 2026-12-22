@@ -35,7 +35,7 @@ private const val TICK_MS = 250L
 @Stable
 class ProfilesReader(
     private val scope: CoroutineScope,
-    private val store: MutableLiveData<IDPManager>,
+    private val store: MutableLiveData<IDPManager?>,
     private val send: (SendType, List<Message>) -> Unit,
     private val connected: () -> Boolean,
     private val clock: () -> Instant = Instant::now,

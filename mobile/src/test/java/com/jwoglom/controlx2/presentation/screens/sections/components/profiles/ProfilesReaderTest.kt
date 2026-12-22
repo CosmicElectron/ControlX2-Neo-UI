@@ -29,7 +29,7 @@ import java.time.Instant
 class ProfilesReaderTest {
     private val sent = mutableListOf<String>()
     private val asked = mutableListOf<Message>()
-    private val store = MutableLiveData<IDPManager>(IDPManager())
+    private val store = MutableLiveData<IDPManager?>(IDPManager())
     private var connected = true
     private var time = Instant.parse("2026-01-05T08:00:00Z")
     private lateinit var reader: ProfilesReader
