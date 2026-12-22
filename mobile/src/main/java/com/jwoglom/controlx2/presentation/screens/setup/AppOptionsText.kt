@@ -1,0 +1,61 @@
+package com.jwoglom.controlx2.presentation.screens.setup
+
+import com.jwoglom.controlx2.shared.util.twoDecimalPlaces
+
+/** The largest single bolus a Tandem pump can be set to allow. */
+internal const val LARGEST_BOLUS_UNITS = 25.0
+
+/** The smallest bolus the pump takes. */
+internal const val SMALLEST_BOLUS_UNITS = 0.05
+
+/** From how many units on a bolus waits for an approval. */
+internal sealed interface AskFrom {
+    data class Units(val units: Double) : AskFrom
+    data class Problem(val words: String) : AskFrom
+}
+
+/**
+ * Reads the amount from which a bolus has to be approved. Nothing is guessed: an entry that is not a number, or that
+ * would switch the question off by accident, is a problem in words and is not saved.
+ */
+internal fun readAskFrom(text: String): AskFrom {
+    val range = "from ${twoDecimalPlaces(SMALLEST_BOLUS_UNITS)} to ${twoDecimalPlaces(LARGEST_BOLUS_UNITS)} units"
+    if (text.isBlank()) return AskFrom.Problem("Enter an amount $range.")
+    val units = text.trim().replace(',', '.').toDoubleOrNull()
+    return when {
+        units == null || !units.isFinite() -> AskFrom.Problem("This is not a number. Enter an amount $range.")
+        units == 0.0 -> AskFrom.Problem("To be asked every time, choose \"Every bolus\" above.")
+        units < SMALLEST_BOLUS_UNITS || units > LARGEST_BOLUS_UNITS -> AskFrom.Problem("Enter an amount $range.")
+        else -> AskFrom.Units(units)
+    }
+}
+
+/** What the chosen amount means, said before it is saved. [pumpMaxUnits] is the pump's own largest bolus, if known. */
+internal fun askFromConsequence(units: Double, pumpMaxUnits: Double?): String = when {
+    pumpMaxUnits != null && pumpMaxUnits > 0 && units > pumpMaxUnits ->
+        "Your pump's largest bolus is ${twoDecimalPlaces(pumpMaxUnits)} units, so you would never be asked."
+    else -> "A bolus under ${twoDecimalPlaces(units)} units goes straight to the pump."
+}
+
+internal fun askFromSubtitle(units: Double): String =
+    if (units <= 0.0) "The phone asks again before any bolus is given."
+    else "From ${twoDecimalPlaces(units)} u the phone asks again. Smaller ones go straight to the pump."
+
+internal fun askFromValue(units: Double): String = if (units <= 0.0) "Always" else "${twoDecimalPlaces(units)} u"
+
+/** Seconds, and what the choice is called. 0 is the default. */
+internal val watchWaits = listOf(0, 30, 60, 300)
+
+internal fun watchWaitName(seconds: Int): String = when (seconds) {
+    0 -> "Never"
+    60 -> "1 minute"
+    else -> if (seconds > 60 && seconds % 60 == 0) "${seconds / 60} minutes" else "$seconds seconds"
+}
+
+internal fun watchWaitSubtitle(seconds: Int): String =
+    if (seconds <= 0) "A bolus from the watch waits until you approve it on the phone."
+    else "A bolus from the watch is given after ${watchWaitName(seconds)} unless you stop it on the phone."
+
+/** What the update check tells the outside world. Said on the switch itself, not hidden in a document. */
+internal const val UPDATE_CHECK_TEXT =
+    "Asks the original ControlX2 project. Sends the app version, your time zone, your country and a random ID."
