@@ -12,8 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalInspectionMode
 import com.jwoglom.controlx2.LocalDataStore
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
+import com.jwoglom.controlx2.presentation.screens.sections.components.read
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.forecast.BatteryForecast
 import com.jwoglom.controlx2.shared.forecast.BatteryNow
@@ -31,9 +31,8 @@ import com.jwoglom.controlx2.shared.forecast.learnBatteryUse
 import com.jwoglom.controlx2.shared.forecast.learnInsulinUse
 import com.jwoglom.controlx2.shared.forecast.readPumpRecords
 import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.shared.util.clockZone
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -54,19 +53,12 @@ internal fun learnHabits(records: PumpRecords, now: Instant, zone: ZoneId): Pump
     return PumpHabits(learnInsulinUse(records, clock), learnBatteryUse(records, clock))
 }
 
-/** Not [HistoryLogItem.parse]: thousands of these would push everything the chart needs out of that small cache. */
-private fun HistoryLogItem.read(): HistoryLog? = try {
-    HistoryLogParser.LOG_MESSAGE_IDS[typeId]?.getDeclaredConstructor()?.newInstance()?.also { it.parse(cargo) }
-} catch (e: Exception) {
-    Timber.w(e, "forecast: record $seqId of type $typeId cannot be read")
-    null
-}
-
 /** Reads the last two weeks from the phone's copy of the history and learns from them. Takes a moment, never on the main thread. */
 internal suspend fun readHabits(history: HistoryLogViewModel, now: Instant, zone: ZoneId): PumpHabits = withContext(Dispatchers.Default) {
     val since = clockOf(now, zone) - Dates.JANUARY_1_2008_UNIX_EPOCH - HISTORY_DAYS * 24 * 3600
     val items = history.readItemsForTypesSince(PumpRecords.types, since)
     val holes = items.firstOrNull()?.let { first -> history.readHolesSince(first.seqId) }.orEmpty()
+    // Not HistoryLogItem.parse: thousands of these would push everything else out of that small cache.
     learnHabits(readPumpRecords(items.mapNotNull { it.read() }, holes.map { RecordHole(it.afterSeqId, it.beforeSeqId) }), now, zone)
 }
 
@@ -74,31 +66,28 @@ internal suspend fun readHabits(history: HistoryLogViewModel, now: Instant, zone
 private const val LEARN_EVERY_MS = 60_000L
 
 @Composable
-private fun rememberHabits(history: HistoryLogViewModel?, preview: PumpRecords?): PumpHabits? {
+private fun rememberHabits(history: HistoryLogViewModel?, preview: PumpRecords?, zone: ZoneId): PumpHabits? {
     if (history == null || preview != null) {
-        return remember(preview) { learnHabits(preview ?: PumpRecords(), Instant.now(), ZoneId.systemDefault()) }
+        return remember(preview, zone) { learnHabits(preview ?: PumpRecords(), Instant.now(), zone) }
     }
-    var habits by remember(history) { mutableStateOf<PumpHabits?>(null) }
+    var habits by remember(history, zone) { mutableStateOf<PumpHabits?>(null) }
     val latest = rememberUpdatedState(history.latest.observeAsState().value?.seqId)
-    LaunchedEffect(history) {
+    LaunchedEffect(history, zone) {
         snapshotFlow { latest.value }.distinctUntilChanged().conflate().collect {
             try {
-                habits = readHabits(history, Instant.now(), ZoneId.systemDefault())
+                habits = readHabits(history, Instant.now(), zone)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // It goes on with what was learned before, or with basal alone, which needs no history.
                 Timber.e(e, "forecast: the history cannot be read")
-                habits = habits ?: learnHabits(PumpRecords(), Instant.now(), ZoneId.systemDefault())
+                habits = habits ?: learnHabits(PumpRecords(), Instant.now(), zone)
             }
             delay(LEARN_EVERY_MS)
         }
     }
     return habits
 }
-
-/** The rate as the store keeps it, "0.85u". */
-internal fun basalRateOf(text: String?): Double? = text?.filter { it.isDigit() || it == '.' }?.toDoubleOrNull()
 
 /**
  * How long insulin and battery last, from the levels now and the habits learned from the history. Null until the
@@ -107,12 +96,14 @@ internal fun basalRateOf(text: String?): Double? = text?.filter { it.isDigit() |
 @Composable
 fun rememberPumpForecast(history: HistoryLogViewModel?, connected: Boolean, preview: PumpRecords? = null): PumpForecast? {
     val ds = LocalDataStore.current
-    val habits = rememberHabits(history, preview)
+    // Meals and nights in the history are on the pump's clock, so the hours ahead are counted on it as well.
+    val zone = ds.pumpTime.observeAsState().value.clockZone()
+    val habits = rememberHabits(history, preview, zone)
     val units by ds.cartridgeRemainingUnits.observeAsState()
     val atLeast by ds.cartridgeRemainingEstimate.observeAsState()
     val percent by ds.batteryPercent.observeAsState()
     val charging by ds.batteryCharging.observeAsState()
-    val rate by ds.basalRate.observeAsState()
+    val basal by ds.currentBasal.observeAsState()
     val status by ds.basalStatus.observeAsState()
     // It changes with every message, and only matters when no more of them come.
     val heard = if (connected) null else ds.pumpLastMessageTimestamp.observeAsState().value
@@ -120,11 +111,11 @@ fun rememberPumpForecast(history: HistoryLogViewModel?, connected: Boolean, prev
 
     val today = remember(minute, units, percent, connected) { Instant.now() }
     val at = if (connected) today else heard ?: today
-    val insulin = InsulinNow(units, atLeast == true, at, basalRateOf(rate), stopped = status == BasalStatus.PUMP_SUSPENDED)
+    val insulin = InsulinNow(units, atLeast == true, at, basal?.let { it.currentBasalRate / 1000.0 }, stopped = status == BasalStatus.PUMP_SUSPENDED)
     val battery = BatteryNow(percent, charging == true, at)
 
     fun work(h: PumpHabits) = PumpForecast(
-        forecastInsulin(insulin, h.insulin, ZoneId.systemDefault(), today),
+        forecastInsulin(insulin, h.insulin, zone, today),
         forecastBattery(battery, h.battery, today),
     )
     // Pictures do not wait for another thread.

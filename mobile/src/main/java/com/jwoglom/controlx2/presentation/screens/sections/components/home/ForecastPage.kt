@@ -64,12 +64,16 @@ import java.time.ZoneId
 /** A headline with one or two sentences, for when there is no estimate. */
 internal data class NoAnswer(val title: String, val text: String)
 
+internal const val HISTORY_IS_OFF = "\"Read the pump's history\" is switched off in Settings."
+
+private val NeedsHistory = NoAnswer("Needs the pump's history", "The estimate is learned from it. $HISTORY_IS_OFF")
+
 internal fun insulinNoAnswer(f: InsulinForecast, words: ForecastWords, now: Instant): NoAnswer? = when (f.why) {
     NoEstimate.NO_LEVEL -> NoAnswer("Not known yet", "The pump has not said how much insulin is left.")
     NoEstimate.EMPTY -> NoAnswer("Empty", "Change the cartridge.")
     NoEstimate.STOPPED -> NoAnswer("Insulin is stopped", "The level stays as it is. The estimate comes back when insulin is started again.")
     NoEstimate.LEVEL_TOO_OLD -> NoAnswer("Not heard for a while", "The last level is from ${ReadingAge.words(f.now.at, now)}. The estimate comes back with the pump.")
-    NoEstimate.TOO_LITTLE_HISTORY -> NoAnswer(
+    NoEstimate.TOO_LITTLE_HISTORY -> if (!words.historyIsRead) NeedsHistory else NoAnswer(
         "Known after a day of history",
         "Your usual boluses are learned from the pump's history. ${words.progress(f.basis?.knownHours ?: 0.0)}",
     )
@@ -85,7 +89,7 @@ internal fun batteryNoAnswer(f: BatteryForecast, words: ForecastWords, now: Inst
         else "Under $BATTERY_LAST_WARNING % the pump warns for the last time. It switches off half an hour later.",
     )
     NoEstimate.LEVEL_TOO_OLD -> NoAnswer("Not heard for a while", "The last level is from ${ReadingAge.words(f.now.at, now)}. The estimate comes back with the pump.")
-    NoEstimate.TOO_LITTLE_HISTORY -> {
+    NoEstimate.TOO_LITTLE_HISTORY -> if (!words.historyIsRead) NeedsHistory else {
         val hours = f.use?.knownHours ?: 0.0
         NoAnswer(
             "Known after a day of history",
@@ -279,4 +283,4 @@ private fun BatteryCard(f: BatteryForecast, connected: Boolean, isMobi: Boolean,
 }
 
 /** The words for this moment, in this time zone. */
-internal fun forecastWords(now: Instant, is24h: Boolean) = ForecastWords(now, ZoneId.systemDefault(), is24h)
+internal fun forecastWords(now: Instant, is24h: Boolean, historyIsRead: Boolean = true) = ForecastWords(now, ZoneId.systemDefault(), is24h, historyIsRead)

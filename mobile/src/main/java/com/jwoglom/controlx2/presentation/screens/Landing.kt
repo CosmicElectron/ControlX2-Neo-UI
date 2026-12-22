@@ -70,6 +70,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.Bolu
 import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.BolusScreen
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.glucoseGlow
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.pumpAlerts
 import com.jwoglom.controlx2.presentation.screens.sections.dashboardCommands
 import com.jwoglom.controlx2.presentation.screens.sections.resetTempRateDataStoreState
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -176,7 +177,7 @@ fun Landing(
                     BolusMiniBar(bolus, visible = sheet != BottomScaffoldState.BOLUS_WINDOW, onOpen = { openBolus() })
                     LandingBottomBar(
                         selected = selectedItem,
-                        alertCount = notificationBundle.value?.get()?.count() ?: 0,
+                        alertCount = pumpAlerts(notificationBundle.value).size,
                         onSelect = { selectedItem = it },
                         onBolus = { openBolus() },
                     )
@@ -194,6 +195,7 @@ fun Landing(
                             historyLogViewModel = historyLogViewModel,
                             openAlerts = { selectedItem = LandingSection.NOTIFICATIONS },
                             openPump = { selectedItem = LandingSection.ACTIONS },
+                            openSettings = { selectedItem = LandingSection.SETTINGS },
                             chartPreview = chartPreview,
                         )
                     }

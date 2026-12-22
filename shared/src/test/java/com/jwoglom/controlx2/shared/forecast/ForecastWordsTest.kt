@@ -33,8 +33,9 @@ class ForecastWordsTest {
     fun theTileIsCoarseFarAwayAndFinerCloseBy() {
         assertEquals(ForecastLine("More than 2 weeks"), tile(null))
         assertEquals("never rounded up", ForecastLine("About 3 days"), tile(now.plusHours(95)))
-        assertEquals(ForecastLine("Until Thursday afternoon"), tile(now.plusHours(47)))
-        assertEquals(ForecastLine("Until tomorrow, 6 pm"), tile(now.plusHours(26), range(now.plusHours(22), now.plusHours(30))))
+        assertEquals(ForecastLine("Probably until Thursday afternoon"), tile(now.plusHours(47)))
+        assertEquals(ForecastLine("Until about 6 pm tomorrow"), tile(now.plusHours(26), range(now.plusHours(22), now.plusHours(30))))
+        assertEquals(ForecastLine("Until about midnight tomorrow night"), tile(now.plusHours(32), range(now.plusHours(28), now.plusHours(36))))
         assertEquals(ForecastLine("About 14 h, until 6 am", Urgency.TONIGHT), tile(now.plusHours(14).plusMinutes(30)))
         assertEquals(ForecastLine("Less than an hour", Urgency.TONIGHT), tile(now.plusMinutes(50)))
         assertEquals(ForecastLine("May be empty by now", Urgency.TONIGHT), tile(now.minusMinutes(5)))
@@ -105,6 +106,14 @@ class ForecastWordsTest {
         assertEquals(ForecastLine("Known after a day"), battery(NoEstimate.TOO_LITTLE_HISTORY))
         assertEquals(ForecastLine("Charge it now", Urgency.TONIGHT), battery(NoEstimate.CHARGE_NOW))
         assertEquals("9 of about 24 hours are known so far.", words().progress(9.8))
+    }
+
+    @Test
+    fun nothingIsPromisedWhileTheHistoryIsNotRead() {
+        val off = ForecastWords(at(now), zone, historyIsRead = false)
+        assertEquals("Needs the pump's history", off.insulinTile(insulin(null, why = NoEstimate.TOO_LITTLE_HISTORY))?.text)
+        assertEquals("Needs the pump's history", off.batteryTile(BatteryForecast(BatteryNow(50, false, at(now)), why = NoEstimate.TOO_LITTLE_HISTORY))?.text)
+        assertEquals("basal alone needs none", "Basal alone: 5 days", off.insulinTile(insulin(null, why = NoEstimate.TOO_LITTLE_HISTORY, alone = now.plusHours(130)))?.text)
     }
 
     @Test
