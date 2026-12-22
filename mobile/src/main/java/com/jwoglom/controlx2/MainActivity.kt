@@ -976,6 +976,7 @@ class MainActivity : ComponentActivity() {
             }
             is CurrentBasalStatusResponse -> {
                 dataStore.basalRate.value = "${twoDecimalPlaces1000Unit(message.currentBasalRate)}u"
+                dataStore.currentBasal.value = message
             }
             is TempRateResponse -> {
                 dataStore.tempRateActive.value = message.active
