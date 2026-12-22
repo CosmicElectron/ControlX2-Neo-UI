@@ -71,7 +71,10 @@ import com.jwoglom.controlx2.presentation.design.WxType
 import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.pump.awaitRewritten
+import com.jwoglom.controlx2.presentation.pump.lifecycleOfTheApp
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
+import com.jwoglom.controlx2.shared.presentation.LifecycleStateObserver
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.watchHoldsLink
 import com.jwoglom.controlx2.shared.presentation.intervalOf
@@ -81,6 +84,7 @@ import com.jwoglom.pumpx2.pump.messages.Message
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import java.time.Duration
 import java.time.Instant
 
 private enum class Step { OVERVIEW, WHEELS, ASK, STOP }
@@ -106,6 +110,7 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
 
     val active by ds.tempRateActive.observeAsState()
     val details by ds.tempRateDetails.observeAsState()
+    val startedAt by ds.tempRateStarted.observeAsState()
     val answer by ds.basalStatusResponse.observeAsState()
     val ciq by ds.controlIQStatus.observeAsState()
     val status by ds.basalStatus.observeAsState()
@@ -141,7 +146,7 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
         }
     }
 
-    val running = tempRateNow(active, details, now)
+    val running = tempRateNow(active, details, now, started = startedAt)
     val profileRate = answer?.profileBasalRate?.takeIf { it > 0 }
     val change = rememberPumpChange(sendPumpCommands)
 
@@ -152,6 +157,23 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
     var asked by remember { mutableStateOf<Pair<TempRateChoice, AskTempRate>?>(null) }
     // The pump said yes: the page has done its work and leaves when the question closes.
     var accepted by remember { mutableStateOf(false) }
+
+    // Out of sight for a while: the pump is asked again before anything is offered, and numbers from long ago are gone. A
+    // question closes by itself, see WxChangeQuestion.
+    var leftAt by remember { mutableStateOf<Instant?>(null) }
+    context.lifecycleOfTheApp()?.let { app ->
+        LifecycleStateObserver(app, onStop = { leftAt = Instant.now() }) {
+            val left = leftAt ?: return@LifecycleStateObserver
+            leftAt = null
+            if (step == Step.ASK || step == Step.STOP) return@LifecycleStateObserver
+            if (Duration.between(left, Instant.now()) > KEEP_CHOICE_FOR) choice = TempRateChoice(DEFAULT_PERCENT, DEFAULT_MINUTES)
+            step = null
+            heard = false // at once, or the page would choose by the old answer
+            round++
+        }
+    }
+    val insulinStopped = status == com.jwoglom.controlx2.shared.enums.BasalStatus.PUMP_SUSPENDED
+    val overtaken = rememberOvertaken(Triple(profileRate, running?.copy(left = null), insulinStopped), key = step)
 
     if (!heard) {
         TempRateWaiting(wait, onTryAgain = { round++ }, onClose = onClose)
@@ -167,6 +189,7 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
                 confirmStyle = if (q.zero) WxButtonStyle.DANGER else WxButtonStyle.MAIN,
                 onConfirm = { change.send(c.request(), thenRead = tempRateCommands(), readTimes = 5, onDone = { accepted = true }) },
                 onClose = { if (accepted) onClose() else step = Step.WHEELS },
+                overtaken = "The basal".takeIf { overtaken },
             )
         }
         Step.STOP -> {
@@ -176,6 +199,7 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
                 icon = Icons.Rounded.Stop, tone = WxTone.DANGER, confirmStyle = WxButtonStyle.DANGER,
                 onConfirm = { change.send(stopRequest(), thenRead = tempRateCommands(), readTimes = 5, onDone = { accepted = true }) },
                 onClose = { if (accepted) onClose() else step = if (running != null) Step.OVERVIEW else Step.WHEELS },
+                overtaken = "The temp rate".takeIf { overtaken },
             )
         }
         Step.WHEELS -> TempWheels(
@@ -185,7 +209,7 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
                 asked = c to askTempRate(
                     c, profileRate,
                     controlIqOn = ciq != null && ciq != "CIQ Off",
-                    insulinStopped = status == com.jwoglom.controlx2.shared.enums.BasalStatus.PUMP_SUSPENDED,
+                    insulinStopped = insulinStopped,
                     running = running != null, now = now,
                 )
                 step = Step.ASK
@@ -197,6 +221,9 @@ fun TempRateScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose:
         } else RunningContent(running, profileRate, now, onStop = { step = Step.STOP }, onNew = { step = Step.WHEELS })
     }
 }
+
+/** As long as the bolus form keeps what was typed. */
+private val KEEP_CHOICE_FOR: Duration = Duration.ofMinutes(5)
 
 /** Before the pump has said whether a temp rate is running: asking, or no answer with a way to ask again. */
 @Composable

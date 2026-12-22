@@ -8,6 +8,8 @@ import com.jwoglom.controlx2.shared.alerts.AlertsKnowledge
 import com.jwoglom.controlx2.shared.alerts.AlertsMode
 import com.jwoglom.controlx2.shared.alerts.CLEAR_ON_PUMP
 import com.jwoglom.controlx2.shared.alerts.alertCountWords
+import com.jwoglom.controlx2.shared.alerts.missingWords
+import com.jwoglom.controlx2.shared.alerts.offlineEmptyWords
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
@@ -56,12 +58,13 @@ data class AlertsBanner(val title: String, val text: String, val tone: WxTone, v
 fun alertsBanner(mode: AlertsMode, knowledge: AlertsKnowledge, lastRead: String?): AlertsBanner? = when (mode) {
     AlertsMode.OFFLINE -> AlertsBanner(
         "Out of reach",
-        if (lastRead != null) "Last read $lastRead. It may have changed." else "Nothing has been read from the pump yet.",
+        if (knowledge.heardAnything && !knowledge.everythingRead) "Never read: ${missingWords(knowledge.neverRead)}. The rest was last read $lastRead."
+        else if (lastRead != null) "Last read $lastRead. It may have changed." else "Nothing has been read from the pump yet.",
         WxTone.WARNING,
     )
     AlertsMode.SLOW -> AlertsBanner(
         "Incomplete",
-        "The pump has not answered everything yet.",
+        "Still waiting for: ${missingWords(knowledge.missing)}.",
         WxTone.WARNING,
         askAgain = true,
     )
@@ -73,8 +76,9 @@ data class AlertsEmpty(val title: String, val text: String?, val sure: Boolean)
 
 fun alertsEmpty(mode: AlertsMode, knowledge: AlertsKnowledge, lastRead: String?): AlertsEmpty? = when {
     mode == AlertsMode.LIVE -> AlertsEmpty("No alerts", lastRead?.let { "Checked $it" }, sure = true)
-    mode == AlertsMode.OFFLINE && knowledge.complete -> AlertsEmpty("None when read", "The pump is out of reach.", sure = false)
-    mode == AlertsMode.OFFLINE -> AlertsEmpty("Nothing to show", "Alerts appear here once the pump is connected.", sure = false)
+    mode == AlertsMode.OFFLINE -> offlineEmptyWords(knowledge).let { (title, text) ->
+        AlertsEmpty(title, if (knowledge.everythingRead && lastRead != null) "That was $lastRead. The pump is out of reach now." else text, sure = false)
+    }
     else -> null
 }
 

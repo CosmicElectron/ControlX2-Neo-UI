@@ -1,12 +1,14 @@
 package com.jwoglom.controlx2.presentation.pump
 
 import com.jwoglom.controlx2.pump.ErrorPresentation
+import com.jwoglom.controlx2.shared.pump.REFUSED_WORDS
 import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.StatusMessage
 import com.jwoglom.pumpx2.pump.messages.response.control.SetMaxBasalLimitResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import timber.log.Timber
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** What came of a request. */
@@ -50,7 +52,10 @@ object PumpAnswers {
         val status = message.pumpStatus()
         waiter.answer.complete(
             if (status == null || status == 0) PumpAnswer.Ok(message)
-            else PumpAnswer.Refused("The pump said no (status $status).")
+            else {
+                Timber.w("The pump said no to %s (status %d)", message.javaClass.simpleName, status)
+                PumpAnswer.Refused(REFUSED_WORDS)
+            }
         )
         return true
     }
@@ -60,7 +65,8 @@ object PumpAnswers {
         if (error.name != TandemError.ERROR_RESPONSE.name) return false
         val opCode = error.requestCodeId?.toByte() ?: return false
         val waiter = waiters.firstOrNull { !it.answer.isCompleted && it.request.opCode() == opCode } ?: return false
-        waiter.answer.complete(PumpAnswer.Refused("The pump did not accept this (error ${error.errorCodeId ?: "unknown"})."))
+        Timber.w("The pump said no to opcode %d (error %s)", opCode, error.errorCodeId ?: "unknown")
+        waiter.answer.complete(PumpAnswer.Refused(REFUSED_WORDS))
         return true
     }
 

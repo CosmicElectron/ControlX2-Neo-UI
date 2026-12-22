@@ -74,6 +74,8 @@ class WatchBolusGallery : WatchGalleryTest() {
     @Test fun formNotNeeded() { ready(cgm = 0, iob = 3000); phone.form(glucose = "8.0"); page("form-not-needed") }
     @Test fun formCarbsOff() { ready(carbs = false); phone.form(carbs = "45"); page("form-carbs-off") }
     @Test fun formOldReading() { ready(); dataStore.cgmReadingTime.value = phone.now.minusSeconds(26 * 60); phone.form(carbs = "45"); page("form-old-reading") }
+    @Test fun formTimeUnclear() { ready(); dataStore.cgmReadingTime.value = phone.now.plusSeconds(3 * 60 * 60); phone.form(carbs = "45"); page("form-time-unclear") }
+    @Test @Config(qualifiers = SMALL_WATCH) fun formSmallTimeUnclear() { ready(); dataStore.cgmReadingTime.value = phone.now.plusSeconds(3 * 60 * 60); phone.form(carbs = "45"); page("small-form-time-unclear") }
     @Test fun formNoPump() { ready(); phone.form(carbs = "45"); phone.pumpIsThere = false; page("form-no-pump", PumpLink.RECONNECTING) }
     @Test fun formNoPhone() { ready(); phone.form(carbs = "45"); page("form-no-phone", PumpLink.NO_PHONE) }
     @Test fun formNoUnit() { ready(); dataStore.glucoseUnitPreference.value = null; phone.form(carbs = "45"); page("form-no-unit") }

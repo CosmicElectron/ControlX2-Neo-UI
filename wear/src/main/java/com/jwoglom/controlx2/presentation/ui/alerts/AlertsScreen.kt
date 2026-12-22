@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,9 +68,12 @@ import com.jwoglom.controlx2.shared.alerts.alertsKnowledge
 import com.jwoglom.controlx2.shared.alerts.alertsMode
 import com.jwoglom.controlx2.shared.alerts.canClearFromPhone
 import com.jwoglom.controlx2.shared.alerts.clearRequests
+import com.jwoglom.controlx2.shared.alerts.requiredAnswers
 import com.jwoglom.controlx2.shared.design.ReadingAge
+import com.jwoglom.controlx2.shared.presentation.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -99,7 +103,8 @@ internal fun AlertTopic.icon(): ImageVector = when (this) {
 
 /**
  * The pump's alerts, alarms and reminders, most serious first, in plain words with what to do. "No alerts" is said only
- * once the pump has answered everything asked. A t:slim X2 clears them on the pump, so there nothing can be tapped.
+ * once the pump has answered everything asked, in this visit and lately. A visit begins when the page opens, comes back to
+ * the front, or the link comes back. A t:slim X2 clears them on the pump, so there nothing can be tapped.
  */
 @Composable
 fun AlertsScreen(
@@ -119,8 +124,19 @@ fun AlertsScreen(
     LaunchedEffect(Unit) { refresh.refresh() }
 
     // Time does not pass in a picture, so a picture counts every answer as given in this visit.
-    val openedAt = remember { if (picture) Instant.EPOCH else Instant.now() }
-    val knowledge = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), openedAt)
+    var openedAt by remember { mutableStateOf(if (picture) Instant.EPOCH else Instant.now()) }
+    LifecycleStateObserver(onStop = {}) { if (!picture) openedAt = Instant.now() }
+    var wasConnected by remember { mutableStateOf(connected) }
+    LaunchedEffect(connected) {
+        if (connected && !wasConnected && !picture) {
+            openedAt = Instant.now()
+            refresh.refresh()
+        }
+        wasConnected = connected
+    }
+    intervalOf(10) // answers grow old while nothing else happens
+    val now = Instant.now()
+    val knowledge = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), openedAt, now, requiredAnswers(PumpState.getPumpAPIVersion()))
     var waited by remember { mutableStateOf(if (waitedLongPreview || (picture && knowledge.heardAnything && !knowledge.complete)) Duration.ofSeconds(30) else Duration.ZERO) }
     LaunchedEffect(knowledge.complete, connected) {
         if (picture) return@LaunchedEffect
@@ -132,8 +148,6 @@ fun AlertsScreen(
     }
     val mode = alertsMode(connected, knowledge, waited)
     val entries = remember(bundle) { alertEntries(bundle?.get().orEmpty()) }
-    intervalOf(30)
-    val now = Instant.now()
     val lastRead = knowledge.oldestAnswer?.let { ReadingAge.words(it, now) }
 
     val change = rememberPumpChange(sendPumpCommands)
@@ -149,6 +163,7 @@ fun AlertsScreen(
             icon = entry.text.topic.icon(), tone = entry.severity.tone(),
             onConfirm = { change.send(requests, thenRead = alertsCommands(), readTimes = 2) },
             onClose = { clearing = null },
+            overtaken = "The alert".takeIf { entry !in entries },
         )
         return
     }
@@ -186,6 +201,7 @@ internal fun AlertsList(
 ) {
     val side = Modifier.padding(horizontal = screenSize() * 0.055f)
     val old = mode == AlertsMode.OFFLINE
+    val isTight = isSmallScreen() || LocalDensity.current.fontScale > 1.3f
     val empty = alertsEmpty(mode, knowledge, lastRead)
     WxList(title = "Alerts") {
         // With nothing to list, the empty state says it all, and a banner above it would only say it twice.
@@ -218,7 +234,8 @@ internal fun AlertsList(
                 item(key = "${entry.kind.name}-${entry.title}") {
                     WxRow(
                         entry.title, side,
-                        icon = entry.text.topic.icon(),
+                        // "Malfunction" would break in the middle of the word next to it.
+                        icon = entry.text.topic.icon().takeUnless { isTight && entry.title.split(' ').any { it.length > 10 } },
                         note = cardNote(entry) + if (canClear) "\nTap to clear" else "",
                         tone = entry.severity.tone(),
                         dimmed = old,

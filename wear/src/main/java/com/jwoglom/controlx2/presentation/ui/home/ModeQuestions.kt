@@ -20,7 +20,6 @@ import com.jwoglom.controlx2.presentation.design.WxChangeQuestion
 import com.jwoglom.controlx2.presentation.design.WxQuestion
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.pump.ChangeBlocker
-import com.jwoglom.controlx2.presentation.pump.ChangeState
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.shared.enums.BasalStatus
@@ -74,6 +73,8 @@ private fun PumpQuestionPage(
     iconOf: (PumpQuestion) -> ImageVector,
     tone: WxTone,
     sendPumpCommands: (SendType, List<Message>) -> Unit,
+    /** What the question is about, for when it changes meanwhile. */
+    about: String,
     thenRead: () -> List<Message>,
     readTimes: Int,
     onClose: () -> Unit,
@@ -84,10 +85,10 @@ private fun PumpQuestionPage(
         return
     }
     val change = rememberPumpChange(sendPumpCommands)
-    // The question follows the pump until it is answered. From then on it stays what it was, so that what is sent is
-    // what was read, also on a second try.
+    // It stays what it was when it opened. If the pump is in another state meanwhile, it can no longer be sent: it must not
+    // turn into its opposite under the finger either. Only a page that has nothing to send follows the pump.
     var asked by remember { mutableStateOf(question) }
-    if (change.state == ChangeState.Idle && asked.title != question.title) asked = question
+    if (asked.request == null && asked.title != question.title) asked = question
     val request = asked.request
     val icon = iconOf(asked)
     if (request == null) {
@@ -101,6 +102,7 @@ private fun PumpQuestionPage(
         confirmStyle = if (asked.stops) WxButtonStyle.DANGER else WxButtonStyle.MAIN,
         onConfirm = { change.send(request, thenRead = thenRead(), readTimes = readTimes) },
         onClose = onClose,
+        overtaken = about.takeIf { asked.title != question.title },
     )
 }
 
@@ -112,18 +114,18 @@ private fun readMode() = listOf(
 @Composable
 fun SleepQuestion(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose: () -> Unit) {
     val mode by LocalDataStore.current.controlIQMode.observeAsState()
-    PumpQuestionPage(sleepQuestion(mode), { Icons.Rounded.Bedtime }, WxTone.SLEEP, sendPumpCommands, ::readMode, 2, onClose)
+    PumpQuestionPage(sleepQuestion(mode), { Icons.Rounded.Bedtime }, WxTone.SLEEP, sendPumpCommands, "The mode", ::readMode, 2, onClose)
 }
 
 @Composable
 fun ExerciseQuestion(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose: () -> Unit) {
     val mode by LocalDataStore.current.controlIQMode.observeAsState()
-    PumpQuestionPage(exerciseQuestion(mode), { Icons.AutoMirrored.Rounded.DirectionsRun }, WxTone.EXERCISE, sendPumpCommands, ::readMode, 2, onClose)
+    PumpQuestionPage(exerciseQuestion(mode), { Icons.AutoMirrored.Rounded.DirectionsRun }, WxTone.EXERCISE, sendPumpCommands, "The mode", ::readMode, 2, onClose)
 }
 
 @Composable
 fun InsulinQuestion(sendPumpCommands: (SendType, List<Message>) -> Unit, onClose: () -> Unit) {
     val status by LocalDataStore.current.basalStatus.observeAsState()
     // The pump reports the new state only after a while, so it is asked five times, a second apart.
-    PumpQuestionPage(insulinQuestion(status), { if (it.stops) Icons.Rounded.Stop else Icons.Rounded.PlayArrow }, WxTone.ACCENT, sendPumpCommands, { listOf(HomeScreenMirrorRequest()) }, 5, onClose)
+    PumpQuestionPage(insulinQuestion(status), { if (it.stops) Icons.Rounded.Stop else Icons.Rounded.PlayArrow }, WxTone.ACCENT, sendPumpCommands, "The insulin", { listOf(HomeScreenMirrorRequest()) }, 5, onClose)
 }

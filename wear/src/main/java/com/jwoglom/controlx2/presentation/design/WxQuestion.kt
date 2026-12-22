@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HourglassEmpty
+import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -28,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Text
 import com.jwoglom.controlx2.presentation.pump.ChangeState
 import com.jwoglom.controlx2.presentation.pump.PumpChange
+import com.jwoglom.controlx2.presentation.pump.lifecycleOfTheApp
+import com.jwoglom.controlx2.shared.presentation.LifecycleStateObserver
 import kotlinx.coroutines.delay
 
 /**
@@ -122,6 +126,9 @@ fun WxResult(
  * It leaves by itself only after the pump's yes. A refusal, or no answer at all, stays on the screen in words. While the
  * pump is being asked the page cannot be left, so the answer is not missed.
  *
+ * It does not wait for ever. When what it names has changed on the pump, or when the app goes out of sight, it can no longer
+ * be answered with yes: the wrist comes up again hours later, and the finger lands on the button.
+ *
  * ```
  * val change = rememberPumpChange(sendPumpCommands)
  * WxChangeQuestion(
@@ -149,6 +156,8 @@ fun WxChangeQuestion(
     confirmStyle: WxButtonStyle = WxButtonStyle.MAIN,
     /** False for a command that adds up when it is sent twice. */
     mayRepeat: Boolean = true,
+    /** What has changed on the pump since the question opened, "The mode", or null. See rememberOvertaken. */
+    overtaken: String? = null,
 ) {
     // The pump's new state reaches the page before the pump's yes is read. What was asked must not change under the
     // user's finger, so the words are those of the moment the question was sent.
@@ -161,8 +170,20 @@ fun WxChangeQuestion(
         change.reset()
         onClose()
     }
+    // What was asked before the app was away is not sent again after it, and a question without an answer is closed.
+    var wasAway by remember { mutableStateOf(false) }
+    LocalContext.current.lifecycleOfTheApp()?.let { app ->
+        LifecycleStateObserver(app, onStop = {
+            wasAway = true
+            if (change.state == ChangeState.Idle || change.state == ChangeState.Done || change.state is ChangeState.Blocked) close()
+        }) {}
+    }
+    val again = mayRepeat && overtaken == null && !wasAway
     when (val state = change.state) {
-        ChangeState.Idle, ChangeState.Sending -> WxQuestion(
+        ChangeState.Idle, ChangeState.Sending -> if (overtaken != null && !change.busy) WxResult(
+            Icons.Rounded.SyncProblem, "Out of date", modifier, tone = WxTone.WARNING, onClose = close,
+            text = "$overtaken changed on the pump. Close this and look again.",
+        ) else WxQuestion(
             title = q.title, text = q.text, icon = icon, tone = tone,
             confirmText = q.confirm, confirmStyle = confirmStyle, busy = change.busy,
             onConfirm = onConfirm, onClose = close, modifier = modifier,
@@ -170,7 +191,7 @@ fun WxChangeQuestion(
         ChangeState.Done -> WxResult(Icons.Rounded.Check, q.done, modifier, autoClose = close)
         is ChangeState.Blocked -> WxResult(Icons.Rounded.Block, "Nothing was sent", modifier, text = state.blocker.words, tone = WxTone.WARNING, onClose = close)
         is ChangeState.Refused -> WxResult(Icons.Rounded.ErrorOutline, "Not changed", modifier, text = state.words, tone = WxTone.DANGER) {
-            if (mayRepeat) WxButton("Try again", onConfirm)
+            if (again) WxButton("Try again", onConfirm)
             WxTextButton("Close", close)
         }
         ChangeState.Silence -> WxResult(
@@ -178,7 +199,7 @@ fun WxChangeQuestion(
             // The phone keeps silent when its switch for insulin delivery actions is off, so that is worth a word.
             text = "It may have worked or not: look at the pump. On the phone, insulin delivery actions must be on.",
         ) {
-            if (mayRepeat) WxButton("Try again", onConfirm, style = WxButtonStyle.QUIET)
+            if (again) WxButton("Try again", onConfirm, style = WxButtonStyle.QUIET)
             WxTextButton("Close", close)
         }
     }

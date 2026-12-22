@@ -15,6 +15,7 @@ import com.jwoglom.pumpx2.pump.messages.request.control.StopTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TempRateRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import java.time.Instant
 import java.time.ZoneId
 
@@ -115,7 +116,7 @@ fun stopTempRate(running: TempRateNow?, profileRate: Long?): StopTempRate = Stop
 fun stopRequest(): Message = StopTempRateRequest()
 
 /** What the page reads: the temp rate, and the rates with it. Asked on entry, past the cache, until answered. */
-fun tempRateCommands(): List<Message> = listOf(TempRateRequest(), CurrentBasalStatusRequest(), HomeScreenMirrorRequest())
+fun tempRateCommands(): List<Message> = listOf(TimeSinceResetRequest(), TempRateRequest(), CurrentBasalStatusRequest(), HomeScreenMirrorRequest())
 
 /** What a running temp rate looks like. */
 data class RunningRow(val percent: String, val note: String, val figures: String?)

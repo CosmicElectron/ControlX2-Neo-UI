@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.test.snapshots
 
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.MalfunctionBitmaskStatusResponse
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -147,6 +148,8 @@ open class WatchDailyGallery : WatchGalleryTest() {
     @Test fun chartMgdl() = chart("chart-mgdl", readings(4, value = ::day), unit = GlucoseUnit.MGDL)
     @Test fun chartExcursions() = chart("chart-excursions", readings(4) { ago -> (60f + 150f * (1 - kotlin.math.cos(ago / 40f)) / 1.1f).coerceIn(38f, 330f) })
     @Test fun chartLow() = chart("chart-low", readings(3) { ago -> (55f + ago * 0.4f).coerceAtMost(150f) })
+    /** The sensor could not measure it for a while, and still cannot. */
+    @Test fun chartBelowScale() = chart("chart-below-scale", readings(3) { ago -> (30f + ago * 0.9f).coerceIn(39f, 150f) })
     @Test fun chartOnePoint() = chart("chart-one-point", listOf(CgmDataPoint(now.epochSecond - 4 * 60, 142f)))
     @Test fun chartFew() = chart("chart-few", readings(0, endAgo = 3) { 130f - it }.takeLast(8))
     @Test fun chartOld() = chart("chart-old", readings(4, endAgo = 41, value = ::day))
@@ -166,12 +169,11 @@ open class WatchDailyGallery : WatchGalleryTest() {
     // --- Alerts ---------------------------------------------------------------------------------------------------------
 
     private fun bundle(alert: Long = 0, alarm: Long = 0, cgm: Long = 0, answered: Boolean = true): NotificationBundle {
-        val b = NotificationBundle()
-        if (!answered) return b
+        if (!answered) return NotificationBundle()
+        val b = calmPump()
         b.add(AlertStatusResponse(BigInteger.valueOf(alert)))
         b.add(AlarmStatusResponse(BigInteger.valueOf(alarm)))
         b.add(CGMAlertStatusResponse(cgm))
-        b.add(HighestAamResponse(0, 0, byteArrayOf(0, 0, 0)))
         return b
     }
 
@@ -197,6 +199,12 @@ open class WatchDailyGallery : WatchGalleryTest() {
     @Test fun alertsOffline() = alerts("alerts-offline", several, change = { dataStore.pumpConnected.value = false })
     @Test fun alertsOfflineEmpty() = alerts("alerts-offline-none", bundle(), change = { dataStore.pumpConnected.value = false })
     @Test fun alertsOfflineNothing() = alerts("alerts-offline-nothing", null, change = { dataStore.pumpConnected.value = false })
+    @Test fun alertsOfflinePartial() = alerts("alerts-offline-partial", NotificationBundle().add(AlertStatusResponse(BigInteger.valueOf(0b1))), change = { dataStore.pumpConnected.value = false })
+    @Test fun alertsOfflinePartialEmpty() = alerts("alerts-offline-partial-none", NotificationBundle().add(AlertStatusResponse(BigInteger.ZERO)), change = { dataStore.pumpConnected.value = false })
+    @Test fun alertsOfflineEmptyLargeText() { large(); alerts("alerts-offline-none-large-text", bundle(), change = { dataStore.pumpConnected.value = false }) }
+    @Test fun alertsMalfunction() = alertsMalfunctionAs("alerts-malfunction")
+    @Test fun alertsMalfunctionLargeText() { large(); alertsMalfunctionAs("alerts-malfunction-large-text") }
+    private fun alertsMalfunctionAs(n: String) = alerts(n, calmPump().add(MalfunctionBitmaskStatusResponse(BigInteger.TWO)))
     @Test fun alertsNoPhone() = alerts("alerts-no-phone", several, change = { dataStore.phoneAnswers.value = false })
     @Test fun alertsMobi() = alerts("alerts-mobi", several, change = ::mobi)
     @Test fun alertsMobiNone() = alerts("alerts-mobi-none", bundle(), change = ::mobi)
