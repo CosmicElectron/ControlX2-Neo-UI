@@ -71,8 +71,6 @@ class WearAppNavigationTest {
                 WearApp(
                     navController = nav,
                     sendPumpCommands = { type, messages -> sent += type to messages },
-                    sendPhoneBolusRequest = { _, _, _, _, _ -> },
-                    sendPhoneBolusCancel = {},
                     sendPhoneConnectionCheck = { checks++ },
                     sendPhoneCommand = {},
                     sendPhoneOpenActivity = {},

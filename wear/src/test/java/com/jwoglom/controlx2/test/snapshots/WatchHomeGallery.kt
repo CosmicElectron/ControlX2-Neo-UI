@@ -148,15 +148,13 @@ class WatchHomeGallery : WatchGalleryTest() {
         lateinit var nav: androidx.navigation.NavHostController
         shoot("frame-$name", act = { runOnUiThread { nav.navigateClearBackStack(screen.route) }; waitForIdle() }) {
             nav = rememberSwipeDismissableNavController()
-            WearApp(navController = nav, sendPumpCommands = { _, _ -> }, sendPhoneBolusRequest = { _, _, _, _, _ -> }, sendPhoneBolusCancel = {}, sendPhoneConnectionCheck = {}, sendPhoneCommand = {}, sendPhoneOpenActivity = {})
+            WearApp(navController = nav, sendPumpCommands = { _, _ -> }, sendPhoneConnectionCheck = {}, sendPhoneCommand = {}, sendPhoneOpenActivity = {})
         }
     }
 
     @Test fun frameNotifications() = oldPage("notifications", Screen.Notifications) { dataStore.alerts(2) }
     @Test fun frameOld() = oldPage("old-reading", Screen.ProfileSwitch) { dataStore.phoneAnswers.value = false; dataStore.cgmReadingTime.value = now.minusSeconds(65 * 60) }
     @Test fun frameSettings() = oldPage("settings", Screen.SettingsHub)
-    @Test fun frameBolus() = oldPage("bolus", Screen.Bolus) { dataStore.pumpConnected.value = false; dataStore.connectionStatus.value = "Reconnecting" }
-    @Test fun frameBlocked() = oldPage("bolus-blocked", Screen.BolusBlocked)
     @Test fun frameHome() = oldPage("home", Screen.Landing)
 
     // --- Waiting --------------------------------------------------------------------------------------------------------

@@ -181,6 +181,5 @@ class MainActivityMessagesTest {
         idle()
         assertEquals("opening the app does not throw the bolus away", "Bolus", route(a))
         assertFalse(a.isFinishing)
-        assertTrue(dataStore.bolusFinalParameters.value == null)
     }
 }
