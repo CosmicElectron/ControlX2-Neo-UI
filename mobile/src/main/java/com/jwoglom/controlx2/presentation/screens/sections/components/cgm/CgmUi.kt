@@ -53,13 +53,13 @@ fun readingWords(g: GlucoseNow?, now: Instant): String? {
 @Composable
 private fun InfoLine(label: String, value: String, modifier: Modifier = Modifier, tone: CxTone = CxTone.NEUTRAL) {
     Row(modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.Top) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted, modifier = Modifier.width(112.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted, modifier = Modifier.weight(0.45f))
         Text(
             value,
             style = MaterialTheme.typography.bodyMedium,
             color = if (tone == CxTone.NEUTRAL) Cx.colors.text else tone.strong(),
             textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(0.55f),
         )
     }
 }
