@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Bloodtype
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -49,8 +50,8 @@ import com.jwoglom.controlx2.presentation.design.CxSegmented
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTone
-import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.pump.takesTempRates
 import com.jwoglom.controlx2.shared.FeatureFlags
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -328,12 +329,13 @@ private fun WatchWaitDialog(now: Int, onChoose: (Int) -> Unit, onClose: () -> Un
     }
 }
 
-/** What the app reads from the pump, and with whom it shares the link. */
+/** What the app reads from the pump, and with whom it shares the link. [withRestart]: not during the setup. */
 @Composable
-fun PumpLinkOptions(sendMessage: (String, ByteArray) -> Unit) {
+fun PumpLinkOptions(sendMessage: (String, ByteArray) -> Unit, withRestart: Boolean = false) {
     val context = LocalContext.current
     var history by remember { mutableStateOf(Prefs(context).autoFetchHistoryLogs()) }
     var sharing by remember { mutableStateOf(Prefs(context).connectionSharingEnabled()) }
+    var restarting by remember { mutableStateOf(false) }
 
     CxRowCard {
         CxSwitchRow(
@@ -361,6 +363,19 @@ fun PumpLinkOptions(sendMessage: (String, ByteArray) -> Unit) {
                 },
             )
         }
+        if (withRestart) {
+            CxDivider(inset = CxRowTextInset)
+            CxRow(
+                title = "Restart the pump link",
+                subtitle = if (restarting) "Restarting. The app connects again by itself." else "For when it is stuck. The app connects again by itself.",
+                icon = Icons.Rounded.Refresh,
+                enabled = !restarting,
+                onClick = {
+                    restarting = true
+                    sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
+                },
+            )
+        }
     }
 }
 
@@ -368,7 +383,6 @@ fun PumpLinkOptions(sendMessage: (String, ByteArray) -> Unit) {
 @Composable
 fun AppOptions(sendMessage: (String, ByteArray) -> Unit) {
     val context = LocalContext.current
-    val mobi = isMobi()
     var bolusButton by remember { mutableStateOf(Prefs(context).showBolusNotificationButton()) }
     var tempRateButton by remember { mutableStateOf(Prefs(context).showTempRateNotificationButton()) }
     var updates by remember { mutableStateOf(Prefs(context).checkForUpdates()) }
@@ -386,19 +400,21 @@ fun AppOptions(sendMessage: (String, ByteArray) -> Unit) {
                 sendMessage(MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS, "".toByteArray())
             },
         )
-        CxDivider(inset = CxRowTextInset)
-        CxSwitchRow(
-            title = "Temp rate button",
-            subtitle = if (mobi) "In the app's notification. Opens the temp rate page."
-            else "In the app's notification. Of use with a Mobi only: a t:slim X2 takes temp rates on the pump itself.",
-            icon = CxIcons.Basal,
-            checked = tempRateButton,
-            onCheckedChange = {
-                tempRateButton = it
-                Prefs(context).setShowTempRateNotificationButton(it)
-                sendMessage(MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS, "".toByteArray())
-            },
-        )
+        // A t:slim X2 takes no temp rate from an app, so its notification never has this button.
+        if (takesTempRates(Prefs(context))) {
+            CxDivider(inset = CxRowTextInset)
+            CxSwitchRow(
+                title = "Temp rate button",
+                subtitle = "In the app's notification. Opens the temp rate page.",
+                icon = CxIcons.Basal,
+                checked = tempRateButton,
+                onCheckedChange = {
+                    tempRateButton = it
+                    Prefs(context).setShowTempRateNotificationButton(it)
+                    sendMessage(MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS, "".toByteArray())
+                },
+            )
+        }
         CxDivider(inset = CxRowTextInset)
         CxSwitchRow(
             title = "Look for updates",

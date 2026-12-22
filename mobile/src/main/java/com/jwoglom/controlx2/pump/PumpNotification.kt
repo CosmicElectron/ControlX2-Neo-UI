@@ -21,6 +21,9 @@ import java.time.Instant
 /** Its name for Android stays as it was, so that what the user has set for it stays too. */
 private const val PUMP_CHANNEL = "ControlX2 Background Notification"
 
+/** False when it is known to be a t:slim X2, which only takes one on its own screen. */
+internal fun takesTempRates(prefs: Prefs): Boolean = prefs.pumpModelName() != "t:slim X2"
+
 internal data class PumpNumbers(val insulinOnBoard: Double? = null, val insulinLeft: Int? = null, val battery: Int? = null)
 
 internal data class PumpNotice(val title: String, val text: String?)
@@ -71,8 +74,7 @@ internal fun pumpNotification(context: Context, connected: Boolean, numbers: Pum
 
     val prefs = Prefs(context)
     if (prefs.showBolusNotificationButton()) builder.addAction(R.drawable.bolus_icon, "Bolus", open(MainActivity.ACTION_OPEN_BOLUS, 2010))
-    // A t:slim X2 takes no temporary rate from an app, so there the button would lead nowhere.
-    if (prefs.showTempRateNotificationButton() && prefs.pumpModelName() != "t:slim X2") {
+    if (prefs.showTempRateNotificationButton() && takesTempRates(prefs)) {
         builder.addAction(R.drawable.bolus_icon_secondary, "Temp rate", open(MainActivity.ACTION_OPEN_TEMP_RATE, 2011))
     }
     return builder.build()

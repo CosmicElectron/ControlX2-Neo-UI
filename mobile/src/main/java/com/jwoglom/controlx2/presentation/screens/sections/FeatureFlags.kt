@@ -1,83 +1,53 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.jwoglom.controlx2.presentation.screens.sections
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Divider
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.jwoglom.controlx2.presentation.components.HeaderLine
+import com.jwoglom.controlx2.presentation.design.CxBanner
+import com.jwoglom.controlx2.presentation.design.CxDivider
+import com.jwoglom.controlx2.presentation.design.CxPage
+import com.jwoglom.controlx2.presentation.design.CxRowCard
+import com.jwoglom.controlx2.presentation.design.CxRowTextInset
+import com.jwoglom.controlx2.presentation.design.CxSwitchRow
+import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.SettingsText
 import com.jwoglom.controlx2.shared.FeatureFlag
 
+/** Experimental switches. Each one says what it does before it is switched on. */
 @Composable
 fun FeatureFlags(
     innerPadding: PaddingValues = PaddingValues(),
-    navController: NavHostController? = null,
+    @Suppress("UNUSED_PARAMETER") navController: NavHostController? = null,
     navigateBack: () -> Unit,
 ) {
     val context = LocalContext.current
-
-    LazyColumn(
-        contentPadding = innerPadding,
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 0.dp),
-        content = {
-            item {
-                HeaderLine("Feature Flags")
-                Divider()
-            }
-
-            FeatureFlag.values().forEach { flag ->
-                item {
-                    var enabled by remember { mutableStateOf(FeatureFlag.enabled(context, flag)) }
-                    ListItem(
-                        headlineContent = { Text(flag.slug) },
-                        trailingContent = {
-                            Switch(
-                                checked = enabled,
-                                onCheckedChange = {
-                                    enabled = it
-                                    FeatureFlag.set(context, flag, it)
-                                },
-                            )
-                        },
-                        modifier = Modifier.clickable {
-                            enabled = !enabled
-                            FeatureFlag.set(context, flag, enabled)
+    CxPage(title = "Feature flags", onBack = navigateBack, innerPadding = innerPadding, showsLink = false) {
+        item { CxBanner("Unfinished features", text = SettingsText.FLAGS_NOTE, tone = CxTone.WARNING) }
+        item {
+            CxRowCard {
+                FeatureFlag.values().forEachIndexed { i, flag ->
+                    if (i > 0) CxDivider(inset = CxRowTextInset)
+                    var on by remember { mutableStateOf(FeatureFlag.enabled(context, flag)) }
+                    CxSwitchRow(
+                        title = SettingsText.flagTitle(flag),
+                        subtitle = SettingsText.flagLine(flag),
+                        checked = on,
+                        icon = Icons.Rounded.Devices,
+                        tone = CxTone.WARNING,
+                        onCheckedChange = {
+                            on = it
+                            FeatureFlag.set(context, flag, it)
                         },
                     )
-                    Divider()
                 }
             }
-
-            item {
-                ListItem(
-                    headlineContent = { Text("Back") },
-                    leadingContent = { Icon(Icons.Filled.ArrowBack, contentDescription = null) },
-                    modifier = Modifier.clickable(onClick = navigateBack),
-                )
-            }
         }
-    )
+    }
 }
