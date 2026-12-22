@@ -78,7 +78,7 @@ class CartridgeTextTest {
     @Test
     fun menuRowsExplainThemselves() {
         val open = menuRow(Workflow.FILL_TUBING, null)
-        assertEquals("Push insulin through the new tubing, off your body", menuRowText(Workflow.FILL_TUBING, open, null))
+        assertEquals("Fill the new tubing, off your body", menuRowText(Workflow.FILL_TUBING, open, null))
         val shut = menuRow(Workflow.FILL_CANNULA, Workflow.FILL_TUBING)
         assertEquals("Finish fill tubing first.", menuRowText(Workflow.FILL_CANNULA, shut, Workflow.FILL_TUBING))
         val going = menuRow(Workflow.FILL_TUBING, Workflow.FILL_TUBING)

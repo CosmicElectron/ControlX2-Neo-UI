@@ -21,7 +21,7 @@ val tslimGuide = listOf(
     ),
     GuideStep(
         "Take the tubing off your body",
-        "Disconnect the infusion set from your body before you touch the cartridge. The pump pushes insulin through the tubing, and anything connected to you would get it.",
+        "Disconnect the infusion set from your body before you touch the cartridge, and keep it off until the tubing is filled.",
     ),
     GuideStep(
         "Change the cartridge",
@@ -96,9 +96,9 @@ fun workflowTitle(w: Workflow): String = when (w) {
 }
 
 fun workflowAbout(w: Workflow): String = when (w) {
-    Workflow.CHANGE_CARTRIDGE -> "Take out the old cartridge and put in a new one"
-    Workflow.FILL_TUBING -> "Push insulin through the new tubing, off your body"
-    Workflow.FILL_CANNULA -> "Fill the soft tube of a new infusion set, on your body"
+    Workflow.CHANGE_CARTRIDGE -> "Swap the old cartridge for a new one"
+    Workflow.FILL_TUBING -> "Fill the new tubing, off your body"
+    Workflow.FILL_CANNULA -> "Fill the soft tube, on your body"
 }
 
 /** What a row says: how it helps, or why it is shut, or that it is the one to go on with. */
@@ -155,7 +155,7 @@ fun changeCopy(step: ChangeStep, percent: Int? = null): StepCopy = when (step) {
     ChangeStep.SWAP -> StepCopy(
         "Change the cartridge now",
         "The pump is ready.",
-        listOf("Take out the old cartridge.", "Put in the new, filled cartridge and lock it.", "Then tap the button below."),
+        listOf("Take out the old cartridge.", "Put in the new cartridge and lock it.", "Then tap the button below."),
     )
     ChangeStep.DETECTING -> StepCopy(
         "The pump is checking the cartridge",
@@ -193,7 +193,7 @@ fun cannulaCopy(step: CannulaStep, sentTenths: Int?, resumed: Boolean): StepCopy
     CannulaStep.STOP_INSULIN -> stopInsulinCopy("Filling the cannula", Insulin.RUNNING)
     CannulaStep.AMOUNT -> StepCopy(
         "How much for the cannula?",
-        "The filled tubing must be connected to the new infusion set on your body. Choose the amount from your infusion set's instructions.",
+        "Use the amount in your infusion set's instructions.",
     )
     CannulaStep.FILLING -> StepCopy(
         "Filling the cannula",

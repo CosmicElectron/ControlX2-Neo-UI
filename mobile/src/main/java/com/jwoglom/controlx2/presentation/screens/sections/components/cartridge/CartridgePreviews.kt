@@ -35,3 +35,21 @@ fun ChangeCartridgeWorkflowScreenPreview() = CxPreview {
     LocalDataStore.current.basalStatus.value = BasalStatus.PUMP_SUSPENDED
     CartridgeActions(sendPumpCommands = { _, _ -> }, _changeCartridgeMenuState = true, navigateBack = {})
 }
+
+@Preview(showBackground = true)
+@Composable
+fun FillTubingWorkflowScreenPreview() = CxPreview {
+    setUpPreviewState(LocalDataStore.current)
+    LocalDataStore.current.setupDeviceName.value = "Tandem Mobi 123"
+    LocalDataStore.current.basalStatus.value = BasalStatus.PUMP_SUSPENDED
+    CartridgeActions(sendPumpCommands = { _, _ -> }, _fillTubingMenuState = true, navigateBack = {})
+}
+
+@Preview(showBackground = true)
+@Composable
+fun FillCannulaWorkflowScreenPreview() = CxPreview {
+    setUpPreviewState(LocalDataStore.current)
+    LocalDataStore.current.setupDeviceName.value = "Tandem Mobi 123"
+    LocalDataStore.current.basalStatus.value = BasalStatus.PUMP_SUSPENDED
+    CartridgeActions(sendPumpCommands = { _, _ -> }, _fillCannulaMenuState = true, navigateBack = {})
+}

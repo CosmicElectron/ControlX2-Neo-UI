@@ -1,5 +1,8 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.cartridge
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +58,7 @@ fun AmountPicker(tenths: Int, onChange: (Int) -> Unit, modifier: Modifier = Modi
     val c = Cx.colors
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CxIconButton(Icons.Rounded.Remove, "Less", { onChange(stepPrime(tenths, -1)) }, enabled = tenths > PRIME_MIN_TENTHS, tint = c.text)
+            CxIconButton(Icons.Rounded.Remove, "Less", { onChange(stepPrime(tenths, -1)) }, Modifier.clip(CircleShape).background(c.surfaceInput), enabled = tenths > PRIME_MIN_TENTHS, tint = c.text)
             Column(
                 Modifier.weight(1f).semantics { contentDescription = "${primeText(tenths)} units" },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -69,7 +72,7 @@ fun AmountPicker(tenths: Int, onChange: (Int) -> Unit, modifier: Modifier = Modi
                     maxLines = 1,
                 )
             }
-            CxIconButton(Icons.Rounded.Add, "More", { onChange(stepPrime(tenths, 1)) }, enabled = tenths < PRIME_MAX_TENTHS, tint = c.text)
+            CxIconButton(Icons.Rounded.Add, "More", { onChange(stepPrime(tenths, 1)) }, Modifier.clip(CircleShape).background(c.surfaceInput), enabled = tenths < PRIME_MAX_TENTHS, tint = c.text)
         }
         Slider(
             value = tenths.toFloat(),

@@ -277,7 +277,7 @@ fun StillStoppedBanner(onStart: (() -> Unit)?, modifier: Modifier = Modifier) {
     CxBanner(
         "Insulin is still stopped",
         modifier,
-        text = "No basal insulin is given until you start it. Do that when the cartridge, tubing and cannula are done.",
+        text = if (onStart != null) "No basal insulin is given until you start it. Start it after the cannula is filled." else "No basal insulin is given until you start it. Use the button below.",
         tone = CxTone.DANGER,
         icon = Icons.Rounded.PauseCircle,
         content = button,

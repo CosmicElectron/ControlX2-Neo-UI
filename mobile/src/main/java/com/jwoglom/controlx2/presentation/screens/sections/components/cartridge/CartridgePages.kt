@@ -79,9 +79,9 @@ fun CartridgeGuide(
         if (insulin == Insulin.STOPPED) {
             item { CxBanner(STOPPED_TITLE, text = "$STOPPED_TEXT Start it on the pump.", tone = CxTone.DANGER, icon = Icons.Rounded.PauseCircle) }
         }
-        item { CxSectionTitle("Change it on the pump") }
-        item { Text(TSLIM_GUIDE_FIRST, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = Modifier.padding(horizontal = 4.dp)) }
         item { CxBanner(DISCONNECT_TITLE, text = DISCONNECT_TEXT, tone = CxTone.DANGER, icon = Icons.Rounded.LinkOff) }
+        item { CxSectionTitle("Change it on the pump") }
+        item { Text(TSLIM_GUIDE_FIRST, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) }
         item { GuideSteps(tslimGuide) }
         item {
             Text(

@@ -35,6 +35,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
@@ -177,25 +179,26 @@ fun InsulinCard(
 @Composable
 private fun FillLine(kind: FillKind, event: FillEvent?, now: Instant) {
     val c = Cx.colors
+    // At a large font size there is no room beside the words: everything goes in one column.
+    val stacked = LocalDensity.current.fontScale > 1.3f
+    val ago = if (event == null) "Not in history" else fillAgo(event.at, now)
+    val agoColor = if (event == null) c.textMuted else c.text
+    val detail = event?.let {
+        fillDate(it.at) + " \u00B7 " + (if (kind == FillKind.CARTRIDGE) "about " + cartridgeUnits(it.units) else fillUnits(it.units)).replace(" u", "\u00A0u")
+    }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text("${kind.label} filled", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-            if (event != null) {
-                Text(
-                    fillDate(event.at) + " · " + (if (kind == FillKind.CARTRIDGE) "about " + cartridgeUnits(event.units) else fillUnits(event.units)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textMuted,
-                )
-            }
+            if (stacked) Text(ago, style = MaterialTheme.typography.titleSmall, color = agoColor)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         }
-        Text(
-            if (event == null) "Not in history" else fillAgo(event.at, now),
-            style = MaterialTheme.typography.titleSmall,
-            color = if (event == null) c.textMuted else c.text,
-        )
+        if (!stacked) {
+            Spacer(Modifier.width(12.dp))
+            Text(ago, style = MaterialTheme.typography.titleSmall, color = agoColor)
+        }
     }
 }
 
@@ -203,12 +206,12 @@ private fun FillLine(kind: FillKind, event: FillEvent?, now: Instant) {
 
 /** A large round picture for the step, so that the step is known at a glance. */
 @Composable
-fun StepArt(icon: ImageVector, tone: CxTone, modifier: Modifier = Modifier, busy: Boolean = false) {
-    Box(modifier.size(76.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(76.dp).clip(CircleShape).background(tone.soft()), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tone.strong(), modifier = Modifier.size(38.dp))
+fun StepArt(icon: ImageVector, tone: CxTone, modifier: Modifier = Modifier, busy: Boolean = false, size: Dp = 60.dp) {
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).clip(CircleShape).background(tone.soft()), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tone.strong(), modifier = Modifier.size(size / 2))
         }
-        if (busy) CircularProgressIndicator(Modifier.size(76.dp), color = tone.strong(), strokeWidth = 2.5.dp)
+        if (busy) CircularProgressIndicator(Modifier.size(size), color = tone.strong(), strokeWidth = 2.5.dp)
     }
 }
 
@@ -223,10 +226,12 @@ fun StepCard(
     extra: (@Composable () -> Unit)? = null,
 ) {
     CxCard(modifier, contentPadding = PaddingValues(CxSpace.Card + 4.dp)) {
-        StepArt(icon, tone, busy = busy)
-        Spacer(Modifier.height(16.dp))
-        Text(copy.title, style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StepArt(icon, tone, busy = busy)
+            Spacer(Modifier.width(16.dp))
+            Text(copy.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(14.dp))
         Text(copy.text, style = MaterialTheme.typography.bodyLarge, color = Cx.colors.textSecondary)
         if (copy.numbered.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
