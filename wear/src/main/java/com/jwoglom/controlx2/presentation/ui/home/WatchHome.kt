@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.ui.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -184,7 +185,8 @@ fun WatchHome(
         item {
             ReportFullyDrawn()
             Box(Modifier.fillMaxWidth().height(screenSize())) {
-                WatchDial(glucose, iob, link, flag, now)
+                // The figure opens the glucose chart, which is how the chart is reached from the first view.
+                WatchDial(glucose, iob, link, flag, now, Modifier.clickable(onClickLabel = "Show glucose chart") { onOpen(Screen.CgmChart) })
                 WxEdgeButton(
                     "Bolus", onBolus, Modifier.align(Alignment.BottomCenter),
                     icon = WxIcons.Drop,

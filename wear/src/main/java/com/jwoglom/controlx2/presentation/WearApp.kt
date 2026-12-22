@@ -80,11 +80,7 @@ import com.jwoglom.controlx2.presentation.navigation.DestinationScrollType
 import com.jwoglom.controlx2.presentation.navigation.SCROLL_TYPE_NAV_ARGUMENT
 import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.ui.BolusScreen
-import com.jwoglom.controlx2.presentation.ui.CGMTransmitterScreen
-import com.jwoglom.controlx2.presentation.ui.CgmChartScreen
-import com.jwoglom.controlx2.presentation.ui.BasalDetailScreen
 import com.jwoglom.controlx2.presentation.ui.FullScreenText
-import com.jwoglom.controlx2.presentation.ui.HistoryLogScreen
 import com.jwoglom.controlx2.MainActivity
 import com.jwoglom.controlx2.navigateClearBackStack
 import com.jwoglom.controlx2.presentation.design.LocalSwipeLock
@@ -103,14 +99,18 @@ import com.jwoglom.controlx2.shared.util.prettyPumpName
 import com.jwoglom.controlx2.presentation.ui.NightscoutSettingsScreen
 import com.jwoglom.controlx2.presentation.ui.PairingCodeEntryScreen
 import com.jwoglom.controlx2.presentation.ui.PairingUnsupportedOnWatchScreen
-import com.jwoglom.controlx2.presentation.ui.ProfileSwitchScreen
 import com.jwoglom.controlx2.presentation.ui.PumpBondedNeedsUnbondScreen
 import com.jwoglom.controlx2.presentation.ui.PumpFinderSelectScreen
 import com.jwoglom.controlx2.presentation.ui.RoleSelectionScreen
-import com.jwoglom.controlx2.presentation.ui.SettingsHubScreen
-import com.jwoglom.controlx2.presentation.ui.TempBasalScreen
-import com.jwoglom.controlx2.presentation.ui.WatchNotificationsScreen
 import com.jwoglom.controlx2.presentation.ui.FeatureFlagsScreen
+import com.jwoglom.controlx2.presentation.ui.alerts.AlertsScreen
+import com.jwoglom.controlx2.presentation.ui.basal.BasalScreen
+import com.jwoglom.controlx2.presentation.ui.chart.ChartScreen
+import com.jwoglom.controlx2.presentation.ui.history.HistoryScreen
+import com.jwoglom.controlx2.presentation.ui.more.MoreScreen
+import com.jwoglom.controlx2.presentation.ui.profiles.ProfilesScreen
+import com.jwoglom.controlx2.presentation.ui.sensor.SensorScreen
+import com.jwoglom.controlx2.presentation.ui.temprate.TempRateScreen
 import com.jwoglom.controlx2.presentation.ui.XdripSettingsScreen
 import com.jwoglom.controlx2.presentation.ui.ScalingLazyListStateViewModel
 import com.jwoglom.controlx2.presentation.ui.ScrollStateViewModel
@@ -316,10 +316,10 @@ fun WearApp(
 
                 // --- Settings hub + sub-screens ---
                 composable(Screen.SettingsHub.route) {
-                    SettingsHubScreen(
-                        navController = navController,
-                        sendPhoneCommand = sendPhoneCommand,
-                        sendPhoneOpenActivity = sendPhoneOpenActivity,
+                    MoreScreen(
+                        onOpen = { navController.navigate(it.route) },
+                        onOpenOnPhone = sendPhoneOpenActivity,
+                        onForceReload = { sendPhoneCommand("force-reload") },
                     )
                 }
                 composable(Screen.NightscoutSettings.route) {
@@ -331,113 +331,13 @@ fun WearApp(
                 composable(Screen.FeatureFlags.route) {
                     FeatureFlagsScreen()
                 }
-                composable(
-                    route = Screen.HistoryLog.route,
-                    arguments = listOf(
-                        navArgument(SCROLL_TYPE_NAV_ARGUMENT) {
-                            type = NavType.EnumType(DestinationScrollType::class.java)
-                            defaultValue = DestinationScrollType.SCALING_LAZY_COLUMN_SCROLLING
-                        }
-                    )
-                ) {
-                    val listState = scalingLazyListState(it)
-                    val focusRequester = remember { FocusRequester() }
-                    HistoryLogScreen(
-                        scalingLazyListState = listState,
-                        focusRequester = focusRequester,
-                    )
-                    RequestFocusOnResume(focusRequester)
-                }
-                composable(
-                    route = Screen.BasalDetail.route,
-                    arguments = listOf(
-                        navArgument(SCROLL_TYPE_NAV_ARGUMENT) {
-                            type = NavType.EnumType(DestinationScrollType::class.java)
-                            defaultValue = DestinationScrollType.SCALING_LAZY_COLUMN_SCROLLING
-                        }
-                    )
-                ) {
-                    val listState = scalingLazyListState(it)
-                    val focusRequester = remember { FocusRequester() }
-                    BasalDetailScreen(
-                        scalingLazyListState = listState,
-                        focusRequester = focusRequester,
-                        sendPumpCommands = sendPumpCommands,
-                    )
-                    RequestFocusOnResume(focusRequester)
-                }
-                composable(
-                    route = Screen.ProfileSwitch.route,
-                    arguments = listOf(
-                        navArgument(SCROLL_TYPE_NAV_ARGUMENT) {
-                            type = NavType.EnumType(DestinationScrollType::class.java)
-                            defaultValue = DestinationScrollType.SCALING_LAZY_COLUMN_SCROLLING
-                        }
-                    )
-                ) {
-                    val listState = scalingLazyListState(it)
-                    val focusRequester = remember { FocusRequester() }
-                    ProfileSwitchScreen(
-                        scalingLazyListState = listState,
-                        focusRequester = focusRequester,
-                        sendPumpCommands = sendPumpCommands,
-                    )
-                    RequestFocusOnResume(focusRequester)
-                }
-                composable(Screen.TempBasalSet.route) {
-                    // No outer FocusRequester / scalingLazyListState wiring:
-                    // TempBasalScreen is driven entirely by SingleNumberPicker,
-                    // which manages its own rotary focus internally — same
-                    // pattern as BolusSelectCarbs / BolusSelectBG above.
-                    TempBasalScreen(
-                        sendPumpCommands = sendPumpCommands,
-                        onDone = { navController.popBackStack() },
-                    )
-                    BottomText()
-                }
-                composable(
-                    route = Screen.Notifications.route,
-                    arguments = listOf(
-                        navArgument(SCROLL_TYPE_NAV_ARGUMENT) {
-                            type = NavType.EnumType(DestinationScrollType::class.java)
-                            defaultValue = DestinationScrollType.SCALING_LAZY_COLUMN_SCROLLING
-                        }
-                    )
-                ) {
-                    val listState = scalingLazyListState(it)
-                    val focusRequester = remember { FocusRequester() }
-                    WatchNotificationsScreen(
-                        scalingLazyListState = listState,
-                        focusRequester = focusRequester,
-                        sendPumpCommands = sendPumpCommands,
-                    )
-                    RequestFocusOnResume(focusRequester)
-                }
-                composable(
-                    route = Screen.CGMTransmitter.route,
-                    arguments = listOf(
-                        navArgument(SCROLL_TYPE_NAV_ARGUMENT) {
-                            type = NavType.EnumType(DestinationScrollType::class.java)
-                            defaultValue = DestinationScrollType.SCALING_LAZY_COLUMN_SCROLLING
-                        }
-                    )
-                ) {
-                    val listState = scalingLazyListState(it)
-                    val focusRequester = remember { FocusRequester() }
-                    CGMTransmitterScreen(
-                        scalingLazyListState = listState,
-                        focusRequester = focusRequester,
-                        sendPumpCommands = sendPumpCommands,
-                    )
-                    RequestFocusOnResume(focusRequester)
-                }
-                composable(Screen.CgmChart.route) {
-                    // CGM chart is a fixed Canvas — no scaling-lazy-column,
-                    // no rotary scroll. Just render and let the user swipe
-                    // back to dismiss.
-                    CgmChartScreen()
-                    BottomText()
-                }
+                composable(Screen.HistoryLog.route) { HistoryScreen() }
+                composable(Screen.BasalDetail.route) { BasalScreen(sendPumpCommands) }
+                composable(Screen.ProfileSwitch.route) { ProfilesScreen(sendPumpCommands) }
+                composable(Screen.TempBasalSet.route) { TempRateScreen(sendPumpCommands, onClose = goBack) }
+                composable(Screen.Notifications.route) { AlertsScreen(sendPumpCommands) }
+                composable(Screen.CGMTransmitter.route) { SensorScreen(sendPumpCommands) }
+                composable(Screen.CgmChart.route) { ChartScreen(sendPumpCommands) }
                 composable(Screen.Landing.route) {
                     val context = LocalContext.current
                     WatchHome(
