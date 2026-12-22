@@ -76,6 +76,20 @@ class PumpChangeTest {
     }
 
     @Test
+    fun theWordsOfANoNameNoStatusNumberAndFitEveryPage() = runTest(StandardTestDispatcher()) {
+        val change = change()
+        change.send(SuspendPumpingRequest())
+        runCurrent()
+        assertTrue(PumpAnswers.deliver(SuspendPumpingResponse(7)))
+        advanceUntilIdle()
+        val words = (change.state as ChangeState.Refused).words
+        assertEquals("The pump did not accept this. Look at the pump's screen to see why.", words)
+        assertFalse("no number from the protocol", words.any { it.isDigit() })
+        assertFalse(words.contains("status", ignoreCase = true))
+        assertFalse("not about one kind of change", words.contains("cartridge", ignoreCase = true) || words.contains("profile", ignoreCase = true))
+    }
+
+    @Test
     fun aGeneralErrorAboutThisRequestIsANo() = runTest(StandardTestDispatcher()) {
         val change = change()
         val request = SuspendPumpingRequest()
