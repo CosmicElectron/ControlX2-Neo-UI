@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -390,7 +392,7 @@ fun Landing(
         ) { shown ->
             when (shown) {
                 BottomScaffoldState.NONE -> {}
-                BottomScaffoldState.BOLUS_WINDOW -> OnTop { BolusScreen(
+                BottomScaffoldState.BOLUS_WINDOW -> OnTop("Bolus") { BolusScreen(
                     session = bolus,
                     onClose = {
                         bolus.close()
@@ -402,7 +404,7 @@ fun Landing(
                         selectedItem = LandingSection.SETTINGS
                     },
                 ) }
-                BottomScaffoldState.TEMP_RATE_WINDOW -> OnTop { TempRateWindow(
+                BottomScaffoldState.TEMP_RATE_WINDOW -> OnTop("Temp rate") { TempRateWindow(
                     sendPumpCommands = sendPumpCommands,
                     prefill = tempRatePrefill,
                     onPrefillConsumed = { tempRatePrefill = null },
@@ -416,9 +418,13 @@ fun Landing(
     }
 }
 
-/** A page that covers the tabs takes every touch, also on its empty places. Otherwise it would reach what lies below. */
+/**
+ * A page that covers the tabs takes every touch, also on its empty places. Otherwise it would reach what lies below. The same
+ * goes for TalkBack: with a [title] of its own the page hides what it covers.
+ */
 @Composable
-private fun OnTop(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { content() }
+private fun OnTop(title: String, content: @Composable () -> Unit) =
+    Box(Modifier.fillMaxSize().pointerInput(Unit) {}.semantics { paneTitle = title }) { content() }
 
 /** The four tabs, and the pages inside them. */
 enum class LandingSection(val label: String, val icon: ImageVector, val showInNav: Boolean) {
