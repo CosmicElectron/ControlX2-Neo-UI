@@ -4,6 +4,7 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.pumpsetti
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -37,6 +38,11 @@ import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitch
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpChange
+import com.jwoglom.controlx2.presentation.pump.OvertakenNotice
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.TimeDialog
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.is24h
+import com.jwoglom.controlx2.shared.profiles.timeText
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.pumpx2.pump.messages.Message
 
@@ -49,7 +55,7 @@ sealed interface CiqEdit {
 
 /** What the pump will be told, in words, so that the dialog and the request cannot disagree. */
 @Composable
-private fun SentSummary(plan: CiqPlan.Ready, now: CiqNow) {
+private fun SentSummary(plan: CiqPlan.Ready) {
     Column(
         Modifier.fillMaxWidth().clip(CxSpace.InnerShape).background(Cx.colors.surfaceInput).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -58,15 +64,6 @@ private fun SentSummary(plan: CiqPlan.Ready, now: CiqNow) {
         SummaryLine("Control-IQ", if (plan.enabled) "On" else "Off")
         SummaryLine("Weight", "${plan.weightLb} lb")
         SummaryLine("Total daily insulin", "${plan.tdi} units")
-        if (plan.converted) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "Your pump keeps the weight in kilograms (${now.weight} kg now). This app can only send pounds, so it goes as " +
-                    "${plan.weightLb} lb, and the pump may show it in pounds afterwards.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Cx.colors.textSecondary,
-            )
-        }
     }
 }
 
@@ -96,6 +93,8 @@ fun CiqChangeDialog(
         else -> ciqPlan(now, enabled = (edit as? CiqEdit.Switch)?.on ?: now.enabled, weight = weight, tdi = tdi)
     }
     val unit = now.unit?.short ?: ""
+    // What the question names is what the pump holds now: all three values go back in one request.
+    val overtaken = rememberOvertaken(now, change)
     val unchanged = (edit == CiqEdit.Weight && weight == now.weight) || (edit == CiqEdit.Tdi && tdi == now.tdi)
 
     val title: String
@@ -131,17 +130,21 @@ fun CiqChangeDialog(
         icon = if (edit is CiqEdit.Switch) Icons.Rounded.Cached else null,
         tone = if (edit is CiqEdit.Switch && !edit.on) CxTone.WARNING else CxTone.ACCENT,
         confirmText = confirm,
-        confirmEnabled = plan is CiqPlan.Ready && !unchanged,
+        confirmEnabled = plan is CiqPlan.Ready && !unchanged && !overtaken,
         doneText = done,
         onConfirm = { (plan as? CiqPlan.Ready)?.let { change.send(it.request, thenRead = reads()) } },
         onClose = onClose,
     ) {
+        if (overtaken) {
+            OvertakenNotice("Control-IQ")
+            Spacer(Modifier.height(14.dp))
+        }
         when (edit) {
             CiqEdit.Weight -> {
-                val range = now.unit?.let(::weightRange)
+                val range = weightRange()
                 CxNumberField(
                     "Weight", weightText, { weightText = it }, unit = unit.ifEmpty { null },
-                    hint = (plan as? CiqPlan.Bad)?.problem ?: range?.let { "Between ${it.first} and ${it.last} $unit" },
+                    hint = (plan as? CiqPlan.Bad)?.problem ?: "Between ${range.first} and ${range.last} $unit",
                     isError = plan is CiqPlan.Bad,
                 )
                 Spacer(Modifier.height(14.dp))
@@ -159,7 +162,7 @@ fun CiqChangeDialog(
                 Spacer(Modifier.height(14.dp))
             }
         }
-        if (plan is CiqPlan.Ready) SentSummary(plan, now)
+        if (plan is CiqPlan.Ready) SentSummary(plan)
     }
 }
 
@@ -184,15 +187,22 @@ private fun Box48(modifier: Modifier, content: @Composable () -> Unit) {
     }
 }
 
-/** Starts at, as a 24-hour hour and a minute. */
+/** A time of day that opens the clock picker when tapped. */
 @Composable
-private fun TimeInput(label: String, hour: String, minute: String, onHour: (String) -> Unit, onMinute: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Cx.colors.textMuted)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            CxNumberField("Hour", hour, onHour, Modifier.weight(1f), hint = "0 to 23")
-            CxNumberField("Minute", minute, onMinute, Modifier.weight(1f), hint = "0 to 59")
-        }
+private fun TimeRow(label: String, minutes: Int, is24h: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(CxSpace.InnerShape)
+            .background(Cx.colors.surfaceInput)
+            .clickable(role = Role.Button, onClickLabel = "Choose the time", onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        Text(timeText(minutes, is24h), style = MaterialTheme.typography.titleMedium, color = Cx.colors.accent)
     }
 }
 
@@ -206,18 +216,13 @@ fun SleepScheduleDialog(
 ) {
     var enabled by remember { mutableStateOf(slot.enabled) }
     var days by remember { mutableStateOf(daysOf(slot.daysMask).toSet()) }
-    var startH by remember { mutableStateOf((slot.start / 60).toString()) }
-    var startM by remember { mutableStateOf((slot.start % 60).toString()) }
-    var endH by remember { mutableStateOf((slot.end / 60).toString()) }
-    var endM by remember { mutableStateOf((slot.end % 60).toString()) }
+    var start by remember { mutableStateOf(slot.start) }
+    var end by remember { mutableStateOf(slot.end) }
+    var picking by remember { mutableStateOf<Boolean?>(null) } // true: the start, false: the end
+    val is24h = is24h()
 
-    fun minutes(h: String, m: String): Int? {
-        val hh = wholeNumber(h) ?: return null
-        val mm = wholeNumber(m) ?: return null
-        return if (hh in 0..23 && mm in 0..59) hh * 60 + mm else null
-    }
-
-    val plan = sleepPlan(index, enabled, days, minutes(startH, startM), minutes(endH, endM))
+    val plan = sleepPlan(index, enabled, days, start, end)
+    val overtaken = rememberOvertaken(slot, change)
     CxChangeDialog(
         change = change,
         title = "Sleep schedule ${index + 1}",
@@ -225,12 +230,13 @@ fun SleepScheduleDialog(
         icon = Icons.Rounded.Bedtime,
         tone = CxTone.SLEEP,
         confirmText = if (plan is SleepPlan.Ready) "Save, ${plan.slot.days}, ${plan.slot.times}" else "Save schedule",
-        confirmEnabled = plan is SleepPlan.Ready,
+        confirmEnabled = plan is SleepPlan.Ready && !overtaken,
         doneText = "Sleep schedule saved",
         onConfirm = { (plan as? SleepPlan.Ready)?.let { change.send(it.request, thenRead = reads()) } },
         onClose = onClose,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (overtaken) OvertakenNotice("The schedule")
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -245,8 +251,8 @@ fun SleepScheduleDialog(
                 Text("Schedule on", style = MaterialTheme.typography.titleMedium)
                 CxSwitch(enabled)
             }
-            TimeInput("Starts at", startH, startM, { startH = it }, { startM = it })
-            TimeInput("Ends at", endH, endM, { endH = it }, { endM = it })
+            TimeRow("Starts at", start, is24h) { picking = true }
+            TimeRow("Ends at", end, is24h) { picking = false }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Days", style = MaterialTheme.typography.labelMedium, color = Cx.colors.textMuted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -257,5 +263,15 @@ fun SleepScheduleDialog(
             }
             if (plan is SleepPlan.Bad) FinePrint(plan.problem)
         }
+    }
+    picking?.let { atStart ->
+        TimeDialog(
+            start = if (atStart) start else end,
+            is24h = is24h,
+            problem = { null },
+            onPick = { if (atStart) start = it else end = it; picking = null },
+            onClose = { picking = null },
+            title = if (atStart) "Starts at" else "Ends at",
+        )
     }
 }

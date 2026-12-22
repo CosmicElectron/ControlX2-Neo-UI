@@ -56,6 +56,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettin
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SleepScheduleDialog
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SleepSlot
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.StateWord
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.ciqNotOffered
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.missingNote
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.pageNotices
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.rememberConnected
@@ -117,8 +118,8 @@ fun ControlIQSettingsActions(
     val now: CiqNow? = if (enabled != null && weight != null && tdi != null) {
         CiqNow(enabled == true, weight!!, weightUnitOf(weightUnit), tdiFromPump(tdi!!))
     } else null
-    val unitKnown = now?.unit != null
-    val canChange = now != null && unitKnown
+    val notOffered = now?.let { ciqNotOffered(it.unit) }
+    val canChange = now != null && notOffered == null
     val reading = refresh.refreshing
     val slots: List<SleepSlot>? = sleep?.let { listOf(it.schedule0, it.schedule1, it.schedule2, it.schedule3).map(::sleepSlotOf) }
 
@@ -152,7 +153,7 @@ fun ControlIQSettingsActions(
                     CxDivider()
                     CxSwitchRow(
                         title = "Use Control-IQ",
-                        subtitle = if (now != null && !unitKnown) "The pump did not say which unit it keeps your weight in, so this cannot be changed from here." else null,
+                        subtitle = notOffered,
                         checked = enabled == true,
                         onCheckedChange = { editing = CiqEdit.Switch(it) },
                         enabled = canChange,
@@ -225,7 +226,7 @@ fun ControlIQSettingsActions(
         if (!mobi) {
             item {
                 Text(
-                    "A t:slim X2 does not take sleep schedules from a phone. Change them on the pump, in its Control-IQ settings. They are shown here as the pump reports them.",
+                    "A t:slim X2 does not take sleep schedules from a phone. Change them on the pump: Options, Activity, Sleep Schedules. They are shown here as the pump reports them.",
                     modifier = Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = Cx.colors.textMuted,

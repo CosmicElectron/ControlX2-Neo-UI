@@ -36,6 +36,7 @@ import com.jwoglom.controlx2.shared.messaging.MessageListener
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModelFactory
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.weightUnitStored
 import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.MobileApp
 import com.jwoglom.controlx2.presentation.navigation.BolusInputPrefill
@@ -781,11 +782,8 @@ class MainActivity : ComponentActivity() {
                 } catch (e: Exception) {
                     Timber.w(e, "Failed to extract CIQ info fields")
                 }
-                dataStore.controlIQWeightUnit.value = when (message.weightUnit) {
-                    ControlIQInfoAbstractResponse.WeightUnit.POUNDS -> "lbs"
-                    ControlIQInfoAbstractResponse.WeightUnit.KILOGRAMS -> "kg"
-                    else -> ""
-                }
+                // The raw byte: pumpX2's enum has kilograms as 0, but its capture of a pump in kilograms has 2.
+                dataStore.controlIQWeightUnit.value = weightUnitStored(message.cargo.getOrNull(3)?.toInt())
             }
             is ControlIQSleepScheduleResponse -> {
                 dataStore.controlIQSleepScheduleResponse.value = message

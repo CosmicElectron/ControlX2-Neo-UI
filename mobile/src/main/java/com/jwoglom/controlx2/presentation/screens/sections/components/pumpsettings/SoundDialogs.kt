@@ -23,6 +23,8 @@ import com.jwoglom.controlx2.presentation.design.CxDivider
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpChange
+import com.jwoglom.controlx2.presentation.pump.OvertakenNotice
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.pumpx2.pump.messages.Message
 
@@ -53,23 +55,31 @@ fun SoundDialog(
     change: PumpChange,
     reads: () -> List<Message>,
     onClose: () -> Unit,
+    mobi: Boolean = true,
 ) {
+    val title = kind.title(mobi)
     val current = now.volume(kind)
     var chosen by remember { mutableStateOf(current) }
     val warning = quietWarning(kind, chosen)
+    // The request carries the other sounds as the pump has them now, so it names all of them.
+    val overtaken = rememberOvertaken(now, change)
 
     CxChangeDialog(
         change = change,
-        title = kind.title,
-        text = kind.explain,
+        title = title,
+        text = kind.explain(mobi),
         icon = Icons.Rounded.VolumeUp,
         tone = if (warning != null) CxTone.WARNING else CxTone.ACCENT,
-        confirmText = chosen?.let { "Set ${kind.title.lowercase()} to ${it.label.lowercase()}" } ?: "Choose a sound",
-        confirmEnabled = chosen != null && chosen != current,
-        doneText = "${kind.title} saved",
+        confirmText = chosen?.let { "Set ${title.lowercase()} to ${it.label.lowercase()}" } ?: "Choose a sound",
+        confirmEnabled = chosen != null && chosen != current && !overtaken,
+        doneText = "$title saved",
         onConfirm = { chosen?.let { change.send(soundsRequest(now, kind, it), thenRead = reads()) } },
         onClose = onClose,
     ) {
+        if (overtaken) {
+            OvertakenNotice("The sounds")
+            Spacer(Modifier.height(14.dp))
+        }
         ChoiceList(Volume.entries, chosen, { it.label }, current = current) { chosen = it }
         if (warning != null) {
             Spacer(Modifier.height(14.dp))
@@ -89,20 +99,26 @@ fun CgmSoundDialog(
     onClose: () -> Unit,
 ) {
     var chosen by remember { mutableStateOf<CgmSound?>(null) }
+    val overtaken = rememberOvertaken(now, change)
     CxChangeDialog(
         change = change,
         title = "CGM alerts",
         text = "How the pump sounds the alerts from your sensor.",
         icon = Icons.Rounded.VolumeUp,
         confirmText = chosen?.let { "Set CGM alerts to ${it.label.lowercase()}" } ?: "Choose a sound",
-        confirmEnabled = chosen != null,
-        doneText = "CGM alert sound saved",
+        confirmEnabled = chosen != null && !overtaken,
+        // The pump never says what its CGM alert sound is, so nothing here can show that it took.
+        doneText = "CGM alert sound sent. Check it on the pump.",
         onConfirm = { chosen?.let { change.send(cgmSoundsRequest(now, it), thenRead = reads()) } },
         onClose = onClose,
     ) {
+        if (overtaken) {
+            OvertakenNotice("The sounds")
+            Spacer(Modifier.height(14.dp))
+        }
         CxBanner(
             "The pump does not say what it is set to",
-            text = "Only what you choose here is sent. After it is saved, check it on the pump.",
+            text = "Only what you choose here is sent. The pump cannot confirm it, so check it on the pump afterwards.",
             tone = CxTone.ACCENT,
         )
         Spacer(Modifier.height(14.dp))
