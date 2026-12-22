@@ -16,8 +16,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -161,7 +160,7 @@ fun CxNumberField(
                     Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 9.dp)) {
                         Text(
                             // With large text a long unit would push the number out, so it moves up to the label.
-                            if (unitInLabel) "$label, $unit" else label, style = MaterialTheme.typography.labelMedium, color = if (focused) c.accent else c.textMuted,
+                            if (unitInLabel) "$label, $unit" else label, style = MaterialTheme.typography.labelMedium, color = labelColor(isError, focused),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = if (trailing != null) 24.dp else 0.dp),
                         )
                         Spacer(Modifier.height(1.dp))
@@ -193,7 +192,7 @@ fun CxNumberField(
     }
 }
 
-/** Ordinary text: a web address, a name, a code. */
+/** Ordinary text: a web address, a name, a code. Drawn like [CxNumberField], so that the two can stand on one page. */
 @Composable
 fun CxTextField(
     label: String,
@@ -209,39 +208,63 @@ fun CxTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     trailingIcon: @Composable (() -> Unit)? = null,
+    /** For a short code that is copied from a box, the size of a number field is easier to check. */
+    textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
 ) {
     val c = Cx.colors
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
-        enabled = enabled,
-        label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
-        supportingText = hint?.let { { Text(it) } },
-        trailingIcon = trailingIcon,
-        isError = isError,
-        singleLine = singleLine,
-        visualTransformation = visualTransformation,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        textStyle = MaterialTheme.typography.bodyLarge,
-        shape = CxSpace.InnerShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = c.surfaceInput,
-            unfocusedContainerColor = c.surfaceInput,
-            disabledContainerColor = c.surfaceInput,
-            errorContainerColor = c.surfaceInput,
-            focusedBorderColor = c.accent,
-            unfocusedBorderColor = Color.Transparent,
-            disabledBorderColor = Color.Transparent,
-            errorBorderColor = c.danger,
-            focusedLabelColor = c.accent,
-            unfocusedLabelColor = c.textMuted,
-            focusedPlaceholderColor = c.textMuted,
-            unfocusedPlaceholderColor = c.textMuted,
-            focusedSupportingTextColor = c.textMuted,
-            unfocusedSupportingTextColor = c.textMuted,
-        ),
-    )
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val border = when {
+        isError -> c.danger
+        focused -> c.accent
+        else -> Color.Transparent
+    }
+    Column(modifier) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            singleLine = singleLine,
+            visualTransformation = visualTransformation,
+            textStyle = textStyle.copy(color = if (enabled) c.text else c.textMuted),
+            cursorBrush = SolidColor(c.accent),
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            interactionSource = interaction,
+            modifier = Modifier.fillMaxWidth().semantics { if (isError) error(hint ?: label) },
+            decorationBox = { inner ->
+                Row(
+                    Modifier.clip(CxSpace.InnerShape).background(c.surfaceInput).border(1.5.dp, border, CxSpace.InnerShape),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(start = 14.dp, end = if (trailingIcon != null) 4.dp else 14.dp, top = 11.dp, bottom = 9.dp)) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, color = labelColor(isError, focused), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(1.dp))
+                        Box {
+                            if (value.isEmpty() && placeholder != null) {
+                                Text(placeholder, style = textStyle, color = c.textMuted.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            inner()
+                        }
+                    }
+                    trailingIcon?.invoke()
+                }
+            },
+        )
+        if (!hint.isNullOrEmpty()) {
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isError) c.danger else c.textMuted,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun labelColor(isError: Boolean, focused: Boolean): Color = when {
+    isError -> Cx.colors.danger
+    focused -> Cx.colors.accent
+    else -> Cx.colors.textMuted
 }

@@ -31,13 +31,13 @@ Ids are the ones in the inventory (CRT-D...). Nothing here was tried on a real p
 - CRT-D8: when the pump is in change or fill mode and this app does not remember it, leaving asks and sends the exit.
 - CRT-D10: after each workflow, "Insulin is still stopped" is said large, with "Start insulin" (the Start dialog is kept).
   Leave buttons say "insulin stays stopped" while it is.
-- CRT-D11: "no alerts" is shown only after the pump answered in the last two minutes. Before that the button says it is
+- CRT-D11: "no alerts" is shown only after the pump answered in the last two minutes, about every kind the Alerts page asks for. Before that the button says it is
   checking, or that every alert must be cleared first.
 - CRT-D12: Fill cannula asks first with the amount large. It says the app cannot stop it once sent. After it was sent the
   fill button is never offered again in that run.
 - CRT-D13: "Change the cartridge now" only shows while the pump says it is in change mode and ready, and is not shown again
   after "the new cartridge is in".
-- CRT-D14 (partly): on a Mobi an alert can be cleared from the list with "Clear" (not a malfunction). On any other pump the row says
+- CRT-D14 (partly): on a Mobi an alert can be cleared from the list with "Clear on pump" (not a malfunction). On any other pump the row says
   "Clear it on the pump." The page is no longer silent about it.
 - CRT-D15, D27: the amount is a stepper and a slider in whole tenths, 0.1 to 2.0 u, default 0.3. What is shown is what is
   sent. The text field is gone.
@@ -52,13 +52,28 @@ Ids are the ones in the inventory (CRT-D...). Nothing here was tried on a real p
 - CRT-D25: the first-load wait ends on its own; the page shows "--" and "Not read yet" and is usable.
 - CRT-D26: steps are named by what to do, not "Important" / "Step n:".
 
+## What came after the first version
+
+- The t:slim X2 guide says how an X2 fills its tubing: tap Start, and Stop after 3 drops. Holding the button is a Mobi. The tubing is
+  connected after the new cartridge is on.
+- What the pump says wins over what the page remembers. When insulin runs, a change or fill that was begun is over: the page says so and
+  starts at the first step. Another pump ends everything that was going on. "Change the cartridge now" needs insulin stopped.
+- A finished workflow is forgotten when its page closes, and an unfinished one after two hours, so none opens at the end of an old one.
+- Every wait ends: 60 s for "ready", 60 s after the last word about the cartridge check, 20 s for "tubing filled", 90 s for "cannula
+  filled". Then the page says that the pump has not confirmed it, and closes it on "I looked at the pump, close this". A later
+  word from the pump still counts. The times are chosen, not known from Tandem. A cannula fill is not offered again before that.
+- Only messages that came after this run's own request finish it. The last figures of a change that was ended do not.
+- "Disconnect the tubing from your body first" is on every step of the cartridge change until it is finished.
+- Alerts have the same names, texts and button as on the Alerts page.
+- With large text the pump's reports stand under their labels.
+
 ## Deliberate differences from "must not change"
 
 - CRT-D16 and CRT-M1: the amount is sent as tenths x 100 milliunits (0.7 u sends 700, it sent 699). This changes bytes on the
   wire. Whether the pump takes 699 at all was never known (CRT-Q5).
 - CRT-M1 and CRT-D18: Cancel while the pump checks the cartridge does not send the exit message again, because that message
   starts the check. The page tells the user to look at the pump instead.
-- CRT-M6: alerts are cleared with a "Clear" button, not by swiping.
+- CRT-M6: alerts are cleared with a "Clear on pump" button, not by swiping.
 - CRT-M10: CGMStatusRequest is no longer in the reads of this page (nothing here shows a glucose reading).
   InsulinStatusRequest (insulin left) and ReminderStatusRequest are added. TimeSinceReset is sent when a workflow opens.
 

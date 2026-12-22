@@ -68,6 +68,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.cgm.sensor
 import com.jwoglom.controlx2.shared.cgm.stopRequests
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
 import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.determinePumpModel
@@ -292,6 +293,7 @@ private fun G6Form(innerPadding: PaddingValues, onBack: () -> Unit, onStart: (St
                     keyboardType = KeyboardType.Ascii,
                     imeAction = ImeAction.Next,
                 ),
+                textStyle = CxNumbers.Large,
             )
         }
         item {
