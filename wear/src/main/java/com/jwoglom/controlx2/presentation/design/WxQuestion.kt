@@ -177,7 +177,7 @@ fun WxChangeQuestion(
         ChangeState.Silence -> WxResult(
             Icons.Rounded.HourglassEmpty, "No answer", modifier, tone = WxTone.WARNING,
             // The phone keeps silent when its switch for insulin delivery actions is off, so that is worth a word.
-            text = "It may have worked or not. Look at the pump. If not, check on the phone that insulin delivery actions are on.",
+            text = "It may have worked or not: look at the pump. On the phone, insulin delivery actions must be on.",
         ) {
             if (mayRepeat) WxButton("Try again", onConfirm, style = WxButtonStyle.QUIET)
             WxTextButton("Close", close)

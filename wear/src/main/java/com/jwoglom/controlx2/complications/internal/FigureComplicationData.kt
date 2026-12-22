@@ -42,7 +42,7 @@ internal fun figureComplication(
         .apply { if (ambientIcon != null && !face.old) setAmbientImage(Icon.createWithResource(context, ambientIcon)) }
         .build()
     val age = face.since?.takeIf { alwaysAge || face.old }?.let {
-        TimeDifferenceComplicationText.Builder(TimeDifferenceStyle.SHORT_SINGLE_UNIT, CountUpTimeReference(it)).build()
+        TimeDifferenceComplicationText.Builder(TimeDifferenceStyle.SHORT_DUAL_UNIT, CountUpTimeReference(it)).build()
     }
     return when (type) {
         ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(text, spoken)

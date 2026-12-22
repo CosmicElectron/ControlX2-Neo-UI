@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.BatteryStd
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -70,12 +72,13 @@ internal fun glucoseColor(g: GlucoseNow, link: PumpLink, now: Instant): Color =
 internal fun GlucoseFigure(g: GlucoseNow, color: Color, size: Dp, modifier: Modifier = Modifier, showTrend: Boolean = true) {
     // LOW and HIGH are wider than numbers.
     val text = if (g.reading is GlucoseReading.Value || !g.hasFigure) size else size * 0.74f
-    val height = size * 0.86f
+    val height = size * 0.88f
     Row(modifier.height(height), verticalAlignment = Alignment.CenterVertically) {
         Text(
             g.text,
-            style = WxNumbers.Hero.copy(fontSize = text.fixed(), lineHeight = height.fixed()),
-            color = color, maxLines = 1, softWrap = false,
+            style = WxNumbers.Hero.copy(fontSize = text.fixed(), lineHeight = size.fixed()),
+            color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+            modifier = Modifier.wrapContentHeight(unbounded = true),
         )
         // An arrow on an old number would tell where the glucose went, not where it goes.
         if (g.trend != null && showTrend) {
@@ -134,7 +137,7 @@ internal fun WatchDial(
         ) {
             // The word keeps its place when there is nothing to say, so the number never jumps.
             Row(
-                Modifier.height(if (small) 15.dp else 19.dp),
+                Modifier.height(if (small) 15.dp else 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -148,7 +151,7 @@ internal fun WatchDial(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 GlucoseFigure(g, color, size * if (small) 0.245f else 0.275f, showTrend = g.isCurrent(link, now))
-                Spacer(Modifier.height(if (small) 0.dp else 3.dp))
+                Spacer(Modifier.height(if (small) 0.dp else 4.dp))
                 LineText(
                     line,
                     strongColor = if (line.tone == WxTone.WARNING) c.glucoseHigh else if (g.isCurrent(link, now)) color else c.text,
@@ -156,7 +159,7 @@ internal fun WatchDial(
                 )
                 // Until the phone has said which unit is wanted, the number is the pump's own.
                 if (g.unit == null && g.reading is GlucoseReading.Value) Text("in mg/dL", style = WxType.Note, color = c.textMuted)
-                else Spacer(Modifier.height(size * if (small) 0.005f else 0.022f))
+                else Spacer(Modifier.height(size * if (small) 0.005f else 0.03f))
                 Text(
                     buildAnnotatedString {
                         append(iobText(iob))
