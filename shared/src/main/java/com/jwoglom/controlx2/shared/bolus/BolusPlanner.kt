@@ -55,9 +55,10 @@ fun readUnits(text: String): Typed<Double> = when {
     else -> text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.let { Typed.Value(it) } ?: Typed.Unreadable
 }
 
+/** The pump takes whole grams, so 12.5 counts as 13. */
 fun readCarbs(text: String): Typed<Int> = when {
     text.isBlank() -> Typed.Nothing
-    else -> text.trim().toIntOrNull()?.takeIf { it in 0..999 }?.let { Typed.Value(it) } ?: Typed.Unreadable
+    else -> text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..999.0 }?.let { Typed.Value(it.roundToInt()) } ?: Typed.Unreadable
 }
 
 /** A typed glucose in mg/dL, which is what the pump always gets. [text] is in the user's own unit. */

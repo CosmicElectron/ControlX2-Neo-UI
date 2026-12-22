@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,8 @@ import com.jwoglom.controlx2.presentation.theme.CxNumbers
 /**
  * Keeps what can be part of a number and drops the rest: digits, and one decimal separator (a point or a comma,
  * always kept as a point) when [decimals] allows it, followed by at most [decimals] digits.
+ *
+ * A whole number ends at the separator. Dropping only the point would turn 12.5 into 125.
  */
 fun filterNumber(text: String, decimals: Int): String {
     val out = StringBuilder()
@@ -54,13 +57,35 @@ fun filterNumber(text: String, decimals: Int): String {
     for (ch in text) {
         when {
             ch in '0'..'9' -> if (point < 0 || out.length - point <= decimals) out.append(ch)
-            (ch == '.' || ch == ',') && decimals > 0 && point < 0 -> {
-                point = out.length
-                out.append('.')
+            ch.isSeparator() -> {
+                if (decimals == 0) break
+                if (point < 0) {
+                    point = out.length
+                    out.append('.')
+                }
             }
         }
     }
     return out.toString()
+}
+
+private fun Char.isSeparator() = this == '.' || this == ','
+
+/** What a field makes of what is typed into it, one key at a time. */
+@Stable
+internal class NumberTyping(private val decimals: Int) {
+    /**
+     * A point was typed into a whole number. The digits that follow are its decimals. They are dropped as well, until
+     * something else is done with the field.
+     */
+    var hasEnded by mutableStateOf(false)
+
+    fun take(old: String, new: String): String {
+        if (decimals == 0 && new.any { it.isSeparator() }) hasEnded = true
+        else if (hasEnded && new.length > old.length && new.startsWith(old)) return old
+        else hasEnded = false
+        return filterNumber(new, decimals)
+    }
 }
 
 /**
@@ -96,9 +121,11 @@ fun CxNumberField(
     // The value can also change from outside: calculated units, a sensor reading.
     val shown = if (field.text == text) field else TextFieldValue(text, TextRange(text.length))
 
+    val typing = remember(decimals) { NumberTyping(decimals) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     LaunchedEffect(focused) {
+        typing.hasEnded = false
         if (focused) field = TextFieldValue(text, TextRange(0, text.length))
     }
 
@@ -113,7 +140,7 @@ fun CxNumberField(
         BasicTextField(
             value = shown,
             onValueChange = { new ->
-                val kept = filterNumber(new.text, decimals)
+                val kept = typing.take(text, new.text)
                 field = if (kept == new.text) new else TextFieldValue(kept, TextRange(kept.length))
                 if (kept != text) onValueChange(kept)
             },
@@ -154,9 +181,10 @@ fun CxNumberField(
                 }
             },
         )
-        if (!hint.isNullOrEmpty()) {
+        val note = if (typing.hasEnded) "Whole numbers only" else hint
+        if (!note.isNullOrEmpty()) {
             Text(
-                hint,
+                note,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (isError) c.danger else hintColor,
                 modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),

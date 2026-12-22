@@ -93,6 +93,7 @@ class BolusGallery : GalleryTest() {
     @Test fun typedGlucose() = page("typed-glucose") { session(meal.copy(glucose = "12.4")) }
     @Test fun wrongGlucose() = page("wrong-glucose") { session(meal.copy(glucose = "74")) }
     @Test fun noSensor() = page("no-sensor") { session(meal, cgm = 0, iob = 850) }
+    @Test fun halfGrams() = page("half-grams") { session(BolusInput(carbs = "12.5"), cgm = 126) }
     @Test fun tooMuch() = page("too-much") { session(BolusInput(carbs = "120")) }
     @Test fun carbsOff() = page("carbs-off") { session(meal, carbs = false) }
     @Test fun waiting() = page("waiting") { session(meal, answered = false) }

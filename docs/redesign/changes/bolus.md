@@ -23,6 +23,8 @@ threshold from Settings.
 - The keyboard's Done key only closes the keyboard. It started the bolus.
 - What was typed is kept for five minutes when the app is left. It was thrown away, except for the dose.
 - A comma works as a decimal sign, in the fields and in links that open the page with numbers. "1,5" became 15.
+- 12.5 g of carbs can be typed, and the field says that it counts as 13. In every field for whole numbers a point ends the
+  number, so that it can never become ten times as large.
 
 ## Stopping, and what is said about it
 

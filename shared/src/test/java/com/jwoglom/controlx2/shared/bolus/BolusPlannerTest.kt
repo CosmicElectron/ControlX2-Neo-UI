@@ -146,6 +146,20 @@ class BolusPlannerTest {
     }
 
     @Test
+    fun aPointInTheCarbsNeverMakesThemTenTimesAsMany() {
+        // The field dropped the point, and 12.5 g became 125 g. The pump takes whole grams, so they are rounded.
+        assertEquals(Typed.Value(13), readCarbs("12.5"))
+        assertEquals(Typed.Value(13), readCarbs("12,5"))
+        assertEquals(Typed.Value(12), readCarbs("12.4"))
+        assertEquals(Typed.Value(12), readCarbs("12."))
+        assertEquals(Typed.Value(999), readCarbs("999"))
+        for (wrong in listOf("1000", "-5", ".", "12.5.5", "NaN", "Infinity", "1e9")) assertEquals(wrong, Typed.Unreadable, readCarbs(wrong))
+        val plan = plan(carbs = "12.5")
+        assertEquals(13, plan.parameters.carbsGrams)
+        assertEquals("what is shown and what is sent come from the same number", 1.3, plan.calculated.fromCarbs, 0.001)
+    }
+
+    @Test
     fun limits() {
         // BOL-M4, and a reason for each (BOL-D20)
         assertEquals(BolusProblem.TOO_SMALL, plan(units = "0.04").problem)

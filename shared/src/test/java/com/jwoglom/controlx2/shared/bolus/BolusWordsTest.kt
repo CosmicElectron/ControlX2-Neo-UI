@@ -44,6 +44,14 @@ class BolusWordsTest {
     }
 
     @Test
+    fun carbsThatWereRoundedSaySo() {
+        assertEquals("Counts as 13 g", carbsNote("12.5"))
+        assertEquals("Counts as 12 g", carbsNote("12,4"))
+        assertEquals("Counts as 0 g", carbsNote("0.4"))
+        for (plain in listOf("", "12", "12.", "12.0", "1000", "x")) assertNull(plain, carbsNote(plain))
+    }
+
+    @Test
     fun everyRefusalHasWords() {
         for (r in NackReason.values().toList() + null) assertTrue(BolusPermission.Refused(r).words().endsWith("."))
     }

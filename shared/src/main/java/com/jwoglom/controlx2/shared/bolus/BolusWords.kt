@@ -34,7 +34,7 @@ fun BolusProblem.words(snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUn
     BolusProblem.DELIVERY_ACTIONS_OFF -> "Boluses from this app are switched off. You can switch them on in Settings."
     BolusProblem.NOT_CONNECTED -> "The pump is out of reach, so nothing can be sent."
     BolusProblem.WAITING_FOR_PUMP -> "Asking the pump"
-    BolusProblem.CARBS_UNREADABLE -> "Carbs must be a whole number, up to 999 g."
+    BolusProblem.CARBS_UNREADABLE -> "Check the carbs. They can be up to 999 g."
     BolusProblem.GLUCOSE_UNREADABLE ->
         "Check the glucose. It must be between ${GlucoseConverter.format(20, unit)} and ${GlucoseConverter.format(600, unit)} ${unit.abbreviation}."
     BolusProblem.UNITS_UNREADABLE -> "Check the dose. It is not a number."
@@ -44,6 +44,12 @@ fun BolusProblem.words(snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUn
     BolusProblem.NOTHING_NEEDED -> "Your glucose is below target, so no insulin is suggested."
     BolusProblem.TOO_SMALL -> "The smallest bolus is $MIN_BOLUS_UNITS units."
     BolusProblem.TOO_LARGE -> "The limit on the pump is ${shortNumber(maxBolusUnits(snapshot))} units. A bolus from here must stay below it."
+}
+
+/** Said when the carbs that count are not the ones that were typed. */
+fun carbsNote(typed: String): String? {
+    val counted = readCarbs(typed).orNull() ?: return null
+    return if (typed.trim().replace(',', '.').toDouble() == counted.toDouble()) null else "Counts as $counted g"
 }
 
 fun BolusPermission.Refused.words(): String = when (reason) {

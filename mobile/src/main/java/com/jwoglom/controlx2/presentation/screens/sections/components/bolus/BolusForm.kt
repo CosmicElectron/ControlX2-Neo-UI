@@ -79,6 +79,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.CorrectionKind
 import com.jwoglom.controlx2.shared.bolus.bolusLines
 import com.jwoglom.controlx2.shared.bolus.bolusNote
+import com.jwoglom.controlx2.shared.bolus.carbsNote
 import com.jwoglom.controlx2.shared.bolus.signedUnits
 import com.jwoglom.controlx2.shared.bolus.title
 import com.jwoglom.controlx2.shared.bolus.unitsText
@@ -159,9 +160,10 @@ internal fun BolusForm(
                 CxNumberField(
                     label = "Carbs",
                     value = input.carbs,
-                    onValueChange = { text -> session.type { it.copy(carbs = text.take(3)) } },
+                    onValueChange = { text -> session.type { it.copy(carbs = if ('.' in text) text else text.take(3)) } },
                     unit = "g",
-                    hint = if (problem == BolusProblem.CARBS_OFF_ON_PUMP) "Not counted by the pump" else null,
+                    decimals = 1,
+                    hint = if (problem == BolusProblem.CARBS_OFF_ON_PUMP) "Not counted by the pump" else carbsNote(input.carbs),
                     isError = problem == BolusProblem.CARBS_UNREADABLE || problem == BolusProblem.CARBS_OFF_ON_PUMP,
                     valueColor = Cx.colors.carbs,
                     imeAction = ImeAction.Next,
