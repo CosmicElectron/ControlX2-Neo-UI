@@ -93,9 +93,10 @@ fun ProfileSwitchScreen(
         return
     }
 
-    val profiles = idpManager?.profiles.orEmpty()
     val isComplete = idpManager?.isComplete == true
-    val activeProfileId = idpManager?.activeProfile?.idpId
+    // pumpX2 throws when it is asked for profiles before all of them are there.
+    val profiles = if (isComplete) idpManager?.profiles.orEmpty() else emptyList()
+    val activeProfileId = if (isComplete) idpManager?.activeProfile?.idpId else null
 
     ScalingLazyColumn(
         modifier = Modifier

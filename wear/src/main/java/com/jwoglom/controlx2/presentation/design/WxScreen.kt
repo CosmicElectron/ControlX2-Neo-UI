@@ -161,7 +161,7 @@ fun WxList(
             verticalArrangement = Arrangement.spacedBy(5.dp),
             autoCentering = null,
             // Narrower towards the round edge than Wear's default, so that the value at the end of a row stays on the screen.
-            scalingParams = ScalingLazyColumnDefaults.scalingParams(edgeScale = 0.62f, edgeAlpha = 0.55f, minTransitionArea = 0.42f, maxTransitionArea = 0.62f),
+            scalingParams = ScalingLazyColumnDefaults.scalingParams(edgeScale = 0.62f, edgeAlpha = 0.7f, minTransitionArea = 0.42f, maxTransitionArea = 0.62f),
             flingBehavior = ScrollableDefaults.flingBehavior(),
             rotaryScrollableBehavior = RotaryScrollableDefaults.behavior(state),
         ) {

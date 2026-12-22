@@ -16,6 +16,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Text
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import com.jwoglom.controlx2.navigateClearBackStack
+import com.jwoglom.controlx2.presentation.WearApp
+import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxEmpty
 import com.jwoglom.controlx2.presentation.design.WxGroupTitle
@@ -134,6 +138,26 @@ class WatchHomeGallery : WatchGalleryTest() {
     @Test fun rowsMobi() = home("rows-mobi", act = { scroll(1.95f) }) { dataStore.pumpModel.value = KnownDeviceModel.MOBI; dataStore.controlIQMode.value = UserMode.SLEEP }
     @Test fun rowsDisconnected() = home("rows-disconnected", act = { scroll(1.0f) }) { dataStore.pumpConnected.value = false }
     @Test fun rowsSensorExact() = home("rows-sensor", act = { scroll(1.3f); onNodeWithText("Sensor").performClick() })
+
+    // --- Pages that are not redrawn yet, in WearApp's own frame -----------------------------------------------------------
+
+    private fun oldPage(name: String, screen: Screen, change: () -> Unit = {}) {
+        com.jwoglom.controlx2.dataStore = dataStore
+        dataStore.ordinary(now)
+        change()
+        lateinit var nav: androidx.navigation.NavHostController
+        shoot("frame-$name", act = { runOnUiThread { nav.navigateClearBackStack(screen.route) }; waitForIdle() }) {
+            nav = rememberSwipeDismissableNavController()
+            WearApp(navController = nav, sendPumpCommands = { _, _ -> }, sendPhoneBolusRequest = { _, _, _, _, _ -> }, sendPhoneBolusCancel = {}, sendPhoneConnectionCheck = {}, sendPhoneCommand = {}, sendPhoneOpenActivity = {})
+        }
+    }
+
+    @Test fun frameNotifications() = oldPage("notifications", Screen.Notifications) { dataStore.alerts(2) }
+    @Test fun frameOld() = oldPage("old-reading", Screen.ProfileSwitch) { dataStore.phoneAnswers.value = false; dataStore.cgmReadingTime.value = now.minusSeconds(65 * 60) }
+    @Test fun frameSettings() = oldPage("settings", Screen.SettingsHub)
+    @Test fun frameBolus() = oldPage("bolus", Screen.Bolus) { dataStore.pumpConnected.value = false; dataStore.connectionStatus.value = "Reconnecting" }
+    @Test fun frameBlocked() = oldPage("bolus-blocked", Screen.BolusBlocked)
+    @Test fun frameHome() = oldPage("home", Screen.Landing)
 
     // --- Waiting --------------------------------------------------------------------------------------------------------
 
