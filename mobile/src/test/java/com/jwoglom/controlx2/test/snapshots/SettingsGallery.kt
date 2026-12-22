@@ -75,7 +75,7 @@ class SettingsGallery : GalleryTest() {
         }
 
     @Test fun tabTop() = tab("top")
-    @Test fun tabMiddle() = tab("middle", act = { scrollTo("Look") })
+    @Test fun tabMiddle() = tab("middle", act = { scrollTo("Appearance") })
     @Test fun tabBottom() = tab("bottom", act = { scrollTo("Debug tools") })
 
     @Test fun tabLinkOff() = tab("link-off", change = {
