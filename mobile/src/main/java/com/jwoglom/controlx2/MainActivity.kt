@@ -22,9 +22,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.compositionLocalOf
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.ActivityCompat
-import androidx.lifecycle.ViewModelProvider
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.common.base.Strings
@@ -36,13 +36,13 @@ import com.jwoglom.controlx2.shared.messaging.MessageListener
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModelFactory
+import com.jwoglom.controlx2.presentation.DataStore
+import com.jwoglom.controlx2.presentation.MobileApp
 import com.jwoglom.controlx2.presentation.takeLastBolus
 import com.jwoglom.controlx2.presentation.takePumpTime
 import com.jwoglom.controlx2.presentation.takeReadingTime
 import com.jwoglom.controlx2.presentation.takeSensorStart
 import com.jwoglom.controlx2.presentation.takeTempRate
-import com.jwoglom.controlx2.presentation.DataStore
-import com.jwoglom.controlx2.presentation.MobileApp
 import com.jwoglom.controlx2.presentation.navigation.BolusInputPrefill
 import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchRequest

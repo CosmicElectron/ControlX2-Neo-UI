@@ -57,6 +57,7 @@ import com.jwoglom.controlx2.util.AppVersionCheck
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.bluetooth.Characteristic
 import com.jwoglom.pumpx2.pump.messages.builders.CurrentBatteryRequestBuilder
+import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
@@ -155,8 +156,21 @@ class CommService : Service(), CommServiceCallbacks {
         periodicUpdateTask = Runnable {
             pumpCommHandler?.postDelayed(periodicUpdateTask, periodicUpdateIntervalMs)
 
+            fun apiVersion(): ApiVersion {
+                var apiVersion = PumpState.getPumpAPIVersion()
+                if (apiVersion == null) {
+                    apiVersion = KnownApiVersion.API_V2_5.get()
+                }
+                return apiVersion
+            }
+
             Timber.i("running periodicUpdateTask")
-            sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(notificationRequests() + HistoryLogStatusRequest()))
+            sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
+                CurrentBatteryRequestBuilder.create(apiVersion()),
+                ControlIQIOBRequest(),
+                InsulinStatusRequest(),
+                HistoryLogStatusRequest()
+            )))
         }
     }
 
@@ -549,13 +563,11 @@ class CommService : Service(), CommServiceCallbacks {
     }
 
     /** The numbers of the notification at once. The next regular round is up to five minutes away. */
-    override fun onPumpReady() = sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(notificationRequests()))
-
-    private fun notificationRequests() = listOf(
+    override fun onPumpReady() = sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
         CurrentBatteryRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()),
         ControlIQIOBRequest(),
         InsulinStatusRequest(),
-    )
+    )))
 
     override fun showToast(text: String, duration: Int) {
         Toast.makeText(this, text, duration).show()
