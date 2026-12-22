@@ -52,6 +52,7 @@ import com.jwoglom.controlx2.presentation.theme.ThemeSetting
 import com.jwoglom.controlx2.presentation.screens.sections.messagePairToJson
 import com.jwoglom.controlx2.presentation.screens.sections.verbosePumpMessage
 import com.jwoglom.controlx2.presentation.util.ShouldLogToFile
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.idpManagerAfter
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.pumpx2.shared.Hex
@@ -739,9 +740,8 @@ class MainActivity : ComponentActivity() {
 
         if (IDPManager.isIDPManagerResponse(message)) {
             synchronized(dataStore.idpManager) {
-                val updated = (dataStore.idpManager.value ?: IDPManager()).processMessage(message)
-                // re-create to trigger state update via object change
-                val newIdpManager = IDPManager(updated)
+                // a new object each time, to trigger the state update
+                val newIdpManager = idpManagerAfter(dataStore.idpManager.value, message)
                 dataStore.idpManager.value = newIdpManager
 
                 // Upload profile to Nightscout when all profile data is loaded

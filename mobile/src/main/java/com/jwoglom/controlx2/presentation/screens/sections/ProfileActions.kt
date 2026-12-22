@@ -1,92 +1,71 @@
-@file:OptIn(
-    ExperimentalMaterial3Api::class,
-    ExperimentalMaterialApi::class
-)
-
 package com.jwoglom.controlx2.presentation.screens.sections
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
-import androidx.compose.material.pullrefresh.pullRefresh
-import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Divider
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.zIndex
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
-import com.jwoglom.controlx2.presentation.components.HeaderLine
-import com.jwoglom.controlx2.presentation.components.Line
-import com.jwoglom.controlx2.presentation.components.LoadSpinner
-import com.jwoglom.controlx2.presentation.screens.sections.components.dialogs.AddProfileDialog
-import com.jwoglom.controlx2.presentation.screens.sections.components.dialogs.AddSegmentDialog
-import com.jwoglom.controlx2.presentation.screens.sections.components.dialogs.EditSegmentDialog
+import com.jwoglom.controlx2.presentation.design.CxNotices
+import com.jwoglom.controlx2.presentation.pump.isMobi
+import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
+import com.jwoglom.controlx2.presentation.screens.CxPreview
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.Aftermath
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ChangesPossible
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.NewProfilePage
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilePage
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilesListPage
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilesReader
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilesReader.Phase
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.SegmentEditorPage
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.SegmentValues
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.idpManagerAfter
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.is24h
+import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.readAtText
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
-import com.jwoglom.controlx2.presentation.theme.ControlX2Theme
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
-import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
-import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
-import com.jwoglom.pumpx2.pump.messages.models.MinsTime
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.IDPSegmentResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.IDPSettingsResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ProfileStatusResponse
 import kotlinx.coroutines.delay
-import timber.log.Timber
 
-@OptIn(ExperimentalComposeUiApi::class)
+/** Where the user is inside the profiles. */
+private sealed interface Place {
+    data object All : Place
+    data class Profile(val id: Int) : Place
+
+    /** [index] null is a new segment. */
+    data class Segment(val profileId: Int, val index: Int?) : Place
+    data object NewProfile : Place
+}
+
+/** A change the pump said yes to, which has to be there when the profile is read back. */
+private data class Expected(val profileId: Int, val segment: SegmentValues, val doneText: String)
+
+/**
+ * The insulin profiles: a list, one profile, and the forms that change it.
+ *
+ * Every opening and every pull reads all profiles from the pump. That reading is also what sends them on to the user's
+ * own server (MainActivity does it once the last answer is in), so it must not be cut short.
+ */
 @Composable
 fun ProfileActions(
     innerPadding: PaddingValues = PaddingValues(),
@@ -94,539 +73,133 @@ fun ProfileActions(
     sendMessage: (String, ByteArray) -> Unit,
     sendPumpCommands: (SendType, List<Message>) -> Unit,
     historyLogViewModel: HistoryLogViewModel? = null,
-    _changeCartridgeMenuState: Boolean = false,
-    _fillTubingMenuState: Boolean = false,
-    _fillCannulaMenuState: Boolean = false,
-    navigateBack: () -> Unit
+    navigateBack: () -> Unit,
 ) {
-    val coroutineScope = rememberCoroutineScope()
-
-    var showProfileDetails by remember { mutableStateOf<IDPManager.Profile?>(null) }
-    var showAddProfileDialog by remember { mutableStateOf(false) }
-    var showAddSegmentDialog by remember { mutableStateOf<IDPManager.Profile?>(null) }
-    var showEditSegmentDialog by remember { mutableStateOf<Pair<IDPManager.Profile, Int>?>(null) } // Profile and segment index
-
     val context = LocalContext.current
     val ds = LocalDataStore.current
-    val deviceName = ds.setupDeviceName.observeAsState()
+    val scope = rememberCoroutineScope()
+    val preview = LocalInspectionMode.current
+    val send by rememberUpdatedState(sendPumpCommands)
 
-    val refreshScope = rememberCoroutineScope()
-    var refreshing by remember { mutableStateOf(true) }
+    val unit = ds.glucoseUnitPreference.observeAsState().value ?: GlucoseUnit.MGDL
+    val connected by ds.pumpConnected.observeAsState()
+    val stored by ds.idpManager.observeAsState()
+    val mobi = isMobi()
 
-    fun fetchDataStoreFields(type: SendType) {
-        sendPumpCommands(type,
-            ds.idpManager.value?.nextMessages() ?: IDPManager().nextMessages()
+    val reader = remember(ds) {
+        ProfilesReader(
+            scope, ds.idpManager,
+            send = { type, messages -> send(type, messages) },
+            connected = { ds.pumpConnected.value == true && (preview || Prefs(context).serviceEnabled()) },
         )
     }
-
-    fun waitForLoaded() = refreshScope.launch {
-        if (!Prefs(context).serviceEnabled()) return@launch
-        var sinceLastFetchTime = 0
-        var attempts = 0
-        var round = 0
-        val messagesSent = mutableSetOf<ByteArray>()
-        while (true) {
-            if (ds.idpManager.value?.isComplete == true) {
-                break
-            }
-
-            if (ds.idpManager.value == null) {
-                delay(250)
-                continue
-            }
-
-            val nextMessages = ds.idpManager.value!!.nextMessages()
-            if (messagesSent.containsAll(nextMessages.map { it.cargo })) {
-                Timber.i("profileActions round${round} loading: remaining ${nextMessages?.size} sent ${messagesSent.size}")
-                if (sinceLastFetchTime >= 2500) {
-                    Timber.i("profileActions round${round} loading re-fetching with standard")
-                    sendPumpCommands(SendType.STANDARD, nextMessages)
-                    sinceLastFetchTime = 0
-                    attempts++
-                }
-            } else {
-                // there are new messages to send
-                round++
-                sinceLastFetchTime = 0
-                attempts = 0
-                Timber.i("profileActions round${round} sent: remaining ${nextMessages?.size} sent ${messagesSent.size}")
-                sendPumpCommands(SendType.STANDARD, nextMessages)
-                messagesSent.addAll(nextMessages.map { it.cargo })
-            }
-
-
-            delay(250)
-            sinceLastFetchTime += 250
-        }
-        Timber.i("profileActions loading done: ${ds.idpManager}")
-        refreshing = false
+    var changesSent by remember { mutableIntStateOf(0) }
+    val change = rememberPumpChange { type, messages ->
+        changesSent++
+        send(type, messages)
     }
 
-    fun refresh() = refreshScope.launch {
-        if (!Prefs(context).serviceEnabled()) return@launch
-        Timber.i("reloading profileActions with force")
-        refreshing = true
+    // On opening, on coming back to the front and after a reconnect. Two of these at once still read only once.
+    LifecycleStateObserver(onStop = reader::stop) { reader.readUnlessReading() }
+    LaunchedEffect(connected) { if (connected == true) reader.readUnlessReading() }
+    LaunchedEffect(stored) { reader.onStoreChanged() }
+    LaunchedEffect(intervalOf(60)) { reader.tick() }
 
-        profileActionsFields.forEach { field -> field.value = null }
-        fetchDataStoreFields(SendType.BUST_CACHE)
-    }
-
-    val state = rememberPullRefreshState(refreshing, ::refresh)
-
-    LifecycleStateObserver(lifecycleOwner = LocalLifecycleOwner.current, onStop = {
-        refreshScope.cancel()
-    }) {
-        Timber.i("reloading profileActions from onStart lifecyclestate")
-        fetchDataStoreFields(SendType.STANDARD)
-    }
-
-    LaunchedEffect(intervalOf(60)) {
-        Timber.i("reloading profileActions from interval")
-        fetchDataStoreFields(SendType.STANDARD)
-    }
-
-    LaunchedEffect(refreshing) {
-        waitForLoaded()
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullRefresh(state)
-    ) {
-        val idpManager = ds.idpManager.observeAsState()
-        PullRefreshIndicator(
-            refreshing || idpManager.value?.isComplete() == false,
-            state,
-            Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(10f)
-        )
-        LazyColumn(
-            contentPadding = innerPadding,
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 0.dp),
-            content = {
-                item {
-                    HeaderLine("Profile Actions")
-                    HorizontalDivider()
-
-                    val model = determinePumpModel(deviceName.value ?: "")
-                    if (model == KnownDeviceModel.TSLIM_X2) {
-                        Line("Profile control is not supported on this device model (${model}). Profiles can only be viewed.")
-                        Line("")
-                    }
-                }
-
-                if (idpManager.value?.isComplete == true) {
-                    if (idpManager.value?.profiles?.isEmpty() == true) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .wrapContentSize(Alignment.TopStart)
-                            ) {
-                                ListItem(
-                                    headlineContent = {
-                                        Text(
-                                            "No profiles present"
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            "To continue, please configure at least one profile"
-                                        )
-                                    },
-                                )
-                            }
-
-                        }
-                    }
-                    idpManager.value?.profiles?.forEachIndexed { profileIndex, profile ->
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .wrapContentSize(Alignment.TopStart)
-                            ) {
-                                ListItem(
-                                    headlineContent = {
-                                        Text(
-                                            profile.idpSettingsResponse.name
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            buildAnnotatedString {
-                                                append("IDP ID ${profile.idpSettingsResponse.idpId} in slot ${profileIndex}")
-                                                if (idpManager.value?.activeProfile?.idpId == profile.idpId) {
-                                                    append("\nActive Profile")
-                                                }
-                                            }
-                                        )
-                                    },
-                                    leadingContent = {
-                                        if (idpManager.value?.activeProfile?.idpId == profile.idpId) {
-                                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                        } else {
-                                            Icon(Icons.Filled.Menu, contentDescription = null)
-                                        }
-                                    },
-                                    modifier = Modifier.clickable {
-                                        refreshScope.launch {
-                                            showProfileDetails = profile
-                                        }
-                                    }
-                                )
-
-                                DropdownMenu(
-                                    expanded = showProfileDetails?.idpId == profile.idpId,
-                                    onDismissRequest = { },
-                                    modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                                ) {
-                                    AlertDialog(
-                                        onDismissRequest = {
-                                            showProfileDetails = null
-                                        },
-                                        dismissButton = {
-                                            TextButton(
-                                                onClick = {
-                                                    showProfileDetails = null
-                                                },
-                                                modifier = Modifier.padding(top = 16.dp)
-                                            ) {
-                                                Text("Back")
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.8f),
-                                        properties = DialogProperties(
-                                            usePlatformDefaultWidth = false
-                                        ),
-                                        confirmButton = {},
-                                        title = {
-                                            Text("Profile '${profile.idpSettingsResponse.name}'")
-                                        },
-                                        text = {
-                                            LazyColumn(
-                                                contentPadding = innerPadding,
-                                                verticalArrangement = Arrangement.spacedBy(0.dp),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .fillMaxHeight()
-                                                    .padding(horizontal = 0.dp),
-                                                content = {
-                                                    profile.segments?.forEachIndexed { segmentIndex, segment ->
-                                                        item {
-                                                            ListItem(
-                                                                headlineContent = {
-                                                                    Text(
-                                                                        buildAnnotatedString {
-                                                                            append("${segmentIndex}. ")
-                                                                            withStyle(
-                                                                                style = SpanStyle(
-                                                                                    fontWeight = FontWeight.Bold
-                                                                                )
-                                                                            ) {
-                                                                                append("${MinsTime(segment.profileStartTime)}")
-                                                                            }
-                                                                            append(": ")
-                                                                            append("${InsulinUnit.from1000To1(segment.profileBasalRate.toLong())} u/hr")
-                                                                        }
-                                                                    )
-                                                                },
-                                                                supportingContent = {
-                                                                    Text(buildAnnotatedString {
-                                                                        append("Carb ratio: ${segment.profileCarbRatio}")
-                                                                        append("\n")
-                                                                        append("ISF: ${segment.profileISF}")
-                                                                        append("\n")
-                                                                        append("Target BG: ${segment.profileTargetBG}")
-                                                                        append("\n")
-                                                                    })
-                                                                },
-                                                                modifier = Modifier.clickable {
-                                                                    refreshScope.launch {
-                                                                        showEditSegmentDialog = Pair(profile, segmentIndex)
-                                                                    }
-                                                                }
-                                                            )
-                                                        }
-
-                                                    }
-
-                                                    item {
-                                                        Divider()
-                                                    }
-
-                                                    item {
-                                                        ListItem(
-                                                            headlineContent = {
-                                                                Text("Add Segment")
-                                                            },
-                                                            leadingContent = {
-                                                                Icon(
-                                                                    Icons.Filled.Add,
-                                                                    contentDescription = null,
-                                                                )
-                                                            },
-                                                            modifier = Modifier.clickable {
-                                                                refreshScope.launch {
-                                                                    showAddSegmentDialog = profile
-                                                                }
-                                                            }
-                                                        )
-                                                    }
-
-                                                    item {
-                                                        ListItem(
-                                                            headlineContent = {
-                                                                Text("Delete Profile")
-                                                            },
-                                                            leadingContent = {
-                                                                Icon(
-                                                                    Icons.Filled.Delete,
-                                                                    contentDescription = null,
-                                                                )
-                                                            },
-                                                            modifier = Modifier.clickable {
-                                                                refreshScope.launch {
-                                                                    sendPumpCommands(
-                                                                        SendType.BUST_CACHE, listOf(
-                                                                            profile.deleteProfileMessage()
-                                                                        )
-                                                                    )
-                                                                    showProfileDetails = null
-                                                                    refresh()
-                                                                }
-                                                            }
-                                                        )
-                                                    }
-
-                                                    item {
-                                                        ListItem(
-                                                            headlineContent = {
-                                                                Text("Set Active Profile")
-                                                            },
-                                                            supportingContent = {
-                                                                if (idpManager.value?.activeProfile?.idpId == profile.idpId) {
-                                                                    Text("This profile is already active")
-                                                                }
-                                                            },
-                                                            leadingContent = {
-                                                                Icon(
-                                                                    Icons.Filled.CheckCircle,
-                                                                    contentDescription = null,
-                                                                )
-                                                            },
-                                                            modifier = Modifier.clickable {
-                                                                if (idpManager.value?.activeProfile?.idpId != profile.idpId) {
-                                                                    refreshScope.launch {
-                                                                        sendPumpCommands(
-                                                                            SendType.BUST_CACHE,
-                                                                            listOf(
-                                                                                profile.setActiveProfileMessage()
-                                                                            )
-                                                                        )
-                                                                        showProfileDetails = null
-                                                                        refresh()
-                                                                    }
-                                                                }
-                                                            }
-                                                        )
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    )
-
-                                }
-
-                            }
-                        }
-                    }
-                }
-                else {
-                    item {
-                        LoadSpinner("Loading profiles...")
-                    }
-                }
-                item {
-                    Line("\n")
-                }
-
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .wrapContentSize(Alignment.TopStart)
-                    ) {
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    "Add New Profile"
-                                )
-                            },
-                            supportingContent = {
-                                Text("Create a new insulin delivery profile")
-                            },
-                            leadingContent = {
-                                Icon(Icons.Filled.Add, contentDescription = null)
-                            },
-                            modifier = Modifier.clickable {
-                                showAddProfileDialog = true
-                            }
-                        )
-                    }
-                }
-
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .wrapContentSize(Alignment.BottomStart)
-                    ) {
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    "Back"
-                                )
-                            },
-                            supportingContent = {
-                            },
-                            leadingContent = {
-                                Icon(Icons.Filled.ArrowBack, contentDescription = null)
-                            },
-                            modifier = Modifier.clickable {
-                                navigateBack()
-                            }
-                        )
-                    }
-                }
-            }
-        )
-    }
-
-    // Add Profile Dialog
-    if (showAddProfileDialog) {
-        AddProfileDialog(
-            onDismiss = { showAddProfileDialog = false },
-            onConfirm = { profileName, carbRatioInt, basalRateMilliunits, targetBGInt, isfInt, insulinDurationInt, carbEntryEnabled ->
-                refreshScope.launch {
-                    try {
-                        val message = (ds.idpManager.value ?: IDPManager()).createNewProfileMessage(
-                            profileName,
-                            carbRatioInt,
-                            basalRateMilliunits,
-                            targetBGInt,
-                            isfInt,
-                            insulinDurationInt,
-                            carbEntryEnabled
-                        )
-
-                        sendPumpCommands(
-                            SendType.BUST_CACHE,
-                            listOf(message)
-                        )
-
-                        showAddProfileDialog = false
-                        refresh()
-                    } catch (e: Exception) {
-                        Timber.e(e, "Error creating profile")
-                    }
-                }
-            }
-        )
-    }
-
-    // Add Segment Dialog
-    showAddSegmentDialog?.let { profile ->
-        key(profile.idpId) {
-            AddSegmentDialog(
-                profile = profile,
-                onDismiss = { showAddSegmentDialog = null },
-                onConfirm = { startTime, basalRateFloat, carbRatioLong, targetBGInt, isfInt ->
-                    refreshScope.launch {
-                        sendPumpCommands(
-                            SendType.BUST_CACHE,
-                            listOf(
-                                profile.createSegmentMessage(
-                                    startTime,
-                                    basalRateFloat,
-                                    carbRatioLong,
-                                    targetBGInt,
-                                    isfInt
-                                )
-                            )
-                        )
-                        showAddSegmentDialog = null
-                        showProfileDetails = null
-                        refresh()
-                    }
-                }
-            )
+    // Whatever came of a change, the pump is asked what it holds now.
+    var changesReadBack by remember { mutableIntStateOf(0) }
+    val readingBack = changesSent > changesReadBack
+    LaunchedEffect(changesSent, change.busy) {
+        if (readingBack && !change.busy) {
+            delay(300) // the pump needs a moment before it reports the new value
+            reader.read(SendType.BUST_CACHE)
+            changesReadBack = changesSent
         }
     }
+    var expected by remember { mutableStateOf<Expected?>(null) }
+    var missing by remember { mutableStateOf<Expected?>(null) }
+    LaunchedEffect(reader.readAt) {
+        val e = expected ?: return@LaunchedEffect
+        expected = null
+        val there = reader.profiles?.firstOrNull { it.id == e.profileId }?.segments?.contains(e.segment) == true
+        if (there) CxNotices.show(e.doneText) else missing = e
+    }
 
-    // Edit Segment Dialog
-    showEditSegmentDialog?.let { (profile, segmentIndex) ->
-        profile.segments?.getOrNull(segmentIndex)?.let { segment ->
-            key("${profile.idpId}-$segmentIndex") {
-                EditSegmentDialog(
-                    profile = profile,
-                    segment = segment,
-                    segmentIndex = segmentIndex,
-                    onDismiss = { showEditSegmentDialog = null },
-                    onConfirm = { startTime, basalRateFloat, carbRatioLong, targetBGInt, isfInt ->
-                        refreshScope.launch {
-                            sendPumpCommands(
-                                SendType.BUST_CACHE,
-                                listOf(
-                                    profile.createSegmentMessage(
-                                        startTime,
-                                        basalRateFloat,
-                                        carbRatioLong,
-                                        targetBGInt,
-                                        isfInt
-                                    )
-                                )
-                            )
-                            showEditSegmentDialog = null
-                            showProfileDetails = null
-                            refresh()
-                        }
-                    }
-                )
-            }
+    val possible = when {
+        !Prefs(context).insulinDeliveryActions() -> ChangesPossible.DELIVERY_ACTIONS_OFF
+        connected != true -> ChangesPossible.NOT_CONNECTED
+        // Only on top of what the pump holds right now.
+        reader.phase != Phase.IDLE || readingBack || reader.readAt == null -> ChangesPossible.READING
+        else -> ChangesPossible.YES
+    }
+
+    var place by remember { mutableStateOf<Place>(Place.All) }
+    fun up() {
+        when (val p = place) {
+            Place.All -> navigateBack()
+            is Place.Segment -> place = Place.Profile(p.profileId)
+            is Place.Profile, Place.NewProfile -> place = Place.All
         }
+    }
+    BackHandler(enabled = place != Place.All, onBack = ::up)
+
+    val here = place
+    val openId = when (here) {
+        is Place.Profile -> here.id
+        is Place.Segment -> here.profileId
+        else -> null
+    }
+    val profile = reader.profiles?.firstOrNull { it.id == openId }
+    val refreshing = reader.phase == Phase.READING && reader.profiles != null
+
+    when {
+        here == Place.NewProfile -> NewProfilePage(unit, possible, change, innerPadding, onClose = ::up)
+
+        here is Place.Segment && profile != null -> SegmentEditorPage(
+            profile, here.index, unit, possible, mobi, change, innerPadding,
+            onAccepted = { segment ->
+                expected = Expected(profile.id, segment, if (here.index == null) "Segment added" else "Segment changed")
+                missing = null
+                place = Place.Profile(profile.id)
+            },
+            onClose = ::up,
+        )
+
+        here is Place.Profile && profile != null -> ProfilePage(
+            profile, unit, refreshing, possible, mobi, change,
+            aftermath = when (profile.id) {
+                expected?.profileId -> Aftermath.CHECKING
+                missing?.profileId -> Aftermath.MISSING
+                else -> Aftermath.NONE
+            },
+            unansweredSince = if (reader.phase == Phase.NO_ANSWER) readAtText(reader.readAt, is24h()) ?: "earlier" else null,
+            innerPadding = innerPadding,
+            onRefresh = { reader.read(SendType.BUST_CACHE) },
+            onEdit = { place = Place.Segment(profile.id, it) },
+            onAdd = { place = Place.Segment(profile.id, null) },
+            onBack = ::up,
+        )
+
+        // Also when the profile that was open is gone from the pump.
+        else -> ProfilesListPage(
+            reader, refreshing, possible, mobi, unit, innerPadding,
+            onRefresh = { reader.read(SendType.BUST_CACHE) },
+            onOpen = { place = Place.Profile(it.id) },
+            onNew = { place = Place.NewProfile },
+            onBack = navigateBack,
+        )
     }
 }
 
-// On initial load and reloads, we only need to load the base profile data (aka empty-state IDPManager)
-// so we don't use the global IDPManager in dataStore
-val profileActionsCommands = listOf(
-    *IDPManager().nextMessages().toTypedArray()
-)
-
-val profileActionsFields = listOf(
-    dataStore.idpManager
-)
-
-@Preview(showBackground = true)
+@Preview
 @Composable
-internal fun ProfileActionsDefaultPreview() {
-    ControlX2Theme() {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White,
-        ) {
-            setUpPreviewState(LocalDataStore.current)
-            ProfileActions(
-                sendMessage = { _, _ -> },
-                sendPumpCommands = { _, _ -> },
-                navigateBack = {},
-            )
-        }
-    }
+internal fun ProfileActionsDefaultPreview() = CxPreview {
+    val ds = LocalDataStore.current
+    setUpPreviewState(ds)
+    ds.idpManager.value = listOf(
+        ProfileStatusResponse(1, 0, -1, -1, -1, -1, -1, 0),
+        IDPSettingsResponse(0, "Weekday", 2, 300, 25_000, true),
+        IDPSegmentResponse(0, 0, 0, 800, 10_000, 110, 50, 15),
+        IDPSegmentResponse(0, 1, 360, 1_050, 8_500, 110, 45, 15),
+    ).fold(IDPManager()) { manager, message -> idpManagerAfter(manager, message) }
+    ProfileActions(sendMessage = { _, _ -> }, sendPumpCommands = { _, _ -> }, navigateBack = {})
 }
