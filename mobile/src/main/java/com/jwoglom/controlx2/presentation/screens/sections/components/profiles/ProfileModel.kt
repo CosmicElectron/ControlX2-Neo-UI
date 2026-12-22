@@ -53,8 +53,6 @@ fun PumpProfile.addSegment(new: SegmentValues) = SetIDPSegmentRequest(
 fun SetIDPSegmentRequest.values() =
     SegmentValues(profileStartTime, profileBasalRate, profileCarbRatio, profileTargetBG, profileISF)
 
-fun PumpProfile.makeActive() = SetActiveIDPRequest(id, slot)
-
 fun PumpProfile.delete() = DeleteIDPRequest(id, slot)
 
 /** A new profile with one segment for the whole day. Carbs are on, as in every profile this app has made. */

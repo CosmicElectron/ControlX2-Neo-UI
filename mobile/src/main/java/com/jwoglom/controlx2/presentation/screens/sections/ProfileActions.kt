@@ -28,8 +28,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.C
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.NewProfilePage
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilePage
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilesListPage
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilesReader
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.ProfilesReader.Phase
+import com.jwoglom.controlx2.shared.profiles.ProfilesReader.Phase
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.SegmentEditorPage
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.is24h
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.readAtText
@@ -46,6 +45,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ProfileStatusResp
 import kotlinx.coroutines.delay
 import com.jwoglom.controlx2.shared.profiles.SegmentValues
 import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
+import com.jwoglom.controlx2.shared.profiles.ProfilesReader
 
 /** Where the user is inside the profiles. */
 private sealed interface Place {

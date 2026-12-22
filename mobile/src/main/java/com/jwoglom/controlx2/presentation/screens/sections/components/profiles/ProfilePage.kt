@@ -50,6 +50,7 @@ import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.profiles.SegmentValues
 import com.jwoglom.controlx2.shared.profiles.PumpProfile
 import com.jwoglom.controlx2.shared.profiles.timeRangeText
+import com.jwoglom.controlx2.shared.profiles.makeActive
 
 /** What is known about the last change after the pump said yes to it. */
 internal enum class Aftermath { NONE, CHECKING, MISSING }

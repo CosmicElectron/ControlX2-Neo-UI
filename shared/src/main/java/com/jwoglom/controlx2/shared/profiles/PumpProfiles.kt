@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.shared.profiles
 
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
+import com.jwoglom.pumpx2.pump.messages.request.control.SetActiveIDPRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ProfileStatusRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.IDPSettingsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ProfileStatusResponse
@@ -36,6 +37,8 @@ data class PumpProfile(
             return (total + 30) / 60
         }
 }
+
+fun PumpProfile.makeActive() = SetActiveIDPRequest(id, slot)
 
 /** A copy of what the pump sent, active profile first. Null until every profile and every segment is there. */
 fun IDPManager.toProfiles(): List<PumpProfile>? {
