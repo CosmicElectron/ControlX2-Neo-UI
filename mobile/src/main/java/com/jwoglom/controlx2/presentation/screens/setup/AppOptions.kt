@@ -360,7 +360,7 @@ fun PumpLinkOptions(sendMessage: (String, ByteArray) -> Unit, withRestart: Boole
             CxDivider(inset = CxRowTextInset)
             CxSwitchRow(
                 title = "Share the link with the Tandem app",
-                subtitle = "Lets this app and t:connect use the pump at the same time. Changing it restarts the app.",
+                subtitle = "Lets this app and the Tandem app use the pump at the same time. Changing it restarts the app.",
                 icon = Icons.Rounded.Share,
                 checked = sharing,
                 onCheckedChange = {

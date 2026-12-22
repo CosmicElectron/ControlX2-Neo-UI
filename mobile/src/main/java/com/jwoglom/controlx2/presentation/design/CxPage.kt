@@ -3,6 +3,7 @@
 package com.jwoglom.controlx2.presentation.design
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -43,7 +44,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,6 +134,28 @@ fun CxRefreshBox(
 }
 
 /**
+ * What scrolls out of sight fades at the edge instead of being cut through the middle of a line. Only where there is more to
+ * see: a page that fits has no edges.
+ */
+@Composable
+fun Modifier.softEdges(state: ScrollableState, top: Boolean = true, bottom: Boolean = true): Modifier {
+    val page = Cx.colors.background
+    val clear = page.copy(alpha = 0f)
+    return drawWithContent {
+        drawContent()
+        if (top && state.canScrollBackward) {
+            val edge = 14.dp.toPx()
+            drawRect(Brush.verticalGradient(listOf(page, clear), endY = edge), size = Size(size.width, edge))
+        }
+        if (bottom && state.canScrollForward) {
+            val edge = 26.dp.toPx()
+            val from = size.height - edge
+            drawRect(Brush.verticalGradient(listOf(clear, page), startY = from, endY = size.height), Offset(0f, from), Size(size.width, edge))
+        }
+    }
+}
+
+/**
  * A page of its own: title line, a scrolling list of cards, and room at the end for a button that stays in view.
  * [innerPadding] is what the surrounding screen gives (its bottom bar).
  */
@@ -164,7 +191,8 @@ fun CxPage(
         val list: @Composable () -> Unit = {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                // Without a button at the end, the page goes on under the bar of the tabs.
+                modifier = Modifier.fillMaxSize().softEdges(listState, bottom = bottomBar != null),
                 contentPadding = PaddingValues(
                     start = CxSpace.Screen,
                     end = CxSpace.Screen,

@@ -174,7 +174,7 @@ internal fun helpFor(waiting: WaitingFor, mobi: Boolean): Help = when (waiting) 
         ) else listOf(
             "Keep the phone next to the pump.",
             "Check that Mobile Connection is on. If the pump shows Unpair Device, it is still paired with another phone or app: tap that first.",
-            "If the Tandem t:slim app is on this phone, force stop it. The pump talks to one app at a time.",
+            "If the Tandem app is on this phone, force stop it. The pump talks to one app at a time.",
             "Turn Bluetooth on the phone off and on again.",
         ),
     )

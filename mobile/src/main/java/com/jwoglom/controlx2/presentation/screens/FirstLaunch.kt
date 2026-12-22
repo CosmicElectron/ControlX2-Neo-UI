@@ -44,6 +44,7 @@ import com.jwoglom.controlx2.presentation.design.CxIconTile
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.softEdges
 import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.screens.setup.UPDATE_CHECK_TEXT
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -60,28 +61,29 @@ fun FirstLaunch(
 ) {
     val context = LocalContext.current
     val version = AppVersionInfo(context)
+    val scroll = rememberScrollState()
 
     Column(Modifier.fillMaxSize().background(Cx.colors.background).safeDrawingPadding()) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = CxSpace.Screen),
+            Modifier.weight(1f).softEdges(scroll).verticalScroll(scroll).padding(horizontal = CxSpace.Screen),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(8.dp))
             AppIcon()
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             Text("ControlX2", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 "Your Tandem pump, on phone and watch",
                 style = MaterialTheme.typography.bodyLarge,
                 color = Cx.colors.textSecondary,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             CxCard {
                 Text("Read this before you start", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                Spacer(Modifier.height(16.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Spacer(Modifier.height(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Warning(
                         CxIcons.Drop, "It can change your insulin",
                         "This app is for experimental use only. It can change the insulin your pump is giving you.",
@@ -105,7 +107,7 @@ fun FirstLaunch(
                 style = MaterialTheme.typography.bodySmall,
                 color = Cx.colors.textMuted,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(vertical = 14.dp),
+                modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
             )
         }
         Column(
@@ -139,8 +141,8 @@ fun FirstLaunch(
 /** The launcher icon, put together as Android does it: two layers of which only the middle two thirds show. */
 @Composable
 private fun AppIcon() {
-    val size = 88.dp
-    Box(Modifier.size(size).clip(RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+    val size = 76.dp
+    Box(Modifier.size(size).clip(RoundedCornerShape(21.dp)), contentAlignment = Alignment.Center) {
         Image(painterResource(SharedR.drawable.ic_controlx2_background), null, Modifier.requiredSize(size * 1.5f))
         Image(painterResource(SharedR.drawable.ic_controlx2_foreground), null, Modifier.requiredSize(size * 1.5f))
     }

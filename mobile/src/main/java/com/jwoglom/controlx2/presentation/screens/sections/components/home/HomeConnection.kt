@@ -110,7 +110,7 @@ internal fun HomeConnectionHelp(
                 listOf(
                     "Bring the phone close to the pump.",
                     "Turn Bluetooth off and on again.",
-                    "Force stop the Tandem t:connect app if it is open.",
+                    "If the Tandem app is on this phone, force stop it.",
                 ),
                 CxTone.WARNING,
             )
