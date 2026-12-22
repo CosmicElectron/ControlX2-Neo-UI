@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
@@ -38,6 +40,7 @@ import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.OvertakenNotice
 import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -76,7 +79,11 @@ internal fun SegmentEditorPage(
 
     // A new segment starts as a copy of what holds at its start time until now, the way the pump itself does it.
     val draft = if (index != null) edited else edited.copy(base = edited.start?.let { profile.segments[profile.segmentAt(it)] })
-    val changedMeanwhile = index != null && accepted == null && !change.busy && profile.segments.getOrNull(index) != original
+    // What the request names: this profile in this slot, and the segment at this index, or for a new one all segments
+    // (its start must fit between the neighbours). If the pump changes any of it, nothing here can be sent any more.
+    val named = Triple(profile.id, profile.slot, if (index != null) profile.segments.getOrNull(index) else profile.segments)
+    val namedAtOpening = remember { named }
+    val changedMeanwhile = accepted == null && !change.busy && named != namedAtOpening
 
     val startProblem = startProblem(profile, index, draft.start, is24h)
     val values = draft.values(unit)
@@ -111,7 +118,7 @@ internal fun SegmentEditorPage(
     ) {
         if (changedMeanwhile) item {
             CxBanner(
-                "This segment has changed on the pump", tone = CxTone.WARNING,
+                if (index != null) "This segment has changed on the pump" else "This profile has changed on the pump", tone = CxTone.WARNING,
                 text = "What you see here is no longer what the pump holds. Go back and open it again.",
             ) { CxButton("Go back", onClose, Modifier.fillMaxWidth(), style = CxButtonStyle.TONAL) }
         }
@@ -170,12 +177,19 @@ internal fun SegmentEditorPage(
             // No "it worked" yet: that comes when the pump has sent the profile back with the change in it.
             // Adding twice could leave two of them. Changing twice comes to the same thing.
             mayRepeat = index != null,
+            confirmEnabled = !changedMeanwhile,
             onConfirm = { change.send(r.request, onDone = { accepted = sends }) },
             onClose = {
                 review = null
                 accepted?.let(onAccepted)
             },
-        ) { ChangeList(r.changes) }
+        ) {
+            if (changedMeanwhile) {
+                OvertakenNotice(if (index != null) "The segment" else "The profile")
+                Spacer(Modifier.height(14.dp))
+            }
+            ChangeList(r.changes)
+        }
     }
 }
 
@@ -251,14 +265,22 @@ internal fun ValueFields(
     }
 }
 
+/** Asks for a time of day with the clock picker, in the phone's 12 or 24 hour style. [problem] says what is wrong with a time. */
 @Composable
-private fun TimeDialog(start: Int, is24h: Boolean, problem: (Int) -> String?, onPick: (Int) -> Unit, onClose: () -> Unit) {
+internal fun TimeDialog(
+    start: Int,
+    is24h: Boolean,
+    problem: (Int) -> String?,
+    onPick: (Int) -> Unit,
+    onClose: () -> Unit,
+    title: String = "Starts at",
+) {
     val state = rememberTimePickerState(initialHour = start / 60, initialMinute = start % 60, is24Hour = is24h)
     val chosen = state.hour * 60 + state.minute
     val wrong = problem(chosen)
     val c = Cx.colors
     CxDialog(
-        onDismissRequest = onClose, title = "Starts at",
+        onDismissRequest = onClose, title = title,
         content = {
             TimePicker(
                 state,

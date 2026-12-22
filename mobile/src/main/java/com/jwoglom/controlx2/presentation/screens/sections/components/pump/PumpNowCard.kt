@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.pump
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -303,9 +304,19 @@ internal fun TempRateStrip(temp: TempRateNow, now: Instant, live: Boolean, insul
             CxGauge(it, color)
         }
         Spacer(Modifier.height(7.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("From ${clockWords(temp.start, now)}".glued(), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-            Text("Until ${clockWords(temp.end, now)}".glued(), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        val from = "From ${clockWords(temp.start, now)}".glued()
+        val until = "Until ${clockWords(temp.end, now)}".glued()
+        val small = MaterialTheme.typography.bodySmall
+        if (LocalDensity.current.fontScale > LARGE_FONT) {
+            // Side by side the two would run into each other.
+            Text(from, style = small, color = c.textMuted)
+            Text(until, style = small, color = c.textMuted)
+        } else {
+            Row(Modifier.fillMaxWidth()) {
+                Text(from, style = small, color = c.textMuted, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Text(until, style = small, color = c.textMuted)
+            }
         }
         if (insulinStopped) {
             Spacer(Modifier.height(6.dp))

@@ -44,6 +44,8 @@ import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpChange
+import com.jwoglom.controlx2.presentation.pump.overtakenContent
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -156,6 +158,9 @@ internal fun ProfilePage(
         }
     }
 
+    // The question names this profile, its place on the pump and what is in it. If any of that changes while it is open,
+    // it is locked: the pump is not as the question says.
+    val overtaken = rememberOvertaken(profile, change, key = question)
     when (question) {
         Question.ACTIVATE -> CxChangeDialog(
             change,
@@ -163,16 +168,20 @@ internal fun ProfilePage(
             text = "The pump then takes basal and bolus settings from this profile: ${unitsText(profile.basalPerDay)} units of basal a day, " +
                 "${numberText(ProfileValue.BASAL, profile.segments.getOrNull(profile.segmentAt(minute))?.basal?.toLong() ?: 0, unit)} units an hour at this time.",
             confirmText = "Make active", doneText = "${profile.name} is active",
+            confirmEnabled = !overtaken,
             onConfirm = { change.send(profile.makeActive()) },
             onClose = { question = null },
+            content = overtakenContent(overtaken, "The profile"),
         )
         Question.DELETE -> CxChangeDialog(
             change,
             title = "Delete ${profile.name}?",
             text = "Its ${segmentCountText(profile.segments.size)} and settings are gone for good. The active profile stays as it is.",
             tone = CxTone.DANGER, confirmText = "Delete profile", confirmStyle = CxButtonStyle.DANGER, doneText = "${profile.name} deleted",
+            confirmEnabled = !overtaken,
             onConfirm = { change.send(profile.delete()) },
             onClose = { question = null },
+            content = overtakenContent(overtaken, "The profile"),
         )
         null -> {}
     }

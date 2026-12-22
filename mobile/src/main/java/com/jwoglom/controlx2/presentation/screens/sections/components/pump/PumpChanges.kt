@@ -36,6 +36,8 @@ import com.jwoglom.controlx2.presentation.pump.ANSWER_TIMEOUT_MS
 import com.jwoglom.controlx2.presentation.pump.PumpAnswer
 import com.jwoglom.controlx2.presentation.pump.PumpAnswers
 import com.jwoglom.controlx2.presentation.pump.PumpChange
+import com.jwoglom.controlx2.presentation.pump.overtakenContent
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.screens.sections.apiVersion
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.presentation.intervalOf
@@ -172,6 +174,12 @@ internal fun PumpQuestionDialog(
         followUp(follow, change, read, send)
     }
     val deliveryReads = listOf(HomeScreenMirrorRequest(), CurrentBasalStatusRequest())
+    // What a question names must still be so when it is sent: the temp rate that runs, the mode that is on.
+    val ds = LocalDataStore.current
+    val tempActive by ds.tempRateActive.observeAsState()
+    val tempDetails by ds.tempRateDetails.observeAsState()
+    val liveTemp = tempRateNow(tempActive, tempDetails, Instant.now())?.copy(left = null)
+    val tempOvertaken = rememberOvertaken(liveTemp, change, key = question)
 
     when (question) {
         PumpQuestion.StopInsulin -> CxChangeDialog(
@@ -200,14 +208,17 @@ internal fun PumpQuestionDialog(
             icon = Icons.Rounded.Timelapse,
             confirmText = "Stop temp rate",
             doneText = "Temp rate stopped",
+            confirmEnabled = !tempOvertaken,
             onConfirm = { go(StopTempRateRequest(), listOf(TempRateRequest()) + deliveryReads) },
             onClose = onClose,
+            content = overtakenContent(tempOvertaken, "The temp rate"),
         )
 
         is PumpQuestion.Mode -> {
             val now by LocalDataStore.current.controlIQMode.observeAsState()
             val m = question.mode
             val request = remember(question) { SetModesRequest(m.command(question.on)) }
+            val stillSo = change.busy || now == if (question.on) UserMode.NONE else m.user
             CxChangeDialog(
                 change,
                 title = if (question.on) "Turn on ${m.label.lowercase()}?" else "Turn off ${m.label.lowercase()}?",
@@ -220,10 +231,11 @@ internal fun PumpQuestionDialog(
                 tone = m.tone,
                 confirmText = if (question.on) "Turn on" else "Turn off",
                 // The pump may have changed it by itself while this was open.
-                confirmEnabled = now == if (question.on) UserMode.NONE else m.user,
+                confirmEnabled = stillSo,
                 doneText = "${m.label} is ${if (question.on) "on" else "off"}",
                 onConfirm = { go(request, listOf(ControlIQInfoRequestBuilder.create(apiVersion()), HomeScreenMirrorRequest())) },
                 onClose = onClose,
+                content = overtakenContent(!stillSo, "The mode"),
             )
         }
     }
