@@ -1,7 +1,12 @@
 package com.jwoglom.controlx2.test.snapshots
 
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +21,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
+import com.jwoglom.controlx2.presentation.components.LinkBlock
+import com.jwoglom.controlx2.presentation.components.LinkBlockedBanner
+import com.jwoglom.controlx2.presentation.components.PumpErrorCard
 import com.jwoglom.controlx2.presentation.screens.AppSetup
 import com.jwoglom.controlx2.presentation.screens.FirstLaunch
 import com.jwoglom.controlx2.presentation.screens.PumpSetup
@@ -27,6 +35,7 @@ import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.TandemError
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -79,9 +88,9 @@ class SetupGallery : GalleryTest() {
             return@shoot screen
         }
 
-    private fun error(error: TandemError) {
+    private fun error(error: TandemError, linkClosed: Boolean = false) {
         dataStore.pumpCriticalError.value = PumpCriticalErrorState(
-            presentation = PumpCriticalErrorClassifier.classify(error),
+            presentation = PumpCriticalErrorClassifier.classify(error, linkClosed),
             firstSeenAt = Instant.now().minusSeconds(20), lastSeenAt = Instant.now(), occurrences = 1,
             errorStage = PUMPX2_PUMP_DISCOVERED,
         )
@@ -94,8 +103,24 @@ class SetupGallery : GalleryTest() {
         shoot("setup-welcome-large") { clean(); return@shoot { FirstLaunch(sendMessage = { _, _ -> }) } }
     }
 
-    @Test fun permissions() = pairing("permissions", WAITING_PUMP_FINDER_INIT, PhoneState(false, false, false))
+    @Test fun permissions() = pairing("permissions", WAITING_PUMP_FINDER_INIT, PhoneState(nearbyAllowed = false, notificationsAllowed = false))
     @Test fun permissionsNotificationsOnly() = pairing("permissions-notifications", WAITING_PUMP_FINDER_INIT, PhoneState(notificationsAllowed = false))
+    private val android11 = PhoneState(nearbyAllowed = true, locationNeeded = true, locationAllowed = false, notificationsAllowed = true)
+    @Test fun permissionsAndroid11() = pairing("permissions-android11", WAITING_PUMP_FINDER_INIT, android11)
+    @Test fun locationOff() = pairing("location-off", PUMP_FINDER_SEARCHING_FOR_PUMPS, android11.copy(locationAllowed = true, locationOn = false))
+    @Test fun homeBlocked() = shoot("setup-home-blocked") {
+        clean()
+        return@shoot {
+            Column(Modifier.padding(16.dp).padding(top = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LinkBlockedBanner(LinkBlock.BLUETOOTH_OFF, PhoneState(bluetoothOn = false)) { _, _ -> }
+                LinkBlockedBanner(LinkBlock.NOT_ALLOWED, PhoneState(nearbyAllowed = false)) { _, _ -> }
+                PumpErrorCard(
+                    PumpCriticalErrorState(PumpCriticalErrorClassifier.classify(TandemError.PAIRING_CANNOT_BEGIN), Instant.now(), Instant.now(), 1, null),
+                    KnownDeviceModel.TSLIM_X2, { _, _ -> },
+                )
+            }
+        }
+    }
     @Test fun bluetoothOff() = pairing("bluetooth-off", PUMP_FINDER_SEARCHING_FOR_PUMPS, PhoneState(bluetoothOn = false))
 
     @Test fun find() = pairing("find", PUMP_FINDER_SEARCHING_FOR_PUMPS) { dataStore.pumpFinderPumps.value = null }
@@ -149,6 +174,22 @@ class SetupGallery : GalleryTest() {
     @Test fun connectHelp() = pairing("connect-help", PUMPX2_SEARCHING_FOR_PUMP, waited = 40)
     @Test fun connectOtherApp() = pairing("connect-other-app", PUMPX2_PUMP_DISCOVERED) { error(TandemError.SHARING_CONNECTION_WITH_TCONNECT_APP) }
     @Test fun connectNotReady() = pairing("connect-not-ready", PUMPX2_SEARCHING_FOR_PUMP) { error(TandemError.PAIRING_CANNOT_BEGIN) }
+    @Test fun connectNotReadyMobi() = pairing("connect-not-ready-mobi", PUMPX2_SEARCHING_FOR_PUMP) {
+        dataStore.setupDeviceName.value = "Tandem Mobi 456"
+        error(TandemError.PAIRING_CANNOT_BEGIN)
+    }
+    @Test fun connectNewCode() = pairing("connect-new-code", PUMPX2_SEARCHING_FOR_PUMP, act = { onNodeWithText("Enter the new code").performClick() }) { error(TandemError.PAIRING_CANNOT_BEGIN) }
+    @Test fun connectQuestionMissed() = pairing("connect-question-missed", PUMPX2_INITIAL_PUMP_CONNECTION) {
+        TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET.withExtra("retryAttempt=1, bondState=NONE")
+        error(TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET, linkClosed = true)
+    }
+    @Test fun connectQuestionMissedLarge() {
+        RuntimeEnvironment.setFontScale(1.6f)
+        pairing("connect-question-missed-large", PUMPX2_INITIAL_PUMP_CONNECTION) {
+            TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET.withExtra("retryAttempt=1, bondState=NONE")
+            error(TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET, linkClosed = true)
+        }
+    }
     @Test fun stillBonded() = pairing("still-bonded", PUMPX2_SEARCHING_FOR_PUMP) { dataStore.pumpStillBonded.value = "${x2.first}=${x2.second}" }
 
     @Test fun wrongCode() = pairing("wrong-code", PUMPX2_INVALID_PAIRING_CODE)

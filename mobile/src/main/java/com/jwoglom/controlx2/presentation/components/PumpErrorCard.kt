@@ -82,7 +82,11 @@ internal fun PumpErrorCard(
 
     CxBanner(
         title = state.presentation.headline,
-        text = if (cannotBegin && pumpModel != KnownDeviceModel.MOBI && newCode == null) "The pump refused the connection." else state.presentation.body,
+        text = when {
+            !cannotBegin || newCode != null -> state.presentation.body
+            pumpModel == KnownDeviceModel.MOBI -> null // it has no screen to open
+            else -> "The pump refused the connection."
+        },
         tone = tone,
         icon = if (severity == Severity.FATAL) Icons.Rounded.ErrorOutline else Icons.Rounded.BluetoothDisabled,
         modifier = modifier,

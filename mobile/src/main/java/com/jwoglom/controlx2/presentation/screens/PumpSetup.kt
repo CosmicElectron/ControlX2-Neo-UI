@@ -504,6 +504,7 @@ internal fun PumpSetup(
                         dropped = stage == PumpSetupStage.PUMPX2_PUMP_DISCONNECTED,
                         starting = waiting == WaitingFor.SERVICE,
                         picture = !crowded,
+                        mobi = mobi,
                     )
                 }
                 SetupPage.STILL_BONDED -> stillBondedPage(stillBonded?.substringBeforeLast("=")?.let(::prettyPumpName), stillThere)

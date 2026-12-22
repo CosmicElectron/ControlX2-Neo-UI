@@ -57,6 +57,8 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
   delivers insulin now goes through a "Send to the pump?" step that shows the values, the risk (read, changes the pump,
   affects insulin delivery) is shown on the pick list, and nothing is sent when the pump is not connected.
   The gate "Insulin delivery actions" is NOT applied here (see uncertain, below).
+- Switches that restart the app do so even if the page is left at once: "Talk to the pump", xDrip+, and the same in the debug tools and on the "The pump link is off" banner. The restart used to be lost, and the app went on as before.
+- In large text the value of a row stands under its title, and in summaries under its label. Beside it, the label was squeezed to a few letters.
 - SET-D20: "Clear debug logs" deleted one file while the support bundle zipped them all. It deletes every `debugLog-*.txt`
   and says how many.
 - A blank or wrong value in a message form no longer crashes or sends a default; the field names what is wrong. A bolus

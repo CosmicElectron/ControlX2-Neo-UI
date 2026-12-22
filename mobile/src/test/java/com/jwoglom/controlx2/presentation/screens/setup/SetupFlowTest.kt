@@ -287,6 +287,9 @@ class SetupFlowTest {
         dataStore.setupDeviceName.value = "Tandem Mobi 456"
         pumpSetup(PUMPX2_PUMP_DISCONNECTED)
         rule.onNodeWithText("Enter the new code").assertDoesNotExist()
+        // It has no screen, so nothing may tell the user to open or keep one.
+        rule.onNodeWithText("Pairing Code", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Pair Device", substring = true).assertDoesNotExist()
         tap("Retry")
         assertEquals("123456", PumpState.getPairingCode(context))
         assertEquals(listOf(MessagePaths.TO_SERVER_FORCE_RELOAD to ""), sent)

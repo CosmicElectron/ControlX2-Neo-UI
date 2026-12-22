@@ -301,7 +301,7 @@ internal fun LazyListScope.mobiTapPage() {
     item("head") { Headline("Pick it up and tap twice", "The pump was found. Take it off the pad, wait a second, then double-tap its T button.", centered = true) }
 }
 
-internal fun LazyListScope.connectPage(pumpName: String?, progress: List<Pair<String, Progress>>, dropped: Boolean, starting: Boolean, picture: Boolean) {
+internal fun LazyListScope.connectPage(pumpName: String?, progress: List<Pair<String, Progress>>, dropped: Boolean, starting: Boolean, picture: Boolean, mobi: Boolean) {
     if (picture) item("picture") { LinkPicture(dropped) }
     item("head") {
         Headline(
@@ -312,6 +312,7 @@ internal fun LazyListScope.connectPage(pumpName: String?, progress: List<Pair<St
                 else -> "Connecting to the pump"
             },
             if (dropped) "The app is trying again by itself. Keep the phone next to the pump."
+            else if (mobi) "Keep the phone next to the pump."
             else "Keep the phone next to the pump and leave its *Pairing Code* screen open.",
             centered = true,
         )
