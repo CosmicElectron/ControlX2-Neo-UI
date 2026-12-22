@@ -13,6 +13,12 @@ data class HistoryLogTypeStats(
     val latestPumpTimeSec: Long?
 )
 
+/** Records strictly between [afterSeqId] and [beforeSeqId] have not been read from the pump. */
+data class HistoryLogHole(
+    val afterSeqId: Long,
+    val beforeSeqId: Long
+)
+
 @Dao
 interface HistoryLogDao {
     @Query("""
@@ -141,6 +147,26 @@ interface HistoryLogDao {
         ORDER BY seqId ASC
     """)
     fun getItemsForTypesSince(pumpSid: Int, typeIds: List<Int>, minPumpTimeSec: Long): Flow<List<HistoryLogItem>>
+
+    /** Where records are missing among those from [minSeqId] on. */
+    @Query("""
+        SELECT afterSeqId, beforeSeqId FROM (
+            SELECT t.seqId AS afterSeqId, (
+                SELECT MIN(n.seqId) FROM $HistoryLogTable n
+                WHERE n.pumpSid = :pumpSid AND n.seqId > t.seqId
+            ) AS beforeSeqId
+            FROM $HistoryLogTable t
+            WHERE t.pumpSid = :pumpSid
+            AND t.seqId >= :minSeqId
+            AND NOT EXISTS (
+                SELECT 1 FROM $HistoryLogTable f
+                WHERE f.pumpSid = :pumpSid AND f.seqId = t.seqId + 1
+            )
+        )
+        WHERE beforeSeqId IS NOT NULL
+        ORDER BY afterSeqId ASC
+    """)
+    suspend fun getHolesSince(pumpSid: Int, minSeqId: Long): List<HistoryLogHole>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(historyLogItem: HistoryLogItem)

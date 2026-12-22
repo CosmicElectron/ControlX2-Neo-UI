@@ -21,10 +21,16 @@ import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
+import com.jwoglom.controlx2.shared.forecast.BolusRecord
+import com.jwoglom.controlx2.shared.forecast.HourlyRecord
+import com.jwoglom.controlx2.shared.forecast.PumpRecords
+import com.jwoglom.controlx2.shared.forecast.clockOf
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.util.Random
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -65,6 +71,38 @@ fun setUpPreviewState(ds: DataStore) {
     // The DataStore is a module-level singleton: without this, an error-state preview could leak its error
     // into the ones after it.
     ds.pumpCriticalError.value = null
+}
+
+/**
+ * Made-up records of the last [days] days, for how long insulin and battery last: breakfast, lunch and a big dinner,
+ * a little different every day, and a battery that falls by [drain] percent a day.
+ */
+fun previewRecords(days: Double = 9.0, drain: Double = 17.0, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): PumpRecords {
+    val random = Random(4)
+    val end = clockOf(now, zone)
+    val hourly = mutableListOf<HourlyRecord>()
+    val boluses = mutableListOf<BolusRecord>()
+    var clock = end - (days * 86_400).toLong()
+    var battery = 96.0
+    var day = 0L
+    var meals = emptyList<Pair<Long, Double>>()
+    while (clock <= end) {
+        val seq = clock / 900 * 20
+        if (clock / 86_400 != day) {
+            day = clock / 86_400
+            val appetite = 1 + random.nextGaussian() * 0.16
+            meals = listOf(7.6 to 4.2, 12.7 to 5.1, 19.2 to 9.0, 21.5 to 1.4).map { (at, units) ->
+                day * 86_400 + ((at + random.nextGaussian() * 0.6) * 3600).toLong() to units * appetite * (1 + random.nextGaussian() * 0.2)
+            }
+        }
+        hourly += HourlyRecord(seq, clock, (clock % 86_400) / 3600.0 * 0.85, 0.85, battery.roundToInt())
+        meals.filter { it.first in clock until clock + 900 && it.first < end }
+            .forEach { (at, units) -> boluses += BolusRecord(seq + 5, at, seq.toInt(), units) }
+        battery -= drain / 96
+        if (battery < 15) battery = 96.0
+        clock += 900
+    }
+    return PumpRecords(hourly, boluses)
 }
 
 /** A made-up afternoon: lunch with a bolus, a rise and its correction, a walk, and an evening snack. */
@@ -111,6 +149,7 @@ fun previewDay(now: Long = Instant.now().epochSecond, hours: Int = 24): ChartPre
             ModeEvent(ago(2.5), TherapyMode.STANDARD, null),
         ),
         currentTimeSeconds = now,
+        pumpRecords = previewRecords(now = Instant.ofEpochSecond(now)),
     )
 }
 

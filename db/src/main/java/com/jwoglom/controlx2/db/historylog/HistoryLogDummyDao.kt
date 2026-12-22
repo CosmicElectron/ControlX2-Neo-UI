@@ -57,6 +57,14 @@ class HistoryLogDummyDao(val data: MutableList<HistoryLogItem>) : HistoryLogDao 
             .sortedBy { it.seqId }
     )
 
+    override suspend fun getHolesSince(pumpSid: Int, minSeqId: Long): List<HistoryLogHole> =
+        data.filter { it.pumpSid == pumpSid && it.seqId >= minSeqId }
+            .map { it.seqId }
+            .sorted()
+            .zipWithNext()
+            .filter { (a, b) -> b > a + 1 }
+            .map { (a, b) -> HistoryLogHole(a, b) }
+
     override fun getLatest(pumpSid: Int): Flow<HistoryLogItem?> = flowOf(
         data.filter { it.pumpSid == pumpSid }.maxByOrNull { it.seqId }
     )

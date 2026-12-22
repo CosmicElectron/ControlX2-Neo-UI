@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.time.Instant
@@ -61,6 +62,15 @@ class HistoryLogViewModel(private val repo: HistoryLogRepo, private val pumpSid:
         val typeIds = typeClasses.mapNotNull { LOG_MESSAGE_CLASS_TO_ID[it] }
         return repo.getItemsForTypesSince(pumpSid, typeIds, minPumpTimeSec).asLiveData()
     }
+
+    /** Like [itemsForTypesSince], but read once, for work that is done in the background now and then. */
+    suspend fun readItemsForTypesSince(typeClasses: List<Class<out HistoryLog>>, minPumpTimeSec: Long): List<HistoryLogItem> {
+        val typeIds = typeClasses.mapNotNull { LOG_MESSAGE_CLASS_TO_ID[it] }
+        return repo.getItemsForTypesSince(pumpSid, typeIds, minPumpTimeSec).first()
+    }
+
+    /** Where records are missing among those from [minSeqId] on. */
+    suspend fun readHolesSince(minSeqId: Long): List<HistoryLogHole> = repo.getHolesSince(pumpSid, minSeqId)
 
     companion object {
         /**
