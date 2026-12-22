@@ -9,7 +9,6 @@ import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
-import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
@@ -25,10 +24,20 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jwoglom.controlx2.shared.alerts.PumpAlerts
+import com.jwoglom.controlx2.shared.alerts.PumpMalfunction
+import com.jwoglom.controlx2.shared.alerts.alertEntries
+import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
+import com.jwoglom.pumpx2.pump.messages.models.NotificationEnum
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse.AlarmResponseType
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse.AlertResponseType
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMAlertStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HighestAamResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.MalfunctionBitmaskStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse.ReminderType
 import java.math.BigInteger
 import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 
 /** What the watch says. A wrong word here is as bad as a wrong number. */
@@ -121,10 +130,10 @@ class HomeTextTest {
 
     @Test
     fun theMostImportantThingFirst() {
-        fun flag(link: PumpLink = on, error: String? = null, basal: BasalStatus? = BasalStatus.ON, alerts: Int? = 0, mode: UserMode? = UserMode.NONE) =
-            homeFlag(link, error, basal, alerts, mode)?.words
+        fun flag(link: PumpLink = on, error: String? = null, basal: BasalStatus? = BasalStatus.ON, alerts: Int = 0, mode: UserMode? = UserMode.NONE) =
+            homeFlag(link, error, basal, HomeAlerts(alertEntries(threeAlerts.take(alerts))), mode)?.words
         assertNull(flag())
-        assertNull("not known is nothing to say", flag(basal = null, alerts = null, mode = null))
+        assertNull("not known is nothing to say", flag(basal = null, mode = null))
         assertEquals("No phone link", flag(PumpLink.NO_PHONE, "x", BasalStatus.PUMP_SUSPENDED, 3))
         assertEquals("Pump error", flag(error = "x", basal = BasalStatus.PUMP_SUSPENDED))
         assertEquals("Insulin stopped", flag(basal = BasalStatus.PUMP_SUSPENDED, alerts = 2))
@@ -132,6 +141,24 @@ class HomeTextTest {
         assertEquals("2 alerts", flag(alerts = 2))
         assertEquals("Temp rate", flag(basal = BasalStatus.ZERO_TEMP_RATE, mode = UserMode.SLEEP))
         assertEquals("Sleep", flag(mode = UserMode.SLEEP))
+    }
+
+    private val threeAlerts = listOf(AlertResponseType.LOW_INSULIN_ALERT, AlertResponseType.USB_CONNECTION_ALERT, AlertResponseType.LOW_POWER_ALERT)
+
+    @Test
+    fun anAlarmIsNotOneOfThreeAlerts() {
+        val alarm = AlarmResponseType.OCCLUSION_ALARM
+        fun flag(vararg items: NotificationEnum, error: String? = null, basal: BasalStatus = BasalStatus.ON) =
+            homeFlag(on, error, basal, HomeAlerts(alertEntries(items.toList())), UserMode.NONE)!!
+        flag(threeAlerts[0], threeAlerts[1], alarm).let {
+            assertEquals("Pump alarm", it.words)
+            assertEquals(WxTone.DANGER, it.tone)
+        }
+        assertEquals("a note about the link does not hide it", "Pump alarm", flag(alarm, error = "x").words)
+        assertEquals("2 alarms", flag(alarm, AlarmResponseType.TEMPERATURE_ALARM).words)
+        assertEquals("Malfunction", flag(alarm, PumpMalfunction(certain = true)).words)
+        assertEquals(WxTone.WARNING, flag(threeAlerts[0]).tone)
+        assertEquals(RowText("2", note = alertEntries(listOf(alarm)).single().title, tone = WxTone.DANGER), alertsText(HomeAlerts(alertEntries(listOf(threeAlerts[0], alarm)))))
     }
 
     @Test
@@ -172,16 +199,33 @@ class HomeTextTest {
         assertEquals("the reason stays when the rate is missing", "Insulin stopped", basalText(null, BasalStatus.PUMP_SUSPENDED).note)
     }
 
-    private fun pumpClock(at: Instant) = LocalDateTime.ofInstant(at, ZoneId.systemDefault()).toEpochSecond(ZoneOffset.UTC) - Dates.JANUARY_1_2008_UNIX_EPOCH
+    @Test
+    fun aDecimalCommaIsNotDropped() = assertEquals("085 u/h was a hundred times too much", "0,85", basalText("0,85u", BasalStatus.ON).value)
+
+    @Test
+    fun aStoppedPumpGivesNothingWhateverWasHeardBefore() {
+        for (status in listOf(BasalStatus.PUMP_SUSPENDED, BasalStatus.BASALIQ_SUSPENDED, BasalStatus.ZERO, BasalStatus.ZERO_TEMP_RATE)) {
+            assertEquals("$status", "0.00", basalText("0.85u", status).value)
+        }
+    }
+
+    @Test
+    fun insulinOnBoardFromHoursAgoSaysSo() {
+        assertNull(iobAge(null, now))
+        assertNull(iobAge(now.minusSeconds(600), now))
+        assertEquals("5 h ago", iobAge(now.minusSeconds(5 * 3600 + 1200), now))
+        assertEquals("26 min ago", iobAge(now.minusSeconds(26 * 60), now))
+        assertEquals("Glucose 7.2 mmol/L, In range, 2 min ago, steady. Insulin on board 3.20 units, 5 h ago.", spokenGlucose(glucose(130), 3.2, on, now, now.minusSeconds(5 * 3600)))
+    }
 
     private fun bolus(units: Double, at: Long, status: Int = 3) = LastBolusStatusResponse(1, 7, at, (units * 1000).toLong(), status, 0, 1, 0, byteArrayOf(0, 0))
 
     @Test
     fun lastBolus() {
-        assertEquals(RowText("4.10", "u", "2 h ago", WxTone.ACCENT), lastBolusText(bolus(4.1, pumpClock(now.minusSeconds(7200))), now))
-        assertEquals(RowText("1.20", "u", "Stopped early, 10 min ago", WxTone.WARNING), lastBolusText(bolus(1.2, pumpClock(now.minusSeconds(600)), status = 0), now))
-        assertEquals("None", lastBolusText(bolus(0.0, 0), now).value)
-        assertEquals("--", lastBolusText(null, now).value)
+        assertEquals(RowText("4.10", "u", "2 h ago", WxTone.ACCENT), lastBolusText(bolus(4.1, 1), now.minusSeconds(7200), now))
+        assertEquals(RowText("1.20", "u", "Stopped early, 10 min ago", WxTone.WARNING), lastBolusText(bolus(1.2, 1, status = 0), now.minusSeconds(600), now))
+        assertEquals("None", lastBolusText(bolus(0.0, 0), null, now).value)
+        assertEquals("--", lastBolusText(null, null, now).value)
     }
 
     @Test
@@ -208,16 +252,44 @@ class HomeTextTest {
         assertEquals("On", text(null).value)
     }
 
+    /** Everything answered at [at], with nothing going on. */
+    private fun calm(at: Instant): PumpAlerts = listOf(
+        AlertStatusResponse(BigInteger.ZERO), AlarmStatusResponse(BigInteger.ZERO), CGMAlertStatusResponse(0), ReminderStatusResponse(BigInteger.ZERO),
+        MalfunctionBitmaskStatusResponse(BigInteger.ZERO), HighestAamResponse(0, 0, byteArrayOf(5, 0, 0)),
+    ).fold(PumpAlerts()) { all, message -> all.with(message, now = at) }
+
     @Test
     fun alertsAreOnlyNoneAfterThePumpHasSaidSo() {
-        assertNull(alertCount(null))
-        assertNull(alertCount(NotificationBundle()))
-        val half = NotificationBundle().add(AlertStatusResponse(BigInteger.ZERO))
-        assertNull("alarms are still missing", alertCount(half))
-        assertEquals(0, alertCount(half.add(AlarmStatusResponse(BigInteger.ZERO))))
-        assertEquals("--", alertsText(null).value)
-        assertEquals("None", alertsText(0).value)
-        assertEquals(RowText("2", note = "Tap to read", tone = WxTone.WARNING), alertsText(2))
+        fun row(bundle: NotificationBundle?, away: Boolean = false, api: ApiVersion = ApiVersion(2, 5)) = alertsText(homeAlerts(bundle, now, api), away)
+        assertEquals("--", row(null).value)
+        assertEquals("--", row(PumpAlerts()).value)
+        assertEquals("alarms and the others are still missing", "--", row(PumpAlerts().with(AlertStatusResponse(BigInteger.ZERO), now = now)).value)
+        assertEquals("None", row(calm(now.minusSeconds(60))).value)
+        assertEquals("after a night in the background", "--", row(calm(now.minusSeconds(9 * 3600))).value)
+        assertEquals("a pump that knows one more kind has to answer it too", "--", row(calm(now), api = ApiVersion(3, 5)).value)
+        assertEquals(RowText("None", note = "When last read"), row(calm(now.minusSeconds(600)), away = true))
+        assertEquals("--", row(PumpAlerts(), away = true).value)
+        val low = calm(now).with(AlertStatusResponse(BigInteger.ONE), now = now)
+        assertEquals(RowText("1", note = "Tap to read", tone = WxTone.WARNING), row(low))
+    }
+
+    @Test
+    fun aReminderDoesNotHideAMalfunctionWithTheSameNumber() {
+        val broken = calm(now).with(ReminderStatusResponse(ReminderType.toBitmask(ReminderType.SITE_CHANGE_REMINDER)), now = now)
+            .with(MalfunctionBitmaskStatusResponse(BigInteger.valueOf(4)), now = now)
+        assertEquals("Malfunction", homeAlerts(broken, now, null).seriousWords)
+    }
+
+    @Test
+    fun theHomePageAsksForAllItCounts() {
+        val names = homeCommands(ApiVersion(2, 5)).map { it.javaClass.simpleName }
+        assertEquals("the clock first, it puts the other times right", "TimeSinceResetRequest", names.first())
+        for (kind in listOf("Alert", "Alarm", "CGMAlert", "Malfunction", "Reminder")) assertTrue(kind, "${kind}StatusRequest" in names)
+        assertTrue("HighestAamRequest" in names)
+        assertFalse("an older pump answers this with an error, and that stood here as a pump error", "ActiveAamBitsRequest" in names)
+        assertTrue("ActiveAamBitsRequest" in homeCommands(ApiVersion(3, 5)).map { it.javaClass.simpleName })
+        assertFalse("ApiVersionRequest" in names)
+        assertTrue("ApiVersionRequest" in homeCommands(ApiVersion(2, 1), knowsVersion = false).map { it.javaClass.simpleName })
     }
 
     // --- Questions ----------------------------------------------------------------------------------------------------------
@@ -265,6 +337,9 @@ class HomeTextTest {
         assertEquals("The pump link is off", text(Waiting.PHONE, PumpLink.OFF, own = true).title)
         assertEquals(WaitingAction.TURN_ON, text(Waiting.PHONE, PumpLink.OFF, own = true).action)
         assertFalse(text(Waiting.PAIRING_NEEDED).trying)
+        val trouble = waitingText(Waiting.PUMP, PumpLink.RECONNECTING, false, heard, null, now, error = "Another app is connected to the pump.")
+        assertEquals("Another app is connected to the pump.", trouble.text)
+        assertFalse("it is not a matter of time", trouble.trying)
         for (w in Waiting.values()) {
             assertTrue("no phone to open when the watch holds the link", text(w, own = true).action != WaitingAction.OPEN_PHONE)
             assertTrue("the watch cannot stop the phone's link", text(w).action != WaitingAction.STOP)

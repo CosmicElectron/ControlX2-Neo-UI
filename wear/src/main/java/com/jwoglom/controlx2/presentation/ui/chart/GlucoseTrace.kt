@@ -1,12 +1,9 @@
 package com.jwoglom.controlx2.presentation.ui.chart
 
 import android.content.Context
-import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
-import com.jwoglom.pumpx2.pump.messages.helpers.Dates
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -31,10 +28,22 @@ object GlucoseTrace {
     const val LOWEST = 20
     const val HIGHEST = 500
 
+    /**
+     * Where a sensor at the end of its scale is drawn: just outside of it, as xDrip+ and the uploads do. The pump sends the
+     * state then and no number. Leaving it out would put a hole into the line just when the glucose is lowest.
+     */
+    const val BELOW_SCALE = 39
+    const val ABOVE_SCALE = 401
+
     /** A reading worth keeping, or null: the pump gave no number, said it is not valid, or has no time for it. */
-    fun pointOf(at: Instant?, mgdl: Int?, status: EGVStatus?, now: Instant): CgmDataPoint? {
-        if (at == null || mgdl == null || status != EGVStatus.VALID) return null
-        if (mgdl < LOWEST || mgdl > HIGHEST) return null
+    fun pointOf(at: Instant?, sent: Int?, status: EGVStatus?, now: Instant): CgmDataPoint? {
+        val mgdl = when (status) {
+            EGVStatus.VALID -> sent
+            EGVStatus.LOW -> BELOW_SCALE
+            EGVStatus.HIGH -> ABOVE_SCALE
+            else -> null
+        }
+        if (at == null || mgdl == null || mgdl < LOWEST || mgdl > HIGHEST) return null
         if (at.epochSecond > now.epochSecond + FUTURE_SLACK_SECONDS) return null
         if (at.epochSecond < now.epochSecond - KEEP_SECONDS) return null
         return CgmDataPoint(at.epochSecond, mgdl.toFloat())
@@ -64,14 +73,17 @@ object GlucoseTrace {
     fun encode(trace: List<CgmDataPoint>): String = trace.joinToString(",") { "${it.timestamp}:${it.value.toInt()}" }
 
     fun decode(text: String?, now: Instant): List<CgmDataPoint> {
+        return merge(listOf(parse(text)), now)
+    }
+
+    private fun parse(text: String?): List<CgmDataPoint> {
         if (text.isNullOrBlank()) return emptyList()
-        val points = text.split(',').mapNotNull { part ->
+        return text.split(',').mapNotNull { part ->
             val (t, v) = part.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
             val seconds = t.toLongOrNull() ?: return@mapNotNull null
             val value = v.toIntOrNull() ?: return@mapNotNull null
             CgmDataPoint(seconds, value.toFloat())
         }
-        return merge(listOf(points), now)
     }
 
     // --- The watch ------------------------------------------------------------------------------------------------
@@ -82,15 +94,32 @@ object GlucoseTrace {
     fun load(context: Context, now: Instant = Instant.now()): List<CgmDataPoint> =
         decode(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null), now)
 
-    /** Called for every answer to the pump's "current glucose". Cheap: it keeps at most 200 short entries. */
-    fun record(context: Context, ds: DataStore, message: CurrentEGVGuiDataResponse) {
-        val now = Instant.now()
-        val at = message.bgReadingTimestampSeconds.takeIf { it > 0 }?.let { pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(it)) }
-        val point = pointOf(at, message.cgmReading, message.egvStatus, now) ?: return
-        val before = ds.cgmTrace.value ?: load(context, now)
+    private fun save(context: Context, trace: List<CgmDataPoint>) =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, encode(trace)).apply()
+
+    /**
+     * Called for every answer to the pump's "current glucose", whether the app is open or not. Cheap: it keeps at most
+     * 200 short entries.
+     */
+    fun record(context: Context, at: Instant?, mgdl: Int, status: EGVStatus?, now: Instant) {
+        val point = pointOf(at, mgdl, status, now) ?: return
+        val before = load(context, now)
         val after = add(before, point, now)
-        if (after == ds.cgmTrace.value) return
-        ds.cgmTrace.value = after
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, encode(after)).apply()
+        if (after != before) save(context, after)
     }
+
+    /** The pump has said for the first time what its clock shows, and it was off by this much all along. */
+    fun shift(context: Context, by: Duration) {
+        if (by.abs() < Duration.ofSeconds(30)) return
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        // As it is written down: readings that lie ahead now may be right afterwards.
+        val moved = parse(prefs.getString(KEY, null)).map { it.copy(timestamp = it.timestamp + by.seconds) }
+        prefs.edit().putString(KEY, encode(moved)).apply()
+    }
+
+    /** One reading turns out to be from another moment. */
+    fun move(context: Context, from: Instant, to: Instant) =
+        save(context, parse(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null)).map { if (it.timestamp == from.epochSecond) it.copy(timestamp = to.epochSecond) else it })
+
+    fun forget(context: Context) = save(context, emptyList())
 }

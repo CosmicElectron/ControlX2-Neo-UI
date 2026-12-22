@@ -186,7 +186,11 @@ class GlucoseTraceTest {
         assertNull(GlucoseTrace.pointOf(at(3), 120, EGVStatus.INVALID, now))
         assertNull(GlucoseTrace.pointOf(at(3), 0, EGVStatus.VALID, now))
         assertNull(GlucoseTrace.pointOf(at(3), 900, EGVStatus.VALID, now))
-        assertNull(GlucoseTrace.pointOf(at(3), 120, EGVStatus.LOW, now))
+        assertEquals("below the scale is no hole in the line", 39f, GlucoseTrace.pointOf(at(3), 0, EGVStatus.LOW, now)!!.value)
+        assertEquals(401f, GlucoseTrace.pointOf(at(3), 0, EGVStatus.HIGH, now)!!.value)
+        assertEquals("and never a number", listOf("LOW", "HIGH"), listOf(39f, 401f).map { chartFigure(it, GlucoseUnit.MMOL) })
+        assertEquals("", chartHeadline(CgmDataPoint(at(3).epochSecond, 39f), GlucoseUnit.MMOL, now)!!.unit)
+        assertNull(GlucoseTrace.pointOf(at(3), 0, EGVStatus.UNAVAILABLE, now))
     }
 
     @Test

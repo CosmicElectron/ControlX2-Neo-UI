@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,10 +66,12 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.ui.ReportFullyDrawn
 import com.jwoglom.controlx2.presentation.ui.bolus.HomeBolusButton
 import com.jwoglom.controlx2.presentation.ui.bolus.homeBolus
+import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.UserMode
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.controlx2.util.StatePrefs
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.ControlIQInfoRequestBuilder
@@ -77,6 +80,7 @@ import com.jwoglom.pumpx2.pump.messages.builders.LastBolusStatusRequestBuilder
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ApiVersionRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CGMStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
@@ -84,11 +88,20 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataR
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.GlobalMaxBolusSettingsRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ReminderStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import hu.supercluster.paperwork.Paperwork
 import java.time.Instant
 
-/** What the home page asks the pump for. */
-internal fun homeCommands(api: ApiVersion = PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()): List<Message> = listOf(
+/**
+ * What the home page asks the pump for. A request that the pump's software does not know is left out: the pump would
+ * answer it with an error, and that would stand here as "Pump error".
+ *
+ * @param knowsVersion false while the pump has not said which version it speaks. The library then only guesses.
+ */
+internal fun homeCommands(api: ApiVersion = PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get(), knowsVersion: Boolean = true): List<Message> = (listOf(
+    // First, because it puts the times of all others right. The clock can be set by hand at any moment.
+    TimeSinceResetRequest(),
     CurrentBatteryRequestBuilder.create(api),
     ControlIQIOBRequest(),
     InsulinStatusRequest(),
@@ -99,7 +112,8 @@ internal fun homeCommands(api: ApiVersion = PumpState.getPumpAPIVersion() ?: Kno
     CGMStatusRequest(),
     CurrentEGVGuiDataRequest(),
     GlobalMaxBolusSettingsRequest(),
-) + NotificationBundle.allRequests()
+) + NotificationBundle.allRequests() + ReminderStatusRequest() + listOfNotNull(ApiVersionRequest().takeIf { !knowsVersion }))
+    .filter { !it.props().minApi.get().greaterThan(api) }
 
 private fun homeFields(ds: DataStore): List<LiveData<*>> = listOf(
     ds.batteryPercent, ds.iobUnits, ds.cartridgeRemainingUnits, ds.lastBolus, ds.controlIQStatus, ds.controlIQMode,
@@ -137,23 +151,29 @@ fun WatchHome(
     bolus: WatchBolusBridge? = null,
 ) {
     val ds = LocalDataStore.current
-    val refresh = rememberPumpRefresh(homeFields(ds), sendPumpCommands) { homeCommands() }
+    val prefs = LocalContext.current.let { remember(it) { StatePrefs(it) } }
+    val refresh = rememberPumpRefresh(homeFields(ds), sendPumpCommands) { homeCommands(knowsVersion = prefs.pumpApi != null) }
     val pull = rememberPullRefreshState(refresh.refreshing, refresh::refresh, refreshThreshold = 48.dp)
     intervalOf(10) // keeps the ages right while the screen is on
     val now = Instant.now()
 
     val link = rememberPumpLink()
     val away = link != PumpLink.CONNECTED
+    // The app may have been in the background for hours. Then these are the figures of back then until the pump answers.
+    val homeHeardAt by ds.homeHeardAt.observeAsState()
+    val old = away || ReadingAge.isStale(homeHeardAt, now)
     val mobi = isMobi()
     val glucose = rememberGlucoseNow()
     val model by ds.pumpModel.observeAsState()
     val battery by ds.batteryPercent.observeAsState()
     val iob by ds.iobUnits.observeAsState()
+    val iobHeardAt by ds.iobHeardAt.observeAsState()
     val units by ds.cartridgeRemainingUnits.observeAsState()
     val estimate by ds.cartridgeRemainingEstimate.observeAsState()
     val basalRate by ds.basalRate.observeAsState()
     val basalStatus by ds.basalStatus.observeAsState()
     val lastBolus by ds.lastBolus.observeAsState()
+    val lastBolusAt by ds.lastBolusAt.observeAsState()
     val controlIq by ds.controlIQStatus.observeAsState()
     val mode by ds.controlIQMode.observeAsState()
     val session by ds.cgmSessionState.observeAsState()
@@ -164,7 +184,7 @@ fun WatchHome(
     var sensorExact by rememberSaveable { mutableStateOf(false) }
 
     val error = pumpError(connectionStatus)
-    val alerts = alertCount(notifications)
+    val alerts = homeAlerts(notifications, now, PumpState.getPumpAPIVersion())
     val flag = homeFlag(link, error, basalStatus, alerts, mode)
 
     val row = Modifier.padding(horizontal = screenSize() * 0.055f)
@@ -179,7 +199,7 @@ fun WatchHome(
         quietMark = true,
         overlay = {
             // At the edge of the screen, not of the list: they stay in place and fade when the list moves.
-            DialEdge(batteryGauge(battery), insulinGauge(units, estimate, model), dimmed = away, modifier = fade)
+            DialEdge(batteryGauge(battery), insulinGauge(units, estimate, model), dimmed = old, modifier = fade)
             // In the place of the short word under the clock, which matters more.
             if (refresh.refreshing && !away && flag == null) CircularProgressIndicator(
                 fade.align(Alignment.TopCenter).padding(top = 24.dp).size(12.dp),
@@ -191,7 +211,7 @@ fun WatchHome(
             ReportFullyDrawn()
             Box(Modifier.fillMaxWidth().height(screenSize())) {
                 // The figure opens the glucose chart, which is how the chart is reached from the first view.
-                WatchDial(glucose, iob, link, flag, now, Modifier.clickable(onClickLabel = "Show glucose chart") { onOpen(Screen.CgmChart) })
+                WatchDial(glucose, iob, iobHeardAt, link, flag, now, Modifier.clickable(onClickLabel = "Show glucose chart") { onOpen(Screen.CgmChart) })
                 val running = bolus?.let { homeBolus(it.session.flow.stage) }
                 if (running != null) HomeBolusButton(bolus, running, onBolus, Modifier.align(Alignment.BottomCenter))
                 else WxEdgeButton(
@@ -213,11 +233,11 @@ fun WatchHome(
 
         item {
             val t = basalText(basalRate, basalStatus)
-            WxRow("Basal", row, WxIcons.Basal, t.value, t.unit, t.note, t.tone, away, clickLabel = "Show basal") { onOpen(Screen.BasalDetail) }
+            WxRow("Basal", row, WxIcons.Basal, t.value, t.unit, t.note, t.tone, old, clickLabel = "Show basal") { onOpen(Screen.BasalDetail) }
         }
         item {
-            val t = lastBolusText(lastBolus, now)
-            WxRow("Last bolus", row, WxIcons.Drop, t.value, t.unit, t.note, t.tone, away)
+            val t = lastBolusText(lastBolus, lastBolusAt, now)
+            WxRow("Last bolus", row, WxIcons.Drop, t.value, t.unit, t.note, t.tone, old)
         }
         item {
             val t = controlIqText(controlIq, mode)
@@ -226,15 +246,15 @@ fun WatchHome(
                 UserMode.EXERCISE -> Icons.AutoMirrored.Rounded.DirectionsRun
                 else -> Icons.Rounded.Autorenew
             }
-            WxRow("Control-IQ", row, icon, t.value, t.unit, t.note, t.tone, away)
+            WxRow("Control-IQ", row, icon, t.value, t.unit, t.note, t.tone, old)
         }
         item {
             val t = sensorText(session, sensorStarted, transmitter, now, sensorExact)
-            WxRow("Sensor", row, Icons.Rounded.Sensors, t.value, t.unit, t.note, t.tone, away, clickLabel = if (sensorExact) "Show days left" else "Show when it was started") { sensorExact = !sensorExact }
+            WxRow("Sensor", row, Icons.Rounded.Sensors, t.value, t.unit, t.note, t.tone, old, clickLabel = if (sensorExact) "Show days left" else "Show when it was started") { sensorExact = !sensorExact }
         }
         item {
-            val t = alertsText(alerts)
-            WxRow("Alerts", row, if ((alerts ?: 0) > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, t.value, t.unit, t.note, t.tone, away, clickLabel = "Show alerts") { onOpen(Screen.Notifications) }
+            val t = alertsText(alerts, away)
+            WxRow("Alerts", row, if (alerts.all.isNotEmpty()) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications, t.value, t.unit, t.note, t.tone, away, clickLabel = "Show alerts") { onOpen(Screen.Notifications) }
         }
 
         // A t:slim X2 takes none of these from a watch or phone, so there they are not offered at all.

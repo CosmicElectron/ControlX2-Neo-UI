@@ -104,8 +104,13 @@ fun chartData(points: List<CgmDataPoint>, window: ChartWindow, now: Instant, zon
     )
 }
 
-/** The figure of a reading in the user's unit, as the watch's home page shows it. */
-fun chartFigure(mgdl: Float, unit: GlucoseUnit): String = GlucoseConverter.format(mgdl.toInt().coerceAtLeast(0), unit)
+/** The figure of a reading in the user's unit, as the watch's home page shows it: LOW and HIGH where the sensor's scale ends. */
+fun chartFigure(mgdl: Float, unit: GlucoseUnit): String = when {
+    isOffScale(mgdl) -> if (mgdl <= GlucoseTrace.BELOW_SCALE) "LOW" else "HIGH"
+    else -> GlucoseConverter.format(mgdl.toInt().coerceAtLeast(0), unit)
+}
+
+private fun isOffScale(mgdl: Float) = mgdl.toInt() <= GlucoseTrace.BELOW_SCALE || mgdl.toInt() >= GlucoseTrace.ABOVE_SCALE
 
 /** The limits of the target band, written for the axis in the user's unit: "3.9" and "10.0". */
 fun bandLimits(unit: GlucoseUnit): Pair<String, String> =
@@ -121,7 +126,7 @@ fun chartHeadline(latest: CgmDataPoint?, unit: GlucoseUnit, now: Instant): Chart
     val words = ReadingAge.words(at, now)
     return ChartHeadline(
         figure = chartFigure(latest.value, unit),
-        unit = unit.abbreviation,
+        unit = if (isOffScale(latest.value)) "" else unit.abbreviation,
         age = if (stale) Line("Old reading", words, WxTone.WARNING) else Line(words, null),
         range = GlucoseRange.of(latest.value.toInt()),
     )
@@ -170,6 +175,6 @@ fun spokenChart(data: ChartData, unit: GlucoseUnit, headline: ChartHeadline?): S
     val all = data.segments.flatten()
     val low = all.minOf { it.value }
     val high = all.maxOf { it.value }
-    return "Glucose chart, last ${data.window.words}. Now ${headline.figure} ${headline.unit}, ${headline.age.text}. " +
+    return "Glucose chart, last ${data.window.words}. Now ${listOf(headline.figure, headline.unit).filter { it.isNotEmpty() }.joinToString(" ")}, ${headline.age.text}. " +
         "Lowest ${chartFigure(low, unit)}, highest ${chartFigure(high, unit)}."
 }

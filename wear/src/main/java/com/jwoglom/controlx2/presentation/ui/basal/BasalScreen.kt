@@ -46,12 +46,15 @@ import com.jwoglom.controlx2.presentation.pump.watchHoldsLink
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.pump.tempRateNow
 import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.observeFresh
+import com.jwoglom.controlx2.shared.util.real
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TempRateRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalRateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
@@ -73,9 +76,9 @@ private val BasalLogIds: Array<Int> = BasalLogs.map { clazz ->
     requireNotNull(HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID[clazz]) { "pumpX2 has no type id for ${clazz.simpleName}" }
 }.toTypedArray()
 
-private fun HistoryLogItem.toBasalEvent(): BasalEvent? {
+private fun HistoryLogItem.toBasalEvent(clock: PumpTime?): BasalEvent? {
     val parsed = try { parse() } catch (_: Exception) { return null }
-    val at = pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(parsed.pumpTimeSec))
+    val at = clock.real(Dates.fromJan12008EpochSecondsToDate(parsed.pumpTimeSec))
     return when (parsed) {
         is BasalRateChangeHistoryLog -> BasalEvent(BasalEvent.Kind.RATE_CHANGED, at, (parsed.commandBasalRate * 1000).toLong())
         is TempRateActivatedHistoryLog -> BasalEvent(BasalEvent.Kind.TEMP_STARTED, at)
@@ -98,8 +101,9 @@ private fun rememberBasalEvents(): List<BasalEvent>? {
         factory = HistoryLogViewModelFactory(repo, pumpSid.coerceAtLeast(0)),
     )
     val items by remember(viewModel) { viewModel.latestItemsForTypes(BasalLogIds, BASAL_EVENT_LIMIT * 2) }.observeAsState(emptyList())
-    return remember(items, pumpSid) {
-        if (pumpSid < 0) emptyList() else items.mapNotNull { it.toBasalEvent() }.sortedByDescending { it.at }.take(BASAL_EVENT_LIMIT)
+    val clock by ds.pumpTime.observeAsState()
+    return remember(items, pumpSid, clock) {
+        if (pumpSid < 0) emptyList() else items.mapNotNull { it.toBasalEvent(clock) }.sortedByDescending { it.at }.take(BASAL_EVENT_LIMIT)
     }
 }
 
@@ -110,16 +114,18 @@ fun BasalScreen(sendPumpCommands: (SendType, List<Message>) -> Unit) {
     val rateText by ds.basalRate.observeAsState()
     val status by ds.basalStatus.observeAsState()
     val answer by ds.basalStatusResponse.observeAsState()
-    val tempActive by ds.tempRateActive.observeAsState()
+    // Only this page and the temp rate page ask for it, so what is stored may be from hours ago.
+    val tempActive by if (LocalInspectionMode.current) ds.tempRateActive.observeAsState() else ds.tempRateActive.observeFresh()
     val tempDetails by ds.tempRateDetails.observeAsState()
+    val tempStarted by ds.tempRateStarted.observeAsState()
     val link = rememberPumpLink()
     val events = rememberBasalEvents()
     intervalOf(20)
     val refresh = rememberPumpRefresh(listOf(ds.basalRate), sendPumpCommands) {
-        listOf(CurrentBasalStatusRequest(), TempRateRequest(), HomeScreenMirrorRequest())
+        listOf(TimeSinceResetRequest(), CurrentBasalStatusRequest(), TempRateRequest(), HomeScreenMirrorRequest())
     }
     val now = Instant.now()
-    val view = basalView(rateText, status, answer?.profileBasalRate, answer?.currentBasalRate, tempRateNow(tempActive, tempDetails, now))
+    val view = basalView(rateText, status, answer?.profileBasalRate, answer?.currentBasalRate, tempRateNow(tempActive, tempDetails, now, started = tempStarted))
     BasalContent(view, link, refresh.refreshing, events, now, onAskAgain = { refresh.refresh() })
 }
 

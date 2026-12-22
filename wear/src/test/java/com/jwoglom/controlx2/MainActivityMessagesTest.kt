@@ -1,5 +1,21 @@
 package com.jwoglom.controlx2
 
+import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
+import com.jwoglom.pumpx2.pump.TandemError
+import com.jwoglom.pumpx2.pump.messages.response.ErrorResponse
+import com.jwoglom.controlx2.shared.alerts.AlertKind
+import com.jwoglom.controlx2.shared.alerts.alertEntries
+import com.jwoglom.controlx2.shared.enums.DeviceRole
+import com.jwoglom.controlx2.shared.messaging.MessageListener
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.MalfunctionBitmaskStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse.ReminderType
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
+import java.math.BigInteger
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -67,7 +83,7 @@ class MainActivityMessagesTest {
 
     @Before
     fun fresh() {
-        context.getSharedPreferences("WearX2", Context.MODE_PRIVATE).edit().clear().commit()
+        for (file in listOf("WearX2", "glucose_trace")) context.getSharedPreferences(file, Context.MODE_PRIVATE).edit().clear().commit()
         dataStore = DataStore()
         WatchBolus.forgetAllForTests()
         // The light that runs around the waiting screen never ends, and a test would wait for its end. This is the
@@ -174,6 +190,110 @@ class MainActivityMessagesTest {
         receive(MessagePaths.FROM_PUMP_PUMP_MODEL, "MOBI".toByteArray())
         assertEquals("", dataStore.connectionStatus.value)
         assertEquals(KnownDeviceModel.MOBI, dataStore.pumpModel.value)
+    }
+
+    // --- The pump's clock ---------------------------------------------------------------------------------------------------
+
+    /** As a pump shows it whose clock is three hours behind. */
+    private fun threeHoursBehind(at: Instant) =
+        LocalDateTime.ofInstant(at.minusSeconds(3 * 3600), ZoneId.systemDefault()).toEpochSecond(ZoneOffset.UTC) - Dates.JANUARY_1_2008_UNIX_EPOCH
+
+    private fun isAt(what: String, at: Instant, heard: Instant?) = assertTrue("$what $heard", Duration.between(at, heard!!).abs() < Duration.ofSeconds(10))
+
+    @Test
+    fun everyTimeIsRightOnceThePumpHasSaidItsOwn() {
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Singapore"))
+        open()
+        val now = Instant.ofEpochSecond(Instant.now().epochSecond)
+        // In any order: all of these come before the clock.
+        answer(CurrentEGVGuiDataResponse(threeHoursBehind(now.minusSeconds(120)), 130, 1, 0))
+        answer(LastBolusStatusResponse(1, 7, threeHoursBehind(now.minusSeconds(600)), 4100, 3, 0, 1, 0, byteArrayOf(0, 0)))
+        answer(CGMStatusResponse(2, 0, threeHoursBehind(now.minusSeconds(6 * 86400)), 3))
+        answer(TempRateResponse(true, 150, threeHoursBehind(now.minusSeconds(900)), 3600))
+        answer(TimeSinceResetResponse(threeHoursBehind(Instant.now()), 1000))
+        isAt("reading", now.minusSeconds(120), dataStore.cgmReadingTime.value)
+        isAt("bolus", now.minusSeconds(600), dataStore.lastBolusAt.value)
+        isAt("sensor", now.minusSeconds(6 * 86400), dataStore.cgmSensorStarted.value)
+        isAt("temp rate", now.minusSeconds(900), dataStore.tempRateStarted.value)
+        isAt("chart", now.minusSeconds(120), Instant.ofEpochSecond(dataStore.cgmTrace.value!!.single().timestamp))
+        isAt("watch face", now.minusSeconds(120), StatePrefs(context).glucose().at)
+
+        // After a new start the clock is known from the beginning.
+        activity!!.pause().stop().destroy()
+        dataStore = DataStore()
+        open()
+        answer(CurrentEGVGuiDataResponse(threeHoursBehind(now.minusSeconds(60)), 131, 1, 0))
+        isAt("the first reading", now.minusSeconds(60), dataStore.cgmReadingTime.value)
+    }
+
+    @Test
+    fun aMalfunctionIsNotHiddenAndAMemoryIsNotNew() {
+        open()
+        answer(MalfunctionBitmaskStatusResponse(BigInteger.valueOf(4)))
+        answer(ReminderStatusResponse(ReminderType.toBitmask(ReminderType.SITE_CHANGE_REMINDER)))
+        val kinds = alertEntries(dataStore.notificationBundle.value!!.get()).map { it.kind }
+        assertEquals("a reminder has the same number", listOf(AlertKind.MALFUNCTION, AlertKind.REMINDER), kinds)
+        receive(MessagePaths.FROM_PUMP_RECEIVE_CACHED_MESSAGE, PumpMessageSerializer.toBytes(AlertStatusResponse(BigInteger.ZERO)))
+        val heard = dataStore.notificationBundle.value!!.lastUpdatedTimes[AlertStatusResponse::class.java]!!
+        assertTrue(Duration.between(heard, Instant.now()) >= Duration.ofSeconds(29))
+    }
+
+    @Test
+    fun aPumpThatIsBusyForAMomentIsNoError() {
+        open()
+        receive(MessagePaths.FROM_PUMP_PUMP_CONNECTED, "tslim X2 ***789".toByteArray())
+        fun error(code: ErrorResponse.ErrorCode) = receive(
+            MessagePaths.FROM_PUMP_PUMP_CRITICAL_ERROR,
+            PumpCriticalErrorClassifier.classify(TandemError.ERROR_RESPONSE.withErrorResponse(ErrorResponse(33, code.id()))).toJson().toByteArray(),
+        )
+        error(ErrorResponse.ErrorCode.MESSAGE_BUFFER_FULL)
+        assertEquals("", dataStore.connectionStatus.value)
+        error(ErrorResponse.ErrorCode.BAD_OPCODE)
+        assertEquals("Error: The pump rejected a request", dataStore.connectionStatus.value)
+    }
+
+    private fun iob() = ControlIQIOBResponse(3200, 0, 3200, 3200, 0)
+
+    @Test
+    fun insulinOnBoardKeepsItsAge() {
+        open()
+        answer(iob())
+        assertTrue(Duration.between(dataStore.iobHeardAt.value, Instant.now()) < Duration.ofSeconds(10))
+        receive(MessagePaths.FROM_PUMP_RECEIVE_CACHED_MESSAGE, PumpMessageSerializer.toBytes(iob()))
+        assertTrue("from the phone's memory", Duration.between(dataStore.iobHeardAt.value, Instant.now()) >= Duration.ofSeconds(29))
+    }
+
+    @Test
+    fun anotherPumpStartsFromNothing() {
+        open()
+        receive(MessagePaths.FROM_PUMP_PUMP_CONNECTED, "tslim X2 ***789".toByteArray())
+        answer(iob())
+        receive(MessagePaths.FROM_PUMP_PUMP_CONNECTED, "tslim X2 ***789".toByteArray())
+        assertEquals("the check of every minute forgets nothing", 3.2, dataStore.iobUnits.value!!, 0.001)
+        receive(MessagePaths.FROM_PUMP_PUMP_CONNECTED, "tslim X2 ***123".toByteArray())
+        assertNull(dataStore.iobUnits.value)
+        assertNull(StatePrefs(context).pumpIOB)
+    }
+
+    @Test
+    fun aRestartAfterASettingComesEvenWhenTheAppIsLeftAtOnce() {
+        StatePrefs(context).setDeviceRole(DeviceRole.PUMP_HOST)
+        shadowOf(context as Application).setComponentNameAndServiceForBindService(ComponentName(context, WearPumpCommService::class.java), Binder())
+        val a = open()
+        val heard = mutableListOf<String>()
+        val listener = object : MessageListener {
+            override fun onMessageReceived(path: String, data: ByteArray, sourceNodeId: String) { heard += path }
+        }
+        LocalMessageBus.getInstance().addMessageListener(listener, MessageBusSender.COMM_SERVICE)
+        try {
+            a.stopPumpService()
+            activity!!.pause().stop().destroy()
+            activity = null
+            idle(1000)
+            assertTrue("$heard", MessagePaths.TO_SERVER_FORCE_RELOAD in heard)
+        } finally {
+            LocalMessageBus.getInstance().removeMessageListener(listener)
+        }
     }
 
     private fun answer(message: Message) = receive(MessagePaths.FROM_PUMP_RECEIVE_MESSAGE, PumpMessageSerializer.toBytes(message))

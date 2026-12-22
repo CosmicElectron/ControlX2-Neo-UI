@@ -2,19 +2,23 @@ package com.jwoglom.controlx2.presentation.ui.home
 
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.pump.PumpLink
+import com.jwoglom.controlx2.shared.alerts.AlertEntry
+import com.jwoglom.controlx2.shared.alerts.AlertKind
+import com.jwoglom.controlx2.shared.alerts.alertCountWords
+import com.jwoglom.controlx2.shared.alerts.alertEntries
+import com.jwoglom.controlx2.shared.alerts.alertsKnowledge
+import com.jwoglom.controlx2.shared.alerts.requiredAnswers
 import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
+import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import java.time.Duration
@@ -54,11 +58,8 @@ data class GlucoseNow(
     fun isCurrent(link: PumpLink, now: Instant) = hasFigure && link == PumpLink.CONNECTED && state(now) == ReadingState.CURRENT
 }
 
-/** Clocks are never quite equal. More than this ahead is another matter. */
-private val CLOCK_SLACK: Duration = Duration.ofMinutes(10)
-
 internal fun readingState(at: Instant?, now: Instant): ReadingState = when {
-    at == null || Duration.between(now, at) > CLOCK_SLACK -> ReadingState.TIME_UNCLEAR
+    at == null || ReadingAge.isUnclear(at, now) -> ReadingState.TIME_UNCLEAR
     ReadingAge.isStale(at, now) -> ReadingState.OLD
     else -> ReadingState.CURRENT
 }
@@ -121,29 +122,42 @@ internal fun glucoseLine(g: GlucoseNow, link: PumpLink, now: Instant): Line {
 
 internal fun iobText(units: Double?): String = units?.let { twoDecimalPlaces(it) } ?: "--"
 
+/**
+ * How old the insulin on board is, once that has to be said: after a reconnect, or when the app was not looked at for a
+ * while, the last figure stands there until the pump answers. Null while it is of now.
+ */
+internal fun iobAge(heardAt: Instant?, now: Instant): String? {
+    val minutes = Duration.between(heardAt?.takeIf { ReadingAge.isStale(it, now) } ?: return null, now).toMinutes()
+    // Whole hours: it stands in one line with the figure and "on board".
+    return if (minutes < 60) "$minutes min ago" else if (minutes < 48 * 60) "${minutes / 60} h ago" else "${minutes / (24 * 60)} days ago"
+}
+
 /** What TalkBack says for the whole first view. */
-internal fun spokenGlucose(g: GlucoseNow, iob: Double?, link: PumpLink, now: Instant): String = buildString {
+internal fun spokenGlucose(g: GlucoseNow, iob: Double?, link: PumpLink, now: Instant, iobHeardAt: Instant? = null): String = buildString {
     append("Glucose ")
     append(if (g.reading is GlucoseReading.Value) "${g.text} ${(g.unit ?: GlucoseUnit.MGDL).abbreviation}" else if (g.hasFigure) g.reading.range?.label else "unknown")
     val line = glucoseLine(g, link, now)
     append(", ").append(line.text)
     if (g.isCurrent(link, now)) g.trend?.let { append(", ").append(it.label) }
-    append(". Insulin on board ").append(iob?.let { "${twoDecimalPlaces(it)} units" } ?: "unknown").append(".")
+    append(". Insulin on board ").append(iob?.let { "${twoDecimalPlaces(it)} units" } ?: "unknown")
+    if (iob != null) iobAge(iobHeardAt, now)?.let { append(", ").append(it) }
+    append(".")
 }
 
 // --- The one thing the first view must not leave out ------------------------------------------------------------------
 
 /** A short word under the clock, for what changes how the figures are to be read. */
 data class Flag(val words: String, val tone: WxTone, val kind: Kind) {
-    enum class Kind { LINK, ERROR, STOPPED, ALERTS, TEMP_RATE, SLEEP, EXERCISE }
+    enum class Kind { LINK, ALARM, ERROR, STOPPED, ALERTS, TEMP_RATE, SLEEP, EXERCISE }
 }
 
-/** The most important one only. The rows below have them all. */
-internal fun homeFlag(link: PumpLink, error: String?, basal: BasalStatus?, alerts: Int?, mode: UserMode?): Flag? = when {
+/** The most important one only. The rows below have them all. An alarm or a malfunction is red, and never one of "3 alerts". */
+internal fun homeFlag(link: PumpLink, error: String?, basal: BasalStatus?, alerts: HomeAlerts, mode: UserMode?): Flag? = when {
     link != PumpLink.CONNECTED -> Flag(link.words, WxTone.WARNING, Flag.Kind.LINK)
+    alerts.serious.isNotEmpty() -> Flag(alerts.seriousWords, WxTone.DANGER, Flag.Kind.ALARM)
     error != null -> Flag("Pump error", WxTone.DANGER, Flag.Kind.ERROR)
     basal == BasalStatus.PUMP_SUSPENDED -> Flag("Insulin stopped", WxTone.DANGER, Flag.Kind.STOPPED)
-    alerts != null && alerts > 0 -> Flag(if (alerts == 1) "1 alert" else "$alerts alerts", WxTone.WARNING, Flag.Kind.ALERTS)
+    alerts.all.isNotEmpty() -> Flag(alertCountWords(alerts.all.size), WxTone.WARNING, Flag.Kind.ALERTS)
     basal == BasalStatus.TEMP_RATE || basal == BasalStatus.ZERO_TEMP_RATE -> Flag("Temp rate", WxTone.WARNING, Flag.Kind.TEMP_RATE)
     mode == UserMode.EXERCISE -> Flag("Exercise", WxTone.EXERCISE, Flag.Kind.EXERCISE)
     mode == UserMode.SLEEP -> Flag("Sleep", WxTone.SLEEP, Flag.Kind.SLEEP)
@@ -193,9 +207,15 @@ data class RowText(val value: String, val unit: String? = null, val note: String
 
 private val NoValue = RowText("--")
 
-/** Basal, and what is changing it. A stopped pump also reports 0.00 u/h, so the reason must be spelled out. */
+/** Nothing is given in these states, whatever rate was heard before. */
+private val NoBasal = setOf(BasalStatus.PUMP_SUSPENDED, BasalStatus.BASALIQ_SUSPENDED, BasalStatus.ZERO, BasalStatus.ZERO_TEMP_RATE)
+
+/**
+ * Basal, and what is changing it. A stopped pump shows 0.00 u/h, so the reason must be spelled out. [rate] is the text the
+ * app keeps ("0.85u"), in the way the watch's language writes numbers.
+ */
 internal fun basalText(rate: String?, status: BasalStatus?): RowText {
-    val number = rate?.filter { it.isDigit() || it == '.' }?.takeIf { it.isNotEmpty() }
+    val number = if (status in NoBasal) twoDecimalPlaces(0.0) else rate?.removeSuffix("u")?.trim()?.takeIf { it.isNotEmpty() }
     val (note, tone) = when (status) {
         BasalStatus.PUMP_SUSPENDED -> "Insulin stopped" to WxTone.DANGER
         BasalStatus.BASALIQ_SUSPENDED -> "Paused, low predicted" to WxTone.WARNING
@@ -210,11 +230,11 @@ internal fun basalText(rate: String?, status: BasalStatus?): RowText {
     return RowText(number ?: "--", unit = number?.let { "u/h" }, note = note, tone = tone)
 }
 
-/** The last bolus: what was delivered, when, and whether it is less than what was asked for. */
-internal fun lastBolusText(last: LastBolusStatusAbstractResponse?, now: Instant): RowText {
+/** The last bolus: what was delivered, when, and whether it is less than what was asked for. [at] is the real moment of it. */
+internal fun lastBolusText(last: LastBolusStatusAbstractResponse?, at: Instant?, now: Instant): RowText {
     if (last == null) return NoValue
     if (last.timestamp <= 0) return RowText("None", note = "The pump knows of none")
-    val age = ReadingAge.words(pumpTimeToLocalTz(last.timestampInstant), now)
+    val age = at?.let { ReadingAge.words(it, now) } ?: "time unclear"
     val cutShort = last.bolusStatus != null && last.bolusStatus != LastBolusStatusAbstractResponse.BolusStatus.COMPLETE
     return RowText(
         value = twoDecimalPlaces1000Unit(last.deliveredVolume),
@@ -282,15 +302,36 @@ internal fun sensorText(session: String?, started: Instant?, transmitter: String
     }
 }
 
-/** How many alerts and alarms are active, or null until the pump has answered for both. */
-internal fun alertCount(bundle: NotificationBundle?): Int? {
-    val heard = bundle?.lastUpdatedTimes ?: return null
-    if (AlertStatusResponse::class.java !in heard || AlarmStatusResponse::class.java !in heard) return null
-    return bundle.notificationCount
+/** What the pump reports now, as the Alerts page lists it. The word under the clock and the row count the same cards. */
+data class HomeAlerts(
+    val all: List<AlertEntry> = emptyList(),
+    /** The pump has answered about every kind, and lately. Without that an empty list says nothing. */
+    val sure: Boolean = false,
+    /** It has answered about every kind at some time. */
+    val everRead: Boolean = false,
+) {
+    /** What stops insulin, or may have. */
+    val serious: List<AlertEntry> get() = all.filter { it.kind == AlertKind.MALFUNCTION || it.kind == AlertKind.ALARM }
+
+    /** Short enough for the place under the clock. */
+    val seriousWords: String get() = when {
+        serious.any { it.kind == AlertKind.MALFUNCTION } -> "Malfunction"
+        serious.size == 1 -> "Pump alarm"
+        else -> "${serious.size} alarms"
+    }
 }
 
-internal fun alertsText(count: Int?): RowText = when (count) {
-    null -> NoValue
-    0 -> RowText("None")
-    else -> RowText("$count", note = "Tap to read", tone = WxTone.WARNING)
+internal fun homeAlerts(bundle: NotificationBundle?, now: Instant, api: ApiVersion?): HomeAlerts {
+    if (bundle == null) return HomeAlerts()
+    val knowledge = alertsKnowledge(bundle.lastUpdatedTimes.orEmpty(), Instant.EPOCH, now, requiredAnswers(api))
+    return HomeAlerts(alertEntries(bundle.get()), sure = knowledge.complete, everRead = knowledge.everythingRead)
+}
+
+/** "None" is only said when the pump has just said so, or as the last thing it said while it is [away]. */
+internal fun alertsText(alerts: HomeAlerts, away: Boolean = false): RowText = when {
+    alerts.serious.isNotEmpty() -> RowText("${alerts.all.size}", note = alerts.serious.map { it.title }.distinct().joinToString(", "), tone = WxTone.DANGER)
+    alerts.all.isNotEmpty() -> RowText("${alerts.all.size}", note = "Tap to read", tone = WxTone.WARNING)
+    away && alerts.everRead -> RowText("None", note = "When last read")
+    alerts.sure && !away -> RowText("None")
+    else -> NoValue
 }

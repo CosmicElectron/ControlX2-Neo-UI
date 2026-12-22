@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.NotificationImportant
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -102,6 +103,7 @@ internal fun LineText(line: Line, strongColor: Color, modifier: Modifier = Modif
 
 private fun Flag.icon(): ImageVector = when (kind) {
     Flag.Kind.LINK -> Icons.Rounded.BluetoothSearching
+    Flag.Kind.ALARM -> Icons.Rounded.NotificationImportant
     Flag.Kind.ERROR -> Icons.Rounded.ErrorOutline
     Flag.Kind.STOPPED -> Icons.Rounded.StopCircle
     Flag.Kind.ALERTS -> Icons.Rounded.NotificationsActive
@@ -120,6 +122,7 @@ private fun Flag.icon(): ImageVector = when (kind) {
 internal fun WatchDial(
     g: GlucoseNow,
     iob: Double?,
+    iobHeardAt: Instant?,
     link: PumpLink,
     flag: Flag?,
     now: Instant,
@@ -147,7 +150,7 @@ internal fun WatchDial(
                 }
             }
             Column(
-                Modifier.clearAndSetSemantics { contentDescription = spokenGlucose(g, iob, link, now) },
+                Modifier.clearAndSetSemantics { contentDescription = spokenGlucose(g, iob, link, now, iobHeardAt) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 GlucoseFigure(g, color, size * if (small) 0.245f else 0.275f, showTrend = g.isCurrent(link, now))
@@ -160,14 +163,15 @@ internal fun WatchDial(
                 // Until the phone has said which unit is wanted, the number is the pump's own.
                 if (g.unit == null && g.reading is GlucoseReading.Value) Text("in mg/dL", style = WxType.Note, color = c.textMuted)
                 else Spacer(Modifier.height(size * if (small) 0.005f else 0.03f))
+                val oldIob = iobAge(iobHeardAt, now).takeIf { iob != null }
                 Text(
                     buildAnnotatedString {
                         append(iobText(iob))
                         withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)) { append(" u") }
-                        withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.textMuted, letterSpacing = 0.sp)) { append(" on board") }
+                        withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.textMuted, letterSpacing = 0.sp)) { append(if (oldIob == null) " on board" else " on board, $oldIob") }
                     },
                     style = if (small) WxNumbers.Large.copy(fontSize = 19.sp, lineHeight = 22.sp) else WxNumbers.Large,
-                    color = if (link == PumpLink.CONNECTED) c.bolus else c.textMuted,
+                    color = if (link == PumpLink.CONNECTED && oldIob == null) c.bolus else c.textMuted,
                     maxLines = 1,
                 )
             }

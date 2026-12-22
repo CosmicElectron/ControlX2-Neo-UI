@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.runtime.Composable
@@ -76,8 +77,9 @@ data class WaitingText(
  *
  * @param link [PumpLink.NO_PHONE] once the phone has left a check without an answer
  * @param ownLink the watch holds the pump link itself, so there is no phone to open
+ * @param error what stands in the way, in the words of the phone. Waiting on without them would look as if it were only a matter of time.
  */
-internal fun waitingText(waiting: Waiting, link: PumpLink, ownLink: Boolean, lastHeard: Instant?, pumpName: String?, now: Instant): WaitingText {
+internal fun waitingText(waiting: Waiting, link: PumpLink, ownLink: Boolean, lastHeard: Instant?, pumpName: String?, now: Instant, error: String? = null): WaitingText {
     val heard = lastHeard?.let { "Last heard ${ReadingAge.words(it, now)}" }
     val phone = WaitingAction.OPEN_PHONE.takeIf { !ownLink }
     val stop = WaitingAction.STOP.takeIf { ownLink }
@@ -90,6 +92,7 @@ internal fun waitingText(waiting: Waiting, link: PumpLink, ownLink: Boolean, las
         link == PumpLink.NO_PHONE -> WaitingText(
             "The phone does not answer", heard ?: "Bring it closer, or open ControlX2 on it.", Icons.Rounded.PhoneAndroid, WxTone.WARNING, phone,
         )
+        error != null -> WaitingText("Pump error", error, Icons.Rounded.ErrorOutline, WxTone.DANGER, phone ?: stop, trying = false)
         waiting == Waiting.PHONE -> WaitingText(
             if (ownLink) "Starting the pump link" else "Waiting for the phone", heard, if (ownLink) Icons.Rounded.BluetoothSearching else Icons.Rounded.PhoneAndroid, WxTone.ACCENT, phone,
         )
@@ -123,8 +126,9 @@ fun WaitingScreen(
 
     val now = Instant.now()
     val link = rememberPumpLink()
+    val status by ds.connectionStatus.observeAsState()
     val lastHeard = listOfNotNull(connectedAt, messageAt, prefs.lastHeard).maxOrNull()
-    WaitingContent(waitingText(waiting, link, watchHoldsLink(), lastHeard, pumpName, now), prefs.glucose(), now, onAction)
+    WaitingContent(waitingText(waiting, link, watchHoldsLink(), lastHeard, pumpName, now, pumpError(status)), prefs.glucose(), now, onAction)
 }
 
 @Composable

@@ -58,6 +58,7 @@ internal data class Cell(val value: String, val unit: String?, val about: String
 private fun shortAge(from: String, at: Instant?, now: Instant): String {
     val minutes = at?.let { Duration.between(it, now).toMinutes() } ?: return from
     return when {
+        ReadingAge.isUnclear(at, now) -> "Time unclear"
         minutes < 1 -> "$from now"
         minutes < 10 -> "$from $minutes min"
         !ReadingAge.isStale(at, now) || from != "Sensor" -> "$minutes min ago"
@@ -81,7 +82,7 @@ internal fun glucoseCell(used: BolusGlucose?, unit: GlucoseUnit?, readAt: Instan
         is BolusGlucose.Sensor -> shortAge("Sensor", readAt, now)
         is BolusGlucose.Earlier -> shortAge("Earlier", used.at, now)
     }
-    val old = used is BolusGlucose.Sensor && readAt != null && ReadingAge.isStale(readAt, now)
+    val old = used is BolusGlucose.Sensor && readAt != null && (ReadingAge.isStale(readAt, now) || ReadingAge.isUnclear(readAt, now))
     return Cell(value, null, if (unit == null) "in mg/dL" else about, if (old) WxTone.WARNING else WxTone.NEUTRAL)
 }
 
