@@ -136,4 +136,22 @@ object SettingsText {
     }
 
     const val FLAGS_NOTE = "Each device keeps its own list, so switching one on here does nothing on the watch. Leave them off unless you know why you want one."
+
+    // Debug tools
+
+    const val DEBUG_BANNER = "These tools talk straight to the pump or erase data. You do not need them to use the app."
+
+    const val XDRIP_TEST_TITLE = "Send a made-up reading to xDrip+?"
+    const val XDRIP_TEST_TEXT = "This puts a reading of 6.8 mmol/L (123 mg/dL) into xDrip+ as if it came from your sensor, and xDrip+ cannot tell the difference. It may show it, alert on it, draw it on the graph or upload it. Use it only to try the link, and remove the reading in xDrip+ afterwards."
+    const val XDRIP_TEST_CONFIRM = "Send the made-up reading"
+
+    const val PUMP_STATE_TITLE = "Show the pump's pairing details?"
+    const val PUMP_STATE_TEXT = "This shows the pump's address and the keys that let a phone pair with it. Anyone who sees them could use them. Do not share them or take a picture of them."
+    const val PUMP_STATE_CONFIRM = "Show them"
+
+    fun clearLogsText(files: Int): String =
+        if (files == 0) "There are no debug log files." else "Deletes $files debug log ${if (files == 1) "file" else "files"} from this phone. It cannot be undone."
+
+    const val EMPTY_DB_TITLE = "Empty the history database?"
+    const val EMPTY_DB_TEXT = "Removes every history log this phone has saved. The pump keeps its own history, and the app can copy it again, which takes a while. The graph and the figures that need the history are empty until then."
 }

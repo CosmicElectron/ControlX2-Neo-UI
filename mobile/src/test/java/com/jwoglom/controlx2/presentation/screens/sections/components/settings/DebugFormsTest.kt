@@ -185,6 +185,7 @@ class DebugFormsTest {
         assertEquals("Basal IQ status", humanName("BasalIQStatusRequest"))
         assertEquals("IDP segment", humanName("IDPSegmentRequest"))
         assertEquals("Alarm status", humanName("com.example.AlarmStatusRequest"))
+        assertEquals("Current battery V2", humanName("CurrentBatteryV2Response"))
     }
 
     @Test

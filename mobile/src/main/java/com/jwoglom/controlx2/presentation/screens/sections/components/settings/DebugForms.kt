@@ -67,6 +67,8 @@ data class FormField(
 
 /** What was typed, by field. */
 class FormValues(private val raw: Map<String, String>) {
+    fun asMap(): Map<String, String> = raw
+
     fun text(key: String): String = raw[key].orEmpty().trim()
     fun has(key: String): Boolean = text(key).isNotEmpty()
     fun int(key: String): Int = text(key).toInt()
@@ -148,9 +150,9 @@ fun validateField(field: FormField, raw: String): String? {
     }
 }
 
-/** "SetTempRateRequest" as "Set temp rate". */
+/** "SetTempRateRequest" as "Set temp rate", "TimeSinceResetResponse" as "Time since reset". */
 fun humanName(className: String): String {
-    val base = className.substringAfterLast('.').removeSuffix("Request")
+    val base = className.substringAfterLast('.').removeSuffix("Request").removeSuffix("Response")
     val spaced = base.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), " ").replace(Regex("(?<=[A-Z])(?=[A-Z][a-z])"), " ")
     val words = spaced.split(' ').filter { it.isNotEmpty() }
     if (words.isEmpty()) return className
@@ -451,10 +453,10 @@ object FormCatalog {
     fun isBolusIdMessage(name: String) = name.substringAfterLast('.') in bolusIdMessages
 
     /** The form of a message that takes a bolus id. Null when the class has no constructor with one number. */
-    fun bolusIdSpec(messageClass: Class<out Message>): FormSpec? {
+    fun bolusIdSpec(messageClass: Class<out Message>, risk: Risk = Risk.READ): FormSpec? {
         val ctor = bolusIdConstructor(messageClass) ?: return null
         return FormSpec(
-            messageClass.simpleName, humanName(messageClass.simpleName), "Sends the id of a bolus.", Risk.READ,
+            messageClass.simpleName, humanName(messageClass.simpleName), "Sends the id of a bolus.", risk,
             listOf(whole("bolusId", "Bolus id", "From the bolus that is under way.", max = LONG_MAX)),
         ) {
             val id = it.long("bolusId")
@@ -602,3 +604,16 @@ const val HISTORY_LOG_CHUNK_GAP_SECONDS = 7L
 
 fun historyLogChunkWords(requests: Int): String =
     "That is $requests requests, one every $HISTORY_LOG_CHUNK_GAP_SECONDS seconds, about ${(requests * HISTORY_LOG_CHUNK_GAP_SECONDS + 59) / 60} min."
+
+/** The start and length the history log dialog offers when the pump has said which logs it holds: the newest 255. */
+fun historyLogDefaults(first: Long, last: Long): Pair<Long, Long> {
+    val start = maxOf(first, last - 255, 0L)
+    return start to (minOf(start + 255, last) - start)
+}
+
+/** "= 0.05 u" for a size in thousandths of a unit, or null when the text is not a number. */
+fun milliUnitsWords(text: String): String? {
+    val n = text.trim().toLongOrNull() ?: return null
+    if (n < 0) return null
+    return "= " + java.lang.String.format(java.util.Locale.ENGLISH, "%.2f", n / 1000.0) + " u"
+}
