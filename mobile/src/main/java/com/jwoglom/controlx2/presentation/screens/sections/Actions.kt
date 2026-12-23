@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -102,6 +103,19 @@ internal fun PumpTab(
     val refresh = rememberPumpRefresh(pumpTabFields, sendPumpCommands) {
         pumpTabCommands(stopped, settings = settingsAsked.due(SystemClock.elapsedRealtime(), ds.pumpLastConnectionTimestamp.value))
     }
+    // Naming the active profile takes three rounds: the list, then each profile's settings, then their segments. The tab
+    // asks for the first one with the settings, and each answer that completes a round sets the next one going, so that
+    // the name is there within seconds and not after several minutes. What was asked once is not asked again at once.
+    val profileManager by ds.idpManager.observeAsState()
+    val askedForProfiles = remember { mutableSetOf<String>() }
+    LaunchedEffect(profileManager, connected) {
+        val manager = profileManager
+        if (!connected || manager == null) return@LaunchedEffect
+        val next = manager.nextMessages().filter { it !is ProfileStatusRequest }
+        if (next.isEmpty()) askedForProfiles.clear()
+        val fresh = next.filter { askedForProfiles.add(it.javaClass.simpleName + it.cargo.joinToString()) }
+        if (fresh.isNotEmpty()) sendPumpCommands(SendType.STANDARD, fresh)
+    }
     val change = rememberPumpChange(sendPumpCommands)
     // Outlives this page, so the pump is still read back after a tab change.
     val follow = LocalLifecycleOwner.current.lifecycleScope
@@ -178,11 +192,10 @@ internal fun pumpTabCommands(insulinStopped: Boolean, settings: Boolean = true):
     // Brings the history up to date, which knows since when.
     HistoryLogStatusRequest().takeIf { insulinStopped },
 ) + if (settings) {
-    listOf(ProfileStatusRequest(), PumpGlobalsRequest(), GlobalMaxBolusSettingsRequest(), BasalLimitSettingsRequest()) +
-        dataStore.idpManager.value?.nextMessages().orEmpty().filter { it !is ProfileStatusRequest }
+    listOf(ProfileStatusRequest(), PumpGlobalsRequest(), GlobalMaxBolusSettingsRequest(), BasalLimitSettingsRequest())
 } else {
     emptyList()
-}
+} + dataStore.idpManager.value?.nextMessages().orEmpty().filter { it !is ProfileStatusRequest } // what a lost answer left out
 
 /** When the settings were last asked for, and so whether they are due again. */
 internal class SettingsAsked(private val everyMs: Long = 5 * 60_000L) {
