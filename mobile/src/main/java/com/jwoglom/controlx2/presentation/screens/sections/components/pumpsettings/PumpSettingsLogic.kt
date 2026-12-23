@@ -110,10 +110,7 @@ fun daysOf(mask: Int): List<Day> = Day.entries.filter { mask and it.bit != 0 }
 
 fun maskOf(days: Collection<Day>): Int = days.fold(0) { m, d -> m or d.bit }
 
-/**
- * "Every day", "Mon to Fri", "Sat, Sun", "Mon, Wed, Fri". pumpX2's own decoding of the days is wrong (it divides
- * instead of masking), so the days are always read from the bits themselves.
- */
+/** "Every day", "Mon to Fri", "Sat, Sun", "Mon, Wed, Fri". Read from the bits themselves, which are also what is sent back. */
 fun daysText(mask: Int): String {
     val days = daysOf(mask)
     if (days.isEmpty()) return "No days"

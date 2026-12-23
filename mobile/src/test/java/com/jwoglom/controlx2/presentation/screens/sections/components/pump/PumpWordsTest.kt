@@ -90,7 +90,7 @@ class PumpWordsTest {
 
     // --- Since when ---
 
-    private fun stop(at: LocalDateTime, seq: Long) = HistoryLogItem(PumpingSuspendedHistoryLog(pumpSeconds(at), seq, 0, 0))
+    private fun stop(at: LocalDateTime, seq: Long) = HistoryLogItem(PumpingSuspendedHistoryLog(pumpSeconds(at), seq, 0, 0, 0, 0))
 
     @Test
     fun stoppedSinceIsOnlySaidWithACompleteHistory() {
@@ -99,7 +99,7 @@ class PumpWordsTest {
         assertNull("records are missing at the end", stoppedSince(stop(at, 100), 105, 106, sydney))
         assertNull(stoppedSince(stop(at, 100), 105, null, sydney))
         assertNull(stoppedSince(null, 105, 105, sydney))
-        val started = HistoryLogItem(PumpingResumedHistoryLog(pumpSeconds(at), 100, 0))
+        val started = HistoryLogItem(PumpingResumedHistoryLog(pumpSeconds(at), 100, 0, 0))
         assertNull("the newest record says it was started again", stoppedSince(started, 105, 105, sydney))
     }
 

@@ -63,7 +63,7 @@ class ForecastStateTest {
             val hour = Math.floorMod(time, 86_400L) / 3600
             val basal = DailyBasalHistoryLog(time, seq, hour * 0.5f, 0.5f, 0f, false, 40 + h / 3, 3900)
             val bolus = BolusDeliveryHistoryLog(
-                time + 60, seq + 1, h, 0, setOf(BolusDeliveryHistoryLog.BolusType.FOOD1), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 6000, 0, 0, 0,
+                time + 60, seq + 1, h, 0, setOf(BolusDeliveryHistoryLog.BolusType.NOW), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 6000, 0, 0, 0,
                 if (hour == 13L) 6000 else 0,
             )
             if (h == 0) listOf(basal) else listOf(basal, bolus)

@@ -278,7 +278,7 @@ object FormCatalog {
             "SetSleepScheduleRequest", "Set a sleep schedule", "Writes one sleep schedule slot.", Risk.CHANGE,
             listOf(
                 whole("slot", "Slot"),
-                FormField("schedule", "Schedule bytes", FieldKind.NUMBER_LIST, "Numbers separated by commas."),
+                FormField("schedule", "Schedule bytes", FieldKind.NUMBER_LIST, "Six numbers from 0 to 255 with commas: on, days, two for the start and two for the end."),
                 whole("flag", "Flag"),
             ),
         ) { SetSleepScheduleRequest(it.int("slot"), it.bytes("schedule"), it.int("flag")) },

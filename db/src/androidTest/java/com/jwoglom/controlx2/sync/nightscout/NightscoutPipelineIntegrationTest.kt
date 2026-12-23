@@ -275,8 +275,10 @@ class NightscoutPipelineIntegrationTest {
         val pts = toPumpTimeSec(pumpTime)
         return PumpingSuspendedHistoryLog.buildCargo(
             pts, seqId,
+            /* preSuspendState */ 106,
             /* insulinAmount */ insulinAmountMilliunits,
-            /* reasonId */ 1
+            /* reasonId */ 1,
+            /* rpaTimeout */ 0
         )
     }
 
@@ -290,6 +292,7 @@ class NightscoutPipelineIntegrationTest {
         val pts = toPumpTimeSec(pumpTime)
         return PumpingResumedHistoryLog.buildCargo(
             pts, seqId,
+            /* preResumeState */ 100,
             /* insulinAmount */ insulinAmountMilliunits
         )
     }
@@ -315,7 +318,7 @@ class NightscoutPipelineIntegrationTest {
         primeSize: Float
     ): ByteArray {
         val pts = toPumpTimeSec(pumpTime)
-        return TubingFilledHistoryLog.buildCargo(pts, seqId, primeSize)
+        return TubingFilledHistoryLog.buildCargo(pts, seqId, primeSize, /* completionStatus */ 3, /* position */ 0)
     }
 
     private fun buildCannulaFilledCargo(
@@ -324,7 +327,7 @@ class NightscoutPipelineIntegrationTest {
         primeSize: Float
     ): ByteArray {
         val pts = toPumpTimeSec(pumpTime)
-        return CannulaFilledHistoryLog.buildCargo(pts, seqId, primeSize)
+        return CannulaFilledHistoryLog.buildCargo(pts, seqId, primeSize, /* completionStatus */ 3)
     }
 
     // --- Device status cargo builder ------------------------------------------

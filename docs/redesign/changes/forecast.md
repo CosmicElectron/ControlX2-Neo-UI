@@ -33,7 +33,8 @@ A new feature, so there are no defect ids.
 
 - `DailyBasalHistoryLog.getDailyTotalBasal()` is the total since midnight. Its comment says "since the previous message"; the
   real records in pumpX2's own tests show otherwise.
-- `getBatteryChargePercent()` is wrong and not used. `getBatteryChargeRaw()` is, and only for the speed of the fall.
+- `getBatteryChargeRaw()` is used, and only for the speed of the fall: it is not always the figure on the pump's screen.
+  (`getBatteryChargePercent()` was wrong until pumpX2 1.9.5 and is now the same number.)
 
 ## Not done, or not certain
 

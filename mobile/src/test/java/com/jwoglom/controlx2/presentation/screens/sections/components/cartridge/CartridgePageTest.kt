@@ -28,6 +28,8 @@ import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 import com.jwoglom.pumpx2.pump.messages.request.control.FillCannulaRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.LoadStatusRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.FillCannulaResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.EnterChangeCartridgeModeStateStreamResponse
 import com.jwoglom.pumpx2.pump.messages.response.controlStream.FillCannulaStateStreamResponse
@@ -148,6 +150,23 @@ class CartridgePageTest {
         rule.runOnUiThread { dataStore.basalStatus.value = BasalStatus.PUMP_SUSPENDED }; rule.waitForIdle()
         assertTrue(shows("Start cartridge change"))
         assertFalse(shows("Change the cartridge now"))
+    }
+
+    /** A t:slim X2 answers it with an error and hangs up, so the page about the cartridge would cost the link. */
+    @Test fun onlyAMobiIsAskedHowFarItsLoadingIs() {
+        fun askedBy(pump: String): Boolean {
+            sent.clear()
+            rule.runOnUiThread { dataStore.setupDeviceName.value = pump; visible = true }
+            rule.waitForIdle()
+            rule.runOnUiThread { visible = false }
+            rule.waitForIdle()
+            assertTrue(sent.any { it is HomeScreenMirrorRequest })
+            return sent.any { it is LoadStatusRequest }
+        }
+        visible = false
+        rule.setContent { CxPreview { if (visible) CartridgeActions(sendPumpCommands = { _, m -> sent += m }, navigateBack = {}) } }
+        assertFalse(askedBy("tslim X2 ***789"))
+        assertTrue(askedBy("Tandem Mobi 789"))
     }
 
     /** One alert has one name and one text everywhere. */

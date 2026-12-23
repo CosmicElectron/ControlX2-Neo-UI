@@ -22,8 +22,6 @@ private const val UNKNOWN_ALARM_LINE = "Insulin may have stopped. Look at the pu
 
 private fun unknown(kind: String, id: Int) = AlertText("$kind $id", UNKNOWN_LINE)
 
-private fun slugIsPlaceholder(name: String) = name.startsWith("DEFAULT_")
-
 // The words go by the pump's number for an alert, because the library's names change between versions and some of them
 // are wrong. Where each meaning comes from stands in docs/redesign/changes/alerts-cgm.md. Rules for a text:
 //  - what happened (the title), whether insulin runs, what to do now, in this order and in two short lines;
@@ -175,12 +173,6 @@ fun possibleMalfunctionText(): AlertText = AlertText(
     AlertTopic.MALFUNCTION,
     urgent = true,
 )
-
-/** True when the name is the library's placeholder for an id it knows nothing about. */
-fun AlertResponseType.isPlaceholder() = slugIsPlaceholder(name)
-fun AlarmResponseType.isPlaceholder() = slugIsPlaceholder(name)
-fun ReminderType.isPlaceholder() = slugIsPlaceholder(name)
-fun CGMAlert.isPlaceholder() = slugIsPlaceholder(name)
 
 /** The pump's malfunction answer in the words above, for [HighestAamResponse]. */
 fun HighestAamResponse.code(): String = malfunctionCode(aamId, faultId)

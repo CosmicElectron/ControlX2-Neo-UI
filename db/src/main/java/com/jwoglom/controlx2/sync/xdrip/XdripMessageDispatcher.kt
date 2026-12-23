@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.sync.xdrip
 
 import android.content.Context
+import com.jwoglom.controlx2.shared.bolus.BolusKind
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.real
@@ -21,7 +22,6 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAb
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolexCompletedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusCompletedHistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog.BolusType
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogStreamResponse
 import java.time.Duration
 import java.time.Instant
@@ -102,7 +102,7 @@ class XdripMessageDispatcher(
     private fun endedBoluses(message: Message): List<EndedBolus> = when (message) {
         is LastBolusStatusAbstractResponse ->
             if (message.bolusId <= 0 || message.timestamp <= 0) emptyList()
-            else listOf(EndedBolus(message.bolusId, BolusType.EXTENDED in message.bolusType, message.deliveredVolume, message.timestampInstant))
+            else listOf(EndedBolus(message.bolusId, message.bolusTypeBitmask and BolusKind.EXTENDED != 0, message.deliveredVolume, message.timestampInstant))
 
         is HistoryLogStreamResponse -> message.historyLogs.mapNotNull {
             when (it) {

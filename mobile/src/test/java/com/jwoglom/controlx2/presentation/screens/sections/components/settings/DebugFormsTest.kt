@@ -52,11 +52,11 @@ class DebugFormsTest {
             ChangeControlIQSettingsRequest(true, 150, 40),
         )
         sameBytes(
-            ready(spec("SetSleepScheduleRequest"), mapOf("slot" to "1", "schedule" to "1, 2,255", "flag" to "0")),
-            SetSleepScheduleRequest(1, byteArrayOf(1, 2, 255.toByte()), 0),
+            ready(spec("SetSleepScheduleRequest"), mapOf("slot" to "1", "schedule" to "1, 127,40,5, 134,1", "flag" to "0")),
+            SetSleepScheduleRequest(1, byteArrayOf(1, 127, 40, 5, 134.toByte(), 1), 0),
         )
         val modes = SetQuickBolusSettingsRequest.QuickBolusMode.values().first()
-        val step = SetQuickBolusSettingsRequest.QuickBolusIncrement.values().first()
+        val step = SetQuickBolusSettingsRequest.QuickBolusIncrement.UNITS_1_0
         sameBytes(
             ready(spec("SetQuickBolusSettingsRequest"), mapOf("enabled" to "yes", "mode" to modes.name.lowercase(), "increment" to step.name)),
             SetQuickBolusSettingsRequest(true, modes, step),

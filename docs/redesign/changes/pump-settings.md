@@ -20,6 +20,7 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 ## Also different
 - A question about something that can change on the pump (a limit, quick bolus, a sound, Control-IQ, a sleep schedule) is locked when the pump reports something else after it opened: the button is off and a notice says why. A question already being sent is left alone.
 - A t:slim X2 names the general sound "Fill tubing" and the button row "Keypad". The page says "the button on the pump" for quick bolus.
+- The lowest maximum basal rate that can be sent is 0.2 u/h, as both user guides of Tandem say (t:slim X2 chapter 4.10, Mobi 6.3). It was 1 u/h, the limit of pumpX2 before 1.9.5.
 - The safety limit hint says "From this app" for the range the app sends, and the max basal text says Control-IQ is not held by the limit.
 - A sleep schedule is set with the same time picker as the profile editor, not typed in fields.
 - Refusals read "The pump did not accept this. Look at the pump's screen to see why." on every page.

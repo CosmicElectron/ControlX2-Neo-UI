@@ -28,15 +28,15 @@ val CgmReadingHistoryLogs: List<Class<out HistoryLog>> = listOf(
 fun HistoryLog.recordedGlucose(): Int? = when (this) {
     is DexcomG6CGMHistoryLog -> glucoseOf(currentGlucoseDisplayValue, glucoseValueStatusRaw)
     is DexcomG7CGMHistoryLog -> glucoseOf(currentGlucoseDisplayValue, glucoseValueStatusRaw)
-    is CgmDataFsl2HistoryLog -> glucoseOf(value, status)
-    is CgmDataFsl3HistoryLog -> glucoseOf(value, status)
+    is CgmDataFsl2HistoryLog -> glucoseOf(currentGlucoseDisplayValue, glucoseValueStatusRaw)
+    is CgmDataFsl3HistoryLog -> glucoseOf(currentGlucoseDisplayValue, glucoseValueStatusRaw)
     // From old pump software. What its status means is not known.
     is CgmDataGxHistoryLog -> value.takeIf { it > 0 }
     else -> null
 }
 
-/** For a Libre the status is one byte. PumpX2 reads the kind of reading, which comes after it, as a part of it. */
-private fun glucoseOf(value: Int, status: Int): Int? = when (GlucoseValueStatus.fromId(status and 0xFF)) {
+/** The kinds of status are numbered in the same way for every sensor. */
+private fun glucoseOf(value: Int, status: Int): Int? = when (GlucoseValueStatus.fromId(status)) {
     GlucoseValueStatus.DO_NOT_SHOW -> null
     GlucoseValueStatus.SPECIAL_LOW -> if (value > 0) value else READS_LOW
     GlucoseValueStatus.SPECIAL_HIGH -> if (value > 0) value else READS_HIGH

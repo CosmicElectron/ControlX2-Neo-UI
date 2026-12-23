@@ -110,4 +110,7 @@ threshold from Settings.
 
 ## Left as it was
 
+- What a bolus is for is written into the request as before: 8 always, 1 more with carbs, 2 more with a correction (`BolusKind`).
+  pumpX2 1.9.3 gave its names for these bits to others, which hold for the pump's history records and not for the request.
+  `RequestBytesTest` holds every byte of the requests about insulin, as they were with pumpX2 1.9.0.
 - An extended bolus cannot be given.

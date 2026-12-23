@@ -10,6 +10,8 @@ Ids are the ones in the inventory (CRT-D...). Nothing here was tried on a real p
   anyway before.
 - CRT-M13: the red "Disconnect the tubing from your body first" warning is the first thing under the insulin card, and again
   as step 2 of the list.
+- The page no longer asks a t:slim X2 how far its loading is (`LoadStatusRequest`). It did when it opened and every minute, for
+  nothing, and pumpX2 1.9.5 notes that a t:slim X2 answers with an error and ends the connection.
 
 ## On a Mobi
 

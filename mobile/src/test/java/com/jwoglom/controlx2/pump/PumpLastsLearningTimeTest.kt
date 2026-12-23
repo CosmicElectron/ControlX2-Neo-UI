@@ -69,8 +69,8 @@ class PumpLastsLearningTimeTest {
             // Eight boluses a day: each is written at its start and at its end, and completed.
             if (slot % 36 == 0) {
                 val id = bolusId++
-                out += BolusDeliveryHistoryLog(time, seq++, id, 0, setOf(BolusDeliveryHistoryLog.BolusType.FOOD1), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 4000, 0, 0, 0, 0)
-                out += BolusDeliveryHistoryLog(time + 60, seq++, id, 0, setOf(BolusDeliveryHistoryLog.BolusType.FOOD1), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 4000, 0, 0, 0, 4000)
+                out += BolusDeliveryHistoryLog(time, seq++, id, 0, setOf(BolusDeliveryHistoryLog.BolusType.NOW), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 4000, 0, 0, 0, 0)
+                out += BolusDeliveryHistoryLog(time + 60, seq++, id, 0, setOf(BolusDeliveryHistoryLog.BolusType.NOW), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 4000, 0, 0, 0, 4000)
                 out += BolusCompletedHistoryLog(time + 61, seq++, 3, id, 1.2f, 4.0f, 4.0f)
             }
             if (slot % 288 == 100) {

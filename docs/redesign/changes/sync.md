@@ -4,6 +4,11 @@ Preference keys are unchanged. What is uploaded to Nightscout has the same field
 the pump's clock is off (see below). What xDrip+ does with a
 message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgReading`, `ExternalStatusService`).
 
+With pumpX2 1.9.5 a few values in Nightscout changed because the library reads them rightly now. The pump's battery is the
+percentage the pump recorded (75 was sent as 64). The notes name the parts of a bolus as Tandem does (`NOW`, `LATER`, `OVERRIDE`,
+`CORRECTION`, `CARB`; they were `FOOD1`, `CORRECTION`, `EXTENDED`, `FOOD2`, and were wrong), and some alarms and alerts by their real name
+(`CARTRIDGE_ALARM_MOTOR_STALL` was `CARTRIDGE_ALARM11`). Their numbers, which stand beside the names, are the same.
+
 ## xDrip+
 
 - A bolus goes out once, when it has ended, with the insulin that was given and the time it ended. Before, each state of a

@@ -55,7 +55,7 @@ internal fun fiveDaysOfRecords(pumpNow: Long, rate: Float = 0.5f): List<HistoryL
 }
 
 private fun bolusRecord(time: Long, seq: Long, id: Int, milliunits: Int) = BolusDeliveryHistoryLog(
-    time, seq, id, 0, setOf(BolusDeliveryHistoryLog.BolusType.FOOD1), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 6000, 0, 0, 0, milliunits,
+    time, seq, id, 0, setOf(BolusDeliveryHistoryLog.BolusType.NOW), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 6000, 0, 0, 0, milliunits,
 )
 
 /** How long insulin and battery last for the notification, from messages and a pretended history, on a pretended clock. */

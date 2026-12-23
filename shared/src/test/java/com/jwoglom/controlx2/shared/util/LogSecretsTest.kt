@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The lines are the ones pumpX2 1.9.0 and this app write, with made-up keys. */
+/** The lines are the ones pumpX2 and this app write, with made-up keys. */
 class LogSecretsTest {
     private val secret = "0badcafe".repeat(8)
     private val nonce = "a1b2c3d4e5f60718"

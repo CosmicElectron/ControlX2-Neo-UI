@@ -5,7 +5,7 @@ buildscript {
         // Android and the app's own update check tell versions apart by it.
         fork_release = 3
         controlx2_version = "1.0.0-20260504-r${fork_release}"
-        pumpx2_version = "1.9.0"
+        pumpx2_version = "1.9.5"
         use_local_pumpx2 = System.properties.getOrDefault('use_local_pumpx2', 'false') == 'true'
         if (!use_local_pumpx2) {
             Properties properties = new Properties()

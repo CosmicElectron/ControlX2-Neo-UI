@@ -99,7 +99,7 @@ were only used here and are deleted.
 
 Sources: Tandem's t:slim X2 user guide for Control-IQ 7.4 (chapter numbers), Tandem's support page "Understanding Typical Alarms on the
 t:slim X2 Insulin Pump" and "Insulin Delivery Alarms" (they print the alarm numbers, which are the ids here), and the firmware names that
-the current pumpX2 and tconnectsync list. The pinned pumpX2 has older names, and some of its descriptions are wrong. Ids that are not
+pumpX2 (since 1.9.3) and tconnectsync list. Some of pumpX2's descriptions are wrong. Ids that are not
 here have no words: the page shows the number and says to look at the pump. "Tied by" means that the guide prints no number and the
 name makes the link.
 

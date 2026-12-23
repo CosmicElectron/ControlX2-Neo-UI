@@ -74,7 +74,7 @@ fun CartridgeActions(
     val refresh = rememberPumpRefresh(
         fields = if (mobi) listOf(ds.basalStatus, ds.loadStatusResponse, ds.cartridgeRemainingUnits) else listOf(ds.cartridgeRemainingUnits),
         sendPumpCommands = sendPumpCommands,
-    ) { cartridgeActionsCommands }
+    ) { cartridgeCommands(mobi) }
     val env = rememberWorkflowEnv(sendPumpCommands)
     val deliveryOn = Prefs(context).insulinDeliveryActions()
 
@@ -176,11 +176,14 @@ fun CartridgeActions(
     }
 }
 
-/** What the page asks the pump for, on opening, when it comes to the front, every minute and on a pull. */
-val cartridgeActionsCommands: List<Message> = listOf(
+/**
+ * What the page asks the pump for, on opening, when it comes to the front, every minute and on a pull. Only a Mobi is
+ * asked how far its loading is: a t:slim X2 answers that with an error and hangs up.
+ */
+fun cartridgeCommands(mobi: Boolean): List<Message> = listOfNotNull(
     HomeScreenMirrorRequest(),
     TimeSinceResetRequest(),
-    LoadStatusRequest(),
+    if (mobi) LoadStatusRequest() else null,
     InsulinStatusRequest(),
 )
 

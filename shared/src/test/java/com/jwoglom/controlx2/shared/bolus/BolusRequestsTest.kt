@@ -7,7 +7,6 @@ import com.jwoglom.pumpx2.pump.messages.request.control.RemoteCarbEntryRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog.BolusType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,7 +40,7 @@ class BolusRequestsTest {
     fun aTypedDoseHasNoFoodAndNoCorrection() {
         val sent = requests(BolusInput(units = "4.1"))
         assertEquals(77, sent.bolus.bolusID)
-        assertEquals(setOf(BolusType.FOOD2), sent.bolus.bolusTypes)
+        assertEquals(BolusKind.UNITS, sent.bolus.bolusTypeBitmask)
         assertEquals(0, sent.bolus.foodVolume)
         assertEquals(0, sent.bolus.correctionVolume)
         assertTrue(sent.entries.isEmpty())
@@ -53,7 +52,7 @@ class BolusRequestsTest {
         assertEquals(5650, sent.bolus.totalVolume)
         assertEquals(4500, sent.bolus.foodVolume)
         assertEquals("2.00 for the glucose less 0.85 on board", 1150, sent.bolus.correctionVolume)
-        assertEquals(setOf(BolusType.FOOD1, BolusType.FOOD2, BolusType.CORRECTION), sent.bolus.bolusTypes)
+        assertEquals(BolusKind.CARBS + BolusKind.UNITS + BolusKind.CORRECTION, sent.bolus.bolusTypeBitmask)
         assertEquals(45, sent.bolus.bolusCarbs)
         assertEquals(182, sent.bolus.bolusBG)
         assertEquals(850, sent.bolus.bolusIOB)
@@ -74,7 +73,7 @@ class BolusRequestsTest {
         val sent = requests(BolusInput(carbs = "45"), cgm = 182, declined = setOf(CorrectionKind.MORE))
         assertEquals(4500, sent.bolus.totalVolume)
         assertEquals(0, sent.bolus.correctionVolume)
-        assertEquals(setOf(BolusType.FOOD1, BolusType.FOOD2), sent.bolus.bolusTypes)
+        assertEquals(BolusKind.CARBS + BolusKind.UNITS, sent.bolus.bolusTypeBitmask)
     }
 
     @Test

@@ -26,8 +26,8 @@ class RecordedGlucoseTest {
 
     /** The status is one byte, and the next one says which kind of reading it is: 1 every five minutes, 32 every minute. */
     private fun libre(status: Int, kind: Int, value: Int) = listOf(
-        CgmDataFsl2HistoryLog(t, 7, status or (kind shl 8), 0, 0, 0, value, t, t).again().recordedGlucose(),
-        CgmDataFsl3HistoryLog(t, 7, status or (kind shl 8), 0, 0, 0, value, t, t).again().recordedGlucose(),
+        CgmDataFsl2HistoryLog(t, 7, status, kind, 0, 0, 0, value, t, 0, 0).again().recordedGlucose(),
+        CgmDataFsl3HistoryLog(t, 7, status, kind, 0, 0, 0, value, t, 0, 0).again().recordedGlucose(),
     ).distinct().single()
 
     @Test

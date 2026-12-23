@@ -40,8 +40,8 @@ class AlertsTextTest {
 
     @Test
     fun anIdWithoutANameIsStillShownWithItsNumber() {
-        assertEquals("Alert 30", alertText(AlertResponseType.DEFAULT_ALERT_30).title)
-        assertEquals("Alarm 4", alarmText(AlarmResponseType.DEFAULT_ALARM_4).title)
+        assertEquals("Alert 30", alertText(AlertResponseType.DEBUG_INFO_DECLARED_ALERT).title)
+        assertEquals("Alarm 4", alarmText(AlarmResponseType.OBE_ALARM).title)
         assertEquals("CGM alert 0", cgmAlertText(CGMAlert.DEFAULT_CGM_ALERT_0).title)
         assertEquals("Reminder 9", reminderText(ReminderType.DEFAULT_REMINDER_9).title)
     }
@@ -123,12 +123,6 @@ class AlertsTextTest {
             texts.forEach { assertTrue("${it.title}: ${it.line.length}", it.line.length <= 120) }
             texts.groupBy { it.title }.forEach { (title, same) -> assertEquals(title, 1, same.toSet().size) }
         }
-    }
-
-    @Test
-    fun placeholdersAreTheOnesWithoutAName() {
-        assertTrue(AlertResponseType.DEFAULT_ALERT_21.isPlaceholder())
-        assertFalse(AlertResponseType.LOW_INSULIN_ALERT.isPlaceholder())
     }
 
     @Test

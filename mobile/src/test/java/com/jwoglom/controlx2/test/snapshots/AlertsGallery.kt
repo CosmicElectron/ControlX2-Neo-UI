@@ -140,8 +140,8 @@ class AlertsGallery : GalleryTest() {
 
     @Test fun unknownIds() = page("unknown-ids") {
         dataStore.notificationBundle.value = answered(
-            alerts = listOf(AlertResponseType.DEFAULT_ALERT_30, AlertResponseType.CGM_GRAPH_REMOVED),
-            alarms = listOf(AlarmResponseType.DEFAULT_ALARM_4, AlarmResponseType.CARTRIDGE_ALARM5, AlarmResponseType.CARTRIDGE_ALARM6),
+            alerts = listOf(AlertResponseType.DEBUG_INFO_DECLARED_ALERT, AlertResponseType.CGM_GRAPH_REMOVED),
+            alarms = listOf(AlarmResponseType.OBE_ALARM, AlarmResponseType.CARTRIDGE_ALARM_LIQ_EX, AlarmResponseType.CARTRIDGE_ALARM_DELIVERY_REQUEST_FAIL),
             cgm = listOf(CGMAlert.DEFAULT_CGM_ALERT_0, CGMAlert.PUMP_BLUETOOTH_ERROR_CGM_ALERT),
         )
     }

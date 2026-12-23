@@ -26,6 +26,7 @@ This document summarizes the structure, design, and common workflows inside the 
   - `.codex/build.sh`: runs `./gradlew :wear:compileDebugKotlin --console=plain` with the same repo-local SDK env.
   - `.codex/test.sh`: runs `./gradlew testDebugUnitTest --console=plain` with the same repo-local SDK env.
 - Compose previews are heavily relied upon for iteration. Use `setUpPreviewState` (mobile) or the preview helpers inside wear UI files to seed fake data—this prevents Compose previews from crashing when new observable fields are introduced.
+- A new PumpX2 version can change what the pump is told without a compile error (1.9.3 gave the names of the bolus types other values). `RequestBytesTest` compares every request about insulin and settings, byte by byte, with strings recorded under 1.9.0. Never record them again because it fails. Bits in the bolus request and in the answers about the running and the last bolus are named by `BolusKind` in `shared/bolus`; the library's `BolusType` is for history records only.
 - When PumpX2 artifacts change, clear Gradle caches with `./gradlew --stop && ./gradlew clean` or `./gradlew build --refresh-dependencies` before rebuilding so the new protocol definitions flow through to both apps.
 
 ## `shared` module
