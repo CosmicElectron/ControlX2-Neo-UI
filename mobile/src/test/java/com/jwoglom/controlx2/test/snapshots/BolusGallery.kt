@@ -67,7 +67,7 @@ class BolusGallery : GalleryTest() {
     private fun BolusSession.toRunning() {
         deliver(); granted(); flow.confirm()
         onPumpMessage(InitiateBolusResponse(0, 77, 0))
-        onPumpMessage(CurrentBolusStatusResponse(1, 77, 100, 4100, 0, 0))
+        onPumpMessage(CurrentBolusStatusResponse(1, 77, 1000 - 65, 4100, 0, 0))
     }
     private fun BolusSession.over() = onPumpMessage(CurrentBolusStatusResponse(0, 0, 0, 0, 0, 0))
     private fun BolusSession.result(given: Long, status: BolusStatus) =
@@ -160,7 +160,7 @@ class BolusGallery : GalleryTest() {
     @Test fun delivering() = page("delivering") { session(meal) { toRunning() } }
     @Test fun deliveringOutOfReach() = page("delivering-out-of-reach", open.copy(connected = false)) { session(meal) { toRunning() } }
     @Test fun stopRefused() = page("stop-refused") {
-        session(meal) { toRunning(); flow.stop(); onPumpMessage(CancelBolusResponse(1, 77, 2)); onPumpMessage(CurrentBolusStatusResponse(1, 77, 100, 4100, 0, 0)) }
+        session(meal) { toRunning(); flow.stop(); onPumpMessage(CancelBolusResponse(1, 77, 2)); onPumpMessage(CurrentBolusStatusResponse(1, 77, 1000 - 65, 4100, 0, 0)) }
     }
     @Test fun stopping() = page("stopping", open.copy(connected = false)) { session(meal) { toRunning(); flow.stop() } }
     @Test fun delivered() = page("delivered") { session(meal) { toRunning(); over(); result(5060, BolusStatus.COMPLETE) } }

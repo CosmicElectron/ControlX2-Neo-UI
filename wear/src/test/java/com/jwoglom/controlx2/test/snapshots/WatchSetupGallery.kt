@@ -215,9 +215,4 @@ class WatchSetupGallery : WatchGalleryTest() {
     @Test @Config(qualifiers = SMALL_WATCH) fun flagsSmallRows() = shoot("setup-flags-small-rows", act = { scroll(0.9f) }) {
         com.jwoglom.controlx2.presentation.ui.setup.FeatureFlagsScreen()
     }
-
-    // --- The older parts the other pages still use -------------------------------------------------------------------------
-
-    @Test fun progress() = shoot("setup-progress") { com.jwoglom.controlx2.presentation.ui.IndeterminateProgressIndicator("The bolus is being cancelled") }
-    @Test fun fullText() = shoot("setup-full-text") { com.jwoglom.controlx2.presentation.ui.FullScreenText("A bolus was requested, but actions affecting insulin delivery are not enabled in the phone app settings.") }
 }

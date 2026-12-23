@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -387,14 +386,4 @@ private fun scalingLazyListState(it: NavBackStackEntry): ScalingLazyListState {
     val scrollViewModel: ScalingLazyListStateViewModel = viewModel(it)
 
     return scrollViewModel.scrollState
-}
-
-@Composable
-private fun RequestFocusOnResume(focusRequester: FocusRequester) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(Unit) {
-        lifecycleOwner.repeatOnLifecycle(state = Lifecycle.State.RESUMED) {
-            focusRequester.requestFocus()
-        }
-    }
 }

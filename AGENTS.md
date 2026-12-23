@@ -51,7 +51,7 @@ This document summarizes the structure, design, and common workflows inside the 
 - Message routing:
   - Wear ↔ Phone path strings follow a convention (`/to-phone/...` for watch→phone, `/to-wear/...` for phone→watch, `/from-pump/...` for pump→clients). The service re-broadcasts pump responses to both the phone UI and wear app using `sendWearCommMessage`.
   - `CommServiceCodes` values map to handler operations (start/stop, send command, cached command, pump finder, debug dumps, etc.). When adding new service actions, add enum cases and handle them in the relevant handler.
-- Bolus flow: `confirmBolusRequest` builds a signed payload stored in prefs, sends notifications for user confirmation, and eventually routes to `sendPumpCommBolusMessage`. `BolusNotificationBroadcastReceiver` listens for notification actions, validates signatures via `InitiateConfirmedBolusSerializer`, and forwards commands (or cancellation) to the pump.
+- Bolus flow: `BolusManager.confirmBolusRequest` stores the request with a secret of its own and has it asked about: in the app when it is on the screen, else in a notification (`BolusNotifier`). Every yes, wherever it is given, goes through `BolusNotificationBroadcastReceiver`, which checks it, signs it with `InitiateConfirmedBolusSerializer` and hands it to `sendPumpCommBolusMessage`. The service feeds every answer of the pump to `PhoneBolus`, so a bolus is followed with the app closed, and is picked up again after the process was ended.
 - `HistoryLogFetcher` coordinates background retrieval of pump history logs (with `LruCache`, concurrency control via coroutines + `Mutex`, and DB persistence).
 - `AppVersionCheck` scheduled via `checkForUpdatesTask` hits `https://versioncheck.controlx2.org` shortly after service start when the user allows update checks.
 - Service also listens to BLE state broadcasts, maintains a persistent notification summarizing pump status, and saves recent pump data into `DataClientState` (so the wear app can access last-known values via DataClient/SharedPreferences).
@@ -62,40 +62,36 @@ This document summarizes the structure, design, and common workflows inside the 
 - `db/util/Converters` handle `LocalDateTime` ↔ epoch conversions.
 
 ### UI structure (Compose)
-- `MobileApp` wraps the root `NavHost` and injects the lambdas that ultimately talk to `CommService`. Its four destinations form the top-level flow (FirstLaunch → PumpSetup → AppSetup → Landing) and can be deep-linked when onboarding state in `Prefs` changes.
-- Primary screens:
-  - **FirstLaunch** presents the legal disclaimer inside `DialogScreen`; agreeing flips ToS/service prefs and kicks off pump discovery via `/to-phone/start-pump-finder`, while cancelling terminates the process.
-  - **PumpSetup** walks through pairing using `PumpSetupStage`. It surfaces pairing code entry, advanced settings, and progress UI (`PumpSetupStageProgress`/`Description`). Button wiring manipulates `Prefs`, advances or rewinds `PumpSetupStage`, and pushes commands like `/to-phone/set-pairing-code` or `/to-phone/start-pump-finder`.
-  - **AppSetup** configures global prefs (connection sharing, insulin actions, confirmation thresholds, update checks, history-log fetching). Each toggle mutates `Prefs`, triggers `/to-phone/app-reload`, and conditionally shows warnings (e.g., AlertDialog before enabling insulin delivery actions).
-  - **Landing** is the authenticated home surface. It renders a top bar reflecting pump connectivity, a Material3 bottom nav built from `LandingSection`, and a `BottomSheetScaffold` that hosts bolus/temp-rate sheets. It hoists the currently selected section, bottom-sheet visibility, and nav actions (`navigateToSection`, `openTempRateWindow`).
-- Landing sections (all live in `presentation/screens/sections`):
-  - **Dashboard** (`Dashboard.kt`) drives the overview cards. It fetches pump status (`dashboardCommands`), hydrates `dashboardFields`, shows `PumpStatusBar`, CGM chart (`DashboardCgmChart`), Control-IQ status, and latest notifications/history banners. It reuses `ServiceDisabledMessage` and setup progress widgets when the pump is offline.
-  - **Notifications** lists active pump alerts by observing `notificationBundle` and mapping items into `NotificationItem` rows. Refresh logic mirrors the dashboard but emphasises that some devices cannot dismiss notifications.
-  - **Actions** surfaces pump control toggles. It reads `actionsFields`, exposes suspend/resume pumping menus, manual temp-rate entry (via `TempRateWindow`), and shortcuts to bolus/debug sections. Menu booleans gate confirmation dialogs before dispatching control requests (e.g., `SuspendPumpingRequest`).
-  - **CGMActions** handles Dexcom management. It offers menus for starting/stopping G6/G7 sessions, transmitter ID entry (`DexcomG6TransmitterCode`, `DexcomG6SensorCode` components), and fetches saved pairing codes. Alerts guard destructive actions and ensure the appropriate PumpX2 request (e.g., `SetDexcomG7PairingCodeRequest`) fires.
-  - **CartridgeActions** drives cartridge/fill workflows. It enables enter/exit cartridge and fill modes, tracks state streams (`EnterChangeCartridgeModeStateStreamResponse`, etc.), and requests cannula fill volumes with validation through `DecimalOutlinedText`.
-  - **ProfileActions** orchestrates profile (IDP) management by iterating `IDPManager.nextMessages()`, presenting basal schedule/program lists, and exposing profile-activation/delete actions with confirmation dialogs. It tracks state progress across multiple request rounds.
-  - **Settings** hosts service toggles (start/stop service, reconfigure pump, debug options entry). Items send `/to-phone/force-reload`, navigate back into setup flows, and provide build metadata (`VersionInfo`).
-  - **Debug** is the power-user toolbox: it shows cached pump messages, provides arbitrary message senders, log export/clear options, database wipe, history log fetch utilities, and in-app calculators. Most actions require double-checking `Prefs` and dispatching raw PumpX2 messages for diagnostics.
-- Modal sheets:
-  - **BolusWindow** collects bolus units/carbs/BG with `DecimalOutlinedText` & `IntegerOutlinedText`, watches bolus calculator LiveData, and orchestrates the multi-step permission/signature flow (`BolusPermissionRequest`, `sendServiceBolusRequest`, cancellation handling). It aggressively resets state using `resetBolusDataStoreState` to avoid stale calculator inputs.
-  - **TempRateWindow** manages temporary basal rates with numeric inputs, `SetTempRateRequest` validation, and progress dialogs. It intentionally skips cached reads for safety and resets `DataStore` temp-rate fields whenever the sheet closes.
-- Shared Compose components live in `presentation/components` and `presentation/screens/sections/components`:
-  - `DialogScreen` standardizes title/body/button layout for modal-style screens (FirstLaunch, setup steps).
-  - `HeaderLine`, `Line`, and `ServiceDisabledMessage` provide consistent typography and service gating banners.
-  - `PumpStatusBar`, `HorizBatteryIcon`, and `HorizCartridgeIcon` summarize pump vitals.
-  - `DashboardCgmChart`, `CurrentCGMText`, and related CGM widgets visualize glucose trends.
-  - Form inputs (`DecimalOutlinedText`, `IntegerOutlinedText`, Dexcom code fields) convert between human-entered strings and the raw ints/floats stored in `DataStore`.
-  - `VersionInfo` reads Paperwork build metadata for display across both setup and settings flows.
-- `setUpPreviewState` primes `LocalDataStore` with mock data for previews; when adding new LiveData fields update it to prevent preview crashes.
-- `LifecycleStateObserver`, `FixedHeightContainer`, and focus helpers such as `TextFieldOnFocusSelect` avoid duplicate refreshes, enforce layout constraints, and improve text-field UX.
+Read `docs/redesign/DESIGN.md` before drawing or changing a page: colours, type, parts, motion, words, and how a page talks to the pump. `docs/redesign/changes/*.md` say page by page what is deliberate, so
+that nobody "repairs" it.
+
+- `presentation/design` holds the parts (`CxPage`, `CxRow`, `CxButton`, `CxNumberField`, `CxDialog`, `CxBanner`, `CxChangeDialog`…), `presentation/theme` the theme. Colours, fonts and the glucose ranges are in
+  `shared/.../shared/design`, because the watch uses them too. Never a literal colour or a Material part of its own in a page.
+- `presentation/pump` holds what every page needs to talk to the pump:
+  - `rememberPumpRefresh` asks for what a page shows, on opening, every minute, on pull, and after a reconnect.
+  - `rememberPumpChange` + `CxChangeDialog` send one change and wait for the pump's yes, no or silence. A page never says that something worked before the pump did.
+  - `rememberOvertaken` closes the way of a question whose ground has changed while it was open.
+  - `PhoneBolus` is the phone's one bolus. It lives as long as the process; the page, the bar above the tabs and the notification all show it.
+- `MobileApp` wraps the root `NavHost`: FirstLaunch → PumpSetup → AppSetup → Landing. The pairing is the state machine `PumpSetupStage`; `screens/setup/PairingSteps.kt` turns a stage into a page.
+- `Landing` is the app after the setup: the title line and tab bar (`LandingBars.kt`), the tabs and their pages (`LandingSection`, with `parent` for the way back), and the bolus and temp rate pages, which lie over
+  everything.
+- Pages are in `screens/sections`, their parts in `screens/sections/components/<area>`:
+  - **Home** `Dashboard.kt`, `components/home`: glucose, chart, tiles, what is wrong with the link, and "How long it lasts" (`ForecastPage`, arithmetic in `shared/forecast`).
+  - **Alerts** `Notifications.kt`, `components/alerts`. Words for all alerts are in `shared/alerts`.
+  - **Pump** `Actions.kt`, `components/pump`, and from there `CGMActions`, `CartridgeActions`, `ProfileActions`, `ControlIQSettingsActions`, `SafetyLimitsActions`, `QuickBolusSettingsActions`, `SoundSettingsActions`
+    with their folders. What a t:slim X2 does not take from a phone is not offered there.
+  - **Settings** `Settings.kt`, `components/settings`, and from there `NightscoutSettings`, `XdripSettings`, `Debug`, `FeatureFlags`.
+  - **Bolus** `components/bolus`: `BolusScreen` (form → question → the page that follows the bolus), `BolusForm`, `BolusDialogs`, `BolusProgress`, `BolusDrop`. All logic is in `shared/bolus`: `BolusPlanner`
+    (the dose), `BolusSession` (what is typed and answered), `BolusFlow` (one bolus from the tap to the pump's last word), `BolusWords`. Change it there, with a test, and never in a page.
+- Words and arithmetic live in plain functions beside the pages (`…Text.kt`, `…Words.kt`, `…Logic.kt`) and are tested without drawing.
+- `PreviewState.kt` has `setUpPreviewState` (a store full of believable values), `CxPreview` and `LandingForPreview`, for previews, galleries and tests. When adding LiveData fields, add them there.
 
 ### Messaging helpers & utilities
 - `DataClientState` writes summarized pump data into the Wearable `DataClient` (key/value pairs) for complications; `PhoneCommService` on the watch reads them back via `StatePrefs`.
-- `AppVersionCheck/AppVersionInfo` handle version telemetry and update notifications.
+- `AppVersionCheck/AppVersionInfo` look for a newer release of this fork on GitHub and say so in a notification.
 - `ShouldLogToFile` gates file logging based on prefs.
 - `AppVersionCheck`, `VolleyQueue`, and network calls rely on the `android.permission.INTERNET` declared in the manifest.
-- `LaunchCommServiceBroadcastReceiver` exists as a stub (currently no-op) if you need to bootstrap the service from broadcast events (e.g., BOOT_COMPLETED).
+- `LaunchCommServiceBroadcastReceiver` starts the service again after the phone was restarted or the app was updated, under the same conditions as opening the app does.
 
 ## `wear` module
 ### Entry points & navigation
@@ -115,18 +111,13 @@ This document summarizes the structure, design, and common workflows inside the 
 - `BolusActivity` is a simple launcher that opens `MainActivity` directly to the bolus screen (used by complications).
 
 ### UI & theming
-- `WearAppTheme` bundles multiple color palettes (`defaultTheme`, `greenTheme`, `redTheme`, etc.) and exposes typography that mirrors ControlX2 branding on the round display. Screens call `WearAppTheme` indirectly through `WearApp`, so update the palette definitions when adding new color families.
-- Primary watch screens in `presentation/ui`:
-  - **WaitingForPhone / WaitingToFindPump / ConnectingToPump / PairingToPump / MissingPairingCode / PumpDisconnectedReconnecting** show progress via `IndeterminateProgressIndicator`, keeping the user informed during hand-offs between the phone service and pump discovery.
-  - **LandingScreen** renders the watch dashboard. It uses a `ScalingLazyColumn` with `FlowRow` chips to display pump vitals (`LineInfoChip`, `CurrentCGMText`), quick actions (sleep/exercise toggles, open-on-phone, bolus entry), and status summaries. It drives refreshes through `sendPumpCommands`, reacts to `LocalDataStore`, and delegates navigation to `Screen.*` routes when chips are tapped.
-  - **SleepModeSet** and **ExerciseModeSet** pop Horologist `Alert` dialogs that let the user toggle Control-IQ modes. Buttons dispatch `SetModesRequest` commands, and the dialog text adapts to the current `UserMode` from `DataStore`.
-  - **BolusScreen** mirrors the phone bolus window: it walks through calculator states, displays condition prompts, drives permission/confirmation dialogs, and forwards approved requests to the phone via `sendPhoneBolusRequest`. The screen maintains booleans for each dialog (permission, confirm, in-progress, cancelled, approved) and listens to `LocalDataStore` for calculator updates.
-  - **BolusSelectUnits/Carbs/BG** screens provide rotary-friendly pickers (`DecimalNumberPicker`, `SingleNumberPicker`) with exponential scrolling, respect pump-imposed maxima, and write results back to the hoisted bolus state before popping.
-  - **BolusBlocked**, **BolusNotEnabled**, and **BolusRejectedOnPhone** surface blocking conditions with `FullScreenText` or `Alert` UI, guiding the user back to Landing when manual intervention is required.
-- Supporting composables:
-  - `FullScreenText`, `IndeterminateProgressIndicator`, and `ReportFullyDrawn` (startup reporting) live alongside the screens for reuse.
-  - `presentation/components` houses chips (`FirstRowChip`, `LineInfoChip`, `MiniChip`), text widgets (`TopText`, `BottomText`, `CustomTimeText`), glucose displays (`CurrentCGMText`), and numeric pickers. Each component expects a `LocalDataStore` context and handles round-watch ergonomics (padded touch targets, rotary input, large text).
-  - `presentation/util` adds helpers like `LifecycleStateObserver` that mirror the mobile patterns for periodic refresh and state reset.
+Read `docs/redesign/DESIGN-WATCH.md` first. The watch has its own parts for a round screen in `presentation/design` (`WxScreen`, `WxList`, `WxStill`, `WxEdgeButton`, `WxRows`, `WxQuestion`, `WxEdgeLevel`…), and the
+same helpers as the phone in `presentation/pump`.
+
+- `ui/home`: `WatchHome` (glucose, insulin on board, the two gauges, rows to everything else), `WaitingScreen` (no phone, no pump, connecting), `ModeQuestions`.
+- `ui/bolus`: form, wheels, question and stages. `WatchBolusBridge` (`presentation/pump/WatchBolus.kt`) runs the shared `BolusSession` over the link to the phone; the second yes is given on the phone.
+- `ui/alerts`, `ui/chart`, `ui/basal`, `ui/sensor`, `ui/profiles`, `ui/temprate`, `ui/history`, `ui/more`, and `ui/setup` for the watch that holds the pump link itself (feature flag).
+- Every page has its words in a `…Text.kt` beside it.
 
 ### Complications
 - Complication services under `wear/complications` supply pump battery, pump IOB, CGM reading, and quick actions (bolus/app launch). They share helper data classes (e.g., `ButtonComplicationData`) and use `StatePrefs` to read cached values. When adding new complications, follow the existing pattern: build data via `DataFields`, respect recency thresholds, and provide preview data.
@@ -146,24 +137,29 @@ This document summarizes the structure, design, and common workflows inside the 
 - `ShouldLogToFile` uses prefs to restrict which tags are persisted; keep tags consistent (e.g., `L:Messages`, `CommService`) to benefit from existing filters.
 
 ## Versioning & update checks
-- Build metadata is provided by the Paperwork plugin (`build_time`, `build_version`) and shown in the UI via `VersionInfo` components.
-- `AppVersionCheck` posts device metadata to the version server and notifies users via `NotificationCompat` if a newer build exists. Respect the `Prefs.checkForUpdates()` toggle before initiating network calls.
+- Build metadata is provided by the Paperwork plugin (`build_time`, `build_version`) and shown in Settings (`AboutGroup`).
+- `AppVersionCheck` asks GitHub for the latest release of this fork and sends nothing about the device. Releases are counted: their tag ends in `-rN`, where N is `fork_release` in `build.gradle`. Respect the `Prefs.checkForUpdates()` toggle before initiating network calls.
+- Releases must always be signed with the same private key, which is not in the repository (see the README). An app signed with another one cannot be installed over the last, and the pump would have to be paired again.
 
-## Compose previews & testing tips
-- `setUpPreviewState` (mobile) and default preview functions populate `LocalDataStore` for Compose previews; reuse when creating new screens/components so previews render meaningful data.
-- Several previews rely on `LocalDataStore` being a mutable singleton. If you change `DataStore`’s constructor, ensure previews still initialize the expected fields.
-- For watch UI, `WearApp` previews can use `rememberSwipeDismissableNavController()` and reuse data store stubs similar to the phone.
+## Previews, galleries & tests
+- `./gradlew testDebugUnitTest` runs all tests of all modules. They need no phone and no pump. Test data is made up; the repository is public.
+- Galleries draw whole pages in every state, dark and light, without a phone: `<Area>Gallery : GalleryTest()` in `mobile/src/test/java/.../test/snapshots`, `Watch…Gallery` in `wear`. Record with
+  `./gradlew :mobile:recordRoborazziDebug --tests "*HomeGallery*"`; the pictures land in `src/test/snapshots/gallery` and are not committed. After a change of a page, record its gallery and look at the pictures,
+  also those at large text. `BolusFlowFilm`, `BolusMotionGallery` and `WatchBolusFilm` draw movements picture by picture.
+- `AppWanderTest` uses the whole phone app at random with a pretended pump and looks after rules that must always hold. `WANDER_STEPS=2000 WANDER_SEED=7` makes it walk further and elsewhere.
+- `BolusSimulationTest` and `WatchBolusSimulationTest` run hundreds of boluses with late, lost and doubled answers. Run them after every change in `shared/bolus`.
+- The snapshots in `mobile/src/test/snapshots/roborazzi` are kept in the repository and compared by CI. Record them again when a change is meant to look different.
 
 ## Safety toggles & preferences
 - Insulin delivery (bolus) actions are disabled by default: `Prefs.insulinDeliveryActions()` must return true before bolus commands are forwarded. UI surfaces and notifications respect this, so any new insulin-affecting feature must check the same preference.
-- Connection sharing (`Prefs.connectionSharingEnabled()`) toggles whether the service enables PumpX2 features that coexist with the official t:connect app. Preserve this behaviour when altering pairing/connection flows.
+- Connection sharing (`Prefs.connectionSharingEnabled()`) toggles whether the service enables PumpX2 features that coexist with the official t:connect app. It is switched off for good in this version (`FeatureFlags.ConnectionSharing`), and its row in the settings is hidden.
 - Many screens abort their refresh loops if `Prefs.serviceEnabled()` is false—keep this guard in mind when adding new polling coroutines to avoid busy loops when the service is stopped.
 
 ## Additional development tips
 - LiveData observers in `DataStore` log aggressively. When adding new fields, follow the same pattern (initialize `MutableLiveData`, optionally seed a default, and add `observeForever` logging if useful).
 - When creating new pump commands, prefer using PumpX2 request builders (`CurrentBatteryRequestBuilder`, etc.) to ensure correct opcode/cargo formatting.
 - The watch relies on phone state via Wearable DataClient (`DataClientState`) and SharedPreferences (`StatePrefs`); keep both in sync when introducing new data that complications or offline screens should display.
-- Bolus/Temp rate windows manage raw user input via dedicated `MutableLiveData` fields (`bolusUnitsRawValue`, etc.). If you introduce new modal workflows, model them similarly so that state survives recomposition and can be reset cleanly when the modal closes.
+- What is typed on the bolus page is kept in `BolusSession`, and the temp rate in the fields of `DataStore`. Input that leads to insulin must survive a turn of the phone and must not come back hours later.
 - Respect the message throttling/caching logic (`CacheSeconds`, `lastResponseMessage` map). Clearing the cache too aggressively can increase BLE load and battery consumption.
 - `HistoryLogFetcher` uses coroutines with `Mutex` to serialize fetch ranges. If you adjust fetch sizes/timeouts, update the constants (`InitialHistoryLogCount`, `FetchGroupTimeoutMs`) thoughtfully.
 

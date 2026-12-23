@@ -1,7 +1,6 @@
 package com.jwoglom.controlx2.presentation.ui.home
 
 import com.jwoglom.controlx2.presentation.components.arcGlucose
-import com.jwoglom.controlx2.presentation.components.edgeNotice
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.shared.design.GlucoseReading
@@ -162,12 +161,7 @@ class HomeTextTest {
     }
 
     @Test
-    fun theLineAtTheLowerEdgeOfOtherScreens() {
-        assertNull("it used to say null", edgeNotice(on, null))
-        assertNull(edgeNotice(on, ""))
-        assertEquals("Reconnecting", edgeNotice(PumpLink.RECONNECTING, "Reconnecting"))
-        assertEquals("Pump error", edgeNotice(on, "Error: Another app is connected to the pump"))
-        assertEquals("No phone link", edgeNotice(PumpLink.NO_PHONE, ""))
+    fun anErrorOfThePumpIsToldFromAStateOfTheLink() {
         assertEquals("Another app", pumpError("Error: Another app"))
         assertNull(pumpError("Reconnecting"))
     }
