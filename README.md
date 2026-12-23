@@ -14,8 +14,8 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 > **It has not been officially approved for use and is provided as a RESEARCH TOOL ONLY.**
 
 > **Note**\
-> The new interface is covered by some two thousand automated tests and was used on an emulator with a pretended pump. It has not been through a longer time with a real one yet.
-> Compare what it says with your pump's own screen until you trust it.
+> The new apps pass more than 1,500 automated tests and were used on an emulator with a pretended pump. They have not been used with a real one yet.
+> Compare what they say with your pump's own screen until you trust them.
 
 <img src="docs/images/phone.png" alt="Home, the bolus page, a bolus under way, and the pump tab" />
 

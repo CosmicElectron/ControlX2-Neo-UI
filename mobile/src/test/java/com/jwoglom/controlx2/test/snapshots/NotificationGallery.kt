@@ -2,12 +2,14 @@ package com.jwoglom.controlx2.test.snapshots
 
 import android.app.Notification
 import android.os.Build
+import android.os.Looper
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.test.snapshots.NotificationShade.Form
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -30,6 +32,8 @@ class NotificationGallery {
     @After
     fun cleanUp() {
         PhoneBolus.approval = null
+        // No page here has read this change. Left lying, it keeps every page that is drawn after it in this process from coming to rest.
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     // --- The sheets ----------------------------------------------------------------------------------------------------------------
