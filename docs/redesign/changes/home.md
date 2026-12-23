@@ -66,3 +66,4 @@
 - An extended bolus is one bar where it began, with all it has given. The pump writes down every few minutes how much that is so far, and each
   of these records was a bar of its own.
 - New: when the history on the phone had to be begun anew, Home says so once, with the reason and that the pump is not affected.
+- One notice when the daily insulin that is set in Control-IQ is far from what is used, or another setting of it is, see `pump-settings.md`.

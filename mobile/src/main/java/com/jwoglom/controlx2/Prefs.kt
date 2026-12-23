@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.google.android.gms.wearable.WearableListenerService
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.settings.PutAway
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 
 class Prefs(val context: Context) {
@@ -204,6 +205,16 @@ class Prefs(val context: Context) {
 
     fun setPumpClockNoticeSeen(minutesAhead: Int?) {
         prefs().edit().apply { if (minutesAhead == null) remove("pump-clock-notice-seen") else putInt("pump-clock-notice-seen", minutesAhead) }.apply()
+    }
+
+    /** The numbers for which the notice about a Control-IQ setting was put away, see SettingCheck. */
+    fun settingCheckPutAway(id: String): PutAway? {
+        val (set, real) = prefs().getString("setting-check-put-away-$id", null)?.split(";")?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 2 } ?: return null
+        return PutAway(set, real)
+    }
+
+    fun setSettingCheckPutAway(id: String, numbers: PutAway) {
+        prefs().edit().putString("setting-check-put-away-$id", "${numbers.set};${numbers.real}").apply()
     }
 
     /**

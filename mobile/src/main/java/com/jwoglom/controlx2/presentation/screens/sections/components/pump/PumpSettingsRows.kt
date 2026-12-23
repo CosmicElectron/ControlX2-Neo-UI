@@ -15,6 +15,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.jwoglom.controlx2.LocalDataStore
+import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.design.CxDivider
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxRow
@@ -22,9 +23,12 @@ import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxTitlePlace
+import com.jwoglom.controlx2.presentation.pump.rememberChecksThatAreOff
+import com.jwoglom.controlx2.shared.settings.SettingCheck
 import com.jwoglom.controlx2.shared.util.observeFresh
 import com.jwoglom.controlx2.presentation.screens.LandingSection
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.sensorText
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SettingCheckMark
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
@@ -82,10 +86,14 @@ internal fun cartridgeText(units: Int?, isEstimate: Boolean?): String = when {
 
 // --- Drawing ----------------------------------------------------------------------------------------------------------
 
-private class Link(val title: String, val text: String, val icon: ImageVector, val section: LandingSection)
+private class Link(
+    val title: String, val text: String, val icon: ImageVector, val section: LandingSection,
+    /** Something on that page is worth a look. */
+    val checks: List<SettingCheck> = emptyList(),
+)
 
 @Composable
-internal fun PumpSettingsRows(open: (LandingSection) -> Unit, modifier: Modifier = Modifier) {
+internal fun PumpSettingsRows(open: (LandingSection) -> Unit, modifier: Modifier = Modifier, historyLogViewModel: HistoryLogViewModel? = null) {
     val ds = LocalDataStore.current
     // Only what the pump has said on this visit. The data store may still hold what an earlier visit, or another pump, left.
     val profiles by ds.idpManager.observeFresh()
@@ -101,12 +109,14 @@ internal fun PumpSettingsRows(open: (LandingSection) -> Unit, modifier: Modifier
     val units by ds.cartridgeRemainingUnits.observeAsState()
     val estimate by ds.cartridgeRemainingEstimate.observeAsState()
 
+    val checksOff = rememberChecksThatAreOff(historyLogViewModel)
+
     Column(modifier.fillMaxWidth()) {
         CxSectionTitle("Settings on the pump", place = CxTitlePlace.FIRST)
         Links(
             listOf(
                 Link("Profiles", profileText(profiles), CxIcons.Basal, LandingSection.PROFILE_ACTIONS),
-                Link("Control-IQ", controlIqText(controlIq, weight, weightUnit), Icons.Rounded.AutoMode, LandingSection.CONTROLIQ_SETTINGS_ACTIONS),
+                Link("Control-IQ", controlIqText(controlIq, weight, weightUnit), Icons.Rounded.AutoMode, LandingSection.CONTROLIQ_SETTINGS_ACTIONS, checksOff),
                 Link("Safety limits", limitsText(bolusLimit?.maxBolus, basalLimit?.basalLimit), Icons.Rounded.HealthAndSafety, LandingSection.SAFETY_LIMITS_ACTIONS),
                 Link("Quick bolus", quickBolusText(globals), Icons.Rounded.Bolt, LandingSection.QUICK_BOLUS_SETTINGS_ACTIONS),
                 Link("Sounds", "Volume, vibration and alert tones", Icons.AutoMirrored.Rounded.VolumeUp, LandingSection.SOUND_SETTINGS_ACTIONS),
@@ -129,7 +139,8 @@ private fun Links(links: List<Link>, open: (LandingSection) -> Unit) {
     CxRowCard {
         links.forEachIndexed { i, link ->
             if (i > 0) CxDivider(inset = CxRowTextInset)
-            CxRow(title = link.title, subtitle = link.text, icon = link.icon, onClick = { open(link.section) })
+            CxRow(title = link.title, subtitle = link.text, icon = link.icon, onClick = { open(link.section) },
+                trailing = if (link.checks.isEmpty()) null else ({ SettingCheckMark(link.checks) }))
         }
     }
 }

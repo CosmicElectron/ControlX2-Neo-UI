@@ -1,5 +1,10 @@
 package com.jwoglom.controlx2.test.snapshots
 
+import org.robolectric.annotation.Config
+import androidx.compose.runtime.CompositionLocalProvider
+import com.jwoglom.controlx2.shared.forecast.DailyUse
+import com.jwoglom.controlx2.shared.forecast.DailyInsulin
+import com.jwoglom.controlx2.presentation.pump.LocalDailyInsulin
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -134,6 +139,22 @@ class PumpSettingsGallery : GalleryTest() {
 
     @Test fun ciqNoSleepSchedules() = shoot("ps-ciq-no-sleep", act = { mainClock.advanceTimeBy(9_000); waitForIdle() }) {
         reset(); ciq(sleep = null); return@shoot { CiqPage() }
+    }
+
+    private fun ciqDaily(name: String, set: Int, mobi: Boolean = false, perDay: Double = 51.2, estimate: Int? = 50) = shoot("ps-ciq-daily-$name") {
+        reset(mobi = mobi); ciq(tdi = set)
+        return@shoot { CompositionLocalProvider(LocalDailyInsulin provides DailyInsulin(DailyUse(perDay, 14), estimate)) { CiqPage() } }
+    }
+    @Test fun ciqDailyRight() = ciqDaily("right", 48)
+    @Test fun ciqDailyOff() = ciqDaily("off", 40)
+    @Test fun ciqDailyOffMobi() = ciqDaily("off-mobi", 70, mobi = true, estimate = null)
+    @Test @Config(qualifiers = "w320dp-h1400dp-xhdpi") fun ciqDailyLargeFont() {
+        RuntimeEnvironment.setFontScale(2f)
+        ciqDaily("off-large-font", 40)
+    }
+    @Test @Config(qualifiers = "w320dp-h1400dp-xhdpi") fun ciqDailyRightLargeFont() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        ciqDaily("right-large-font", 48)
     }
 
     @Test fun ciqMobi() = shoot("ps-ciq-mobi") { reset(mobi = true); ciq(); return@shoot { CiqPage() } }

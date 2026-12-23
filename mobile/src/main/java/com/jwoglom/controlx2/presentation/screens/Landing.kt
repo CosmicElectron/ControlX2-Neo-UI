@@ -53,6 +53,7 @@ import com.jwoglom.controlx2.presentation.design.CxNoticeHost
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchRequest
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchTarget
 import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
+import com.jwoglom.controlx2.presentation.pump.SettingChecks
 import com.jwoglom.controlx2.presentation.screens.sections.Actions
 import com.jwoglom.controlx2.presentation.screens.sections.CGMActions
 import com.jwoglom.controlx2.presentation.screens.sections.CartridgeActions
@@ -205,6 +206,7 @@ fun Landing(
                             openAlerts = { selectedItem = LandingSection.NOTIFICATIONS },
                             openPump = { selectedItem = LandingSection.ACTIONS },
                             openSettings = { selectedItem = LandingSection.SETTINGS },
+                            openControlIq = { selectedItem = LandingSection.CONTROLIQ_SETTINGS_ACTIONS },
                             chartPreview = chartPreview,
                         )
                     }
@@ -303,6 +305,8 @@ fun Landing(
                             navigateBack = {
                                 selectedItem = LandingSection.ACTIONS
                             },
+                            historyLogViewModel = historyLogViewModel,
+                            moreChecks = SettingChecks.more,
                         )
                     }
                     LandingSection.SAFETY_LIMITS_ACTIONS -> {
