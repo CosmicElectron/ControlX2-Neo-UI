@@ -54,3 +54,6 @@ Not fixed here
 - "Now" follows the phone's clock, not the pump's.
 - The watch's profile page still uses IDPManager's own rule for the active profile.
 - PST-D06 to D09, D20 to D22, D26, D27 belong to the other pump settings pages.
+- A carb ratio and a correction factor read "1 u for 12 g" and "1 u for 3.0 mmol/L", as on the bolus page. They were "1 u : 12 g".
+- What stands in the way is called as on every page: "The pump is out of reach", "Insulin delivery actions are off".
+- With large text the unit of every field of a segment is in its label. The carb ratio kept its own at the side.

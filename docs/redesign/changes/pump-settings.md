@@ -24,6 +24,11 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 - A sleep schedule is set with the same time picker as the profile editor, not typed in fields.
 - Refusals read "The pump did not accept this. Look at the pump's screen to see why." on every page.
 
+- While the pump is out of reach, or insulin delivery actions are off, nothing on the pages looks as if it could be changed: no
+  "Change" on the limits, the switch and the rows do not answer, and the last known figures are grey. Only the dialog refused before.
+- The two notices are called "The pump is out of reach" and "Insulin delivery actions are off" (grey, with a lock), as on every page.
+- The words that say why Control-IQ cannot be changed stay readable. They faded with the switch.
+
 ## Not fixed
 - PST-D25 / PST-Q01: library rule about the active profile; in the library, not this area.
 - PST-E03: navigation highlight quirk is in Landing.kt (shared, not touched).

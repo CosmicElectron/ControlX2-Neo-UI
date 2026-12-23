@@ -262,7 +262,7 @@ private fun fieldBorder(isError: Boolean, focused: Boolean): BorderStroke {
     return when {
         isError -> BorderStroke(1.5.dp, c.danger)
         focused -> BorderStroke(1.5.dp, c.accent)
-        else -> BorderStroke(1.dp, if (c.isDark) Color.Transparent else c.outline)
+        else -> BorderStroke(1.dp, if (c.isDark) Color.Transparent else c.outline.copy(alpha = 0.16f))
     }
 }
 

@@ -44,7 +44,7 @@ object SettingsText {
     // The pump link switch
 
     const val LINK_SWITCH_TITLE = "Talk to the pump"
-    const val LINK_ON_LINE = "Needed for glucose, alerts and boluses"
+    const val LINK_ON_LINE = "For glucose, alerts and boluses"
     const val LINK_OFF_LINE = "Off. The app does not talk to the pump: no new readings, no alerts, no boluses, and the watch gets nothing."
     const val LINK_OFF_TITLE = "Stop talking to the pump?"
     const val LINK_OFF_TEXT = "The app stops in the background and restarts. Until you turn this on again nothing updates, no pump alerts reach this phone or your watch, and no bolus can be given from here. The pump itself carries on as normal."

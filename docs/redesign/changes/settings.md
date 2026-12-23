@@ -31,6 +31,9 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
 - New: a "Look" group chooses Phone, Dark or Light (the preference already existed in the base; this page only draws it).
 - The tab title keeps a solid background so scrolled rows no longer show through it (`LandingBars.kt`, one line).
 
+- The rows of the Pump group say in one line what they do. "Last heard" is there only while the pump is not connected.
+- A row that needs the pump fades without it, but the line that says so stays readable.
+
 ### Nightscout
 - SET-D21: "Connected" showed whenever the page was on and the address was valid, even with nothing ever sent. The banner now
   says "Nothing sent yet", "Last sent X ago", "Last sent 3 h ago, longer than expected", or the actual failure, with
@@ -40,6 +43,9 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
 - The address and secret are saved with one button after they pass a check (scheme, host); the address is shown as saved.
   "Nothing is selected" is a warning when no kind is switched on.
 - The upload interval and look-back choices are plain words ("every 15 min", "24 h").
+
+- "Nothing is selected" keeps its distance from the list above it, and a grey banner looks like a card, so "Send now" can be seen
+  on it.
 
 ### xDrip+
 - SET-D02: "Send diagnostics test payload" put a made-up 6.8 mmol/L reading into xDrip+ with no confirmation and even when

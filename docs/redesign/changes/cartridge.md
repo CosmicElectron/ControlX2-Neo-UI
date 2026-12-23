@@ -67,6 +67,8 @@ Ids are the ones in the inventory (CRT-D...). Nothing here was tried on a real p
 - Alerts have the same names, texts and button as on the Alerts page.
 - With large text the pump's reports stand under their labels.
 
+- "Insulin delivery actions are off" is grey with a lock, as on every page. It was amber.
+
 ## Deliberate differences from "must not change"
 
 - CRT-D16 and CRT-M1: the amount is sent as tenths x 100 milliunits (0.7 u sends 700, it sent 699). This changes bytes on the

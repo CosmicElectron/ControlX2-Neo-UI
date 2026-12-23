@@ -89,6 +89,11 @@ were only used here and are deleted.
 - **One field style.** `CxTextField` is drawn like `CxNumberField`: the label inside, on top. This shows wherever text is typed.
 - **Past ten days** the sensor card says "Day 11 past the usual 10 days".
 
+- Without the link the page is headed "The pump is out of reach", as every page. What it last read stands under it as before.
+- When the pump has answered only in part and no alert is among the answers, the page says that it cannot say yet whether there are
+  any, and to look at the pump. It spoke of a list that was not there.
+- An altitude alarm no longer has a thermometer as its sign.
+
 ## What each number means, and where that comes from
 
 Sources: Tandem's t:slim X2 user guide for Control-IQ 7.4 (chapter numbers), Tandem's support page "Understanding Typical Alarms on the
