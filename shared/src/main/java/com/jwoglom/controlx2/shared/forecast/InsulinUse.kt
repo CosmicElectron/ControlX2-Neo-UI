@@ -167,7 +167,7 @@ fun learnInsulinUse(records: PumpRecords, nowClock: Long): InsulinUse {
 }
 
 /** Basal in one stretch: how far the day's total has grown. Over midnight, where it starts again, the rate fills in. */
-private fun basalIn(s: KnownStretch): Double {
+internal fun basalIn(s: KnownStretch): Double {
     val grown = s.to.basalToday - s.from.basalToday
     val sameDay = Math.floorDiv(s.from.clock, DAY) == Math.floorDiv(s.to.clock, DAY)
     if (sameDay) return if (grown >= 0) grown else s.from.rate * s.seconds / HOUR
@@ -176,7 +176,7 @@ private fun basalIn(s: KnownStretch): Double {
 }
 
 /** Without the times the pump lay in a drawer. */
-private fun worn(stretches: List<KnownStretch>): List<KnownStretch> {
+internal fun worn(stretches: List<KnownStretch>): List<KnownStretch> {
     val out = mutableListOf<KnownStretch>()
     val idle = mutableListOf<KnownStretch>()
     fun close() {
