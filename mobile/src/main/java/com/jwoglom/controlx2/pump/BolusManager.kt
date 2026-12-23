@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
@@ -67,9 +68,15 @@ class BolusManager(
             approve(request)
             _autoApproveRunnable = null
             _autoApproveHandler = null
+            letSleep()
         }
         _autoApproveRunnable = runnable
         handler.postDelayed(runnable, timeoutSeconds * 1000L)
+        // The timer stands still while the phone sleeps. The watch would count to nought and nothing would come of it, or too late.
+        awake = context.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ControlX2:bolus")?.apply {
+            setReferenceCounted(false)
+            acquire(timeoutSeconds * 1000L + 5_000)
+        }
     }
 
     /** Whether this is the request that is stored and has not been withdrawn. */
@@ -84,7 +91,15 @@ class BolusManager(
         @Volatile
         private var _autoApproveRunnable: Runnable? = null
 
+        private var awake: PowerManager.WakeLock? = null
+
+        private fun letSleep() {
+            awake?.takeIf { it.isHeld }?.release()
+            awake = null
+        }
+
         fun cancelAutoApproveStatic(context: Context?) {
+            letSleep()
             _autoApproveRunnable?.let { runnable ->
                 _autoApproveHandler?.removeCallbacks(runnable)
                 Timber.i("Auto-approve timer cancelled")

@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowPowerManager
 import java.time.Duration
 import java.time.Instant
 
@@ -272,6 +273,24 @@ class BolusManagerTest {
         later(60)
         assertEquals(0, shadowOf(app).broadcastIntents.size)
         assertNull(shown)
+    }
+
+    /** A timer stands still while the phone sleeps, and then the watch counts to nought and nothing happens. */
+    @Test
+    fun thePhoneStaysAwakeUntilTheBolusGoesAhead() {
+        Prefs(app).setWearBolusAutoApproveTimeoutSeconds(30)
+        fromWatch(3000, 11)
+        val awake = ShadowPowerManager.getLatestWakeLock()
+        assertTrue(awake.isHeld)
+        PhoneBolus.answerApproval(false)
+        answer(shadowOf(app).broadcastIntents.last { it.hasExtra("action") })
+        assertFalse("after a no there is nothing to wait for", awake.isHeld)
+
+        fromWatch(3000, 12)
+        val again = ShadowPowerManager.getLatestWakeLock()
+        assertTrue(again.isHeld)
+        later(31)
+        assertFalse("it has gone ahead", again.isHeld)
     }
 
     @Test

@@ -29,6 +29,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetRes
 import kotlinx.coroutines.MainScope
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.time.Instant
 
 class BolusGallery : GalleryTest() {
@@ -105,6 +106,16 @@ class BolusGallery : GalleryTest() {
     @Test fun largeFont() {
         RuntimeEnvironment.setFontScale(1.6f)
         page("large-font") { session(meal, cgm = 182, iob = 850) }
+    }
+
+    /** The largest text of Android on the smallest phone. */
+    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun tightest() {
+        RuntimeEnvironment.setFontScale(2f)
+        page("tightest-own-dose") { session(meal.copy(units = "3.5"), cgm = 182, iob = 850) }
+    }
+    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun tightestUnreadable() {
+        RuntimeEnvironment.setFontScale(2f)
+        page("tightest-unreadable") { session(meal.copy(units = "."), cgm = 182, iob = 850) }
     }
 
     // --- Questions -------------------------------------------------------------------------------------------------------------

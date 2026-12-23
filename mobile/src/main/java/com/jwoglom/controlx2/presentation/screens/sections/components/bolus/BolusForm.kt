@@ -6,6 +6,8 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -205,6 +208,7 @@ private fun BolusGate.problemWithoutPlan(): BolusProblem = when {
 }
 
 /** The dose. It shows the calculated one until the user types another; emptying the field brings the calculated one back. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasProblem: Boolean, onType: (String) -> Unit) {
     val c = Cx.colors
@@ -265,17 +269,18 @@ private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasPr
         }
 
         if (typed.isNotEmpty()) {
-            Row(
+            // With large text the way back goes on a line of its own.
+            FlowRow(
                 Modifier
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(20.dp))
                     .clickable(onClickLabel = "Use the calculated dose") { onType(""); focus.clearFocus() }
                     .heightIn(min = 40.dp)
                     .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.Center,
             ) {
-                Text("Your own dose", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                if (calculated != null && calculated > 0) {
-                    Spacer(Modifier.width(10.dp))
+                Text("Your own dose", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.align(Alignment.CenterVertically))
+                if (calculated != null && calculated > 0) Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Undo, null, tint = c.accent, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(5.dp))
                     Text("Use ${unitsText(calculated)} u", style = MaterialTheme.typography.labelLarge, color = c.accent)
@@ -397,6 +402,8 @@ private fun SumCard(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, un
     }
 }
 
+private val UNREADABLE = setOf(BolusProblem.CARBS_UNREADABLE, BolusProblem.GLUCOSE_UNREADABLE, BolusProblem.UNITS_UNREADABLE)
+
 /** The one button, and right above it, in words, why it cannot be pressed. */
 @Composable
 private fun DeliverBar(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUnit, onDeliver: () -> Unit) {
@@ -415,7 +422,8 @@ private fun DeliverBar(plan: BolusPlan?, problem: BolusProblem?, snapshot: Bolus
     CxButton(
         when {
             waiting -> "Asking the pump"
-            plan == null || plan.units <= 0.0 -> "Deliver"
+            // With a field that cannot be read there is no dose to name.
+            plan == null || plan.units <= 0.0 || problem in UNREADABLE -> "Deliver"
             else -> "Deliver ${unitsWords(plan.units)}"
         },
         onClick = onDeliver,
