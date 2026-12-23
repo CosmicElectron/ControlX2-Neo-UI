@@ -155,7 +155,7 @@ class PumpLinkLoop(
         fresh()
         begin()
         // Its start is the try, and a second one beside it is not needed.
-        clock.set(LIBRARY_START_MS) { next(Phase.TRYING) { if (isAwaited) clock.set(LOOK_MS) { next(Phase.TRYING) { lookIsOver() } } else attempt() } }
+        clock.set(LIBRARY_START_MS) { next(Phase.TRYING) { if (isAwaited) listenFor(LOOK_MS) { lookIsOver() } else attempt() } }
     }
 
     @Synchronized
@@ -183,7 +183,7 @@ class PumpLinkLoop(
                         isAwaited = false
                         phase = Phase.SWITCHING
                         // If that leads to nothing, Android waits again.
-                        clock.set(DIRECT_MS) { next(Phase.SWITCHING, Phase.LOOKING) { attempt() } }
+                        clock.set(DIRECT_MS, wakes = true) { next(Phase.SWITCHING, Phase.LOOKING) { attempt() } }
                         return false
                     }
                 }
@@ -262,7 +262,7 @@ class PumpLinkLoop(
             Phase.READY -> if (radio.isOn() && clock.now() - readyAt >= STEADY_MS) {
                 fresh()
                 begin()
-                clock.set(LOOK_MS) { next(Phase.TRYING) { lookIsOver() } }
+                listenFor(LOOK_MS) { lookIsOver() }
                 return true
             } else setback(Setback.UNSTEADY)
             Phase.LINKED -> setback(Setback.UNSTEADY)
@@ -311,7 +311,7 @@ class PumpLinkLoop(
         if (!radio.isAllowed()) return block(LinkState.NOT_ALLOWED)
         if (!radio.isOn()) return block(LinkState.BLUETOOTH_OFF)
         begin()
-        clock.set(LOOK_MS) { next(Phase.TRYING) { lookIsOver() } }
+        listenFor(LOOK_MS) { lookIsOver() }
         Timber.i("link: try ${setbacks + 1}")
         try {
             radio.connect()
@@ -321,11 +321,14 @@ class PumpLinkLoop(
         }
     }
 
+    /** The end of listening wakes the phone. While it sleeps the chip listens on, at the cost of a lit screen, and a timer that waits for the phone could take hours. */
+    private fun listenFor(ms: Long, then: () -> Unit) = clock.set(ms, wakes = true) { next(Phase.TRYING, action = then) }
+
     private fun lookIsOver() {
         if (isAwaited) {
             isListening = false
             radio.stopScan()
-        } else clock.set(SEARCH_MS - LOOK_MS) { next(Phase.TRYING) { setback(Setback.NOT_FOUND) } }
+        } else listenFor(SEARCH_MS - LOOK_MS) { setback(Setback.NOT_FOUND) }
     }
 
     private fun goDirect() {
