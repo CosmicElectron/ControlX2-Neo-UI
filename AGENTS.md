@@ -48,6 +48,7 @@ This document summarizes the structure, design, and common workflows inside the 
 - Extends `WearableListenerService` and runs inside the phone app even when the UI is closed.
 - Internally owns two `Handler` subclasses:
   - `PumpCommHandler` manages a `TandemPump` instance for real pump communication. It handles scanning, pairing (including `PumpFinder` hand-off), sending commands, caching recent responses (`lastResponseMessage`), bulk command routing, cache busting, bolus handling (with safety checks to require confirmation unless below threshold), and periodic refresh tasks.
+  - `PumpLinkLoop` (`pumpcomm`) is the only one who decides that a connection is tried again: pauses, Android's own waiting, Bluetooth off and on, a refused pairing (never repeated). Whatever wants the link back calls it, and nothing else calls `startScan`. What it does is sent as `LinkState`; the cases are in `docs/redesign/changes/link.md`.
   - `PumpFinderCommHandler` is a lighter handler that uses `TandemPumpFinder` to discover pumps during initial setup.
 - Message routing:
   - Wear ↔ Phone path strings follow a convention (`/to-phone/...` for watch→phone, `/to-wear/...` for phone→watch, `/from-pump/...` for pump→clients). The service re-broadcasts pump responses to both the phone UI and wear app using `sendWearCommMessage`.

@@ -837,6 +837,7 @@ class CommServiceIntegrationTest {
         service.updateNotificationWithPumpData(CurrentBatteryV2Response(72, 72, 0, 0, 0, 0, 0))
         service.updateNotificationWithPumpData(HomeScreenMirrorResponse(3, 255, 0, 0, 0, 0, 0, false, true))
 
+        shadowOf(Looper.getMainLooper()).idle() // that it is connected is news of its own, and shown before
         assertTrue(isThere())
         manager.cancel(1) // swiped away
         minuteGoesBy { isThere() }

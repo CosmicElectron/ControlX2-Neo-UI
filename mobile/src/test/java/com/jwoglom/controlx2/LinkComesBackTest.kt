@@ -297,8 +297,8 @@ class LinkComesBackTest {
         assertFalse(first === pump)
         assertEquals(2, starts)
         assertFalse("the old one is done", first.onPumpDiscovered(peripheral, null, PumpReadyState.UNKNOWN))
+        assertTrue("the new one waits for the pump", isWanted())
         pass(3600)
-        assertEquals("and its next try does not come", 2, starts)
-        assertTrue(isWanted())
+        assertEquals("and the next try of the old one does not come", 2, starts)
     }
 }
