@@ -6,6 +6,7 @@ import com.jwoglom.controlx2.presentation.ui.home.ReadingState
 import com.jwoglom.controlx2.presentation.ui.home.batteryGauge
 import com.jwoglom.controlx2.presentation.ui.home.readingState
 import com.jwoglom.controlx2.shared.design.GlucoseReading
+import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.util.GlucoseConverter
@@ -35,6 +36,8 @@ data class FaceText(
     val old: Boolean,
     /** What TalkBack says. It names the time of day, because nobody updates this text while it is on the face. */
     val spoken: String,
+    /** Where glucose is going. Null when that is not known, or no longer true. */
+    val trend: GlucoseTrend? = null,
 )
 
 private val TimeOfDay = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
@@ -61,13 +64,14 @@ private fun isGone(at: Instant, now: Instant, after: Duration) = Duration.betwee
  */
 internal fun laterFaces(since: Instant?, now: Instant, goneAfter: Duration, face: (Instant) -> FaceText): List<Pair<TimeInterval, FaceText>> {
     if (since == null) return emptyList()
-    val turns = listOf(since.plus(ReadingAge.STALE_AFTER).plusSeconds(1), since.plus(goneAfter))
+    val turns = listOfNotNull(since.plus(ReadingAge.STALE_AFTER).plusSeconds(1).takeIf { goneAfter > ReadingAge.STALE_AFTER }, since.plus(goneAfter))
     return turns.mapIndexedNotNull { i, from ->
         if (from <= now) null else TimeInterval(from, turns.getOrNull(i + 1) ?: from.plus(Duration.ofDays(365))) to face(from)
     }
 }
 
-internal fun glucoseFace(g: GlucoseNow, now: Instant, zone: ZoneId = ZoneId.systemDefault()): FaceText {
+/** @param goneAfter [ReadingAge.STALE_AFTER] where no age stands next to the number: it goes as soon as it is not of now any more */
+internal fun glucoseFace(g: GlucoseNow, now: Instant, zone: ZoneId = ZoneId.systemDefault(), goneAfter: Duration = GONE_AFTER): FaceText {
     val unit = g.unit ?: GlucoseUnit.MGDL
     fun scale(mgdl: Int) = GlucoseConverter.convert(mgdl.toDouble(), GlucoseUnit.MGDL, unit).toFloat()
     val min = scale(GLUCOSE_MIN)
@@ -76,7 +80,7 @@ internal fun glucoseFace(g: GlucoseNow, now: Instant, zone: ZoneId = ZoneId.syst
     val state = g.state(now)
     // Without a time nobody can tell whether it is of now, and there is no room to say so.
     if (state == ReadingState.TIME_UNCLEAR) return FaceText("--", min, min, max, Wx.colors.textMuted, null, old = true, spoken = "Glucose, time unclear")
-    if (g.at != null && isGone(g.at, now, GONE_AFTER)) {
+    if (g.at != null && isGone(g.at, now, goneAfter)) {
         return FaceText("--", min, min, max, Wx.colors.textMuted, g.at, old = true, spoken = "Glucose, nothing new since ${time(g.at, zone)}")
     }
     val current = state == ReadingState.CURRENT
@@ -95,8 +99,10 @@ internal fun glucoseFace(g: GlucoseNow, now: Instant, zone: ZoneId = ZoneId.syst
         spoken = listOfNotNull(
             "Glucose ${g.text}" + if (g.reading is GlucoseReading.Value) " ${unit.abbreviation}" else "",
             g.reading.range?.label?.lowercase()?.takeIf { current },
+            g.trendAt(now)?.label,
             g.at?.let { (if (current) "" else "old reading ") + at(it, zone) },
         ).joinToString(", "),
+        trend = g.trendAt(now),
     )
 }
 

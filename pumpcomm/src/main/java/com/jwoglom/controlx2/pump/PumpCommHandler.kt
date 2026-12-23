@@ -35,6 +35,7 @@ import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ApiVersionRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import com.jwoglom.pumpx2.pump.messages.response.authentication.AbstractCentralChallengeResponse
 import com.jwoglom.pumpx2.pump.messages.response.authentication.AbstractPumpChallengeResponse
@@ -70,6 +71,13 @@ import java.util.UUID
 import java.util.function.Supplier
 
 const val CacheSeconds = 30
+
+/**
+ * What the pump is asked when it says that something happened. With a new reading that is the reading and the arrow, and the
+ * arrow comes after the reading it is about: the library keeps the questions in a set, in an order of chance.
+ */
+internal fun questionsAfter(events: Set<QualifyingEvent>): List<com.jwoglom.pumpx2.pump.messages.Message> =
+    events.flatMap { it.suggestedHandlers }.mapNotNull { it.get() }.sortedBy { it is HomeScreenMirrorRequest }
 
 /**
  * Handler for pump communication. Manages the TandemPump connection lifecycle,
@@ -378,11 +386,9 @@ class PumpCommHandler(
                 Timber.w("onReceiveQualifyingEvent: PUMP_COMMUNICATIONS_SUSPENDED — pausing sends")
                 currentSession?.pauseSends(currentSession?.rateLimitConfig?.commSuspendedPauseMs ?: 5_000)
             }
-            events?.forEach { event ->
-                event.suggestedHandlers.forEach { handler ->
-                    Timber.i("onReceiveQualifyingEvent: running handler for $event message: ${handler.get()}")
-                    handler.get()?.let { command(it) }
-                }
+            questionsAfter(events.orEmpty()).forEach {
+                Timber.i("onReceiveQualifyingEvent: asking for $it")
+                command(it)
             }
             callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_RECEIVE_QUALIFYING_EVENT, com.jwoglom.controlx2.shared.PumpQualifyingEventsSerializer.toBytes(events))
         }

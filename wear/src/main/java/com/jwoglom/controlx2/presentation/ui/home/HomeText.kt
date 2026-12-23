@@ -55,7 +55,35 @@ data class GlucoseNow(
 
     fun state(now: Instant): ReadingState = readingState(at, now)
 
-    fun isCurrent(link: PumpLink, now: Instant) = hasFigure && link == PumpLink.CONNECTED && state(now) == ReadingState.CURRENT
+    /** Whether the number can be taken for the glucose of this moment. */
+    fun isOfNow(now: Instant) = hasFigure && state(now) == ReadingState.CURRENT
+
+    fun isCurrent(link: PumpLink, now: Instant) = link == PumpLink.CONNECTED && isOfNow(now)
+
+    /** An arrow says where glucose is going now, so it goes when its reading is no longer one of now. */
+    fun trendAt(now: Instant): GlucoseTrend? = trend?.takeIf { isOfNow(now) }
+}
+
+/** The pump is asked for the reading and for the arrow in one go, and the answers come in any order. */
+private val IN_ONE_GO: Duration = Duration.ofSeconds(10)
+
+/** From here on the pump may have the next reading already. A sensor sends one every five minutes. */
+private val NEXT_IS_NEAR: Duration = Duration.ofSeconds(270)
+
+/**
+ * The pump gives the arrow without saying which reading it is about. It is taken for that of the last reading when it was
+ * told together with it or after it, and before the next one can have come.
+ *
+ * @param told when the arrow was heard
+ * @param readAt when the sensor took the reading
+ * @param heardAt when the reading was first heard
+ */
+internal fun isArrowOf(told: Instant, readAt: Instant?, heardAt: Instant?): Boolean {
+    if (readAt == null || heardAt == null) return false
+    // The pump may not have said yet that its clock is ahead. Then this time says nothing.
+    val taken = readAt.takeIf { it <= heardAt } ?: Instant.EPOCH
+    if (Duration.between(told, heardAt).abs() <= IN_ONE_GO) return told >= taken
+    return told > heardAt && told < readAt.plus(NEXT_IS_NEAR)
 }
 
 internal fun readingState(at: Instant?, now: Instant): ReadingState = when {
@@ -138,7 +166,7 @@ internal fun spokenGlucose(g: GlucoseNow, iob: Double?, link: PumpLink, now: Ins
     append(if (g.reading is GlucoseReading.Value) "${g.text} ${(g.unit ?: GlucoseUnit.MGDL).abbreviation}" else if (g.hasFigure) g.reading.range?.label else "unknown")
     val line = glucoseLine(g, link, now)
     append(", ").append(line.text)
-    if (g.isCurrent(link, now)) g.trend?.let { append(", ").append(it.label) }
+    if (link == PumpLink.CONNECTED) g.trendAt(now)?.let { append(", ").append(it.label) }
     append(". Insulin on board ").append(iob?.let { "${twoDecimalPlaces(it)} units" } ?: "unknown")
     if (iob != null) iobAge(iobHeardAt, now)?.let { append(", ").append(it) }
     append(".")

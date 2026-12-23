@@ -65,7 +65,9 @@ import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
@@ -90,6 +92,9 @@ internal fun everyFiveMinutes(api: ApiVersion): List<Message> = listOf(
     CurrentBasalStatusRequest(),
     TimeSinceResetRequest(),
     LastBolusStatusRequestBuilder.create(api),
+    // For the watch face. The pump tells of a new reading by itself, but only while it is connected.
+    CurrentEGVGuiDataRequest(),
+    HomeScreenMirrorRequest(),
 )
 
 /**
@@ -447,11 +452,13 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
 
     private fun isConnected() = pumpCommHandler?.currentSession != null
 
-    /** The numbers of the notification at once. The next regular round is up to five minutes away. */
+    /** The numbers of the notification and of the watch face at once. The next regular round is up to five minutes away. */
     override fun onPumpReady() = sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
         CurrentBatteryRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()),
         ControlIQIOBRequest(),
         InsulinStatusRequest(),
+        CurrentEGVGuiDataRequest(),
+        HomeScreenMirrorRequest(),
     )))
 
     override fun showToast(text: String, duration: Int) {

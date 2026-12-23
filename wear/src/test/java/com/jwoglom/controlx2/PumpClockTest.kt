@@ -19,6 +19,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ApiVersionRespons
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV1Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -156,11 +157,12 @@ class PumpClockTest {
     }
 
     @Test
-    fun onlyTheTwoAreReadFromTheStreamOfEverything() {
-        assertTrue(isAboutThePump(PumpMessageSerializer.toBytes(clock(now, Duration.ZERO))))
-        assertTrue(isAboutThePump(PumpMessageSerializer.toBytes(ApiVersionResponse(2, 5))))
-        assertFalse(isAboutThePump(PumpMessageSerializer.toBytes(CurrentBatteryV1Response(72, 72))))
-        assertFalse(isAboutThePump("not even json".toByteArray()))
+    fun onlyTheThreeAreReadFromTheStreamOfEverything() {
+        assertTrue(isKeptFromTheStream(PumpMessageSerializer.toBytes(clock(now, Duration.ZERO))))
+        assertTrue(isKeptFromTheStream(PumpMessageSerializer.toBytes(ApiVersionResponse(2, 5))))
+        assertTrue(isKeptFromTheStream(PumpMessageSerializer.toBytes(HomeScreenMirrorResponse(3, 255, 0, 0, 0, 0, 0, false, true))))
+        assertFalse(isKeptFromTheStream(PumpMessageSerializer.toBytes(CurrentBatteryV1Response(72, 72))))
+        assertFalse(isKeptFromTheStream("not even json".toByteArray()))
     }
 
     @Test
@@ -201,6 +203,7 @@ class PumpClockTest {
             listOf(
                 "CurrentBatteryV2Request", "ControlIQIOBRequest", "InsulinStatusRequest", "HistoryLogStatusRequest",
                 "CurrentBasalStatusRequest", "TimeSinceResetRequest", "LastBolusStatusV2Request",
+                "CurrentEGVGuiDataRequest", "HomeScreenMirrorRequest",
             ),
             everyFiveMinutes(ApiVersion(2, 5)).map { it.javaClass.simpleName },
         )

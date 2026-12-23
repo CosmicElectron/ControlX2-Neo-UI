@@ -84,7 +84,13 @@ real moments into the store and corrects them once the pump has said what its cl
 (`alertsKnowledge`). Insulin on board, the levels and the rows turn grey after eleven minutes without an answer.
 
 **On the watch face** a figure has to grow old without the app: `figureTimeline` gives the face its later looks along with the first.
-After eleven minutes it is an old one with its age, after an hour there is no number any more (battery: twelve hours).
+After eleven minutes it is an old one with its age, after an hour there is no number any more (battery: twelve hours). A figure
+that sends no age (`neverAge`, "Glucose with arrow") has to go after eleven minutes.
+
+The small image is the trend arrow (`FaceText.trend`, `ic_face_arrow_*`), and only while `GlucoseNow.trendAt()` gives one: the home page
+and the face share that rule. Which reading an arrow is about is decided in `isArrowOf`. Vectors of one colour, never a `<rotate>`: another app
+draws them. Services in `complications/` keep their class names for ever, because faces remember them; the label may change. Ask for a redraw
+with `UpdateComplication`, which leaves out what would look the same.
 
 ## Pictures
 
