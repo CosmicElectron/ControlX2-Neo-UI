@@ -37,12 +37,12 @@ import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.bolus.BolusGate
 import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.bolus.NotGivenReason
-import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 
 /** What has to be in order outside the calculation before a bolus can be given. */
@@ -55,7 +55,7 @@ private fun rememberBolusGate(): BolusGate {
         connected = connected == true,
         deliveryActions = LocalInspectionMode.current || Prefs(context).insulinDeliveryActions(),
         // As long as the pump has not said, the benefit of the doubt.
-        pumpTakesBoluses = PumpState.getPumpAPIVersion()?.let { !KnownApiVersion.API_V2_5.get().greaterThan(it) } ?: true,
+        pumpTakesBoluses = toldApiVersion()?.let { !KnownApiVersion.API_V2_5.get().greaterThan(it) } ?: true,
     )
 }
 

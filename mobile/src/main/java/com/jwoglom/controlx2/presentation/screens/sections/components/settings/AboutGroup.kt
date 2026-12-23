@@ -45,6 +45,7 @@ import com.jwoglom.controlx2.presentation.util.SupportBundleSummary
 import com.jwoglom.controlx2.presentation.util.formatLogLineCount
 import com.jwoglom.controlx2.presentation.util.getSupportBundleSummary
 import com.jwoglom.controlx2.presentation.util.shareSupportBundle
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncStatusStore
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
@@ -52,7 +53,6 @@ import com.jwoglom.controlx2.util.AppVersionInfo
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.util.UpdateAnswer
 import com.jwoglom.controlx2.util.checkForUpdate
-import com.jwoglom.pumpx2.pump.PumpState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,7 +130,7 @@ fun AboutGroup(openDebug: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val facts = remember { buildFacts(context) }
-    val api = runCatching { PumpState.getPumpAPIVersion() }.getOrNull()
+    val api = toldApiVersion()
     var askUpdate by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateAnswer?>(null) }
     var showLicence by remember { mutableStateOf(false) }

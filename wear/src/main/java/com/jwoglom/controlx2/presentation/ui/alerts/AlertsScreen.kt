@@ -58,6 +58,7 @@ import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.alerts.AlertEntry
 import com.jwoglom.controlx2.shared.alerts.AlertKind
 import com.jwoglom.controlx2.shared.alerts.AlertTopic
@@ -73,7 +74,6 @@ import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.presentation.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -136,7 +136,7 @@ fun AlertsScreen(
     }
     intervalOf(10) // answers grow old while nothing else happens
     val now = Instant.now()
-    val knowledge = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), openedAt, now, requiredAnswers(PumpState.getPumpAPIVersion()))
+    val knowledge = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), openedAt, now, requiredAnswers(toldApiVersion()))
     var waited by remember { mutableStateOf(if (waitedLongPreview || (picture && knowledge.heardAnything && !knowledge.complete)) Duration.ofSeconds(30) else Duration.ZERO) }
     LaunchedEffect(knowledge.complete, connected) {
         if (picture) return@LaunchedEffect

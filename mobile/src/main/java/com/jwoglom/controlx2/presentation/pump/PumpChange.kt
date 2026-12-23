@@ -14,9 +14,9 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.determinePumpModel
-import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
@@ -175,7 +175,7 @@ fun rememberPumpChange(sendPumpCommands: (SendType, List<Message>) -> Unit): Pum
                     connected = ds.pumpConnected.value == true,
                     model = ds.setupDeviceName.value?.let(::determinePumpModel),
                     deliveryActions = Prefs(context).insulinDeliveryActions(),
-                    api = PumpState.getPumpAPIVersion(),
+                    api = toldApiVersion(),
                 )
             },
         )

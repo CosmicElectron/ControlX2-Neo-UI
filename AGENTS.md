@@ -71,6 +71,8 @@ that nobody "repairs" it.
   - `rememberPumpRefresh` asks for what a page shows, on opening, every minute, on pull, and after a reconnect.
   - `rememberPumpChange` + `CxChangeDialog` send one change and wait for the pump's yes, no or silence. A page never says that something worked before the pump did.
   - `rememberOvertaken` closes the way of a question whose ground has changed while it was open.
+  - `toldApiVersion` (in `pumpcomm`) is what the pump has said about its protocol, or null. `PumpState.getPumpAPIVersion()` guesses as long as it does not know: good for choosing a request, wrong for
+    telling the user what the pump can do.
   - `PhoneBolus` is the phone's one bolus. It lives as long as the process; the page, the bar above the tabs and the notification all show it.
 - `MobileApp` wraps the root `NavHost`: FirstLaunch → PumpSetup → AppSetup → Landing. The pairing is the state machine `PumpSetupStage`; `screens/setup/PairingSteps.kt` turns a stage into a page.
 - `Landing` is the app after the setup: the title line and tab bar (`LandingBars.kt`), the tabs and their pages (`LandingSection`, with `parent` for the way back), and the bolus and temp rate pages, which lie over

@@ -1,6 +1,8 @@
 package com.jwoglom.controlx2.test.snapshots
 
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.jwoglom.pumpx2.pump.PumpState
+import org.junit.Before
 import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +23,10 @@ class ComposePreviewSnapshotTests {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    /** The library keeps it for the whole process, and what another test left behind shows on the bolus page. */
+    @Before
+    fun noPumpHasSaidItsVersion() = PumpState.setPumpAPIVersion(null)
 
     // Screens
     @Test fun snapshot_DefaultPreview() = snapshot { com.jwoglom.controlx2.presentation.DefaultPreview() }

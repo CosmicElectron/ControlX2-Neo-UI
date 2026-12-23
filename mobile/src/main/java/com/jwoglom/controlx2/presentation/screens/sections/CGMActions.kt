@@ -50,6 +50,7 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.cgm.CgmAction
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.cgm.ON_THE_PUMP
@@ -76,7 +77,6 @@ import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.determinePumpModel
-import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CGMStatusRequest
@@ -155,7 +155,7 @@ fun CGMActions(
             )
         }
         CgmSub.MAIN -> {
-            val api = PumpState.getPumpAPIVersion()
+            val api = toldApiVersion()
             val card = sensorCard(session, started, transmitter, now)
             val g6 = cgmActionState(CgmAction.START_G6, model, connected, session, api)
             val g7 = cgmActionState(CgmAction.START_G7, model, connected, session, api)

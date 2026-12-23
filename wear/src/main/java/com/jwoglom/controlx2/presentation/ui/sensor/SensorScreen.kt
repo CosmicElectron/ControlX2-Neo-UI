@@ -43,6 +43,7 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.ui.components.rememberRemoteTextInputLauncher
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.cgm.CgmAction
 import com.jwoglom.controlx2.shared.cgm.ON_THE_PUMP
 import com.jwoglom.controlx2.shared.cgm.SensorCodeChoice
@@ -54,7 +55,6 @@ import com.jwoglom.controlx2.shared.cgm.g7StartRequests
 import com.jwoglom.controlx2.shared.cgm.stopRequests
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
-import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CGMStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
@@ -139,7 +139,7 @@ fun SensorScreen(sendPumpCommands: (SendType, List<Message>) -> Unit, initial: I
         }
         Step.OVERVIEW -> SensorContent(
             view = sensorView(session, started, transmitter, now),
-            actions = sensorActions(mobi, sessionOf(session), link == PumpLink.CONNECTED, if (mobi) PumpState.getPumpAPIVersion() else null),
+            actions = sensorActions(mobi, sessionOf(session), link == PumpLink.CONNECTED, if (mobi) toldApiVersion() else null),
             link = link, mobi = mobi, asking = refresh.refreshing && session == null, onAskAgain = { refresh.refresh() },
             onAction = {
                 tried = false

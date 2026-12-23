@@ -66,6 +66,7 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.ui.ReportFullyDrawn
 import com.jwoglom.controlx2.presentation.ui.bolus.HomeBolusButton
 import com.jwoglom.controlx2.presentation.ui.bolus.homeBolus
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.UserMode
@@ -184,7 +185,7 @@ fun WatchHome(
     var sensorExact by rememberSaveable { mutableStateOf(false) }
 
     val error = pumpError(connectionStatus)
-    val alerts = homeAlerts(notifications, now, PumpState.getPumpAPIVersion())
+    val alerts = homeAlerts(notifications, now, toldApiVersion())
     val flag = homeFlag(link, error, basalStatus, alerts, mode)
 
     val row = Modifier.padding(horizontal = screenSize() * 0.055f)

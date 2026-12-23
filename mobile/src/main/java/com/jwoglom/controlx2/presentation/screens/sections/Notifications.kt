@@ -43,6 +43,7 @@ import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.AlertCard
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.alerts.AlertEntry
 import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.AlertsFootnote
 import com.jwoglom.controlx2.shared.alerts.AlertsMode
@@ -113,7 +114,7 @@ fun Notifications(
     }
     intervalOf(10) // answers grow old while nothing else happens
     val now = Instant.now()
-    val knowledge = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), openedAt, now, requiredAnswers(PumpState.getPumpAPIVersion()))
+    val knowledge = alertsKnowledge(bundle?.lastUpdatedTimes.orEmpty(), openedAt, now, requiredAnswers(toldApiVersion()))
     // In a picture the wait is not lived through: some answers in and some missing means it was long.
     var waited by remember { mutableStateOf(if (waitedLongPreview || (picture && knowledge.heardAnything)) Duration.ofSeconds(30) else Duration.ZERO) }
     LaunchedEffect(knowledge.complete, isConnected) {

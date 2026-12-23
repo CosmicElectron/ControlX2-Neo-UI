@@ -23,13 +23,13 @@ import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.changeBlocker
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.PumpClock
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.SettingsText
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.alerts.AlertEntry
 import com.jwoglom.controlx2.shared.alerts.AlertKind
 import com.jwoglom.controlx2.shared.alerts.AlertSeverity
 import com.jwoglom.controlx2.shared.alerts.alertEntries
 import com.jwoglom.controlx2.shared.util.PUMP_CLOCK_IS_OFF
 import com.jwoglom.controlx2.shared.util.determinePumpModel
-import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.request.control.ChangeTimeDateRequest
 import java.time.Duration
@@ -117,7 +117,7 @@ internal fun PumpClockNotice(openSettings: () -> Unit) {
     }
     if (connected != true || ahead == null || !clockNoticeIsDue(ahead, seen)) return
 
-    val canSet = changeBlocker(listOf(ChangeTimeDateRequest()), true, name?.let(::determinePumpModel), true, PumpState.getPumpAPIVersion()) == null
+    val canSet = changeBlocker(listOf(ChangeTimeDateRequest()), true, name?.let(::determinePumpModel), true, toldApiVersion()) == null
     val notice = clockNotice(ahead, canSet)
     CxBanner(notice.title, text = notice.text, tone = notice.tone, icon = Icons.Rounded.Schedule) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -12,10 +12,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.WearPrefs
+import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.util.StatePrefs
-import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
@@ -166,8 +166,8 @@ fun rememberPumpChange(sendPumpCommands: (SendType, List<Message>) -> Unit): Pum
                     link = link,
                     model = ds.pumpModel.value,
                     deliveryActions = if (ownLink) WearPrefs(context).insulinDeliveryActions() else null,
-                    // While the pump has not said its version, pumpX2 answers with a guess.
-                    api = if (ownLink || StatePrefs(context).pumpApi != null) PumpState.getPumpAPIVersion() else null,
+                    // The one the phone has passed on is put back into the library when the app starts.
+                    api = toldApiVersion(),
                 )
             },
         )

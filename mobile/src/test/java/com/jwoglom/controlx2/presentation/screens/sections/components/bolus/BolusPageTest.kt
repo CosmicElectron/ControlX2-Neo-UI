@@ -23,12 +23,15 @@ import com.jwoglom.controlx2.shared.bolus.BolusPort
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.pumpx2.pump.PumpState
+import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import kotlinx.coroutines.MainScope
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -60,6 +63,9 @@ class BolusPageTest {
     private val gate = BolusGate(connected = true, deliveryActions = true)
     private val session = BolusSession(MainScope(), Port) {}
     private var asked by mutableStateOf<BolusApproval?>(null)
+
+    @After
+    fun cleanUp() = PumpState.setPumpAPIVersion(null)
 
     /** Up to the first question, answered with "Deliver". */
     private fun deliver(asksHere: Boolean = true) {
@@ -128,5 +134,28 @@ class BolusPageTest {
         deliver(asksHere = false)
         rule.onNodeWithText("Approve this bolus?").assertDoesNotExist()
         rule.onNodeWithText("Waiting for your approval").assertIsDisplayed()
+    }
+
+    private fun openWithoutPump() {
+        setUpPreviewState(dataStore)
+        dataStore.pumpConnected.value = false
+        session.open()
+        rule.setContent { CxPreview(dark = true) { BolusScreen(session, onClose = {}, openSettings = {}) } }
+        rule.waitForIdle()
+    }
+
+    /** The app was just started, and the pump is out of reach. The library guesses the oldest version then. */
+    @Test
+    fun aPumpThatHasNotSpokenYetIsNotCalledTooOld() {
+        PumpState.setPumpAPIVersion(null)
+        openWithoutPump()
+        rule.onNodeWithText("Not with this pump software").assertDoesNotExist()
+    }
+
+    @Test
+    fun aPumpThatIsTooOldIsCalledSo() {
+        PumpState.setPumpAPIVersion(KnownApiVersion.API_V2_1.get())
+        openWithoutPump()
+        rule.onNodeWithText("Not with this pump software").assertIsDisplayed()
     }
 }
