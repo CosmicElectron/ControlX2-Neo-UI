@@ -15,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
@@ -51,13 +50,13 @@ fun readingWords(g: GlucoseNow?, now: Instant): String? {
 }
 
 @Composable
-private fun InfoLine(label: String, value: String, modifier: Modifier = Modifier, tone: CxTone = CxTone.NEUTRAL) {
+private fun InfoLine(label: String, value: String, modifier: Modifier = Modifier, tone: CxTone = CxTone.NEUTRAL, dimmed: Boolean = false) {
     Row(modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.Top) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted, modifier = Modifier.weight(0.45f))
         Text(
             value,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (tone == CxTone.NEUTRAL) Cx.colors.text else tone.strong(),
+            color = if (dimmed) Cx.colors.textMuted else if (tone == CxTone.NEUTRAL) Cx.colors.text else tone.strong(),
             textAlign = TextAlign.End,
             modifier = Modifier.weight(0.55f),
         )
@@ -71,8 +70,9 @@ private fun InfoLine(label: String, value: String, modifier: Modifier = Modifier
 @Composable
 fun SensorCard(text: SensorCardText, reading: String?, old: Boolean, modifier: Modifier = Modifier) {
     val c = Cx.colors
+    fun now(tone: CxTone) = if (old) CxTone.NEUTRAL else tone
     CxCard(
-        modifier.alpha(if (old) 0.75f else 1f).clearAndSetSemantics {
+        modifier.clearAndSetSemantics {
             contentDescription = buildString {
                 append("Sensor ").append(text.state)
                 text.day?.let { append(". ").append(it).append(" ").append(text.measure) }
@@ -85,10 +85,10 @@ fun SensorCard(text: SensorCardText, reading: String?, old: Boolean, modifier: M
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CxIconTile(Icons.Rounded.Sensors, tone = text.stateTone, size = 44.dp)
+            CxIconTile(Icons.Rounded.Sensors, tone = now(text.stateTone), size = 44.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Dexcom sensor", style = MaterialTheme.typography.titleMedium)
+                Text("Dexcom sensor", style = MaterialTheme.typography.titleMedium, color = if (old) c.textSecondary else c.text)
             }
             if (old) {
                 CxPill("Last known", tone = CxTone.NEUTRAL)
@@ -106,9 +106,10 @@ fun SensorCard(text: SensorCardText, reading: String?, old: Boolean, modifier: M
                     }
                 },
                 style = CxNumbers.Large,
+                color = if (old) c.textMuted else c.text,
             )
             Spacer(Modifier.height(10.dp))
-            CxGauge(text.used ?: 0f, if (text.stateTone == CxTone.WARNING) CxTone.WARNING.strong() else c.glucoseInRange)
+            CxGauge(text.used ?: 0f, if (old) c.textMuted else if (text.stateTone == CxTone.WARNING) CxTone.WARNING.strong() else c.glucoseInRange)
             Spacer(Modifier.height(8.dp))
             Text(
                 "The pump does not say how long this sensor lasts. The bar counts against $SENSOR_DAYS days.",
@@ -120,7 +121,7 @@ fun SensorCard(text: SensorCardText, reading: String?, old: Boolean, modifier: M
         }
         if (text.day != null && text.note != null) {
             Spacer(Modifier.height(10.dp))
-            Text(text.note, style = MaterialTheme.typography.bodyMedium, color = if (text.noteTone == CxTone.NEUTRAL) c.textSecondary else text.noteTone.strong())
+            Text(text.note, style = MaterialTheme.typography.bodyMedium, color = if (now(text.noteTone) == CxTone.NEUTRAL) c.textSecondary else text.noteTone.strong())
         }
         val lines = listOfNotNull(
             text.started?.let { Triple("Started", it.removePrefix("Started "), CxTone.NEUTRAL) },
@@ -131,7 +132,7 @@ fun SensorCard(text: SensorCardText, reading: String?, old: Boolean, modifier: M
             Spacer(Modifier.height(10.dp))
             lines.forEachIndexed { i, (label, value, tone) ->
                 if (i == 0) CxDivider()
-                InfoLine(label, value, tone = tone)
+                InfoLine(label, value, tone = now(tone), dimmed = old)
                 if (i < lines.lastIndex) CxDivider()
             }
         }

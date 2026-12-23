@@ -93,6 +93,7 @@ were only used here and are deleted.
 - When the pump has answered only in part and no alert is among the answers, the page says that it cannot say yet whether there are
   any, and to look at the pump. It spoke of a list that was not there.
 - An altitude alarm no longer has a thermometer as its sign.
+- Cards that show what was read before the link was lost are easier to read. The sensor card is grey then and not pale green.
 
 ## What each number means, and where that comes from
 

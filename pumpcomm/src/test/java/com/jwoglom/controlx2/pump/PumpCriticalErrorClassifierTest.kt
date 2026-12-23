@@ -117,7 +117,7 @@ class PumpCriticalErrorClassifierTest {
             assertEquals(Severity.ACTIONABLE, p.severity)
             assertEquals(1, p.occurrenceThreshold)
             assertEquals(ErrorAction.Retry, p.actions.first())
-            assertTrue(p.body, p.body.contains("Tap Retry"))
+            assertTrue(p.body, p.body.contains("Tap \"Try again\""))
         }
         // The same report also comes when a paired pump did not answer three times. Then no question was missed.
         TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET.withExtra("retryAttempt=3, bondState=BONDED")

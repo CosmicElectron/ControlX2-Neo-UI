@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -23,6 +24,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.drawToBitmap
 import com.jwoglom.controlx2.presentation.screens.CxPreview
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.OLD_ALPHA
+import com.jwoglom.controlx2.shared.design.CxDarkColors
 import com.jwoglom.controlx2.shared.design.CxLightColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,6 +69,18 @@ class CxPartsTest {
             assertTrue("$words: ${contrastOf(words)}", contrastOf(words) >= 4.5f)
         }
         assertTrue("what cannot be tapped is faint: ${contrastOf("Use it")}", contrastOf("Use it") < 4.5f)
+    }
+
+    /** An alert that was read before the link was lost steps back, and can still be read. */
+    @Test
+    fun anOldAlertIsStillReadable() {
+        for (c in listOf(CxLightColors, CxDarkColors)) {
+            for ((words, card) in listOf(c.text to c.surface, c.textSecondary to c.surface, c.onDangerSoft to c.dangerSoft)) {
+                val (light, dark) = listOf(words, card).map { it.copy(alpha = OLD_ALPHA).compositeOver(c.background).luminance() }.sortedDescending()
+                val contrast = (light + 0.05f) / (dark + 0.05f)
+                assertTrue("dark ${c.isDark}: $contrast", contrast >= 4.5f)
+            }
+        }
     }
 
     /** The list ends at an edge while there is more of it, and the button stands on the bare page once it is at its end. */

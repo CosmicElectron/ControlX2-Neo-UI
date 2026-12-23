@@ -336,7 +336,8 @@ private fun DrawScope.drawGlucoseChart(
     val padX = 5.dp.toPx()
     val carbTop = laneTop - eventRow - 3.dp.toPx()
     val eaten = data.carbs.filter { it.timestamp in data.start..data.end }.sortedBy { it.timestamp }.map { x(it.timestamp) to it.grams }
-    for (l in carbLabels(eaten, gap = 2.dp.toPx(), from = 2f, to = size.width - 2f) { text.of(it, text.strong, c.carbs).size.width + padX * 2 }) {
+    val carbs = carbLabels(eaten, gap = 2.dp.toPx(), from = 2f, to = size.width - 2f) { text.of(it, text.strong, c.carbs).size.width + padX * 2 }
+    for (l in carbs) {
         val label = text.of(l.text, text.strong, c.carbs)
         drawRoundRect(c.carbs.copy(alpha = if (c.isDark) 0.17f else 0.13f), Offset(l.left, carbTop), Size(l.width, eventRow), CornerRadius(eventRow / 2))
         drawText(label, topLeft = Offset(l.left + padX, carbTop + (eventRow - label.size.height) / 2))
@@ -393,7 +394,10 @@ private fun DrawScope.drawGlucoseChart(
     for (limit in listOf(GlucoseRange.TARGET_HIGH, GlucoseRange.TARGET_LOW)) {
         val label = text.of(GlucoseConverter.format(limit, unit), text.label, c.glucoseInRange)
         val above = limit == GlucoseRange.TARGET_HIGH
-        val ly = y(limit.toFloat()) + if (above) -label.size.height - 1.dp.toPx() else 1.dp.toPx()
+        val under = y(limit.toFloat()) + 1.dp.toPx()
+        // Large text reaches down into the row of the carbs. If one of them stands there, it goes above its line.
+        val isFree = under + label.size.height <= carbTop || carbs.none { it.left < left + 4.dp.toPx() + label.size.width }
+        val ly = if (!above && isFree) under else y(limit.toFloat()) - label.size.height - 1.dp.toPx()
         drawText(label, topLeft = Offset(left + 2.dp.toPx(), ly))
     }
 

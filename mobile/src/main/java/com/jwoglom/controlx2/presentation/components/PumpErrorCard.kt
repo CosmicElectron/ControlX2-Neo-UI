@@ -102,7 +102,7 @@ internal fun PumpErrorCard(
                 "Tap Pair Device and confirm OK to show a new pairing code. Leave it open.",
                 "Tap Enter the new code below. The pump you picked stays.",
             ) else listOf(
-                "Tap Try again. The pump may only have been busy.",
+                "Tap \"Try again\". The pump may only have been busy.",
                 "If this comes back, the pump has forgotten this phone. Tap Pair the pump again and follow the steps.",
             )
             NumberedSteps(steps, tone)
