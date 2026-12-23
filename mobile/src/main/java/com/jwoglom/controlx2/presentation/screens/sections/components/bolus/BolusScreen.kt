@@ -143,7 +143,11 @@ fun BolusScreen(
         val askedFor = session.flow.stage
         val question = asked
         if (askedFor.order() != order) return
-        owner.ask(ownerCheck, ownerTitle(order.units)) { if (session.flow.stage === askedFor && askedNow === question) go() }
+        owner.ask(ownerCheck, ownerTitle(order.units)) {
+            // A question of the watch can have taken its place in this moment, before the page is drawn anew.
+            val isStillAsked = askedNow === question && (question == null || PhoneBolus.approval.let { it == null || it === question })
+            if (session.flow.stage === askedFor && isStillAsked) go()
+        }
     }
 
     val page = updateTransition(front, label = "bolus")

@@ -90,10 +90,11 @@ that nobody "repairs" it.
   - **Home** `Dashboard.kt`, `components/home`: glucose, chart, tiles, what is wrong with the link, and "How long it lasts" (`ForecastPage`, arithmetic in `shared/forecast`).
   - **Alerts** `Notifications.kt`, `components/alerts`. Words for all alerts are in `shared/alerts`.
   - **Pump** `Actions.kt`, `components/pump`, and from there `CGMActions`, `CartridgeActions`, `ProfileActions`, `ControlIQSettingsActions`, `SafetyLimitsActions`, `QuickBolusSettingsActions`, `SoundSettingsActions`
-    with their folders. What a t:slim X2 does not take from a phone is not offered there.
+    with their folders. What a t:slim X2 does not take from a phone is not offered there. Whether a number set in Control-IQ is still true is a `SettingCheck` (`presentation/pump/SettingChecks.kt`).
   - **Settings** `Settings.kt`, `components/settings`, and from there `NightscoutSettings`, `XdripSettings`, `Debug`, `FeatureFlags`.
   - **Bolus** `components/bolus`: `BolusScreen` (form → question → the page that follows the bolus), `BolusForm`, `BolusDialogs`, `BolusProgress`, `BolusDrop`. All logic is in `shared/bolus`: `BolusPlanner`
     (the dose), `BolusSession` (what is typed and answered), `BolusFlow` (one bolus from the tap to the pump's last word), `BolusWords`. Change it there, with a test, and never in a page.
+    The finger before a bolus (`presentation/pump/OwnerCheck.kt`) is asked for by the page after the last yes, and nowhere below it.
 - Words and arithmetic live in plain functions beside the pages (`…Text.kt`, `…Words.kt`, `…Logic.kt`) and are tested without drawing.
 - `PreviewState.kt` has `setUpPreviewState` (a store full of believable values), `CxPreview` and `LandingForPreview`, for previews, galleries and tests. When adding LiveData fields, add them there.
 

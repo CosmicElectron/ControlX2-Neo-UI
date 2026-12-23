@@ -348,6 +348,26 @@ class BolusOwnerCheckTest {
         rule.onNodeWithText("Sending to the pump").assertDoesNotExist()
     }
 
+    /** Two boluses, one finger. It was for the one of this phone. */
+    @Test
+    fun aBolusOfTheWatchThatTakesItsPlaceIsNotApprovedByIt() {
+        asksTwice = true
+        val check = FakeOwnerCheck()
+        question(check)
+        yes()
+        rule.runOnIdle { asked = approval(); PhoneBolus.approval = asked }
+        rule.waitForIdle()
+        PhoneBolus.connect(context, line)
+        rule.onNodeWithText("Approve 5.06 units").performClick()
+        rule.waitForIdle()
+        rule.runOnIdle {
+            PhoneBolus.approval = BolusApproval(InitiateBolusRequest(9000, 80, 0, 0, 0, 0, 0, 0), true, 0, 60)
+            check.answer(true)
+        }
+        rule.waitForIdle()
+        assertTrue(answered.isEmpty())
+    }
+
     // --- The question without its page ----------------------------------------------------------------------------------------------
 
     private fun host(fromWatch: Boolean, check: OwnerCheck) {
