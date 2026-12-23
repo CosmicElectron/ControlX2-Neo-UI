@@ -30,6 +30,17 @@ enum class GlucoseRange(val label: String) {
             mgdl <= VERY_HIGH_ABOVE -> HIGH
             else -> VERY_HIGH
         }
+
+        /**
+         * The range of a number that is shown in [unit]. In mmol/L 180 and 181 mg/dL are both written "10.0", and a number that looks the same
+         * must not be green once and amber the next time. So there the number that is written decides: in range up to 10.0, high up to 13.9.
+         */
+        fun of(mgdl: Int, unit: GlucoseUnit): GlucoseRange {
+            val range = of(mgdl)
+            if (unit != GlucoseUnit.MMOL || mgdl <= TARGET_HIGH) return range
+            val limit = if (range == HIGH) TARGET_HIGH else VERY_HIGH_ABOVE
+            return if (GlucoseConverter.format(mgdl, unit) == GlucoseConverter.format(limit, unit)) of(limit) else range
+        }
     }
 }
 
@@ -83,6 +94,9 @@ sealed interface GlucoseReading {
             AboveScale -> GlucoseRange.VERY_HIGH
             None, Unknown -> null
         }
+
+    /** For the colour and the word beside a number: see [GlucoseRange.of]. */
+    fun range(unit: GlucoseUnit): GlucoseRange? = if (this is Value) GlucoseRange.of(mgdl, unit) else range
 
     fun text(unit: GlucoseUnit): String = when (this) {
         is Value -> GlucoseConverter.format(mgdl, unit)

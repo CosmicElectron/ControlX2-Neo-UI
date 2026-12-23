@@ -20,8 +20,8 @@ import org.json.JSONObject
 import timber.log.Timber
 
 /** Where this fork publishes its releases. */
-const val ReleasesUrl = "https://github.com/CosmicElectron/controlX2/releases"
-private const val LatestReleaseUrl = "https://api.github.com/repos/CosmicElectron/controlX2/releases/latest"
+const val ReleasesUrl = "https://github.com/CosmicElectron/ControlX2-Neo-UI/releases"
+private const val LatestReleaseUrl = "https://api.github.com/repos/CosmicElectron/ControlX2-Neo-UI/releases/latest"
 
 /** What GitHub said about newer versions of this fork. */
 sealed interface UpdateAnswer {

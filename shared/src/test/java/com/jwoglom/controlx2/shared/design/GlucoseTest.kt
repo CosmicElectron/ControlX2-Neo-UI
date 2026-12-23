@@ -24,6 +24,20 @@ class GlucoseTest {
         assertEquals(GlucoseRange.VERY_HIGH, GlucoseRange.of(251))
     }
 
+    /** 181 mg/dL was "10.0 High" and 180 mg/dL "10.0 In range". */
+    @Test
+    fun theSameNumberIsNeverInTwoRanges() {
+        for (unit in GlucoseUnit.values()) {
+            val ranges = (30..420).groupBy({ GlucoseReading.Value(it).text(unit) }) { GlucoseReading.Value(it).range(unit) }
+            for ((text, found) in ranges) assertEquals("$text $unit", 1, found.distinct().size)
+        }
+        fun range(mgdl: Int) = GlucoseReading.Value(mgdl).range(GlucoseUnit.MMOL)
+        assertEquals(listOf(GlucoseRange.IN_RANGE, GlucoseRange.HIGH, GlucoseRange.HIGH, GlucoseRange.VERY_HIGH), listOf(range(181), range(182), range(251), range(252)))
+        assertEquals(listOf(GlucoseRange.LOW, GlucoseRange.IN_RANGE), listOf(range(69), range(70)))
+        assertEquals("in mg/dL nothing changes", GlucoseRange.HIGH, GlucoseReading.Value(181).range(GlucoseUnit.MGDL))
+        assertEquals(GlucoseRange.URGENT_LOW, GlucoseReading.BelowScale.range(GlucoseUnit.MMOL))
+    }
+
     @Test
     fun everyArrowThePumpLibraryCanSendHasWords() {
         for (icon in CGMTrendIcon.values()) {

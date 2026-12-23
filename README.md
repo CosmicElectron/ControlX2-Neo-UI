@@ -1,4 +1,4 @@
-# ControlX2
+# ControlX2 Neo-UI
 
 An Android app for phones and Wear OS watches that shows and controls a Tandem t:slim X2 or Mobi insulin pump, built on [PumpX2](https://github.com/jwoglom/pumpx2).
 
@@ -53,7 +53,7 @@ on the pump itself or on a Tandem Mobi. The app shows such things as what they a
 
 ### Installing
 
-1. Take `mobile-release.apk` for the phone, and `wear-release.apk` for the watch if you want it, from the [releases of this fork](https://github.com/CosmicElectron/controlX2/releases), or build them yourself as described below.
+1. Take `mobile-release.apk` for the phone, and `wear-release.apk` for the watch if you want it, from the [releases of this fork](https://github.com/CosmicElectron/ControlX2-Neo-UI/releases), or build them yourself as described below.
 2. The apps of this fork are signed with a key of their own. Android does not install them over the original ControlX2: uninstall that one first. The pump then has to be paired again.
 3. Open the app. It leads through the permissions and the pairing.
 

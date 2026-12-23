@@ -10,7 +10,7 @@ import java.time.Instant
 
 /** What the Settings page says. Kept apart from the drawing so a wrong word can be caught by a test. */
 object SettingsText {
-    const val FORK_URL = "https://github.com/CosmicElectron/controlX2"
+    const val FORK_URL = "https://github.com/CosmicElectron/ControlX2-Neo-UI"
     const val ORIGINAL_URL = "https://github.com/jwoglom/controlX2"
     const val INTER_LICENCE_URL = "https://github.com/rsms/inter/blob/master/LICENSE.txt"
 

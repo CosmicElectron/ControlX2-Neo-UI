@@ -125,7 +125,7 @@ fun rememberGlucoseNow(): GlucoseNow {
 fun glucoseGlow(now: GlucoseNow, connected: Boolean): Color? {
     intervalOf(30)
     if (!connected || now.isStale(Instant.now())) return null
-    return now.reading.range?.let { Cx.colors.glucose(it) }
+    return now.reading.range(now.unit)?.let { Cx.colors.glucose(it) }
 }
 
 /**
@@ -146,10 +146,11 @@ fun GlucoseHero(
     val c = Cx.colors
     val stale = now.isStale(clock)
     val current = connected && !stale
-    val color = if (current) c.glucose(now.reading.range) else c.textMuted
+    val range = now.reading.range(now.unit)
+    val color = if (current) c.glucose(range) else c.textMuted
     val value = now.reading.text(now.unit)
 
-    val state = now.reading.range?.label
+    val state = range?.label
     val unclear = now.isUnclear(clock)
     val age = when {
         unclear && now.at == null -> "see the pump"

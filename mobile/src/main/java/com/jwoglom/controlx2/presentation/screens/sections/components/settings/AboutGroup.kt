@@ -157,7 +157,7 @@ fun AboutGroup(openDebug: () -> Unit) {
         CxDivider(inset = CxRowTextInset)
         CxRow(
             title = "This fork on GitHub",
-            subtitle = "CosmicElectron/controlX2",
+            subtitle = "CosmicElectron/ControlX2-Neo-UI",
             icon = Icons.Rounded.Cloud,
             trailing = { OpenIcon() },
             onClick = { open(context, SettingsText.FORK_URL) },

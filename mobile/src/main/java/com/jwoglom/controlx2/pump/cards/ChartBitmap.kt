@@ -29,9 +29,11 @@ data class CardChart(val start: Long, val end: Long, val readings: List<CgmDataP
 /** How large the chart is and in which clothes. */
 data class ChartLook(
     val widthDp: Float, val heightDp: Float, val density: Float, val colors: CxColors,
-    /** The latest reading is one of this moment. Otherwise the end of the line does not pretend to be alive. */
-    val isCurrent: Boolean = true,
-)
+    /** Of the number beside it. Null when that is not of this moment: then the line does not pretend to be alive either. */
+    val range: GlucoseRange?,
+) {
+    val isCurrent: Boolean get() = range != null
+}
 
 /**
  * The home page's chart in the size of a stamp: the target band, the line in the colours of its ranges, gaps, and boluses. It is there for
@@ -113,7 +115,7 @@ internal fun drawChart(chart: CardChart, look: ChartLook): Bitmap {
     }
 
     readings.maxByOrNull { it.timestamp }?.let {
-        val color = if (look.isCurrent) c.glucose(it.reading.range).toArgb() else old
+        val color = if (look.isCurrent) c.glucose(look.range).toArgb() else old
         val cx = x(it.timestamp)
         val cy = y(it.value)
         if (look.isCurrent) {

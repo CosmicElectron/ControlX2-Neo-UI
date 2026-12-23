@@ -76,7 +76,7 @@ internal data class PumpCard(
 }
 
 internal fun glucoseFace(glucose: GlucoseNow?, connected: Boolean, now: Instant): GlucoseFace? {
-    val range = glucose?.reading?.range ?: return null
+    val range = glucose?.reading?.range(glucose.unit) ?: return null
     val isStale = glucose.isStale(now)
     val isUnclear = glucose.isUnclear(now)
     val isCurrent = connected && !isStale

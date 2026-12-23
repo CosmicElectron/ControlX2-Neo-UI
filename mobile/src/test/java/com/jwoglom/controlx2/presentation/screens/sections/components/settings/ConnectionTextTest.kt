@@ -236,7 +236,7 @@ class ConnectionTextTest {
         val answers = listOf(null, UpdateAnswer.UpToDate, UpdateAnswer.NoAnswer).map { SettingsText.updateWords(it).first }
         assertEquals("a silence is not taken for a no", 3, answers.toSet().size)
         assertTrue(SettingsText.supportText(2, "1,200", "a", "b").contains("serial number"))
-        assertEquals("https://github.com/CosmicElectron/controlX2", SettingsText.FORK_URL)
+        assertEquals("https://github.com/CosmicElectron/ControlX2-Neo-UI", SettingsText.FORK_URL)
         assertEquals("https://github.com/jwoglom/controlX2", SettingsText.ORIGINAL_URL)
     }
 }

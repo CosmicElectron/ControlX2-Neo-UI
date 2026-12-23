@@ -405,7 +405,7 @@ private fun DrawScope.drawGlucoseChart(
 
     val latest = segments.last().last()
     if (finger == null) {
-        val color = c.glucose(GlucoseRange.of(latest.value.roundToInt()))
+        val color = c.glucose(GlucoseRange.of(latest.value.roundToInt(), unit))
         val at = Offset(x(latest.timestamp), y(latest.value))
         drawCircle(color.copy(alpha = 0.22f), 10.dp.toPx(), at)
         drawCircle(c.background, 6.dp.toPx(), at)
@@ -421,13 +421,13 @@ private fun DrawScope.drawGlucoseChart(
     r.reading?.let { p ->
         val at = Offset(rx, y(p.value))
         drawCircle(c.background, 7.dp.toPx(), at)
-        drawCircle(c.glucose(GlucoseRange.of(p.value.roundToInt())), 5.dp.toPx(), at)
+        drawCircle(c.glucose(GlucoseRange.of(p.value.roundToInt(), unit)), 5.dp.toPx(), at)
     }
 
     val lines = buildList {
         add(text.of(time(r.time), text.label, c.textMuted))
         r.reading?.let {
-            add(text.of(it.reading.words(unit), text.strong.copy(fontSize = 15.sp), c.glucose(it.reading.range)))
+            add(text.of(it.reading.words(unit), text.strong.copy(fontSize = 15.sp), c.glucose(it.reading.range(unit))))
         }
         r.carbs?.let { add(text.of("${it.grams} g carbs", text.strong, c.carbs)) }
         r.bolus?.let { add(text.of("${insulin(it.units)} u ${if (it.isAutomated) "auto bolus" else "bolus"}", text.strong, if (it.isAutomated) c.bolusAuto else c.bolus)) }

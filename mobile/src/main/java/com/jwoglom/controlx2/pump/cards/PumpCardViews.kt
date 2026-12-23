@@ -233,7 +233,7 @@ private fun RemoteViews.hero(context: Context, space: CardSpace, card: PumpCard,
     show(R.id.chart, hasChart)
     show(R.id.no_chart, !hasChart)
     if (hasChart) {
-        chart(context, chart!!, ChartLook(chartWidth, CHART_HEIGHT, space.density, CxLightColors, isCurrent = glucose?.isCurrent == true))
+        chart(context, chart!!, ChartLook(chartWidth, CHART_HEIGHT, space.density, CxLightColors, glucose?.range))
         setContentDescription(R.id.chart, spoken(chart, unit))
     }
 }
