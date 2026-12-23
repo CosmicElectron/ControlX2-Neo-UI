@@ -210,10 +210,15 @@ object PhoneBolus {
      * @return true when the bolus page shows what came of it, so that nothing else has to.
      */
     fun onPumpMessage(message: Message): Boolean {
+        // Every answer to a permission was asked for by a bolus of this phone. If its page is gone (the user went back
+        // before the pump answered), there is nothing left to do and a box about it would only confuse.
+        if (message is BolusPermissionResponse) {
+            if (service == null) session.onPumpMessage(message)
+            return true
+        }
         if (service == null) return session.onPumpMessage(message)
         return when (message) {
             is BolusPermissionReleaseResponse -> true
-            is BolusPermissionResponse -> session.flow.stage is BolusStage.Confirming
             is InitiateBolusResponse -> hasOne
             else -> false
         }
@@ -221,8 +226,8 @@ object PhoneBolus {
 
     /** @return true when the error is about the bolus on screen, which then shows it. */
     fun onPumpError(error: ErrorPresentation): Boolean = when {
-        service == null -> take(error)
-        error.isAnswerTo(PERMISSION_OP_CODE) -> session.flow.stage is BolusStage.Confirming
+        service == null -> take(error) || error.isAnswerTo(PERMISSION_OP_CODE)
+        error.isAnswerTo(PERMISSION_OP_CODE) -> true
         error.isAnswerTo(INITIATE_OP_CODE) -> hasOne
         else -> false
     }

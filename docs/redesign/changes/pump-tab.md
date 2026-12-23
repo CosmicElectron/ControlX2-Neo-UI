@@ -59,6 +59,7 @@
 - Start insulin (Mobi) is also locked when the app learns from the pump, while the question is open, that a cartridge change or a tubing fill is open. The cannula fill is offered only at its own step, and stopping a sensor only for the sensor the question was about.
 - A pump that never answers one of the questions a page asks is asked six times, 2.5 seconds apart, and then only with the refresh of every minute. The moving line stops and the page uses its words for "the pump did not report this". This was already so on the watch.
 - The Profiles row on the Pump tab names the active profile within a minute: while the profiles are not complete, the next round of questions goes out as soon as the one before is in.
+- A refusal that nobody on the screen waits for (a page was left before the pump said no) opens a box in plain words, no longer "Failed Pump Request" with the name of a library class. If the pump refuses only the carbs or the glucose that were written right before a bolus, the box says that this is not about the bolus. A refusal of the bolus permission after the user went back from the question opens no box.
 
 ## Not fixed
 
