@@ -198,6 +198,16 @@ class ProfilesFlowTest {
     }
 
     @Test
+    fun withoutThePumpAProfileOnlyWasActive() {
+        page()
+        rule.onNodeWithText("Active now").assertExists()
+        rule.runOnUiThread { dataStore.pumpConnected.value = false }
+        rule.waitForIdle()
+        rule.onNodeWithText("Active now").assertDoesNotExist()
+        rule.onNodeWithText("Was active").assertExists()
+    }
+
+    @Test
     fun withDeliveryActionsOffNothingCanBeStarted() {
         page(deliveryActions = false)
         tap("Weekday")

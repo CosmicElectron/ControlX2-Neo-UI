@@ -63,6 +63,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeC
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeTiles
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.LINK_HELP_AFTER_SECONDS
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.stoppedNotice
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.controlIqWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGlucoseChartData
 import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
@@ -168,7 +169,8 @@ private fun HomeNotices(
     isPicture: Boolean,
 ) {
     val ds = LocalDataStore.current
-    val linkOn = rememberPumpLink() != PumpLink.OFF
+    val link = rememberPumpLink()
+    val linkOn = link != PumpLink.OFF
     val basalStatus by ds.basalStatus.observeAsState()
     val bundle by ds.notificationBundle.observeAsState()
     val deviceName by ds.setupDeviceName.observeAsState()
@@ -189,10 +191,11 @@ private fun HomeNotices(
         else if (linkOn) HomeConnectionHelp(sendMessage, alreadyWaited = if (isPicture) LINK_HELP_AFTER_SECONDS + 1 else 0)
 
         if (basalStatus == BasalStatus.PUMP_SUSPENDED) {
+            val stopped = stoppedNotice(live = link == PumpLink.CONNECTED, isMobi)
             CxBanner(
-                title = "Insulin is stopped",
-                text = if (isMobi) "The pump is not delivering any insulin." else "The pump is not delivering any insulin. Start it again on the pump.",
-                tone = CxTone.DANGER,
+                title = stopped.title,
+                text = stopped.text,
+                tone = stopped.tone,
                 icon = Icons.Rounded.PauseCircle,
                 onClick = if (isMobi) openPump else null,
             )

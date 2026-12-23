@@ -74,6 +74,13 @@ internal fun alertNotice(alerts: List<AlertEntry>): Notice? {
     )
 }
 
+/**
+ * Insulin is off, or was when the pump was last heard. It stays red then: someone may have started it again, and nobody may.
+ */
+internal fun stoppedNotice(live: Boolean, isMobi: Boolean): Notice =
+    if (live) Notice("Insulin is stopped", "The pump is not delivering any insulin." + if (isMobi) "" else " Start it again on the pump.", CxTone.DANGER)
+    else Notice("Insulin was stopped", "That was so when the pump was last heard. Look at the pump.", CxTone.DANGER)
+
 /** Whether to speak of a clock that is [ahead]. [seen]: minutes ahead when the notice was put away. Said once, and again when it is off by something else. */
 internal fun clockNoticeIsDue(ahead: Duration?, seen: Int?): Boolean = when {
     ahead == null || ahead.abs() < PUMP_CLOCK_IS_OFF -> false

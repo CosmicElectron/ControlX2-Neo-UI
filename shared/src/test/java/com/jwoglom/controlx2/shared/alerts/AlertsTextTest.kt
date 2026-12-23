@@ -63,12 +63,12 @@ class AlertsTextTest {
         AlarmResponseType.values().forEach { assertFalse("${it.id} speaks of later", all(alarmText(it)).contains("will stop")) }
     }
 
-    /** After an alarm insulin does not start by itself. */
     /** The sign on the card comes from the topic, and air pressure has nothing to do with a thermometer. */
     @Test
     fun anAltitudeAlarmIsNotAboutTemperature() =
         listOf(6, 21, 24).forEach { assertEquals(AlertTopic.OTHER, alarm(it).topic) }
 
+    /** After an alarm insulin does not start by itself. */
     @Test
     fun alarmsWithAKnownCureEndWithStartingInsulin() =
         listOf(1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18, 19, 20, 21, 22, 24, 25, 26, 29, 30, 31, 34)

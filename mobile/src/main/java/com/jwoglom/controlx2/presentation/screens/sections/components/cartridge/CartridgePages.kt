@@ -167,7 +167,7 @@ fun CartridgeMenu(
         if (insulin == Insulin.STOPPED) {
             item {
                 CxBanner(STOPPED_TITLE, text = STOPPED_TEXT, tone = CxTone.DANGER, icon = Icons.Rounded.PauseCircle) {
-                    CxButton("Start insulin", onStartInsulin, Modifier.fillMaxWidth(), style = CxButtonStyle.TONAL)
+                    CxButton("Start insulin", onStartInsulin, Modifier.fillMaxWidth(), style = CxButtonStyle.TONAL, enabled = connected && deliveryOn)
                 }
             }
         }

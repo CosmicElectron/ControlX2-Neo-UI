@@ -54,6 +54,7 @@
 - The notice about the pump's alerts is as red as the Alerts page. "Battery very low" and an urgent low were amber and one of "3 pump
   alerts". Every alert has its name there now, and reminders alone are blue.
 - "Control-IQ on" becomes "Control-IQ was on", in grey, while the pump is out of reach. Sleep and Exercise lose their colour then.
+- "Insulin is stopped" becomes "Insulin was stopped" while the pump is out of reach, and says to look at the pump. It stays red.
 - The line at the top says times like the rest: "Last heard 1 h 15 min ago" and not "1h15m ago".
 - The title of the help with a lost link is "The pump is out of reach", as on every other page.
 - In the chart, carbs that are close together share one label ("45+15g", four and more "80g in 4"). The dot of one lay over the

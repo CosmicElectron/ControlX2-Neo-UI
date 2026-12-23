@@ -375,7 +375,7 @@ class PumpSettingsLogicTest {
 
     @Test
     fun aMissingFigureSaysWhy() {
-        assertEquals("Not connected, nothing read yet", missingNote(connected = false, reading = false))
+        assertEquals("Nothing read yet", missingNote(connected = false, reading = false))
         assertEquals("Reading from the pump", missingNote(connected = true, reading = true))
         assertEquals("The pump did not report this", missingNote(connected = true, reading = false))
     }

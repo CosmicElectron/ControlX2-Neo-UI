@@ -393,7 +393,7 @@ fun snoozeRequest(minutes: Int): SetPumpAlertSnoozeRequest {
 
 /** What stands in the place of a figure the pump has not given yet. */
 fun missingNote(connected: Boolean, reading: Boolean): String = when {
-    !connected -> "Not connected, nothing read yet"
+    !connected -> "Nothing read yet"
     reading -> "Reading from the pump"
     else -> "The pump did not report this"
 }

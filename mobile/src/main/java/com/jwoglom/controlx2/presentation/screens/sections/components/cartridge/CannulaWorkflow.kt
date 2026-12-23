@@ -159,6 +159,9 @@ fun FillCannulaWorkflow(
         if (rule.ask) asking = true else finish()
     }
 
+    // Without the pump, or when it is not allowed, nothing that would be sent looks as if it could be.
+    val maySend = now.connected && deliveryOn
+
     WorkflowFrame(
         title = workflowTitle(Workflow.FILL_CANNULA),
         step = step.number,
@@ -170,15 +173,15 @@ fun FillCannulaWorkflow(
         onRefresh = onRefresh,
         main = {
             when (step) {
-                CannulaStep.STOP_INSULIN -> MainButton("Stop insulin", { stopping = true }, style = CxButtonStyle.DANGER, icon = Icons.Rounded.PauseCircle)
-                CannulaStep.AMOUNT -> MainButton("Fill with ${primeText(tenths)} units", { confirming = tenths })
+                CannulaStep.STOP_INSULIN -> MainButton("Stop insulin", { stopping = true }, style = CxButtonStyle.DANGER, icon = Icons.Rounded.PauseCircle, enabled = maySend)
+                CannulaStep.AMOUNT -> MainButton("Fill with ${primeText(tenths)} units", { confirming = tenths }, enabled = maySend)
                 CannulaStep.FILLING ->
                     if (overdue) MainButton(GIVE_UP, { finish() }, style = CxButtonStyle.TONAL)
                     else MainButton(if (run.silent) "Waiting for the pump" else "Filling the cannula", {}, enabled = false, busy = true)
                 CannulaStep.DONE -> when {
                     resumed -> MainButton("Done", { finish() })
                     run.resumed && !notStarted -> MainButton("Waiting for the pump", {}, enabled = false, busy = true)
-                    else -> MainButton("Start insulin", { starting = true })
+                    else -> MainButton("Start insulin", { starting = true }, enabled = maySend)
                 }
             }
         },

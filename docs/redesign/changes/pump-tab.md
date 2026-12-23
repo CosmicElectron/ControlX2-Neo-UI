@@ -49,7 +49,7 @@
 
 - For a t:slim X2 the list of what is done on the pump itself stands last, so the sensor and the cartridge are in sight. While
   insulin is stopped it stays on top: then it holds the answer.
-- "Control-IQ was on" while the pump is out of reach.
+- "Control-IQ was on" while the pump is out of reach. The temp rate page says so too, and "Insulin was stopped".
 
 ## Settings rows
 - The rows for profiles, Control-IQ, limits and quick bolus show what the pump said on this visit. They are asked for on opening, on a pull, after a reconnect and every five minutes, not with every reading.
