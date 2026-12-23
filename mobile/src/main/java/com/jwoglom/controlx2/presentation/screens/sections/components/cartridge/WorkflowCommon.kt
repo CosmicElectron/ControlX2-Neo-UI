@@ -131,10 +131,12 @@ fun baselineOf(w: Workflow, ds: com.jwoglom.controlx2.presentation.DataStore): L
 
 // --- Alerts -------------------------------------------------------------------------------------------------------------
 
-val cartridgeNotificationCommands: List<Message> = (
-    listOf<Message>(HomeScreenMirrorRequest()) + NotificationBundle.allRequests() +
-        com.jwoglom.pumpx2.pump.messages.request.currentStatus.ReminderStatusRequest()
-    ).filter { !it.props().minApi.get().greaterThan(cartridgeApiVersion()) }
+/** What the page asks for, by the software the pump has now: not worked out once, before the pump has said its version. */
+val cartridgeNotificationCommands: List<Message>
+    get() = (
+        listOf<Message>(HomeScreenMirrorRequest()) + NotificationBundle.allRequests() +
+            com.jwoglom.pumpx2.pump.messages.request.currentStatus.ReminderStatusRequest()
+        ).filter { !it.props().minApi.get().greaterThan(cartridgeApiVersion()) }
 
 fun cartridgeApiVersion(): com.jwoglom.pumpx2.pump.messages.models.ApiVersion =
     com.jwoglom.pumpx2.pump.PumpState.getPumpAPIVersion() ?: com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion.API_V2_5.get()
