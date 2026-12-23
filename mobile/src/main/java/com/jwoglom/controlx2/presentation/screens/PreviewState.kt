@@ -37,6 +37,9 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import com.jwoglom.controlx2.shared.util.shortTime
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusResponse
 
 /** Fills the store with a calm, connected t:slim X2, for previews and picture tests. Made-up data. */
 fun setUpPreviewState(ds: DataStore) {
@@ -63,11 +66,11 @@ fun setUpPreviewState(ds: DataStore) {
     ds.iobUnits.value = 1.85
     ds.cartridgeRemainingUnits.value = 142
     ds.cartridgeRemainingEstimate.value = false
-    ds.lastBolus.value = null
-    ds.lastBolusAt.value = null
+    ds.lastBolus.value = LastBolusStatusResponse(1, 76, 0, 4100, LastBolusStatusAbstractResponse.BolusStatus.COMPLETE.id(), 0, 0, 0, byteArrayOf(0, 0))
+    ds.lastBolusAt.value = now.minusSeconds(80 * 60)
     ds.pumpTime.value = null
     ds.tempRateStarted.value = null
-    ds.lastBolusStatus.value = "4.10u at 12:40pm"
+    ds.lastBolusStatus.value = "4.10u at ${shortTime(now.minusSeconds(80 * 60))}"
     ds.basalRate.value = "0.85u"
     ds.currentBasal.value = CurrentBasalStatusResponse(850, 850, 0)
     ds.basalStatus.value = BasalStatus.CONTROLIQ_INCREASED

@@ -17,13 +17,15 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 > The new apps pass more than 1,500 automated tests and were used on an emulator with a pretended pump. They have not been used with a real one yet.
 > Compare what they say with your pump's own screen until you trust them.
 
-<img src="docs/images/phone.png" alt="Home, the bolus page, a bolus under way, and the pump tab" />
+<img src="docs/images/phone.png" alt="Home, the bolus page, a bolus under way as a drop that fills, and a bolus that is delivered" />
 
-<img src="docs/images/notifications.png" alt="The notification of the pump, a running bolus, and the question about a bolus from the watch" />
+<img src="docs/images/notifications.png" alt="Three notifications: the pump with glucose and a chart, a running bolus with its Stop button, and the question about a bolus from the watch" />
+
+<img src="docs/images/phone-more.png" alt="The pump's alerts in plain words, the pump tab, an insulin profile, and how long insulin and battery last" />
 
 <img src="docs/images/watch.png" alt="The watch: home, a bolus, the question, delivering, delivered" />
 
-<img src="docs/images/phone-light.png" alt="The same in the light theme: home, bolus, alerts, how long insulin and battery last" />
+<img src="docs/images/phone-light.png" alt="The light theme: home, bolus, a bolus under way, alerts" />
 
 ## What it does
 
