@@ -68,9 +68,14 @@ private fun Dp.fixed(): TextUnit = with(LocalDensity.current) { this@fixed.toSp(
 internal fun glucoseColor(g: GlucoseNow, link: PumpLink, now: Instant): Color =
     if (g.isCurrent(link, now)) Wx.colors.glucose(g.reading.range) else Wx.colors.textMuted
 
-/** The big number with its arrow. [size] is the type size; the row is a little lower, as digits have no descenders. */
+/**
+ * The big number with its arrow. [size] is the type size; the row is a little lower, as digits have no descenders.
+ *
+ * @param showTrend only while the number is one of now. Every caller has to say so: an arrow on an old number would tell where
+ * the glucose went, not where it goes.
+ */
 @Composable
-internal fun GlucoseFigure(g: GlucoseNow, color: Color, size: Dp, modifier: Modifier = Modifier, showTrend: Boolean = true) {
+internal fun GlucoseFigure(g: GlucoseNow, color: Color, size: Dp, showTrend: Boolean, modifier: Modifier = Modifier) {
     // LOW and HIGH are wider than numbers.
     val text = if (g.reading is GlucoseReading.Value || !g.hasFigure) size else size * 0.74f
     val height = size * 0.88f
@@ -81,7 +86,6 @@ internal fun GlucoseFigure(g: GlucoseNow, color: Color, size: Dp, modifier: Modi
             color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
             modifier = Modifier.wrapContentHeight(unbounded = true),
         )
-        // An arrow on an old number would tell where the glucose went, not where it goes.
         if (g.trend != null && showTrend) {
             Spacer(Modifier.width(size * 0.11f))
             WxTrendArrow(g.trend, color, size = size * 0.46f)

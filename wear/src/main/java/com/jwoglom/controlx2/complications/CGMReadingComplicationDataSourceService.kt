@@ -15,7 +15,7 @@ import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.util.StatePrefs
 import java.time.Instant
 
-/** Glucose on the watch face, in the colour of its range, with its age next to it. */
+/** Glucose on the watch face, in the colour of its range, with its age next to it. Watch faces remember this name of the class. */
 class CGMReadingComplicationDataSourceService : SuspendingTimelineComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationDataTimeline? {
         val g = StatePrefs(this).glucose()

@@ -27,7 +27,7 @@ import java.time.Instant
 /** Glucose for the arc next to the clock: short, and never without its age once it is not current. */
 internal fun arcGlucose(g: GlucoseNow, link: PumpLink, now: Instant): String = when {
     !g.hasFigure -> g.note ?: ""
-    g.isCurrent(link, now) -> listOfNotNull(g.text, g.trend?.arrowText()).joinToString(" ")
+    g.isCurrent(link, now) -> listOfNotNull(g.text, g.trendAt(now)?.arrowText()).joinToString(" ")
     g.state(now) == ReadingState.TIME_UNCLEAR || g.at == null -> "${g.text}, time unclear"
     else -> "${g.text}, ${ReadingAge.words(g.at, now)}"
 }

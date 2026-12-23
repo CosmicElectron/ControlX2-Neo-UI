@@ -148,7 +148,7 @@ internal fun WaitingContent(t: WaitingText, glucose: GlucoseNow, now: Instant, o
         ) {
             if (glucose.hasFigure) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlucoseFigure(glucose, c.textMuted, if (isSmallScreen()) 30.dp else 36.dp)
+                    GlucoseFigure(glucose, c.textMuted, if (isSmallScreen()) 30.dp else 36.dp, showTrend = false)
                     Spacer(Modifier.width(10.dp))
                     val line = glucoseLine(glucose, PumpLink.RECONNECTING, now)
                     Text(listOfNotNull(line.strong, line.rest).joinToString("\n"), style = WxType.Note, color = c.textMuted)

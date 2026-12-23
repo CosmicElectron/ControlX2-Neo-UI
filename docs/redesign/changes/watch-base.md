@@ -97,18 +97,29 @@
 - After a restart of the watch, or an update of the app, the watch listens to the phone again by itself. The face got nothing new until the
   app was opened. This needs the permission to be told of a restart, which Android gives without a question.
 - The chart also fills while the app is closed, from the same readings as the face.
+- **The arrow.** The small image of the glucose is the pump's trend arrow while the reading is of now, a drop when the arrow is not known,
+  and a clock when the reading is old. It was a line that rises, whatever glucose did. TalkBack says "rising slowly". The arrow is kept with
+  its reading: it goes when that is eleven minutes old, one from before the reading does not stand next to it, and one that comes when the
+  next reading is due waits for that. When the pump shows none any more, it goes at once. Another pump forgets it. The waiting screens show
+  the last number without it.
+- **Two glucose figures** in the list of the watch: "Glucose with age" is the one that was "Glucose", with the same class, so faces keep it.
+  "Glucose with arrow" is new. It has no title, because many faces have one place for either the title or the small image. Without an age next
+  to it an old number would look like one of now, so there it is gone after eleven minutes and not after an hour.
+- The face is asked to draw the glucose only when it looks different, and waits up to two seconds for the arrow of a new reading. Android wants
+  no more than one such request in five minutes on average, and the pump sends the same reading many times over.
+- When the phone connects to another pump, the figures of the last one go from the face at once.
 
 ## Services and storage
 
 - The notification of the service that listens to the phone names the time it last heard something, and notices a pump that is away. It said
   "Pump connected" for as long as nobody said otherwise.
-- On a watch that holds the link itself: the service asks for the same things every five minutes as the phone's (basal, clock and last bolus
-  are new), its notification says what the phone's says, and forgets the old numbers on a reconnect. A restart after a setting also comes when
+- On a watch that holds the link itself: the service asks for the same things every five minutes as the phone's (basal, clock, last bolus,
+  glucose and the arrow are new), its notification says what the phone's says, and forgets the old numbers on a reconnect. A restart after a setting also comes when
   the app is left right after the tap.
 - Nothing of the watch goes into a backup or to a new watch. The pairing code, the keys to the pump and the secret of the Nightscout site were
   in it.
-- New `StatePrefs_` keys: `pumpClockShown`, `pumpClockAt`, `pumpClockConfirmed`, `cgmReadingSent`, `cgmReadingHeard`, `pumpName`, `pumpApi`. None is
-  changed.
+- New `StatePrefs_` keys: `pumpClockShown`, `pumpClockAt`, `pumpClockConfirmed`, `cgmReadingSent`, `cgmReadingHeard`, `pumpName`, `pumpApi`, `arrow`,
+  `cgmReadingArrow`, `faceAsked`. None is changed.
 
 ## Left
 
@@ -118,4 +129,4 @@
 - The history of a watch that holds the link itself is put in its place by the pump's clock of now. If that clock was set lately, what the pump
   wrote down before is off by that much there. The phone reads the change from the records.
 - Not tried on a watch: that the face of a Galaxy Watch goes through the later looks by itself. If it does not, it draws them with its
-  next regular update, as before.
+  next regular update, as before. "Glucose with arrow" could then keep an old number for up to five minutes longer.

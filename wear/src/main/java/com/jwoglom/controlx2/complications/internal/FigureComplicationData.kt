@@ -23,6 +23,7 @@ import com.jwoglom.controlx2.MainActivity
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.complications.FaceText
 import com.jwoglom.controlx2.complications.laterFaces
+import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import java.time.Duration
 import java.time.Instant
 
@@ -31,6 +32,8 @@ import java.time.Instant
  *
  * @param alwaysAge the age stands next to the figure from the start, and the watch face keeps counting it by itself. For
  * glucose: the face may show this very text for hours when nothing new comes. The others show it once they are old.
+ * @param neverAge nothing stands next to the figure, so that a face with one place for either the age or the small image draws
+ * the image. Such a figure must go as soon as it is old.
  */
 internal fun figureComplication(
     context: Context,
@@ -40,13 +43,16 @@ internal fun figureComplication(
     tap: PendingIntent?,
     @DrawableRes ambientIcon: Int? = null,
     alwaysAge: Boolean = false,
+    neverAge: Boolean = false,
 ): ComplicationData? {
     val text = PlainComplicationText.Builder(face.text).build()
     val spoken: ComplicationText = PlainComplicationText.Builder(face.spoken).build()
-    val image = MonochromaticImage.Builder(Icon.createWithResource(context, if (face.old) R.drawable.ic_face_old else icon))
-        .apply { if (ambientIcon != null && !face.old) setAmbientImage(Icon.createWithResource(context, ambientIcon)) }
+    val arrow = face.trend?.let(::arrowIcon)
+    val image = MonochromaticImage.Builder(Icon.createWithResource(context, if (face.old) R.drawable.ic_face_old else arrow ?: icon))
+        // One thin colour, so the always-on display can have the same arrow.
+        .apply { (arrow ?: ambientIcon)?.takeIf { !face.old }?.let { setAmbientImage(Icon.createWithResource(context, it)) } }
         .build()
-    val age = face.since?.takeIf { alwaysAge || face.old }?.let {
+    val age = face.since?.takeIf { alwaysAge || (face.old && !neverAge) }?.let {
         TimeDifferenceComplicationText.Builder(TimeDifferenceStyle.SHORT_DUAL_UNIT, CountUpTimeReference(it)).build()
     }
     return when (type) {
@@ -65,6 +71,18 @@ internal fun figureComplication(
             .build()
         else -> null
     }
+}
+
+/** The arrow for the small image. These are vectors of one colour, which the watch face paints as it likes. */
+@DrawableRes
+internal fun arrowIcon(trend: GlucoseTrend): Int = when (trend) {
+    GlucoseTrend.RISING_FAST -> R.drawable.ic_face_arrow_rising_fast
+    GlucoseTrend.RISING -> R.drawable.ic_face_arrow_rising
+    GlucoseTrend.RISING_SLOWLY -> R.drawable.ic_face_arrow_rising_slowly
+    GlucoseTrend.STEADY -> R.drawable.ic_face_arrow_steady
+    GlucoseTrend.FALLING_SLOWLY -> R.drawable.ic_face_arrow_falling_slowly
+    GlucoseTrend.FALLING -> R.drawable.ic_face_arrow_falling
+    GlucoseTrend.FALLING_FAST -> R.drawable.ic_face_arrow_falling_fast
 }
 
 /** The figure of now, and what becomes of it when nothing new comes. */

@@ -25,6 +25,7 @@ import com.jwoglom.controlx2.util.StatePrefs
 import com.jwoglom.controlx2.util.UpdateComplication
 import com.jwoglom.controlx2.util.WearX2Complication
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ApiVersionResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,13 +35,13 @@ import timber.log.Timber
 import java.time.Instant
 
 
-private val ABOUT_THE_PUMP = listOf(TimeSinceResetResponse().opCode(), ApiVersionResponse().opCode()).map(Byte::toInt).toSet()
+private val KEPT_FROM_THE_STREAM = listOf(TimeSinceResetResponse().opCode(), ApiVersionResponse().opCode(), HomeScreenMirrorResponse().opCode()).map(Byte::toInt).toSet()
 private val OP_CODE = Regex("\"opCode\":(-?\\d+)[,}]")
 
-/** Whether this is what the pump's clock shows, or which version it speaks. Cheap, because the history comes by the thousand. */
-internal fun isAboutThePump(data: ByteArray): Boolean {
+/** Whether this is what the pump's clock shows, which version it speaks, or its arrow. Cheap, because the history comes by the thousand. */
+internal fun isKeptFromTheStream(data: ByteArray): Boolean {
     val text = String(data)
-    return OP_CODE.find(text)?.groupValues?.get(1)?.toIntOrNull() in ABOUT_THE_PUMP && "\"CURRENT_STATUS\"" in text
+    return OP_CODE.find(text)?.groupValues?.get(1)?.toIntOrNull() in KEPT_FROM_THE_STREAM && "\"CURRENT_STATUS\"" in text
 }
 
 class PhoneCommService : Service() {
@@ -133,11 +134,11 @@ class PhoneCommService : Service() {
             return
         }
         val kept = StatePrefs(applicationContext)
-        if (path == MessagePaths.FROM_PUMP_PUMP_CONNECTED) kept.pumpIs(String(data))
+        if (path == MessagePaths.FROM_PUMP_PUMP_CONNECTED && kept.pumpIs(String(data))) WearX2Complication.entries.forEach { UpdateComplication(this, it) }
         // First, so that it is there when clientMessageHandler asks the watch face to draw itself again:
         // the handler passes on the number, but not the pump's word on whether it can be used. What the pump's
-        // clock shows comes only on the way that everything takes, which is mostly history.
-        if (path == MessagePaths.TO_CLIENT_SERVICE_RECEIVE_MESSAGE || (path == MessagePaths.FROM_PUMP_RECEIVE_MESSAGE && isAboutThePump(data))) {
+        // clock shows and its arrow come only on the way that everything takes, which is mostly history.
+        if (path == MessagePaths.TO_CLIENT_SERVICE_RECEIVE_MESSAGE || (path == MessagePaths.FROM_PUMP_RECEIVE_MESSAGE && isKeptFromTheStream(data))) {
             try {
                 if (kept.remember(PumpMessageSerializer.fromBytes(data))) UpdateComplication(this@PhoneCommService, WearX2Complication.CGM_READING)
             } catch (e: Exception) {

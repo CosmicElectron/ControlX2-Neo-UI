@@ -554,7 +554,7 @@ class MainActivity : ComponentActivity() {
                         leaveWaiting()
                     }
                 }
-                StatePrefs(applicationContext).pumpIs(String(data))
+                if (StatePrefs(applicationContext).pumpIs(String(data))) WearX2Complication.entries.forEach { UpdateComplication(applicationContext, it) }
                 dataStore.pumpIs(String(data))
                 determinePumpModel(String(data))?.let(::rememberPumpModel)
                 dataStore.connectionStatus.value = ""
