@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -288,6 +289,8 @@ internal fun TimeDialog(
         content = {
             TimePicker(
                 state,
+                // The side-by-side layout needs more than the dialog is wide, and puts the face over the minutes.
+                layoutType = TimePickerLayoutType.Vertical,
                 colors = TimePickerDefaults.colors(
                     clockDialColor = c.surfaceInput, selectorColor = c.accent, containerColor = c.surfaceRaised,
                     clockDialSelectedContentColor = c.onAccent, clockDialUnselectedContentColor = c.text,

@@ -54,3 +54,8 @@ Not fixed here
 - "Now" follows the phone's clock, not the pump's.
 - The watch's profile page still uses IDPManager's own rule for the active profile.
 - PST-D06 to D09, D20 to D22, D26, D27 belong to the other pump settings pages.
+
+Second round
+- The clock for a start time (segments and the sleep schedule) always uses the upright layout. With the phone on its side the
+  side-by-side layout did not fit the dialog and put the face over the minutes. The dialog now scrolls there, and the button is
+  reached by scrolling.
