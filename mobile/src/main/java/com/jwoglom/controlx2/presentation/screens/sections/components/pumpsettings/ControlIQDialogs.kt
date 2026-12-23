@@ -46,6 +46,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.i
 import com.jwoglom.controlx2.shared.profiles.timeText
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.pumpx2.pump.messages.Message
+import com.jwoglom.pumpx2.pump.messages.request.control.ChangeControlIQSettingsRequest.ChangeBitmask
 
 /** What the user is changing on the Control-IQ page. */
 sealed interface CiqEdit {
@@ -61,10 +62,11 @@ private fun SentSummary(plan: CiqPlan.Ready) {
         Modifier.fillMaxWidth().clip(CxSpace.InnerShape).background(Cx.colors.surfaceInput).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // Only what changes is marked in the request, so only that is told: the rest goes back as it is and is not taken.
         Text("The pump will be told", style = MaterialTheme.typography.labelMedium, color = Cx.colors.textMuted)
-        CxValueLine("Control-IQ", if (plan.enabled) "On" else "Off")
-        CxValueLine("Weight", "${plan.weightLb} lb")
-        CxValueLine("Total daily insulin", "${plan.tdi} units")
+        if (ChangeBitmask.ENABLED in plan.changed) CxValueLine("Control-IQ", if (plan.enabled) "On" else "Off")
+        if (ChangeBitmask.WEIGHT in plan.changed) CxValueLine("Weight", "${plan.weightLb} lb")
+        if (ChangeBitmask.TOTAL_DAILY_INSULIN in plan.changed) CxValueLine("Total daily insulin", "${plan.tdi} units")
     }
 }
 
@@ -123,9 +125,9 @@ fun CiqChangeDialog(
         icon = if (edit is CiqEdit.Switch) Icons.Rounded.AutoMode else null,
         tone = if (edit is CiqEdit.Switch && !edit.on) CxTone.WARNING else CxTone.ACCENT,
         confirmText = confirm,
-        confirmEnabled = plan is CiqPlan.Ready && !unchanged && !overtaken,
+        confirmEnabled = plan is CiqPlan.Ready && plan.changed.isNotEmpty() && !unchanged && !overtaken,
         doneText = done,
-        onConfirm = { (plan as? CiqPlan.Ready)?.let { change.send(it.request, thenRead = reads()) } },
+        onConfirm = { (plan as? CiqPlan.Ready)?.takeIf { it.changed.isNotEmpty() }?.let { change.send(it.request, thenRead = reads()) } },
         onClose = onClose,
     ) {
         if (overtaken) {
@@ -214,7 +216,7 @@ fun SleepScheduleDialog(
     var picking by remember { mutableStateOf<Boolean?>(null) } // true: the start, false: the end
     val is24h = is24h()
 
-    val plan = sleepPlan(index, enabled, days, start, end)
+    val plan = sleepPlan(index, slot, enabled, days, start, end)
     val overtaken = rememberOvertaken(slot, change)
     CxChangeDialog(
         change = change,
@@ -223,9 +225,9 @@ fun SleepScheduleDialog(
         icon = Icons.Rounded.Bedtime,
         tone = CxTone.SLEEP,
         confirmText = if (plan is SleepPlan.Ready) "Save, ${plan.slot.days}, ${plan.slot.times}" else "Save schedule",
-        confirmEnabled = plan is SleepPlan.Ready && !overtaken,
+        confirmEnabled = plan is SleepPlan.Ready && plan.changed && !overtaken,
         doneText = "Sleep schedule saved",
-        onConfirm = { (plan as? SleepPlan.Ready)?.let { change.send(it.request, thenRead = reads()) } },
+        onConfirm = { (plan as? SleepPlan.Ready)?.takeIf { it.changed }?.let { change.send(it.request, thenRead = reads()) } },
         onClose = onClose,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

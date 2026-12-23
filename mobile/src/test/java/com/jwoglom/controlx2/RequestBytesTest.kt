@@ -11,6 +11,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettin
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.CiqPlan
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.Day
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SleepPlan
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SleepSlot
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SoundKind
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SoundsNow
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.Volume
@@ -64,6 +65,9 @@ import java.util.function.Supplier
  * time, signature and checksum. The strings were written down with pumpX2 1.9.0, before the first change of the
  * library, and are not to be renewed because a test fails: a difference here means that the pump is told something else
  * than before. The library has given the same names other values once already (its kinds of bolus).
+ *
+ * Three cases changed on purpose, with the strings written down again: a Control-IQ weight and total daily insulin, which
+ * are now marked as changed, and the sleep schedules, which are marked with what differs from the schedule before.
  */
 class RequestBytesTest {
     private var time: Supplier<Long>? = null
@@ -208,8 +212,8 @@ class RequestBytesTest {
             """
             off: 0005ca051e0096000128013918821b3ba3cb5389755d5522bcdc64bd282d867246aec8bfa7
             on: 0005ca051e0196000128013918821b0b318deace5d145cc41b6c8d472c0ca3c31be2e8856d
-            weight: 0005ca051e012c010128013918821beebdf8992cfab5cb8214373fc7f3f21f64efee65cdc9
-            daily insulin: 0005ca051e01960001c8013918821bc05c9199cfd3ed14cbc1f8acb8a3dfd2bf068dc0b506
+            weight: 0005ca051e012c010128023918821b19973b64d3d9ee079a3a597fb06aa998f4f91522f259
+            daily insulin: 0005ca051e01960001c8043918821b4462b0311bb1b339befa8c2ead9cf8be70fa3fa034ad
             """,
             "off" to plan(ciqPlan(now, enabled = false)),
             "on" to plan(ciqPlan(now.copy(enabled = false), enabled = true)),
@@ -220,13 +224,13 @@ class RequestBytesTest {
 
     @Test
     fun sleep() {
-        fun plan(index: Int, on: Boolean, days: Collection<Day>, start: Int, end: Int) = (sleepPlan(index, on, days, start, end) as SleepPlan.Ready).request
+        fun plan(index: Int, on: Boolean, days: Collection<Day>, start: Int, end: Int) = (sleepPlan(index, SleepSlot(false, 0, 0, 0), on, days, start, end) as SleepPlan.Ready).request
         check(
             """
-            every night: 0005ce052000017f28058601003918821ba0ef42cdec0d1cf85b43a033e097d3877f409f7f1b3c
-            the week: 0005ce052001011f9f050100003918821b6e3113aa5eca3efe5cd58075e3ec09540253e7c05b18
-            Sunday: 0005ce052002014000009f05003918821be5dbcfee45d87b02ef213d387ef908299211632eb679
-            off: 0005ce05200300002805a401003918821bb0ed55f051a429f428fd121834f274fa544cd5cea0c6
+            every night: 0005ce052000017f280586011f3918821b749b35e2c1eebd8901fd37b7741127ecac566d8084ed
+            the week: 0005ce052001011f9f0501001f3918821b9f21e1494ae371a10d2c7e749aa1654fcab2cd2aed73
+            Sunday: 0005ce052002014000009f05173918821b62111bb031b5c10372c45477ec749d8ba07e5e688b2d
+            off: 0005ce05200300002805a401193918821bde8d2061e885288e170eb53f89d6a9dce20db0baa2ad
             """,
             "every night" to plan(0, true, Day.entries, 22 * 60, 6 * 60 + 30),
             "the week" to plan(1, true, Day.entries.take(5), 23 * 60 + 59, 1),

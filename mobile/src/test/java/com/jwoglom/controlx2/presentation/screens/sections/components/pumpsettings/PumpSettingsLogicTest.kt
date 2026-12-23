@@ -1,6 +1,9 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings
 
+import com.jwoglom.pumpx2.pump.messages.request.control.ChangeControlIQSettingsRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.SetSleepScheduleRequest
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQSleepScheduleResponse.SleepSchedule
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest.QuickBolusIncrement
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQInfoV1Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQSleepScheduleResponse
@@ -44,6 +47,31 @@ class PumpSettingsLogicTest {
         assertArrayEquals(bytes(1, 0x96, 0, 1, 0x4b, 1), plan.request.cargo)
         val off = ciqPlan(CiqNow(true, 150, WeightUnit.LB, 75), enabled = false) as CiqPlan.Ready
         assertArrayEquals(bytes(0, 0x96, 0, 1, 0x4b, 1), off.request.cargo)
+    }
+
+    /** Without the marks the pump takes only the switch (library: "which of the settings the pump should apply"). */
+    @Test
+    fun controlIq_marksExactlyWhatTheUserChanged() {
+        val now = CiqNow(false, 150, WeightUnit.LB, 40)
+        val bit = ChangeControlIQSettingsRequest.ChangeBitmask.values().associateBy { it.id() }
+        fun last(p: CiqPlan) = (p as CiqPlan.Ready).request.cargo.last().toInt()
+        assertEquals(1, last(ciqPlan(now, enabled = true)))
+        assertEquals(2, last(ciqPlan(now, weight = 171)))
+        assertEquals(4, last(ciqPlan(now, tdi = 35)))
+        assertEquals(6, last(ciqPlan(now, weight = 171, tdi = 35)))
+        assertEquals(7, last(ciqPlan(now, enabled = true, weight = 171, tdi = 35)))
+        assertEquals("nothing to take", 0, last(ciqPlan(now)))
+        assertEquals(setOf(bit[2]), (ciqPlan(now, weight = 171) as CiqPlan.Ready).changed)
+        // a weight that was typed as it was is no change
+        assertEquals(emptySet<Any>(), (ciqPlan(now, weight = 150) as CiqPlan.Ready).changed)
+    }
+
+    /** ChangeControlIQSettingsRequestTest builds weight and total daily insulin of a pump that is off: 00 ab00 01 23 06. */
+    @Test
+    fun controlIq_aNewWeightAndDailyInsulinAreSentAsTheLibraryBuildsThem() {
+        val plan = ciqPlan(CiqNow(false, 150, WeightUnit.LB, 40), weight = 171, tdi = 35) as CiqPlan.Ready
+        assertArrayEquals(bytes(0, 0xab, 0, 1, 0x23, 6), plan.request.cargo)
+        assertEquals("00ab00012306", plan.request.cargo.joinToString("") { "%02x".format(it) })
     }
 
     /** The only captures of ChangeControlIQSettingsRequest are in pounds (unit byte 1), so a pump in kilograms is not sent one. */
@@ -157,22 +185,83 @@ class PumpSettingsLogicTest {
         assertEquals("11:59 pm", clockText(1439))
     }
 
+    /** A slot the way the pump reports it. */
+    private fun slot(on: Boolean, days: Collection<Day>, start: Int, end: Int) = SleepSlot(on, maskOf(days), start, end)
+
+    private val everyDay = Day.entries
+    private val weekdays = Day.entries.take(5)
+    private val satSun = listOf(Day.SAT, Day.SUN)
+
     @Test
     fun aSleepScheduleIsSentWithAllTheDaysThatWereSet() {
-        val plan = sleepPlan(0, true, Day.entries, 0, 1439) as SleepPlan.Ready
-        // SetSleepScheduleRequestTest: slot 0, on, all days, 00:00 to 23:59: 00 01 7f 0000 9f05 and the flag
-        assertArrayEquals(bytes(0, 1, 127, 0, 0, -97, 5, 0), plan.request.cargo)
-        val weekdays = sleepPlan(2, false, daysOf(31), 22 * 60, 6 * 60) as SleepPlan.Ready
-        assertArrayEquals(bytes(2, 0, 31, 0x28, 0x05, 0x68, 0x01, 0), weekdays.request.cargo)
+        val before = slot(false, emptyList(), 0, 0)
+        val plan = sleepPlan(0, before, true, Day.entries, 0, 1439) as SleepPlan.Ready
+        // SetSleepScheduleRequestTest: slot 0, on, all days, 00:00 to 23:59: 00 01 7f 0000 9f05, then what changed
+        assertArrayEquals(bytes(0, 1, 127, 0, 0, -97, 5, 0x17), plan.request.cargo)
+        val sent = sleepPlan(2, slot(true, emptyList(), 0, 0), false, daysOf(31), 22 * 60, 6 * 60) as SleepPlan.Ready
+        assertArrayEquals(bytes(2, 0, 31, 0x28, 0x05, 0x68, 0x01, 0x1f), sent.request.cargo)
+    }
+
+    /**
+     * Every request that Tandem's Mobi app sent while its sleep schedules were edited, as the library holds them in
+     * SetSleepScheduleRequestTest: the schedule on the pump before, what was asked for, and the cargo that went out.
+     * The last byte marks what differs, and always the base bit.
+     */
+    @Test
+    fun theMarksOfASleepScheduleAreTheOnesTandemsAppSends() {
+        class Case(val name: String, val index: Int, val before: SleepSlot, val on: Boolean, val days: List<Day>, val start: Int, val end: Int, val cargo: String)
+        val cases = listOf(
+            Case("off", 0, slot(true, everyDay, 0, 1439), false, everyDay, 0, 1439, "0000" + "7f0000" + "9f05" + "03"),
+            Case("end time", 0, slot(true, everyDay, 0, 1439), true, everyDay, 0, 600, "00017f0000580211"),
+            Case("start time", 0, slot(true, everyDay, 0, 600), true, everyDay, 60, 600, "00017f3c00580209"),
+            Case("days", 0, slot(true, everyDay, 60, 600), true, weekdays, 60, 600, "00011f3c00580205"),
+            Case("days and times", 0, slot(true, weekdays, 60, 600), true, satSun, 120, 540, "00016078001c021d"),
+            Case("switched off", 0, slot(true, satSun, 120, 540), false, satSun, 120, 540, "00006078001c0203"),
+            Case("on again, all of it", 0, slot(false, satSun, 120, 540), true, everyDay, 23 * 60, 7 * 60, "00017f6405a4011f"),
+            Case("second slot, first time on", 1, slot(false, emptyList(), 23 * 60, 7 * 60), true, satSun, 540, 600, "0101601c0258021f"),
+            Case("a day added", 1, slot(true, satSun, 540, 600), true, listOf(Day.MON) + satSun, 540, 600, "0101611c02580205"),
+            Case("a day taken away", 1, slot(true, listOf(Day.MON) + satSun, 540, 600), true, satSun, 540, 600, "0101601c02580205"),
+            Case("second slot off", 1, slot(true, satSun, 540, 600), false, satSun, 540, 600, "0100601c02580203"),
+            Case("first slot off again", 0, slot(true, everyDay, 23 * 60, 7 * 60), false, everyDay, 23 * 60, 7 * 60, "00007f6405a40103"),
+        )
+        for (c in cases) {
+            val plan = sleepPlan(c.index, c.before, c.on, c.days, c.start, c.end) as SleepPlan.Ready
+            assertEquals(c.name, c.cargo, plan.request.cargo.joinToString("") { "%02x".format(it) })
+            assertTrue(c.name, plan.changed)
+        }
+    }
+
+    /** The library builds the same flag from the schedules before and after. */
+    @Test
+    fun theMarksOfASleepScheduleAreTheLibrarysOwn() {
+        val before = slot(true, weekdays, 60, 600)
+        val after = slot(false, satSun, 120, 540)
+        val library = SetSleepScheduleRequest(
+            0,
+            SleepSchedule(1, before.daysMask, before.start, before.end),
+            SleepSchedule(0, after.daysMask, after.start, after.end),
+        )
+        val ours = (sleepPlan(0, before, after.enabled, satSun, after.start, after.end) as SleepPlan.Ready).request
+        assertEquals(library.flag, ours.flag)
+        assertArrayEquals(library.cargo, ours.cargo)
+    }
+
+    @Test
+    fun aSleepScheduleThatIsAsItWasIsNotSent() {
+        val same = slot(true, weekdays, 60, 600)
+        val plan = sleepPlan(0, same, true, weekdays, 60, 600) as SleepPlan.Ready
+        assertFalse(plan.changed)
+        assertEquals(1, plan.request.flag)
     }
 
     @Test
     fun aSleepScheduleNeedsATimeAndADay() {
-        assertTrue(sleepPlan(0, true, emptyList(), 0, 60) is SleepPlan.Bad)
-        assertTrue(sleepPlan(0, true, Day.entries, null, 60) is SleepPlan.Bad)
-        assertTrue(sleepPlan(0, true, Day.entries, 0, 1440) is SleepPlan.Bad)
+        val before = slot(true, everyDay, 0, 1439)
+        assertTrue(sleepPlan(0, before, true, emptyList(), 0, 60) is SleepPlan.Bad)
+        assertTrue(sleepPlan(0, before, true, Day.entries, null, 60) is SleepPlan.Bad)
+        assertTrue(sleepPlan(0, before, true, Day.entries, 0, 1440) is SleepPlan.Bad)
         // an off schedule may keep no days
-        assertTrue(sleepPlan(0, false, emptyList(), 0, 60) is SleepPlan.Ready)
+        assertTrue(sleepPlan(0, before, false, emptyList(), 0, 60) is SleepPlan.Ready)
     }
 
     // --- Safety limits ---------------------------------------------------------------------------------------------------
@@ -195,6 +284,17 @@ class PumpSettingsLogicTest {
         assertTrue(checkLimit("abc", MaxBolusSpec) is LimitCheck.Bad)
         assertTrue(checkLimit("1e3", MaxBolusSpec) is LimitCheck.Bad)
         assertEquals(LimitCheck.Empty, checkLimit("  ", MaxBolusSpec))
+    }
+
+    /** The lowest maximum basal rate is 0.2 u/h by the library (both user guides of Tandem), and not the 1 u/h that was offered. */
+    @Test
+    fun theMaximumBasalRateMayBeAsLowAsTwoTenths() {
+        assertEquals(LimitCheck.Ok(200), checkLimit("0.2", MaxBasalSpec))
+        assertEquals(LimitCheck.Ok(250), checkLimit("0.25", MaxBasalSpec))
+        assertTrue(checkLimit("0.19", MaxBasalSpec) is LimitCheck.Bad)
+        assertTrue(checkLimit("0.1", MaxBasalSpec) is LimitCheck.Bad)
+        assertEquals("0.20 to 15.00 u/h", MaxBasalSpec.range())
+        assertArrayEquals(bytes(0xc8, 0, 0, 0), maxBasalRequest(200).cargo)
     }
 
     /** Tandem's support page "Basal Limit Feature": "Control-IQ technology is not affected by the Basal Limit." */

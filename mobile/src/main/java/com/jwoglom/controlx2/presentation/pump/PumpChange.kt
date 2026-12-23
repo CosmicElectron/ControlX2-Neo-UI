@@ -80,7 +80,11 @@ sealed interface ChangeState {
     /** Sent, and waiting for the pump's word. */
     data object Sending : ChangeState
     data object Done : ChangeState
-    data class Refused(val words: String) : ChangeState
+    /** [final] when this pump has said that it does not take this kind of change from a phone: nothing to try again. */
+    data class Refused(val words: String, val final: Boolean = false) : ChangeState
+
+    /** Nothing was sent: this pump refused this kind of change before. [words] say so; sending it anyway is still possible. */
+    data class Doubtful(val words: String) : ChangeState
 
     /** No answer. The pump may have done it or not. */
     data object Silence : ChangeState
@@ -96,7 +100,11 @@ class PumpChange internal constructor(
     private val sendPumpCommands: (SendType, List<Message>) -> Unit,
     private val blocker: (List<Message>) -> ChangeBlocker?,
     private val timeoutMs: Long = ANSWER_TIMEOUT_MS,
+    private val memory: RefusalMemory = RefusalMemory.None,
 ) {
+    /** The kinds of change that were told about before they were sent, on this visit. A second tap sends. */
+    private val toldAbout = mutableSetOf<ChangeGroup>()
+
     var state by mutableStateOf<ChangeState>(ChangeState.Idle)
         private set
 
@@ -130,13 +138,17 @@ class PumpChange internal constructor(
             state = ChangeState.Blocked(it)
             return
         }
+        if (memory.tslimX2) requests.mapNotNull(::changeGroupOf).firstOrNull { memory.has(it) && toldAbout.add(it) }?.let {
+            state = ChangeState.Doubtful(it.earlierWords)
+            return
+        }
         state = ChangeState.Sending
         scope.launch {
             var outcome: ChangeState = ChangeState.Done
             for (request in requests) {
                 when (val answer = PumpAnswers.ask(request, timeoutMs) { sendPumpCommands(type, listOf(request)) }) {
                     is PumpAnswer.Ok -> continue
-                    is PumpAnswer.Refused -> outcome = ChangeState.Refused(answer.words)
+                    is PumpAnswer.Refused -> outcome = refusal(request, answer)
                     PumpAnswer.Silence -> outcome = ChangeState.Silence
                 }
                 break
@@ -153,9 +165,22 @@ class PumpChange internal constructor(
     fun send(request: Message, thenRead: List<Message> = emptyList(), type: SendType = SendType.BUST_CACHE, onDone: () -> Unit = {}) =
         send(listOf(request), thenRead, type, onDone)
 
+    /**
+     * A general error that says the pump does not take the request, from a t:slim X2, for a kind of change that is a
+     * setting: the words say where to do it on the pump, nothing invites to try again, and the pump is remembered.
+     */
+    private fun refusal(request: Message, answer: PumpAnswer.Refused): ChangeState.Refused {
+        val group = changeGroupOf(request)
+        if (!answer.notTaken || group == null || !memory.tslimX2) return ChangeState.Refused(answer.words)
+        memory.add(group)
+        return ChangeState.Refused(group.refusedWords, final = true)
+    }
+
     /** Back to the start, for the next time the dialog opens. Does nothing while a request is on its way. */
     fun reset() {
-        if (!busy) state = ChangeState.Idle
+        if (busy) return
+        state = ChangeState.Idle
+        toldAbout.clear()
     }
 }
 
@@ -178,6 +203,7 @@ fun rememberPumpChange(sendPumpCommands: (SendType, List<Message>) -> Unit): Pum
                     api = toldApiVersion(),
                 )
             },
+            memory = PrefsRefusalMemory(context.applicationContext, pumpName = { ds.setupDeviceName.value }),
         )
     }
     LifecycleStateObserver(lifecycleOwner = LocalLifecycleOwner.current, onStop = { change.pageStopped() }, onStart = {})
