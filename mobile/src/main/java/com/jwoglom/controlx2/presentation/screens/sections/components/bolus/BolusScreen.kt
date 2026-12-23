@@ -13,15 +13,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.presentation.pump.BolusApproval
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.bolus.BolusGate
+import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.bolus.NotGivenReason
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 
@@ -50,6 +58,8 @@ fun BolusScreen(
     onClose: () -> Unit,
     openSettings: () -> Unit,
     gate: BolusGate = rememberBolusGate(),
+    /** The second question about the bolus of this page, while it stands. */
+    asked: BolusApproval? = PhoneBolus.approval?.takeIf(::isAskedOnPage),
 ) {
     val ds = LocalDataStore.current
     val glucose = rememberGlucoseNow()
@@ -63,8 +73,16 @@ fun BolusScreen(
     BackHandler(onBack = onClose)
 
     val stage = session.flow.stage
+    val waits = (stage as? BolusStage.Sending)?.isWaitingForApproval == true
+    // "Go back" is said to the second question as well. The form is there again at once, and nobody has to be told what they have just said.
+    var goesBack by remember { mutableStateOf(false) }
+    val turnedDown = (stage as? BolusStage.Finished)?.outcome == BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED)
+    LaunchedEffect(waits, turnedDown) {
+        if (turnedDown) session.flow.done()
+        if (!waits) goesBack = false
+    }
     AnimatedContent(
-        targetState = stage is BolusStage.Editing || stage is BolusStage.Confirming,
+        targetState = stage is BolusStage.Editing || stage is BolusStage.Confirming || waits && (asked != null || goesBack) || turnedDown,
         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
         label = "bolus",
     ) { editing ->
@@ -77,13 +95,27 @@ fun BolusScreen(
                 onClose = onClose,
                 openSettings = openSettings,
             )
-            (session.flow.stage as? BolusStage.Confirming)?.let {
-                BolusConfirmDialog(
-                    stage = it,
+            val question = session.flow.stage
+            if (question is BolusStage.Confirming || waits && asked != null && !goesBack) {
+                val view = LocalView.current
+                BolusQuestionCard(
+                    stage = question,
+                    asked = asked.takeIf { waits },
+                    now = rememberQuestionTime(asked.takeIf { waits }),
                     unit = glucose.unit,
                     calculated = session.plan(glucose.unit, gate)?.takeIf { plan -> plan.isTyped }?.calculated?.total,
-                    onConfirm = session.flow::confirm,
-                    onBack = session.flow::backToEditing,
+                    onConfirm = { session.flow.confirm() },
+                    onApprove = {
+                        view.feel(isGood = true)
+                        PhoneBolus.answerApproval(true)
+                    },
+                    onBack = {
+                        if (session.flow.stage is BolusStage.Confirming) session.flow.backToEditing()
+                        else {
+                            goesBack = true
+                            PhoneBolus.answerApproval(false)
+                        }
+                    },
                 )
             }
         } else {

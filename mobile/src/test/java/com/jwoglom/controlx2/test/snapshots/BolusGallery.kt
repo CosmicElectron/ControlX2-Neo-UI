@@ -72,11 +72,11 @@ class BolusGallery : GalleryTest() {
     private fun BolusSession.result(given: Long, status: BolusStatus) =
         onPumpMessage(LastBolusStatusResponse(1, 77, 100, given, status.id(), 0, 0, 0, byteArrayOf(0, 0)))
 
-    private fun page(name: String, gate: BolusGate = open, make: () -> BolusSession) = shoot("bolus-$name") {
+    private fun page(name: String, gate: BolusGate = open, asked: BolusApproval? = null, make: () -> BolusSession) = shoot("bolus-$name") {
         setUpPreviewState(dataStore)
         dataStore.pumpConnected.value = gate.connected
         val session = make()
-        val screen: @Composable () -> Unit = { BolusScreen(session, onClose = {}, openSettings = {}, gate = gate) }
+        val screen: @Composable () -> Unit = { BolusScreen(session, onClose = {}, openSettings = {}, gate = gate, asked = asked) }
         return@shoot screen
     }
 
@@ -136,7 +136,11 @@ class BolusGallery : GalleryTest() {
 
     // --- Under way ----------------------------------------------------------------------------------------------------------------
 
-    @Test fun waitingForApproval() = page("waiting-approval") { session(meal, approval = true) { deliver(); granted(); flow.confirm() } }
+    private fun second(secondsAgo: Long) =
+        BolusApproval(InitiateBolusRequest(4100, 77, 1, 4100, 0, 45, 130, 0), false, 0, 60, Instant.now().minusSeconds(secondsAgo), isOwn = true, isAskedOnPage = true)
+    @Test fun secondQuestion() = page("confirm-second", asked = second(17)) { session(meal, cgm = 182, iob = 850, approval = true) { deliver(); granted(); flow.confirm() } }
+    @Test fun secondQuestionInAHurry() = page("confirm-second-hurry", asked = second(53)) { session(meal, approval = true) { deliver(); granted(); flow.confirm() } }
+    @Test fun sending() = page("sending") { session(meal, approval = true) { deliver(); granted(); flow.confirm(); flow.approved() } }
     @Test fun resumed() = page("resumed") { session(meal) { close(); flow.follow(4.1, 77, resumed = true) } }
     @Test fun runningLargeFont() {
         RuntimeEnvironment.setFontScale(1.6f)
