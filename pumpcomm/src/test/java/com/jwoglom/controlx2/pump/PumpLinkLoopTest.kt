@@ -9,20 +9,21 @@ import org.junit.Test
 /** A clock that only moves when it is told to, and the library with the timers it really has. */
 class PumpLinkLoopTest {
     private class PretendClock : LinkClock {
-        private class Due(val at: Long, val order: Int, val isTheOne: Boolean, val then: () -> Unit)
+        private class Due(val at: Long, val order: Int, val isTheOne: Boolean, val wakes: Boolean, val then: () -> Unit)
 
         private var time = 1_000_000L
         private var count = 0
         private val due = mutableListOf<Due>()
         val timers get() = due.count { it.isTheOne }
+        val wakes get() = due.single { it.isTheOne }.wakes
 
         override fun now() = time
         override fun set(ms: Long, wakes: Boolean, then: () -> Unit) {
             cancel()
-            due += Due(time + ms, count++, true, then)
+            due += Due(time + ms, count++, true, wakes, then)
         }
         override fun cancel() { due.removeAll { it.isTheOne } }
-        override fun later(ms: Long, then: () -> Unit) { due += Due(time + ms, count++, false, then) }
+        override fun later(ms: Long, then: () -> Unit) { due += Due(time + ms, count++, false, false, then) }
 
         fun pass(ms: Long) {
             val end = time + ms
@@ -158,6 +159,31 @@ class PumpLinkLoopTest {
         ready()
         assertEquals(LinkState.CONNECTED, loop.state)
         assertEquals(0, clock.timers)
+    }
+
+    /** The chip goes on listening while the phone sleeps, and a timer of the phone stands still. */
+    @Test
+    fun `a sleeping phone is woken to end the listening`() {
+        fun check(what: String) = assertTrue(what, library.isScanning && clock.wakes)
+        loop.start()
+        clock.pass(2000)
+        check("beside Android's waiting")
+        ready()
+        clock.pass(60_000)
+        library.drops()
+        clock.pass(1000)
+        check("after a loss")
+        library.switchesBluetooth(false)
+        library.switchesBluetooth(true)
+        clock.pass(4000)
+        check("after Bluetooth came on")
+        loop.stop()
+        library.isBonded = false
+        loop.start()
+        clock.pass(2000)
+        check("the search for a pump that Android does not know")
+        clock.pass(60_000)
+        check("and the rest of it")
     }
 
     @Test
@@ -436,6 +462,19 @@ class PumpLinkLoopTest {
         loop.start()
         clock.pass(1_000)
         assertEquals("the user has typed another code", before + 1, library.connects.size)
+    }
+
+    /** A write that failed while the keys were checked is taken for a link that stands. When the pump then never answers, the library gives up. */
+    @Test
+    fun `a link that only seemed to stand is taken up again too`() {
+        loop.start()
+        clock.pass(1_000)
+        ready()
+        library.isWaiting = false
+        assertTrue(loop.gaveUp(isPairedInAndroid = true))
+        assertEquals(LinkState.TRYING, loop.state)
+        clock.pass(10_000)
+        assertTrue(library.isWaiting)
     }
 
     @Test

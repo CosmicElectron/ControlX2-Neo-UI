@@ -117,6 +117,10 @@ class PumpCommHandler(
     /** From the receiver of the service, which hears of it on every phone. */
     fun onBluetooth(isOn: Boolean) = link.bluetooth(isOn)
 
+    /** The service has let go. What it had asked for before that must not start anything any more. */
+    private var isOver = false
+    private val ending = Any()
+
     private inner class Radio : LinkRadio {
         private val context get() = callbacks.getApplicationContext()
         private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -228,10 +232,11 @@ class PumpCommHandler(
     }
 
     /** The service is over. The library keeps one link per process, and the next service needs one of its own. */
-    fun release() {
+    fun release() = synchronized(ending) {
+        isOver = true
+        link.stop()
         if (!this::tandemBTHandler.isInitialized) return
         pump.isReleased = true
-        link.stop()
         if (pump.isConnected) {
             // The thread that would hear of the disconnection ends with the service, so the pages are told here.
             pump.isConnected = false
@@ -666,6 +671,11 @@ class PumpCommHandler(
         }
 
         override fun onPumpConnected(peripheral: BluetoothPeripheral?) {
+            if (!link.linked()) {
+                Timber.w("onPumpConnected: nobody wants this link any more")
+                peripheral?.cancelConnection()
+                return
+            }
             initializeConnection(peripheral!!)
             initializeHistoryAndSync()
             waitForResponseStabilization()
@@ -897,12 +907,20 @@ class PumpCommHandler(
                         .withFilterToBluetoothMac(filterToBluetoothMac)
                         .withPairingCodeType(pairingCodeType)
 
-                    pump = Pump(cfg)
-                    openLibrary()
+                    synchronized(ending) {
+                        if (isOver) return
+                        pump = Pump(cfg)
+                        try {
+                            openLibrary()
+                        } catch (e: SecurityException) {
+                            Timber.e(e, "pumpCommHandler: not allowed to start the pump")
+                        }
+                        link.start()
+                    }
                 } catch (e: SecurityException) {
-                    Timber.e(e, "pumpCommHandler: not allowed to start the pump")
+                    Timber.e(e, "pumpCommHandler: not allowed to look at the pairing")
+                    link.waitForUser()
                 }
-                link.start()
             }
             CommServiceCodes.STOP_PUMP_COMM.ordinal -> {
                 if (!this::pump.isInitialized) return

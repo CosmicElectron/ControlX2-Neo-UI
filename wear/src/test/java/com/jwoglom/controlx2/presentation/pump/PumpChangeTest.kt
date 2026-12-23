@@ -9,13 +9,16 @@ import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.request.control.PlaySoundRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SuspendPumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.LastBolusStatusV2Request
 import com.jwoglom.pumpx2.pump.messages.response.ErrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.ResumePumpingResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.SuspendPumpingResponse
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -85,6 +88,25 @@ class PumpChangeTest {
         assertTrue(PumpAnswers.deliver(PumpCriticalErrorClassifier.classify(TandemError.ERROR_RESPONSE)))
         advanceUntilIdle()
         assertTrue(change.state is ChangeState.Refused)
+    }
+
+    /** The question for the last bolus has the number of the start of a temp rate. */
+    @Test
+    fun aNoToAQuestionWithTheSameNumberIsNotTheAnswer() = runTest(StandardTestDispatcher()) {
+        var answer: PumpAnswer? = null
+        val request = SetTempRateRequest(30, 50)
+        val job = launch { answer = PumpAnswers.ask(request, 10_000) {} }
+        runCurrent()
+        try {
+            TandemError.ERROR_RESPONSE.withErrorResponse(ErrorResponse(request.opCode().toInt(), ErrorResponse.ErrorCode.BAD_OPCODE.id())).withInitiatingMessage(LastBolusStatusV2Request())
+            assertFalse(PumpAnswers.deliver(PumpCriticalErrorClassifier.classify(TandemError.ERROR_RESPONSE)))
+            TandemError.ERROR_RESPONSE.withInitiatingMessage(request)
+            assertTrue(PumpAnswers.deliver(PumpCriticalErrorClassifier.classify(TandemError.ERROR_RESPONSE)))
+        } finally {
+            TandemError.ERROR_RESPONSE.withInitiatingMessage(null).withErrorResponse(null)
+        }
+        job.join()
+        assertTrue(answer is PumpAnswer.Refused)
     }
 
     @Test

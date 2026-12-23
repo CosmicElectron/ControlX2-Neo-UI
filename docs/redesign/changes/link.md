@@ -30,10 +30,13 @@ Bluetooth came on) that nobody can take back. They end in a question to the app,
   notification, on the home page and on the watch (`LinkState`, sent as `/from-pump/link-state`). An older app on the other device does not know it and says what it said before.
 - "Pump found, connecting" is no longer said of a pump that Android only knows and waits for.
 
+- A stop also holds when the keys were just being checked, or when the start was still in the queue of the service.
+
 ## What it costs
 
 - Waiting is Android's own (`autoConnect`). The Bluetooth chip does it while the phone sleeps, and the app holds no wake lock. It can take minutes to notice a pump that is back.
 - Listening closely costs about as much as the screen, for 30 s after a loss, after Bluetooth came on and after opening the app. A pump that is heard is connected to directly.
-- The library's own scan beside the waiting would have run for hours. It is ended after these 30 s.
+- The library's own scan beside the waiting would have run for hours. It is ended after these 30 s. An alarm wakes the phone for that, because the chip goes on listening
+  while the phone sleeps and a timer of the phone stands still.
 - A pause is a timer, and beside it an inexact alarm that may fire in deep sleep. Android lets such an alarm through about every nine minutes then, so a pause can be longer than it says.
 - Where Android knows no paired pump there is nothing to wait with. The searches then run about an eighth of the time.
