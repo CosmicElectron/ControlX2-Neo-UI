@@ -39,6 +39,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetRes
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalRateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.TimeChangedHistoryLog
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -183,6 +184,19 @@ class HomePageTest {
     }
 
     private fun minutesAgo(t: Long) = (Instant.now().epochSecond - t) / 60.0
+
+    /** Three hours behind until ten minutes ago. The records from before that carry the earlier time. */
+    @Test
+    fun settingTheClockForwardLeavesThePastOnTheChart() {
+        val behind = Duration.ofHours(-3)
+        val data = chart(Asked(day(260, 15, ahead = behind) + TimeChangedHistoryLog(pumpSeconds(Duration.ZERO, 11 * 60), 99_975, 0, 0, 0) + day(10, 0)))
+        rule.waitUntil(5000) { data().readings.isNotEmpty() }
+        val first = minutesAgo(data().readings.first().timestamp)
+        assertTrue("the chart of 3 h begins $first minutes ago", first >= 175)
+        data().readings.zip((day(260, 15) + day(10, 0)).filterIsInstance<DexcomG6CGMHistoryLog>()).forEach { (drawn, log) ->
+            assertEquals("and nothing moves", (100_000.0 - log.sequenceNum) / 2, minutesAgo(drawn.timestamp), 6.0)
+        }
+    }
 
     @Test
     fun aLongConnectionDoesNotMakeTheChartReadMore() {

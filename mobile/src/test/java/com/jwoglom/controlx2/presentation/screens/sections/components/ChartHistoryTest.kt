@@ -220,6 +220,9 @@ class ChartHistoryTest {
         for (jump in listOf(3 * 3600L, -3600L, 2 * 86_400L)) history(jump, dateToo = jump > 86_400).zip(real).forEach { (drawn, happened) ->
             assertEquals("moved by $jump", happened.toDouble(), drawn.toDouble(), 600.0)
         }
+        // The record itself says it, also where the pump writes seldom.
+        val seldom = listOf<HistoryLog>(CarbEnteredHistoryLog(92_800, 0, 20f), CarbEnteredHistoryLog(97_000, 1, 20f), TimeChangedHistoryLog(100_000 + 3600, 2, 13_600_000, 17_200_000, 0))
+        assertEquals(listOf(3600L, 3600L, 0L), clockMovedAfter(seldom).toList())
         // Five hours that have not been read yet are not a clock that was moved by five hours.
         val hole = listOf<HistoryLog>(CarbEnteredHistoryLog(99_700, 0, 20f), CarbEnteredHistoryLog(100_000, 1, 20f), TimeChangedHistoryLog(118_000, 400, 0, 0, 0))
         assertEquals(listOf(0L, 0L, 0L), clockMovedAfter(hole).toList())

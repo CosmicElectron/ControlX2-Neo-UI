@@ -15,9 +15,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.LiveData
 import com.jwoglom.controlx2.LocalDataStore
+import com.jwoglom.controlx2.db.historylog.ClockChangeLogs
 import com.jwoglom.controlx2.db.historylog.HistoryLogHole
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
+import com.jwoglom.controlx2.db.historylog.clockMovedBy
 import com.jwoglom.controlx2.shared.cgm.CgmReadingHistoryLogs
 import com.jwoglom.controlx2.shared.cgm.recordedGlucose
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
@@ -34,7 +36,6 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistory
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.ControlIQUserModeChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DailyBasalHistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.DateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HypoMinimizerResumeHistoryLog
@@ -43,7 +44,6 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingResumedHistor
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingSuspendedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateActivatedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateCompletedHistoryLog
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.TimeChangedHistoryLog
 import java.time.Instant
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
@@ -179,10 +179,7 @@ private val ChartLogs: List<Class<out HistoryLog>> = CgmReadingHistoryLogs + lis
     HypoMinimizerSuspendHistoryLog::class.java,
     HypoMinimizerResumeHistoryLog::class.java,
     DailyBasalHistoryLog::class.java,
-    // Somebody has set the pump's clock
-    TimeChangedHistoryLog::class.java,
-    DateChangeHistoryLog::class.java,
-)
+) + ClockChangeLogs
 
 /** What the history says, in real moments. */
 @Immutable
@@ -199,14 +196,14 @@ internal data class ChartRecords(
 /** What the pump writes in some minutes. Hours of it are many more. */
 private const val A_FEW_RECORDS = 50L
 
-private val HistoryLog.isClockChange: Boolean get() = this is TimeChangedHistoryLog || this is DateChangeHistoryLog
+private val HistoryLog.isClockChange: Boolean get() = this::class.java in ClockChangeLogs
 
 /**
  * By how many seconds the clock was moved after each of [logs], which are in the order of their numbers. The records from
  * before that still show the old time, and would otherwise all move by hours the moment somebody puts the clock right.
  *
- * How far it was moved is read from the records before and after. Where that could as well be a pause between two records, or
- * records that are missing, nothing is moved.
+ * The record says how far it was moved. Where it does not, that is read from the records before and after, and where that
+ * could as well be a pause between two records, or records that are missing, nothing is moved.
  */
 internal fun clockMovedAfter(logs: List<HistoryLog>): LongArray {
     val moved = LongArray(logs.size)
@@ -219,7 +216,15 @@ internal fun clockMovedAfter(logs: List<HistoryLog>): LongArray {
         }
         // Time and day are two records, one after the other.
         val after = logs.getOrNull(i + 1) ?: logs[i]
-        while (i >= 0 && logs[i].isClockChange) moved[i--] = sum
+        var said: Long? = 0
+        while (i >= 0 && logs[i].isClockChange) {
+            said = logs[i].clockMovedBy()?.let { by -> said?.plus(by) }
+            moved[i--] = sum
+        }
+        if (said != null) {
+            sum += said
+            continue
+        }
         val before = logs.getOrNull(i) ?: break
         val pause = logs.getOrNull(i - 1)?.let { before.pumpTimeSec - it.pumpTimeSec }
         val writesOften = pause != null && pause in 0..NOTHING_MISSED_SECONDS
@@ -346,11 +351,19 @@ internal fun rememberDayOfReadings(history: HistoryLogViewModel?): List<CgmDataP
 /** The history is asked from a round time on, so that it is the same question for a while. */
 private const val ASK_AGAIN_SECONDS = 600L
 
+/** From one end of the world to the other the clocks differ by this much. */
+private const val FARTHEST_FLIGHT_SECONDS = 26L * 3600L
+
 @Composable
 private fun rememberChartRecords(history: HistoryLogViewModel, timeRange: TimeRange, end: Long): ChartRecords {
     val pumpTime by LocalDataStore.current.pumpTime.observeAsState()
     val start = Instant.ofEpochSecond(end - timeRange.hours * 3600L - LONGEST_SILENCE_SECONDS)
-    val since = Math.floorDiv(Dates.fromInstantToJan12008EpochSeconds(pumpTime.shows(start)), ASK_AGAIN_SECONDS) * ASK_AGAIN_SECONDS
+    val shown = Math.floorDiv(Dates.fromInstantToJan12008EpochSeconds(pumpTime.shows(start)), ASK_AGAIN_SECONDS) * ASK_AGAIN_SECONDS
+    // What the pump wrote before its clock was put forward carries an earlier time. It belongs on the chart all the same.
+    val lastClockChange = remember(history) { history.latestItemsForTypes(ClockChangeLogs, 1) }.observeAsState().value
+    val change = (lastClockChange ?: return ChartRecords()).firstOrNull()
+    val wasSet = change != null && change.pumpTimeSec >= shown - FARTHEST_FLIGHT_SECONDS
+    val since = if (wasSet) shown - FARTHEST_FLIGHT_SECONDS else shown
     return rememberRecords(history, since) {
         listOf(
             history.itemsForTypesSince(ChartLogs, since),

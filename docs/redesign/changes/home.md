@@ -25,7 +25,8 @@
 - **Every time of the pump is the real moment**, also when its clock is off: the age of the glucose, of the last bolus, the
   sensor's days, a temp rate, fills, "stopped since", the chart. Ages used the pump's clock as if it were the phone's.
   An answer that comes before the pump has said its time is put right as soon as it has. Home asks for the pump's time with
-  every refresh, so a clock set by hand is noticed, and what happened before that stays where it was, on the chart too.
+  every refresh, so a clock set by hand is noticed, and what happened before that stays where it was, on the chart too. That holds
+  for the whole length of the chart, also when the clock was put forward, and with a pump that writes seldom.
 - A time that lies more than ten minutes in the future reads "time unclear". It read "just now", in full colour. So does a
   reading for which the pump gives no time.
 - New: when the pump's clock is five minutes or more off, Home says so once, with the way to "Set the pump's clock".
