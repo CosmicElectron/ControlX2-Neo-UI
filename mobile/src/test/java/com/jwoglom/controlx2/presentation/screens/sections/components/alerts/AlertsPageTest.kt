@@ -12,6 +12,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.Notifications
 import com.jwoglom.controlx2.presentation.screens.sections.notificationsCommands
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.shared.alerts.PumpAlerts
+import com.jwoglom.controlx2.shared.alerts.SLOW_AFTER_SECONDS
 import com.jwoglom.controlx2.shared.alerts.requiredAnswers
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.pumpx2.pump.PumpState
@@ -87,6 +88,19 @@ class AlertsPageTest {
         assertTrue(shows("The pump never answered about: alarms, glucose and sensor alerts, reminders and malfunctions"))
         hear(answers())
         assertTrue(shows("No alerts when last read"))
+    }
+
+    /** Half the answers and no alert among them: that is no list, and nothing that looks like "no alerts" either. */
+    @Test fun aHalfAnsweredPageSaysThatItDoesNotKnow() {
+        open()
+        rule.mainClock.advanceTimeBy(1000 * SLOW_AFTER_SECONDS + 2000)
+        hear(PumpAlerts().with(AlertStatusResponse(BigInteger.ZERO)))
+        assertTrue(shows("this page cannot say yet whether there are alerts"))
+        assertTrue(shows("Not known yet"))
+        assertFalse(shows("What is listed"))
+        hear(PumpAlerts().with(AlertStatusResponse(AlertStatusResponse.AlertResponseType.LOW_INSULIN_ALERT.withBit())))
+        assertTrue(shows("What is listed may be incomplete"))
+        assertFalse(shows("Not known yet"))
     }
 
     @Test fun aNewLinkBeginsANewVisit() {

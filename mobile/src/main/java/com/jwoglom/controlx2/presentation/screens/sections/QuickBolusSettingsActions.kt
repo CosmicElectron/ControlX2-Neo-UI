@@ -17,6 +17,7 @@ import com.jwoglom.controlx2.presentation.design.CxDivider
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxPage
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
@@ -79,7 +80,7 @@ fun QuickBolusSettingsActions(
             selected = current,
             // the choice the pump already has needs no dialog
             onClick = { if (!current) editing = step },
-            enabled = now != null,
+            enabled = now != null && connected,
         )
     }
 
@@ -108,7 +109,7 @@ fun QuickBolusSettingsActions(
             HeroCard(
                 icon = Icons.Rounded.TouchApp,
                 label = "Quick bolus",
-                tone = if (now is QuickBolusNow.Off || now == null) CxTone.NEUTRAL else CxTone.ACCENT,
+                tone = if (now is QuickBolusNow.Off || now == null || !connected) CxTone.NEUTRAL else CxTone.ACCENT,
                 sentence = when (now) {
                     null -> missingNote(connected, refresh.refreshing)
                     QuickBolusNow.Off -> "The button on the pump cannot give a bolus."
@@ -123,7 +124,7 @@ fun QuickBolusSettingsActions(
                         is QuickBolusNow.On -> Figure(
                             now.increment.amount(),
                             if (now.increment.unit() == "g") "g of carbs per press" else "u per press",
-                            color = Cx.colors.text,
+                            color = if (connected) Cx.colors.text else Cx.colors.textMuted,
                         )
                     }
                 },
@@ -134,9 +135,9 @@ fun QuickBolusSettingsActions(
                 ChoiceRow(QuickBolusIncrement.DISABLED, now)
             }
         }
-        item { CxSectionTitle("Insulin per press") }
+        item { CxSectionTitle("Insulin per press", place = CxTitlePlace.OWN_ITEM) }
         item { StepCard(QuickBolusUnitSteps, now) }
-        item { CxSectionTitle("Carbs per press") }
+        item { CxSectionTitle("Carbs per press", place = CxTitlePlace.OWN_ITEM) }
         item { StepCard(QuickBolusCarbSteps, now) }
     }
 

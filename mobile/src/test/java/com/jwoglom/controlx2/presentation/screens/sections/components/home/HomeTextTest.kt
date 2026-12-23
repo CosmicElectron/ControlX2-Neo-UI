@@ -20,6 +20,7 @@ import com.jwoglom.controlx2.shared.forecast.forecastInsulin
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
+import com.jwoglom.controlx2.presentation.screens.heardWords
 import com.jwoglom.controlx2.pump.Severity
 import com.jwoglom.controlx2.shared.alerts.alertEntries
 import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.tone
@@ -193,6 +194,15 @@ class HomeTextTest {
         assertEquals(Notice("2 pump alerts", "${low.title}, ${battery.title}. Tap to read.", CxTone.WARNING), alertNotice(listOf(low, battery)))
         assertEquals(Notice(site.title, "Tap to read.", CxTone.ACCENT), alertNotice(listOf(site)))
         assertEquals(CxTone.WARNING, alertNotice(listOf(low, site))!!.tone)
+    }
+
+    @Test
+    fun theHeaderSaysTimesAsThePageUnderIt() {
+        val now = Instant.now()
+        assertEquals("Updated 8 s ago", heardWords(now.minusSeconds(8), now, connected = true))
+        assertEquals("Updated just now", heardWords(now.minusSeconds(3), now, connected = true))
+        assertEquals("Last heard 14 min ago", heardWords(now.minusSeconds(14 * 60), now, connected = false))
+        assertEquals("Last heard 1 h 15 min ago", heardWords(now.minusSeconds(75 * 60), now, connected = false))
     }
 
     @Test

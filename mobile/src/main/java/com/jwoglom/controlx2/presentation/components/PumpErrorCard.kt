@@ -38,7 +38,7 @@ import com.jwoglom.controlx2.presentation.design.onSoft
 import com.jwoglom.controlx2.pump.ErrorAction
 import com.jwoglom.controlx2.pump.Severity
 import com.jwoglom.controlx2.shared.MessagePaths
-import com.jwoglom.controlx2.shared.util.shortTimeAgo
+import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import timber.log.Timber
@@ -72,7 +72,7 @@ internal fun PumpErrorCard(
     }
 
     val cannotBegin = state.presentation.name == "PAIRING_CANNOT_BEGIN"
-    // Pair Device on a t:slim X2 makes a new code. Retry alone would send the old one again. A Mobi keeps its PIN.
+    // Pair Device on a t:slim X2 makes a new code. Trying again would send the old one again. A Mobi keeps its PIN.
     val newCode = onNewCode?.takeIf { cannotBegin && pumpModel != KnownDeviceModel.MOBI }
     val actions = when {
         newCode != null -> emptyList()
@@ -102,7 +102,7 @@ internal fun PumpErrorCard(
                 "Tap Pair Device and confirm OK to show a new pairing code. Leave it open.",
                 "Tap Enter the new code below. The pump you picked stays.",
             ) else listOf(
-                "Tap Retry. The pump may only have been busy.",
+                "Tap Try again. The pump may only have been busy.",
                 "If this comes back, the pump has forgotten this phone. Tap Pair the pump again and follow the steps.",
             )
             NumberedSteps(steps, tone)
@@ -110,7 +110,7 @@ internal fun PumpErrorCard(
 
         val facts = listOfNotNull(
             // Anything newer than a minute is only noise next to a live error.
-            "Last seen ${shortTimeAgo(state.lastSeenAt)}".takeIf { Duration.between(state.lastSeenAt, Instant.now()).toMillis() >= 60_000 },
+            "Last seen ${ReadingAge.words(state.lastSeenAt)}".takeIf { Duration.between(state.lastSeenAt, Instant.now()).toMillis() >= 60_000 },
             "Happened ${state.occurrences} times".takeIf { state.occurrences > 1 },
         )
         if (facts.isNotEmpty()) {
@@ -174,7 +174,7 @@ private fun errorDetails(state: PumpCriticalErrorState): String = with(state.pre
 }
 
 private fun actionLabel(action: ErrorAction): String = when (action) {
-    is ErrorAction.Retry -> "Retry"
+    is ErrorAction.Retry -> "Try again"
     is ErrorAction.RepairPump -> "Pair the pump again"
     is ErrorAction.OpenBluetoothSettings -> "Open Bluetooth settings"
     is ErrorAction.OpenTconnectAppInfo -> "Open the Tandem app's info"
@@ -200,7 +200,7 @@ private fun runErrorAction(
         is ErrorAction.Retry -> {
             // Triggers CommService to drop and reconnect the pump session.
             sendMessage?.invoke(MessagePaths.TO_SERVER_FORCE_RELOAD, "".toByteArray())
-                ?: Toast.makeText(context, "Retry unavailable here", Toast.LENGTH_SHORT).show()
+                ?: Toast.makeText(context, "Not possible here", Toast.LENGTH_SHORT).show()
         }
         is ErrorAction.RepairPump -> {
             // The same as "Pair again" in Settings.

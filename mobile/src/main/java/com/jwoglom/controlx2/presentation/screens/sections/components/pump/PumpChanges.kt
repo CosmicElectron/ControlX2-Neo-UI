@@ -31,6 +31,7 @@ import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.ANSWER_TIMEOUT_MS
 import com.jwoglom.controlx2.presentation.pump.PumpAnswer
@@ -128,7 +129,7 @@ internal fun PumpChangeRows(
     val temp = tempRateNow(tempActive, tempDetails, Instant.now(), started = tempStarted)
 
     Column(modifier.fillMaxWidth()) {
-        CxSectionTitle(if (connected) "Change from here" else "Change from here, once the pump is back")
+        CxSectionTitle(if (connected) "Change from here" else "Change from here, once the pump is back", place = CxTitlePlace.FIRST)
         CxRowCard {
             // A stopped pump is started with the button in the card at the top.
             if (insulin != Insulin.STOPPED) {

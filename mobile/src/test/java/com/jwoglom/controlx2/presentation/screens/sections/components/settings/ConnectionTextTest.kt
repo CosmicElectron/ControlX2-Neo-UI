@@ -220,7 +220,7 @@ class ConnectionTextTest {
 
     @Test
     fun theLinkIsDescribedInPlainWords() {
-        assertEquals("Last heard 1 min ago", SettingsText.linkLine(PumpLink.CONNECTED, now.minusSeconds(75), now))
+        assertNull("the pill has said it", SettingsText.linkLine(PumpLink.CONNECTED, now.minusSeconds(75), now))
         assertEquals("The link is off. Last heard 2 h ago", SettingsText.linkLine(PumpLink.OFF, now.minusSeconds(2 * 3600), now))
         assertEquals("Not connected right now, trying again", SettingsText.linkLine(PumpLink.RECONNECTING, null, now))
         assertEquals("t:slim X2 ··789", SettingsText.pumpTitle("tslim X2 ***789", true))

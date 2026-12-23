@@ -42,6 +42,7 @@ import com.jwoglom.controlx2.presentation.design.CxPill
 import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.pump.overtakenContent
@@ -102,7 +103,7 @@ internal fun ProfilePage(
             item { ChangesBlockedBanner(possible) }
         }
 
-        item { CxSectionTitle("Time segments") }
+        item { CxSectionTitle("Time segments", place = CxTitlePlace.OWN_ITEM) }
         itemsIndexed(profile.segments) { i, segment ->
             SegmentCard(
                 segment, timeRangeText(segment.start, profile.endOf(i), is24h), unit,
@@ -129,7 +130,7 @@ internal fun ProfilePage(
 
         item {
             Column {
-                CxSectionTitle("For every bolus")
+                CxSectionTitle("For every bolus", place = CxTitlePlace.FIRST)
                 CxRowCard {
                     CxRow(
                         "Insulin duration", value = durationText(profile.insulinDuration),

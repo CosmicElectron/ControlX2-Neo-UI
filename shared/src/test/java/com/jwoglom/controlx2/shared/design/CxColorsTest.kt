@@ -32,6 +32,12 @@ class CxColorsTest {
         }
     }
 
+    /** What is there to be filled in or tapped must not melt into the page around it. */
+    @Test
+    fun fieldsAndQuietButtonsStandOutFromThePage() {
+        for ((theme, c) in themes) check(theme, "surfaceInput", c.surfaceInput, c.background, atLeast = 1.12f)
+    }
+
     @Test
     fun messageAndButtonTextIsReadable() {
         for ((theme, c) in themes) {

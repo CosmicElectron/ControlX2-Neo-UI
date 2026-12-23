@@ -21,6 +21,7 @@ import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.shared.util.observeFresh
 import com.jwoglom.controlx2.presentation.screens.LandingSection
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.sensorText
@@ -101,7 +102,7 @@ internal fun PumpSettingsRows(open: (LandingSection) -> Unit, modifier: Modifier
     val estimate by ds.cartridgeRemainingEstimate.observeAsState()
 
     Column(modifier.fillMaxWidth()) {
-        CxSectionTitle("Settings on the pump")
+        CxSectionTitle("Settings on the pump", place = CxTitlePlace.FIRST)
         Links(
             listOf(
                 Link("Profiles", profileText(profiles), CxIcons.Basal, LandingSection.PROFILE_ACTIONS),

@@ -183,16 +183,16 @@ fun NoAlerts(checkedWords: String?, modifier: Modifier = Modifier) {
     }
 }
 
-/** When nothing is known and the pump is out of reach: not a green check, a grey one that says why. */
+/** When nothing is known: not a green check, a grey sign that says why. */
 @Composable
-fun AlertsUnknown(title: String, text: String, modifier: Modifier = Modifier) {
+fun AlertsUnknown(title: String, text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Rounded.LinkOff) {
     val c = Cx.colors
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CxIconTile(Icons.Rounded.LinkOff, tone = CxTone.NEUTRAL, size = 64.dp)
+        CxIconTile(icon, tone = CxTone.NEUTRAL, size = 64.dp)
         Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))

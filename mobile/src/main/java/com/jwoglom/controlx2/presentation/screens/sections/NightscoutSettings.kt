@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudSync
@@ -42,8 +43,10 @@ import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTextField
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.onSoft
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.NS_INTERVAL_MAX
@@ -203,7 +206,7 @@ fun NightscoutSettings(
         }
 
         item {
-            CxSectionTitle("Your Nightscout site")
+            CxSectionTitle("Your Nightscout site", place = CxTitlePlace.FIRST)
             CxCard(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CxTextField(
                     label = "Address",
@@ -247,7 +250,7 @@ fun NightscoutSettings(
         }
 
         item {
-            CxSectionTitle("What is sent", trailing = {
+            CxSectionTitle("What is sent", place = CxTitlePlace.FIRST, trailing = {
                 androidx.compose.material3.Text(
                     dataSummary(config.enabledProcessors),
                     style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
@@ -268,12 +271,12 @@ fun NightscoutSettings(
                 }
             }
             if (config.enabledProcessors.isEmpty()) {
-                CxBanner("Nothing is selected", text = "Nothing will be uploaded until you switch at least one kind on.", tone = CxTone.WARNING)
+                CxBanner("Nothing is selected", Modifier.padding(top = CxSpace.Cards), text = "Nothing will be uploaded until you switch at least one kind on.", tone = CxTone.WARNING)
             }
         }
 
         item {
-            CxSectionTitle("How often")
+            CxSectionTitle("How often", place = CxTitlePlace.FIRST)
             CxRowCard {
                 CxRow(
                     title = "Upload",

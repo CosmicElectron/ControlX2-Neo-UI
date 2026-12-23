@@ -201,7 +201,7 @@ class ProfilesFlowTest {
     fun withDeliveryActionsOffNothingCanBeStarted() {
         page(deliveryActions = false)
         tap("Weekday")
-        rule.onNodeWithText("Changes are turned off").assertExists()
+        rule.onNodeWithText("Insulin delivery actions are off").assertExists()
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Add a time segment"))
         rule.onNodeWithText("Add a time segment").assertIsNotEnabled()
         rule.onNode(hasContentDescription("5:00 am to 10:30 am, ", substring = true) and hasClickAction()).assertDoesNotExist()

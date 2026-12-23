@@ -32,10 +32,10 @@ internal const val ANSWER_TIMEOUT_MS = 10_000L
 
 /** Why a change cannot be sent at all right now. */
 enum class ChangeBlocker(val words: String) {
-    NOT_CONNECTED("The pump is not connected right now, so nothing can be changed."),
+    NOT_CONNECTED("The pump is out of reach, so nothing can be changed."),
     NOT_ON_THIS_PUMP("A t:slim X2 does not take this from a phone. Do it on the pump itself."),
     NOT_IN_THIS_SOFTWARE("The software on this pump does not take this from a phone. Do it on the pump itself."),
-    DELIVERY_ACTIONS_OFF("Insulin delivery actions are turned off in this app. You can turn them on in Settings."),
+    DELIVERY_ACTIONS_OFF("Insulin delivery actions are off in this app. You can turn them on in Settings."),
 }
 
 /** Settings that decide how much insulin is given, although pumpX2 does not mark them as such. */

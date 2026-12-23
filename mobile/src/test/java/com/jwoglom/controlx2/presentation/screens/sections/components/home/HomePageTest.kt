@@ -26,6 +26,7 @@ import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.LandingForPreview
 import com.jwoglom.controlx2.presentation.screens.sections.components.GlucoseChartData
 import com.jwoglom.controlx2.presentation.screens.sections.components.TimeRange
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.controlIqWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGlucoseChartData
 import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
 import com.jwoglom.controlx2.presentation.screens.sections.dashboardCommands
@@ -151,6 +152,18 @@ class HomePageTest {
         rule.runOnUiThread { clockIs(Duration.ofHours(-3)) }
         rule.waitForIdle()
         assertEquals(1, rule.onAllNodesWithText("Open Settings").fetchSemanticsNodes().size)
+    }
+
+    /** An old answer in the present tense looks like a new one. */
+    @Test
+    fun whatControlIqDidIsInThePastWithoutThePump() {
+        rule.setContent { CxPreview { LandingForPreview() } }
+        rule.onNodeWithText("Control-IQ on").assertExists()
+        rule.runOnUiThread { dataStore.pumpConnected.value = false }
+        rule.waitForIdle()
+        rule.onNodeWithText("Control-IQ on").assertDoesNotExist()
+        rule.onNodeWithText("Control-IQ was on").assertExists()
+        assertEquals("Control-IQ was off", controlIqWords(on = false, live = false))
     }
 
     // --- What stays ---

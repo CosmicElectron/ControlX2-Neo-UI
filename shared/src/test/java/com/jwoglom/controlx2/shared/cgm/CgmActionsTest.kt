@@ -145,7 +145,7 @@ class CgmActionsTest {
             assertFalse(cgmActionState(a, m, false, CGMSessionState.ACTIVE).enabled)
             assertFalse(cgmActionState(a, m, false, CGMSessionState.STOPPED).enabled)
         }
-        assertTrue(cgmActionState(CgmAction.START_G6, m, false, CGMSessionState.STOPPED).why!!.contains("not connected"))
+        assertTrue(cgmActionState(CgmAction.START_G6, m, false, CGMSessionState.STOPPED).why!!.contains("out of reach"))
     }
 
     @Test

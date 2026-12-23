@@ -41,6 +41,7 @@ import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxPill
@@ -80,7 +81,7 @@ fun CartridgeGuide(
             item { CxBanner(STOPPED_TITLE, text = "$STOPPED_TEXT Start it on the pump.", tone = CxTone.DANGER, icon = Icons.Rounded.PauseCircle) }
         }
         item { CxBanner(DISCONNECT_TITLE, text = DISCONNECT_TEXT, tone = CxTone.DANGER, icon = Icons.Rounded.LinkOff) }
-        item { CxSectionTitle("Change it on the pump") }
+        item { CxSectionTitle("Change it on the pump", place = CxTitlePlace.OWN_ITEM) }
         item { Text(TSLIM_GUIDE_FIRST, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) }
         item { GuideSteps(tslimGuide) }
         item {
@@ -170,7 +171,7 @@ fun CartridgeMenu(
                 }
             }
         }
-        item { CxSectionTitle("Change, in this order") }
+        item { CxSectionTitle("Change, in this order", place = CxTitlePlace.OWN_ITEM) }
         item {
             CxRowCard {
                 Workflow.entries.forEachIndexed { i, w ->

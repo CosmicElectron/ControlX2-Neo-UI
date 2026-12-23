@@ -100,7 +100,7 @@ internal fun HomeConnectionHelp(
             modifier = modifier,
         )
         LinkHelp.TIPS -> CxBanner(
-            title = "Can't reach the pump",
+            title = "The pump is out of reach",
             text = "The figures below are the last ones heard. The app keeps trying. If it stays like this:",
             tone = CxTone.WARNING,
             icon = Icons.Rounded.BluetoothSearching,

@@ -21,11 +21,11 @@ object SettingsText {
         else -> "No pump paired"
     }
 
-    /** The state of the link under the pump's name. */
-    fun linkLine(link: PumpLink, lastHeard: Instant?, now: Instant): String {
+    /** What the pill under the pump's name leaves open. "Connected" says it all. */
+    fun linkLine(link: PumpLink, lastHeard: Instant?, now: Instant): String? {
         val heard = lastHeard?.let { "Last heard ${ReadingAge.words(it, now)}" }
         return when (link) {
-            PumpLink.CONNECTED -> lastHeard?.let { "Last heard ${ReadingAge.words(it, now)}" } ?: "Connected"
+            PumpLink.CONNECTED -> null
             PumpLink.RECONNECTING -> listOfNotNull("Not connected right now, trying again", heard).joinToString(". ")
             PumpLink.OFF -> listOfNotNull("The link is off", heard).joinToString(". ")
         }
@@ -44,7 +44,7 @@ object SettingsText {
     // The pump link switch
 
     const val LINK_SWITCH_TITLE = "Talk to the pump"
-    const val LINK_ON_LINE = "The app stays in touch with the pump in the background, so glucose, alerts and boluses work."
+    const val LINK_ON_LINE = "Needed for glucose, alerts and boluses"
     const val LINK_OFF_LINE = "Off. The app does not talk to the pump: no new readings, no alerts, no boluses, and the watch gets nothing."
     const val LINK_OFF_TITLE = "Stop talking to the pump?"
     const val LINK_OFF_TEXT = "The app stops in the background and restarts. Until you turn this on again nothing updates, no pump alerts reach this phone or your watch, and no bolus can be given from here. The pump itself carries on as normal."
@@ -64,7 +64,7 @@ object SettingsText {
     // Pump clock
 
     const val CLOCK_TITLE = "Set the pump's clock"
-    const val CLOCK_ROW_LINE = "Make the pump's clock the same as this phone's"
+    const val CLOCK_ROW_LINE = "Match it to this phone's time"
     const val CLOCK_DIALOG_TEXT = "The pump keeps the time that shows on its own screen. Basal profiles, insulin on board and history all follow it."
 
     fun clockConfirmText(newFace: String): String = "Set the pump to $newFace"
@@ -74,7 +74,7 @@ object SettingsText {
     // Find my pump
 
     const val FIND_TITLE = "Make the pump beep"
-    const val FIND_ROW_LINE = "Find it in a bag or down the back of the sofa"
+    const val FIND_ROW_LINE = "Helps you find it"
     const val FIND_DIALOG_TEXT = "The pump plays a sound until it has finished. It does not change any setting."
 
     // Support bundle

@@ -37,7 +37,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HistoryLogStatusR
 
 /** Why a message cannot be sent now, or null when it can. */
 fun cannotSendWhy(connected: Boolean): String? =
-    if (connected) null else "The pump is not connected, so nothing can be sent. Look at the Pump group in Settings."
+    if (connected) null else "The pump is out of reach, so nothing can be sent. Look at the Pump group in Settings."
 
 private fun Risk.tone() = when (this) {
     Risk.READ -> CxTone.ACCENT

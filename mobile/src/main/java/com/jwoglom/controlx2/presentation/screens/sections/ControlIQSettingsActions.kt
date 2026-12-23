@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +42,7 @@ import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
@@ -119,7 +120,10 @@ fun ControlIQSettingsActions(
         CiqNow(enabled == true, weight!!, weightUnitOf(weightUnit), tdiFromPump(tdi!!))
     } else null
     val notOffered = now?.let { ciqNotOffered(it.unit) }
-    val canChange = now != null && notOffered == null
+    val deliveryActions = Prefs(context).insulinDeliveryActions()
+    val mayChange = connected && deliveryActions
+    val canChange = now != null && notOffered == null && mayChange
+    val mayChangeSleep = mobi && mayChange
     val reading = refresh.refreshing
     val slots: List<SleepSlot>? = sleep?.let { listOf(it.schedule0, it.schedule1, it.schedule2, it.schedule3).map(::sleepSlotOf) }
 
@@ -130,14 +134,14 @@ fun ControlIQSettingsActions(
         refreshing = reading,
         onRefresh = refresh::refresh,
     ) {
-        pageNotices(connected, Prefs(context).insulinDeliveryActions(), changesDose = true, hasValues = now != null)
+        pageNotices(connected, deliveryActions, changesDose = true, hasValues = now != null)
             .forEach { n -> item { NoticeBanner(n) } }
 
         item {
             HeroCard(
-                icon = Icons.Rounded.Cached,
+                icon = Icons.Rounded.AutoMode,
                 label = "Status",
-                tone = if (enabled == true) CxTone.OK else CxTone.NEUTRAL,
+                tone = if (enabled == true && connected) CxTone.OK else CxTone.NEUTRAL,
                 sentence = when {
                     enabled == true -> "Adjusts your basal insulin by itself, from your sensor readings, to keep glucose in range."
                     enabled == false -> "Off. The pump gives the basal rates of your profile and does not adjust them."
@@ -146,7 +150,7 @@ fun ControlIQSettingsActions(
                 value = {
                     StateWord(
                         when (enabled) { true -> "On"; false -> "Off"; null -> "--" },
-                        if (enabled == true) CxTone.OK else CxTone.NEUTRAL,
+                        if (enabled == true && connected) CxTone.OK else CxTone.NEUTRAL,
                     )
                 },
                 extra = {
@@ -174,7 +178,7 @@ fun ControlIQSettingsActions(
                         weightUnitOf(weightUnit) == WeightUnit.LB -> "Kept in pounds"
                         else -> "The pump did not say the unit"
                     },
-                    known = weight != null,
+                    known = weight != null && connected,
                     onClick = if (canChange) ({ editing = CiqEdit.Weight }) else null,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
@@ -183,14 +187,14 @@ fun ControlIQSettingsActions(
                     value = tdi?.let { tdiFromPump(it).toString() } ?: "--",
                     unit = if (tdi != null) "u" else null,
                     note = if (tdi == null) missingNote(connected, reading) else "Basal and bolus",
-                    known = tdi != null,
+                    known = tdi != null && connected,
                     onClick = if (canChange) ({ editing = CiqEdit.Tdi }) else null,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
         }
 
-        item { CxSectionTitle("Sleep schedules") }
+        item { CxSectionTitle("Sleep schedules", place = CxTitlePlace.OWN_ITEM) }
         item {
             when {
                 slots != null -> CxRowCard {
@@ -200,12 +204,12 @@ fun ControlIQSettingsActions(
                             title = "Schedule ${i + 1}",
                             subtitle = if (slot.daysMask == 0 && !slot.enabled) slot.times else "${slot.days}, ${slot.times}",
                             icon = Icons.Rounded.Bedtime,
-                            tone = if (slot.enabled) CxTone.SLEEP else CxTone.NEUTRAL,
-                            onClick = if (mobi && connected) ({ editingSleep = i }) else null,
+                            tone = if (slot.enabled && connected) CxTone.SLEEP else CxTone.NEUTRAL,
+                            onClick = if (mayChangeSleep) ({ editingSleep = i }) else null,
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CxPill(if (slot.enabled) "On" else "Off", tone = if (slot.enabled) CxTone.SLEEP else CxTone.NEUTRAL)
-                                    if (mobi && connected) {
+                                    CxPill(if (slot.enabled) "On" else "Off", tone = if (slot.enabled && connected) CxTone.SLEEP else CxTone.NEUTRAL, dimmed = !connected)
+                                    if (mayChangeSleep) {
                                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Cx.colors.textMuted, modifier = Modifier.padding(start = 4.dp).size(22.dp))
                                     }
                                 }
@@ -216,7 +220,7 @@ fun ControlIQSettingsActions(
                 !waitedForSleep && connected -> CxCard { CxLoading("Reading the sleep schedules") }
                 else -> CxCard {
                     Text(
-                        if (connected) "The pump did not report any sleep schedules." else "Not read yet. The pump is not connected.",
+                        if (connected) "The pump did not report any sleep schedules." else "Not read yet. The pump is out of reach.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Cx.colors.textMuted,
                     )

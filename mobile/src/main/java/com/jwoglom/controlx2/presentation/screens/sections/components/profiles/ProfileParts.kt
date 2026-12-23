@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,8 +46,8 @@ import java.time.LocalTime
 /** Whether something can be changed right now, and if not, why. Settled before the user types anything. */
 enum class ChangesPossible(val title: String, val text: String) {
     YES("", ""),
-    DELIVERY_ACTIONS_OFF("Changes are turned off", "To change a profile from here, turn on Insulin delivery actions in Settings."),
-    NOT_CONNECTED("The pump is not connected", "Nothing can be changed until it is back."),
+    DELIVERY_ACTIONS_OFF("Insulin delivery actions are off", "To change a profile from here, turn them on in Settings."),
+    NOT_CONNECTED("The pump is out of reach", "Nothing can be changed until it is back."),
     READING("Reading the profile", "Changes start from what the pump holds right now."),
 }
 
@@ -79,15 +80,13 @@ internal fun ProfileText.styled(numberColor: Color = Cx.colors.text, small: Text
 
 /** What an abbreviation is called when it is read aloud. */
 internal fun ProfileText.spoken(): String =
-    toString().replace("1 u :", "1 unit for").replace("u/h", "units an hour").let { if (unit == "g") it.removeSuffix(" g") + " grams" else it }
+    toString().replace("1 u for", "1 unit for").replace("u/h", "units an hour").let { if (unit == "g") it.removeSuffix(" g") + " grams" else it }
 
 @Composable
 internal fun ChangesBlockedBanner(possible: ChangesPossible, modifier: Modifier = Modifier) {
     if (possible == ChangesPossible.YES || possible == ChangesPossible.READING) return
-    CxBanner(
-        possible.title, modifier, text = possible.text,
-        tone = if (possible == ChangesPossible.NOT_CONNECTED) CxTone.WARNING else CxTone.ACCENT,
-    )
+    if (possible == ChangesPossible.NOT_CONNECTED) CxBanner(possible.title, modifier, text = possible.text, tone = CxTone.WARNING)
+    else CxBanner(possible.title, modifier, text = possible.text, tone = CxTone.NEUTRAL, icon = Icons.Rounded.Lock)
 }
 
 /** The lines of a question before sending: the old value, an arrow, the new one, and what that does. */

@@ -57,11 +57,19 @@ import com.jwoglom.controlx2.presentation.pump.color
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.linkWords
 import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.prettyPumpName
-import com.jwoglom.controlx2.shared.util.shortTimeAgo
+import java.time.Duration
+import java.time.Instant
 
-/** "Updated 12s ago" while connected, "Last heard 4m ago" when not. */
+/** "Updated 12 s ago" while connected, "Last heard 4 min ago" when not. */
+internal fun heardWords(at: Instant, now: Instant, connected: Boolean): String {
+    val seconds = Duration.between(at, now).seconds
+    val ago = if (seconds in 5..59) "$seconds s ago" else ReadingAge.words(at, now)
+    return "${if (connected) "Updated" else "Last heard"} $ago"
+}
+
 @Composable
 private fun lastHeard(link: PumpLink): String? {
     val ds = LocalDataStore.current
@@ -69,8 +77,7 @@ private fun lastHeard(link: PumpLink): String? {
     val lastConnection by ds.pumpLastConnectionTimestamp.observeAsState()
     intervalOf(10)
     val at = lastMessage ?: lastConnection.takeIf { link != PumpLink.CONNECTED } ?: return null
-    val ago = shortTimeAgo(at, nowThresholdSeconds = 5)
-    return if (link == PumpLink.CONNECTED) "Updated ${if (ago == "now") "just now" else ago}" else "Last heard $ago"
+    return heardWords(at, Instant.now(), link == PumpLink.CONNECTED)
 }
 
 /** Top of the home page: which pump, whether the app hears it, and how fresh the figures are. */

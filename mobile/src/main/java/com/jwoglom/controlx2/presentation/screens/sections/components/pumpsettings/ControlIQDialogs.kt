@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -120,7 +120,7 @@ fun CiqChangeDialog(
         change = change,
         title = title,
         text = text,
-        icon = if (edit is CiqEdit.Switch) Icons.Rounded.Cached else null,
+        icon = if (edit is CiqEdit.Switch) Icons.Rounded.AutoMode else null,
         tone = if (edit is CiqEdit.Switch && !edit.on) CxTone.WARNING else CxTone.ACCENT,
         confirmText = confirm,
         confirmEnabled = plan is CiqPlan.Ready && !unchanged && !overtaken,

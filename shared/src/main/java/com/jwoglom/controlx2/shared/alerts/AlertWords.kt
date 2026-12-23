@@ -103,7 +103,7 @@ fun alarmText(type: AlarmResponseType): AlertText = when (type.id) {
     18 -> AlertText("Insulin is stopped", "It has been off for more than 15 minutes. Start insulin again.", AlertTopic.INSULIN)
     // The library reads it as "insulin is stopped", the firmware only calls it "generic".
     23 -> AlertText("Pump alarm", "Insulin may have stopped. Look at the pump now, and start insulin again if it is off.", AlertTopic.INSULIN)
-    6, 21, 24 -> AlertText("Altitude or air pressure", "Insulin has stopped. Disconnect from your body, take the cartridge off for 5 minutes, put it back, then start insulin.", AlertTopic.TEMPERATURE)
+    6, 21, 24 -> AlertText("Altitude or air pressure", "Insulin has stopped. Disconnect from your body, take the cartridge off for 5 minutes, put it back, then start insulin.")
     22 -> AlertText("Button stuck", "Insulin has stopped. Free the pump's button, then start insulin again. If it comes back, call Tandem support.")
     else -> AlertText("Alarm ${type.id}", UNKNOWN_ALARM_LINE)
 }.copy(urgent = true)

@@ -384,11 +384,11 @@ class PumpSettingsLogicTest {
     fun noticesNameWhatCannotBeDone() {
         assertTrue(pageNotices(true, true, true, true).isEmpty())
         val off = pageNotices(true, deliveryActions = false, changesDose = true, hasValues = true)
-        assertEquals(listOf("Changes are turned off"), off.map { it.title })
+        assertEquals(listOf("Insulin delivery actions are off"), off.map { it.title })
         // quick bolus and sounds do not depend on delivery actions
         assertTrue(pageNotices(true, deliveryActions = false, changesDose = false, hasValues = true).isEmpty())
         val link = pageNotices(false, true, true, hasValues = true)
-        assertEquals("Not connected to the pump", link.single().title)
+        assertEquals("The pump is out of reach", link.single().title)
         assertTrue(link.single().text.contains("last ones the pump reported"))
         assertTrue(pageNotices(false, true, true, hasValues = false).single().text.contains("nothing to show"))
     }

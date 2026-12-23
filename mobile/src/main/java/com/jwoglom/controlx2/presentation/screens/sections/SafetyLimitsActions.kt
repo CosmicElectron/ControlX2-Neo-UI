@@ -87,6 +87,8 @@ fun SafetyLimitsActions(
     val bolusNow = bolus?.maxBolus?.toLong()
     val basalNow = basal?.basalLimit
     val missing = missingNote(connected, refresh.refreshing)
+    val deliveryActions = Prefs(context).insulinDeliveryActions()
+    val mayChange = connected && deliveryActions
 
     CxPage(
         title = "Safety limits",
@@ -95,14 +97,14 @@ fun SafetyLimitsActions(
         refreshing = refresh.refreshing,
         onRefresh = refresh::refresh,
     ) {
-        pageNotices(connected, Prefs(context).insulinDeliveryActions(), changesDose = true, hasValues = bolus != null || basal != null)
+        pageNotices(connected, deliveryActions, changesDose = true, hasValues = bolus != null || basal != null)
             .forEach { n -> item { NoticeBanner(n) } }
 
         item {
-            LimitCard(MaxBolusSpec, CxIcons.Drop, bolusNow, bolus?.maxBolusDefault?.toLong(), missing) { editing = Limit.BOLUS }
+            LimitCard(MaxBolusSpec, CxIcons.Drop, bolusNow, bolus?.maxBolusDefault?.toLong(), missing, connected, mayChange) { editing = Limit.BOLUS }
         }
         item {
-            LimitCard(MaxBasalSpec, CxIcons.Basal, basalNow, basal?.basalLimitDefault, missing) { editing = Limit.BASAL }
+            LimitCard(MaxBasalSpec, CxIcons.Basal, basalNow, basal?.basalLimitDefault, missing, connected, mayChange) { editing = Limit.BASAL }
         }
     }
 
@@ -124,26 +126,29 @@ private fun LimitCard(
     now: Long?,
     default: Long?,
     missing: String,
+    connected: Boolean,
+    mayChange: Boolean,
     onClick: () -> Unit,
 ) {
-    CxCard(onClick = if (now != null) onClick else null, enabled = now != null, contentPadding = PaddingValues(0.dp)) {
+    val opens = now != null && mayChange
+    CxCard(onClick = if (opens) onClick else null, contentPadding = PaddingValues(0.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CxIconTile(icon, tone = CxTone.ACCENT, size = 40.dp)
+                CxIconTile(icon, tone = if (connected) CxTone.ACCENT else CxTone.NEUTRAL, size = 40.dp)
                 Text(
                     spec.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = Cx.colors.textSecondary,
                     modifier = Modifier.weight(1f).padding(start = 12.dp),
                 )
-                if (now != null) Text("Change", style = MaterialTheme.typography.labelLarge, color = Cx.colors.accent)
+                if (opens) Text("Change", style = MaterialTheme.typography.labelLarge, color = Cx.colors.accent)
             }
             Spacer(Modifier.height(14.dp))
             Figure(
                 value = now?.let { unitsText(it) } ?: "--",
                 unit = if (now != null) spec.unit else null,
                 style = CxNumbers.Dose,
-                color = if (now != null) Cx.colors.text else Cx.colors.textMuted,
+                color = if (now != null && connected) Cx.colors.text else Cx.colors.textMuted,
             )
             Spacer(Modifier.height(8.dp))
             Text(if (now != null) spec.protects else missing, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)

@@ -27,12 +27,12 @@ class ProfileUnitsTest {
     @Test
     fun thePumpsNumbersAreShownInWordsAPersonUses() {
         // The real segment in pumpX2's IDPSegmentResponseTest: carb ratio 6000 is 1:6, correction 30, target 120.
-        assertEquals("1 u : 6 g", profileText(CARB_RATIO, 6000, MMOL).toString())
-        assertEquals("1 u : 1.7 mmol/L", profileText(CORRECTION, 30, MMOL).toString())
+        assertEquals("1 u for 6 g", profileText(CARB_RATIO, 6000, MMOL).toString())
+        assertEquals("1 u for 1.7 mmol/L", profileText(CORRECTION, 30, MMOL).toString())
         assertEquals("6.7 mmol/L", profileText(TARGET, 120, MMOL).toString())
         assertEquals("0.80 u/h", profileText(BASAL, 800, MMOL).toString())
 
-        assertEquals("1 u : 30 mg/dL", profileText(CORRECTION, 30, MGDL).toString())
+        assertEquals("1 u for 30 mg/dL", profileText(CORRECTION, 30, MGDL).toString())
         assertEquals("120 mg/dL", profileText(TARGET, 120, MGDL).toString())
     }
 

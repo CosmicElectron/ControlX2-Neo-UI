@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -122,7 +124,8 @@ fun FigureCard(
 /** The banners every page starts with when the pump is out of reach or changes are off. */
 @Composable
 fun NoticeBanner(notice: PageNotice, modifier: Modifier = Modifier) {
-    CxBanner(notice.title, modifier, text = notice.text, tone = if (notice.warning) CxTone.WARNING else CxTone.ACCENT)
+    if (notice.warning) CxBanner(notice.title, modifier, text = notice.text, tone = CxTone.WARNING)
+    else CxBanner(notice.title, modifier, text = notice.text, tone = CxTone.NEUTRAL, icon = Icons.Rounded.Lock)
 }
 
 /** True while the pump is connected. */
