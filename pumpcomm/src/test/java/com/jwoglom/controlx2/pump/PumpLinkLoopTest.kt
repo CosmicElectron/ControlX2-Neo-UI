@@ -464,6 +464,17 @@ class PumpLinkLoopTest {
         assertEquals("the user has typed another code", before + 1, library.connects.size)
     }
 
+    /** A write that failed while the keys were checked is taken for a link that stands. When the pump then never answers, the library gives up. */
+    @Test
+    fun `a link that only seemed to stand is taken up again too`() {
+        ready()
+        library.isWaiting = false
+        assertTrue(loop.gaveUp(isPairedInAndroid = true))
+        assertEquals(LinkState.TRYING, loop.state)
+        clock.pass(10_000)
+        assertTrue(library.isWaiting)
+    }
+
     @Test
     fun `a pump that does not answer is tried again only when it has taken the keys before`() {
         loop.start()

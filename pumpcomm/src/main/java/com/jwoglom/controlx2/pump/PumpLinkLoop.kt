@@ -274,7 +274,7 @@ class PumpLinkLoop(
     /** The library has stopped trying after a pump that did not answer, or a question of Android that was missed. False when it ends here too. */
     @Synchronized
     fun gaveUp(isPairedInAndroid: Boolean): Boolean {
-        if (phase != Phase.LINKED) return phase != Phase.HALTED
+        if (phase != Phase.LINKED && phase != Phase.READY) return phase != Phase.HALTED
         if (isPairedInAndroid && radio.isPairingKnown()) {
             setback(Setback.UNSTEADY)
             return true
