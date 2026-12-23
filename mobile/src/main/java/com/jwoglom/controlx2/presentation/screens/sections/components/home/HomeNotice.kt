@@ -156,8 +156,13 @@ internal fun HistoryLossBanner() {
     val context = LocalContext.current
     val news = remember(context) { HistoryLossNews.of(context) }
     val loss = news.unread.collectAsState().value ?: return
-    val notice = historyLossNotice(loss, isRead = remember(context) { Prefs(context).autoFetchHistoryLogs() })
+    HistoryLossBanner(loss, isRead = remember(context) { Prefs(context).autoFetchHistoryLogs() }, onOk = news::wasRead)
+}
+
+@Composable
+internal fun HistoryLossBanner(loss: HistoryLoss, isRead: Boolean, onOk: () -> Unit) {
+    val notice = historyLossNotice(loss, isRead)
     CxBanner(notice.title, text = notice.text, tone = notice.tone, icon = Icons.Rounded.History) {
-        CxButton("OK", news::wasRead, style = CxButtonStyle.TEXT)
+        CxButton("OK", onOk, style = CxButtonStyle.TEXT)
     }
 }
