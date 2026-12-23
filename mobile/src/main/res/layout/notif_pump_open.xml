@@ -2,9 +2,11 @@
 <!-- The pump, open, in the order of the home page: glucose large, what it does, insulin on board, the last three hours. Then what is left in
      the pump, and the way to a bolus. What is not known is gone, with its room. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    tools:ignore="UseAppTint">
 
     <LinearLayout android:id="@+id/headline_row"
         android:layout_width="match_parent"

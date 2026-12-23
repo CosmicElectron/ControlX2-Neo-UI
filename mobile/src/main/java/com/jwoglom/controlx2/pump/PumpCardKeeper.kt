@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** What the pump shows about its sensor instead of a number, in words. The same words as on the home page. */
 internal fun sensorWords(icon: CGMAlertIcon?): String? = when (icon) {
@@ -179,12 +180,15 @@ internal class PumpCardKeeper(
     // --- When it is shown again -----------------------------------------------------------------------------------------------------
 
     @Volatile private var isStopped = false
-    private val shows = Runnable { if (!isStopped) refresh(false) }
+    private val shows = Runnable {
+        isComing.set(false)
+        if (!isStopped) refresh(false)
+    }
+    private val isComing = AtomicBoolean(false)
 
     /** The pump answers several questions one after the other, and all of that is one change of the notification. */
     fun refreshSoon() {
-        if (main.hasCallbacks(shows)) return
-        main.postDelayed(shows, ANSWERS_COME_WITHIN_MS)
+        if (isComing.compareAndSet(false, true)) main.postDelayed(shows, ANSWERS_COME_WITHIN_MS)
     }
 
     /** "3 min ago" is only true for a minute. With the screen off nobody reads it, and Android says nothing about the minutes then. */
@@ -204,6 +208,7 @@ internal class PumpCardKeeper(
     fun stop() {
         isStopped = true
         main.removeCallbacks(shows)
+        isComing.set(false)
         if (isListening) context.unregisterReceiver(clock)
         isListening = false
     }

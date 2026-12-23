@@ -43,7 +43,7 @@ class NotificationShade(val dark: Boolean, val widthDp: Int = 411, val fontScale
         RuntimeEnvironment.setQualifiers("w${widthDp}dp-h923dp-${if (dark) "night" else "notnight"}-420dpi")
         RuntimeEnvironment.setFontScale(fontScale)
         // Robolectric begins in 1970, and Android writes the age of a notification into its header.
-        if (System.currentTimeMillis() < REAL) SystemClock.setCurrentTimeMillis(REAL)
+        if (SystemClock.uptimeMillis() < 1_000_000_000L) SystemClock.setCurrentTimeMillis(REAL)
         // Robolectric leaves out where the app is installed, and Android compares that before it inflates views of another app.
         val info = app.applicationInfo
         for ((field, path) in listOf("scanSourceDir" to info.sourceDir, "scanPublicSourceDir" to info.publicSourceDir)) {
