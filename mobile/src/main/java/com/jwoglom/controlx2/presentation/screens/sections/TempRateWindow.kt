@@ -61,6 +61,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TempR
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TimeCard
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.askedForWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.checkTempRate
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.controlIqWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.followUp
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.questionWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.tempRateMeaning
@@ -305,7 +306,7 @@ private fun LazyListScope.noticeItems(running: TempRateNow?, connected: Boolean,
     }
     if (status == BasalStatus.PUMP_SUSPENDED) item {
         CxBanner(
-            "Insulin is stopped",
+            if (connected) "Insulin is stopped" else "Insulin was stopped",
             text = "A temp rate gives nothing until insulin is started again.",
             tone = CxTone.DANGER,
             icon = Icons.Rounded.PauseCircle,
@@ -314,7 +315,7 @@ private fun LazyListScope.noticeItems(running: TempRateNow?, connected: Boolean,
     if (running != null) item { RunningCard(running, connected, "The pump may refuse a second one. Stop this one on the Pump tab first.", now) }
     if (controlIq == true) item {
         CxBanner(
-            "Control-IQ is on",
+            if (connected) "Control-IQ is on" else controlIqWords(on = true, live = false),
             text = "Older pump software refuses a temp rate while it is on. Newer software takes it, and Control-IQ still raises and lowers the rate.",
             tone = CxTone.WARNING,
             icon = Icons.Rounded.AutoMode,
@@ -376,7 +377,7 @@ private fun LazyListScope.obstacleItems(
         }
         if (controlIq == true) item {
             CxBanner(
-                "Control-IQ is on",
+                if (connected) "Control-IQ is on" else controlIqWords(on = true, live = false),
                 text = "With older pump software it has to be off before the pump takes a temp rate.",
                 tone = CxTone.NEUTRAL,
                 icon = Icons.Rounded.AutoMode,

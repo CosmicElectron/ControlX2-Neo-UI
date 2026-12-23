@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
@@ -36,7 +37,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.design.CxPill
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.PumpLink
+import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
@@ -81,6 +85,13 @@ internal fun ProfileText.styled(numberColor: Color = Cx.colors.text, small: Text
 /** What an abbreviation is called when it is read aloud. */
 internal fun ProfileText.spoken(): String =
     toString().replace("1 u for", "1 unit for").replace("u/h", "units an hour").let { if (unit == "g") it.removeSuffix(" g") + " grams" else it }
+
+/** On the profile that runs. Without the pump that is only the one that ran when it was last heard. */
+@Composable
+internal fun ActivePill() {
+    val live = rememberPumpLink() == PumpLink.CONNECTED
+    CxPill(if (live) "Active now" else "Was active", tone = if (live) CxTone.OK else CxTone.NEUTRAL, icon = Icons.Rounded.Check, dimmed = !live)
+}
 
 @Composable
 internal fun ChangesBlockedBanner(possible: ChangesPossible, modifier: Modifier = Modifier) {

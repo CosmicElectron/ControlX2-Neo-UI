@@ -9,9 +9,12 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.Prefs
@@ -85,6 +88,21 @@ class CartridgePageTest {
     private fun awayAndBack() {
         rule.runOnUiThread { visible = false }; rule.waitForIdle()
         rule.runOnUiThread { visible = true }; rule.waitForIdle()
+    }
+
+    /** The page says that nothing can be sent. Its button must not promise anything else. */
+    @Test fun withoutThePumpOrWithActionsOffNoFillIsOffered() {
+        showCannula()
+        val fill = rule.onNodeWithText("Fill with 0.3 units")
+        fill.assertIsEnabled()
+        rule.runOnUiThread { dataStore.pumpConnected.value = false }; rule.waitForIdle()
+        fill.assertIsNotEnabled()
+        rule.runOnUiThread { dataStore.pumpConnected.value = true }; rule.waitForIdle()
+        fill.assertIsEnabled()
+        Prefs(ApplicationProvider.getApplicationContext<Context>()).setInsulinDeliveryActions(false)
+        awayAndBack()
+        rule.onNodeWithText("Fill with 0.3 units").assertIsNotEnabled()
+        assertTrue(sent.filterIsInstance<FillCannulaRequest>().isEmpty())
     }
 
     /** Filled, insulin started at some point, and three days later (the service keeps the process) a new cannula. */

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -196,7 +195,7 @@ private fun DayCard(profile: PumpProfile, now: Int?, is24h: Boolean) {
                 Text(ProfileText(null, unitsText(profile.basalPerDay), "u").styled(small = MaterialTheme.typography.titleMedium), style = CxNumbers.Large)
                 Text("basal a day", style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
             }
-            if (profile.isActive) CxPill("Active now", tone = CxTone.OK, icon = Icons.Rounded.Check)
+            if (profile.isActive) ActivePill()
             else CxPill("Not active")
         }
         Spacer(Modifier.height(16.dp))

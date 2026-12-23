@@ -118,6 +118,12 @@ class HomeGallery : GalleryTest() {
     @Test fun twiceAsLargeDown() = large("twice-as-large-down", 2f, down = true)
     @Test fun twiceAsLargeOld() = large("twice-as-large-old", 2f) { alarm(); dataStore.cgmReadingTime.value = Instant.now().plusSeconds(3600) }
 
+    /** Insulin was off when the link went away. Nobody knows whether it still is. */
+    @Test fun stoppedAndLost() = home("stopped-lost") {
+        dataStore.basalStatus.value = BasalStatus.PUMP_SUSPENDED
+        dataStore.pumpConnected.value = false
+    }
+
     private fun alarm() {
         dataStore.notificationBundle.value = NotificationBundle()
             .add(AlarmStatusResponse(AlarmStatusResponse.AlarmResponseType.OCCLUSION_ALARM))

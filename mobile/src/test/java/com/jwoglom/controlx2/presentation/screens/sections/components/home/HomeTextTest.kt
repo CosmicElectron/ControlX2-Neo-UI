@@ -196,6 +196,17 @@ class HomeTextTest {
         assertEquals(CxTone.WARNING, alertNotice(listOf(low, site))!!.tone)
     }
 
+    /** Whoever left it stopped must see that at once, and an old answer must not sound like a new one. */
+    @Test
+    fun stoppedInsulinStaysRedAndIsInThePastWithoutThePump() {
+        assertEquals("Insulin is stopped", stoppedNotice(live = true, isMobi = false).title)
+        assertTrue(stoppedNotice(live = true, isMobi = false).text.contains("on the pump"))
+        val old = stoppedNotice(live = false, isMobi = false)
+        assertEquals(CxTone.DANGER, old.tone)
+        assertEquals("Insulin was stopped", old.title)
+        assertFalse(old.text, old.text.contains("is not delivering"))
+    }
+
     @Test
     fun theHeaderSaysTimesAsThePageUnderIt() {
         val now = Instant.now()

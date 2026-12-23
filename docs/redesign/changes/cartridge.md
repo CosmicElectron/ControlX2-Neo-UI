@@ -68,6 +68,8 @@ Ids are the ones in the inventory (CRT-D...). Nothing here was tried on a real p
 - With large text the pump's reports stand under their labels.
 
 - "Insulin delivery actions are off" is grey with a lock, as on every page. It was amber.
+- While the pump is out of reach, or insulin delivery actions are off, the buttons that stop, start or fill are off. They were lit
+  and refused only after a tap. Leaving a step works as before.
 
 ## Deliberate differences from "must not change"
 

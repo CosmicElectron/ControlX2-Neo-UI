@@ -133,7 +133,8 @@ unavailable with the reason and where on the pump it is done. It must never look
 - Times as people say them: "2 min ago", "at 3:05 pm", "Mon to Fri".
 - One state has one name. "The pump is out of reach" and "Insulin delivery actions are off" (grey, with a lock) are the titles on
   every page, and the sentence under them says what it means there. The other app is "the Tandem app". "Try again", not "Retry".
-- What was heard before the link was lost is in the past tense and grey: "Control-IQ was on".
+- What was heard before the link was lost is in the past tense and grey: "Control-IQ was on". Only an alarm, and that insulin was
+  stopped, keep their red on Home: nobody may have seen to it yet.
 - An alert has its name wherever it is shown, and the same colour as on the Alerts page.
 - Say what to do next. "No sensor running. Start one on the pump." beats "CGM inactive".
 - No exclamation marks, no jokes, no blame.

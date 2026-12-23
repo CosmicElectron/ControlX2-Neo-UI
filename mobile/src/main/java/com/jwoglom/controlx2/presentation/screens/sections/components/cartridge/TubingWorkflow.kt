@@ -119,6 +119,9 @@ fun FillTubingWorkflow(
         else -> null
     }
 
+    // Without the pump, or when it is not allowed, nothing that would be sent looks as if it could be.
+    val maySend = now.connected && deliveryOn
+
     WorkflowFrame(
         title = workflowTitle(Workflow.FILL_TUBING),
         step = step.number,
@@ -132,8 +135,8 @@ fun FillTubingWorkflow(
         onRefresh = onRefresh,
         main = {
             when (step) {
-                TubingStep.STOP_INSULIN -> MainButton("Stop insulin", { stopping = true }, style = CxButtonStyle.DANGER, icon = Icons.Rounded.PauseCircle)
-                TubingStep.START -> MainButton("Start tubing fill", { disconnecting = true }, enabled = gate == NotesGate.Open)
+                TubingStep.STOP_INSULIN -> MainButton("Stop insulin", { stopping = true }, style = CxButtonStyle.DANGER, icon = Icons.Rounded.PauseCircle, enabled = maySend)
+                TubingStep.START -> MainButton("Start tubing fill", { disconnecting = true }, enabled = maySend && gate == NotesGate.Open)
                 TubingStep.FILLING -> when (look) {
                     FillLook.NOT_YET -> MainButton("Waiting for the pump's button", {}, enabled = false)
                     FillLook.HOLDING -> MainButton("Filling, keep holding", {}, enabled = false, busy = true)
@@ -144,7 +147,7 @@ fun FillTubingWorkflow(
                             run.exitAsked = true
                             env.step.send(ExitFillTubingModeRequest(), thenRead = env.readsAfter())
                         },
-                        enabled = canFinish,
+                        enabled = maySend && canFinish,
                         busy = env.step.busy,
                     )
                 }
@@ -152,7 +155,7 @@ fun FillTubingWorkflow(
                     if (env.step.state == ChangeState.Silence) {
                         MainButton("Ask the pump again", {
                             env.step.send(ExitFillTubingModeRequest(), thenRead = env.readsAfter())
-                        }, style = CxButtonStyle.TONAL)
+                        }, style = CxButtonStyle.TONAL, enabled = maySend)
                     } else if (unconfirmed) {
                         MainButton(GIVE_UP, { finish() }, style = CxButtonStyle.TONAL)
                     } else {
@@ -191,7 +194,7 @@ fun FillTubingWorkflow(
                 busy = (step == TubingStep.FILLING && look == FillLook.HOLDING) || (step == TubingStep.EXITING && !unconfirmed),
             )
         }
-        if (step == TubingStep.DONE && now.insulin != Insulin.RUNNING) item { StillStoppedBanner(onStart = { starting = true }) }
+        if (step == TubingStep.DONE && now.insulin != Insulin.RUNNING) item { StillStoppedBanner(onStart = { starting = true }, mayStart = maySend) }
         item { ChangeBanner(env.step) }
         item {
             PumpSays(

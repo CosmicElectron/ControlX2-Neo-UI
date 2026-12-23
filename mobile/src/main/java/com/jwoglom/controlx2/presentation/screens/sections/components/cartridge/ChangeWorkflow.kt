@@ -152,6 +152,9 @@ fun ChangeCartridgeWorkflow(
         else -> null
     }
 
+    // Without the pump, or when it is not allowed, nothing that would be sent looks as if it could be.
+    val maySend = now.connected && deliveryOn
+
     WorkflowFrame(
         title = workflowTitle(Workflow.CHANGE_CARTRIDGE),
         step = step.number,
@@ -165,7 +168,7 @@ fun ChangeCartridgeWorkflow(
         onRefresh = onRefresh,
         main = {
             when (step) {
-                ChangeStep.STOP_INSULIN -> MainButton("Stop insulin", { stopping = true }, style = CxButtonStyle.DANGER, icon = Icons.Rounded.PauseCircle)
+                ChangeStep.STOP_INSULIN -> MainButton("Stop insulin", { stopping = true }, style = CxButtonStyle.DANGER, icon = Icons.Rounded.PauseCircle, enabled = maySend)
                 ChangeStep.START -> MainButton(
                     "Start cartridge change",
                     {
@@ -176,7 +179,7 @@ fun ChangeCartridgeWorkflow(
                         run.broken = false
                         env.step.send(EnterChangeCartridgeModeRequest(), thenRead = env.readsAfter())
                     },
-                    enabled = gate == NotesGate.Open,
+                    enabled = maySend && gate == NotesGate.Open,
                     busy = env.step.busy,
                 )
                 ChangeStep.WAITING ->
@@ -190,7 +193,7 @@ fun ChangeCartridgeWorkflow(
                         run.exitAsked = true
                         env.step.send(ExitChangeCartridgeModeRequest(), thenRead = env.readsAfter())
                     },
-                    enabled = gate == NotesGate.Open,
+                    enabled = maySend && gate == NotesGate.Open,
                     busy = env.step.busy,
                 )
                 ChangeStep.DETECTING ->
@@ -198,7 +201,7 @@ fun ChangeCartridgeWorkflow(
                         MainButton("Ask the pump again", {
                             pending = Pending.INSERTED
                             env.step.send(ExitChangeCartridgeModeRequest(), thenRead = env.readsAfter())
-                        }, style = CxButtonStyle.TONAL)
+                        }, style = CxButtonStyle.TONAL, enabled = maySend)
                     } else if (overdue) {
                         MainButton(GIVE_UP, { finish() }, style = CxButtonStyle.TONAL)
                     } else {
@@ -249,7 +252,7 @@ fun ChangeCartridgeWorkflow(
                 } else null,
             )
         }
-        if (step == ChangeStep.DONE && now.insulin != Insulin.RUNNING) item { StillStoppedBanner(onStart = { starting = true }) }
+        if (step == ChangeStep.DONE && now.insulin != Insulin.RUNNING) item { StillStoppedBanner(onStart = { starting = true }, mayStart = maySend) }
         item { ChangeBanner(env.step) }
         item {
             PumpSays(
@@ -294,9 +297,9 @@ fun ChangeCartridgeWorkflow(
 
 /** After a workflow ended: insulin is still off, said large, with the way to start it. */
 @Composable
-fun StillStoppedBanner(onStart: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun StillStoppedBanner(onStart: (() -> Unit)?, modifier: Modifier = Modifier, mayStart: Boolean = true) {
     val button: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = onStart?.let { start ->
-        { CxButton("Start insulin", start, Modifier.fillMaxWidth(), style = CxButtonStyle.TONAL) }
+        { CxButton("Start insulin", start, Modifier.fillMaxWidth(), style = CxButtonStyle.TONAL, enabled = mayStart) }
     }
     CxBanner(
         "Insulin is still stopped",
