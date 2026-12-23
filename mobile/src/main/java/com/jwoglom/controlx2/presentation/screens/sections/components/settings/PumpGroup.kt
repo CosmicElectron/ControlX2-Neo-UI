@@ -57,6 +57,8 @@ import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.controlx2.util.rescueResetThisDevice
+import com.jwoglom.controlx2.presentation.pump.PhoneBolus
+import com.jwoglom.controlx2.shared.util.isAppReloadWaiting
 import com.jwoglom.controlx2.util.switchDeviceRole
 import com.jwoglom.controlx2.presentation.screens.setup.sendAfterSaving
 import com.jwoglom.controlx2.presentation.screens.setup.restartAfterSaving
@@ -120,6 +122,7 @@ fun PumpGroup(
             subtitle = when {
                 turningOn -> "Turning on. The app restarts."
                 linkOn -> SettingsText.LINK_ON_LINE
+                isAppReloadWaiting -> SettingsText.LINK_OFF_AFTER_BOLUS
                 else -> SettingsText.LINK_OFF_LINE
             },
             checked = linkOn || turningOn,
@@ -348,11 +351,13 @@ internal fun isPairedWithMobi(deviceName: String?, prefs: Prefs): Boolean =
 internal fun PairAgainDialog(mobi: Boolean, sendMessage: (String, ByteArray) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     var restarting by remember { mutableStateOf(false) }
+    // The keys are gone at once, and without them the pump takes no "stop" from this phone any more.
+    val bolusRuns = !restarting && PhoneBolus.needsLink
     CxDialog(
         onDismissRequest = { if (!restarting) onClose() },
         dismissible = !restarting,
         title = SettingsText.PAIR_AGAIN_TITLE,
-        text = SettingsText.pairAgainText(mobi),
+        text = if (bolusRuns) SettingsText.PAIR_AGAIN_AFTER_BOLUS else SettingsText.pairAgainText(mobi),
         icon = Icons.Rounded.LinkOff,
         tone = CxTone.DANGER,
     ) {
@@ -369,7 +374,7 @@ internal fun PairAgainDialog(mobi: Boolean, sendMessage: (String, ByteArray) -> 
                 sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
             },
             style = CxButtonStyle.DANGER,
-            enabled = !restarting,
+            enabled = !restarting && !bolusRuns,
             busy = restarting,
             modifier = Modifier.fillMaxWidth(),
         )

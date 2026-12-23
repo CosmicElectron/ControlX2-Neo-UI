@@ -154,7 +154,7 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
         CxSwitchRow(
             title = "Insulin delivery actions",
             subtitle = when {
-                restarting -> "Off. The app restarts now."
+                restarting -> if (isAppReloadWaiting) "Off. The app restarts when the bolus is over." else "Off. The app restarts now."
                 allowed -> "On. Boluses and insulin settings can be sent from this phone and your watch. Turning it off restarts the app."
                 else -> "Off. No bolus can be sent from this phone or your watch."
             },

@@ -60,6 +60,8 @@ object SettingsText {
 
     const val PAIR_AGAIN_TITLE = "Forget the pump and pair again?"
     const val PAIR_AGAIN_CONFIRM = "Forget the pump"
+    const val PAIR_AGAIN_AFTER_BOLUS = "A bolus is under way. Forget the pump when it is over: without the pairing this phone could not stop the bolus any more."
+    const val LINK_OFF_AFTER_BOLUS = "Turns off when the bolus is over, so that it can still be stopped."
 
     // Pump clock
 

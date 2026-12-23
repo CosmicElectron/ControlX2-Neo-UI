@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.app.AlertDialog
 import android.bluetooth.BluetoothAdapter
@@ -936,6 +937,8 @@ class MainActivity : ComponentActivity() {
             }
             adapter == null -> Timber.e("This device has no Bluetooth hardware")
             !adapter.isEnabled -> {
+                // The permission it needs is there, or it would have been missing above.
+                @SuppressLint("MissingPermission")
                 @Suppress("DEPRECATION")
                 startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), REQUEST_ENABLE_BT)
             }
