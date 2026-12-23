@@ -133,6 +133,14 @@ internal class PumpCardKeeper(
     @Volatile private var history: CardChart? = null
     private var job: Job? = null
 
+    /** The first of the last three hours, on the pump's clock. */
+    private fun since(pumpTime: PumpTime?): Long = Dates.fromInstantToJan12008EpochSeconds(pumpTime.shows(now().minusSeconds(HOURS * 3600)))
+
+    /** One record has come in. The newest come first, so the chart need not wait until weeks of history have been read. */
+    fun onRecord(item: HistoryLogItem) {
+        if (item.typeId in LogTypes && item.pumpTimeSec >= since(synchronized(this) { moments.time })) readHistory()
+    }
+
     /** The history has new records, or another clock. Several calls in a row are one question to the database. */
     @Synchronized
     fun readHistory() {
@@ -149,8 +157,7 @@ internal class PumpCardKeeper(
                     val pumpTime = synchronized(this@PumpCardKeeper) { moments.time }
                     val end = now().epochSecond
                     val start = end - HOURS * 3600
-                    val since = Dates.fromInstantToJan12008EpochSeconds(pumpTime.shows(Instant.ofEpochSecond(start)))
-                    val records = reader.read(rows(LogTypes, since), pumpTime)
+                    val records = reader.read(rows(LogTypes, since(pumpTime)), pumpTime)
                     history = CardChart(start, end, records.readings, records.boluses.map { ChartBolus(it.timestamp, it.units.toDouble(), it.isAutomated) })
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e

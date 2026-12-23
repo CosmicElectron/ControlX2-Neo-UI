@@ -118,4 +118,21 @@ class PumpCardKeeperTest {
         assertEquals("the same reading again is nothing new", before, asked)
         assertEquals("and neither is the chart", chart, keeper.chart())
     }
+
+    /** After the first pairing the pump has weeks to tell. */
+    @Test
+    fun theChartDoesNotWaitForTheWholeHistory() {
+        keeper.onMessage(TimeSinceResetResponse(onPump(now), 1000))
+        waitFor { asked == 1 }
+        Thread.sleep(100)
+        val before = asked
+        repeat(20) { keeper.onRecord(recorded(1L + it, 110, now.minusSeconds(86_400L + it * 300))) }
+        Thread.sleep(1300)
+        assertEquals("yesterday is not on it", before, asked)
+        history = (1..20).map { recorded(100L + it, 100 + it, now.minusSeconds(it * 300L)) }
+        history.forEach(keeper::onRecord)
+        waitFor { keeper.chart()?.readings?.size == 20 }
+        assertEquals(20, keeper.chart()?.readings?.size)
+        assertTrue("many records are few questions to the database: ${asked - before}", asked - before <= 2)
+    }
 }

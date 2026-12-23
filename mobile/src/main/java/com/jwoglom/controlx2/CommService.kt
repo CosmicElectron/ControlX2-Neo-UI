@@ -571,7 +571,10 @@ class CommService : Service(), CommServiceCallbacks {
             pumpSid = pumpSid,
             pumpSession = pumpSession,
             autoFetchEnabled = autoFetchEnabled,
-            broadcastCallback = { item -> httpDebugApiService?.onHistoryLogInsertedCallback?.invoke(item) },
+            broadcastCallback = { item ->
+                httpDebugApiService?.onHistoryLogInsertedCallback?.invoke(item)
+                pumpCard.onRecord(item)
+            },
             onHistoryRead = {
                 HistoryReadTo(applicationContext).set(pumpSid, it)
                 pumpCard.readHistory()
