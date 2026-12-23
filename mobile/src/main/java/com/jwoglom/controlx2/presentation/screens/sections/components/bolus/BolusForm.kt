@@ -342,9 +342,11 @@ private fun SumCard(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, un
     val lines = bolusLines(plan, snapshot, unit)
     val note = bolusNote(plan, snapshot)
     if (lines.isEmpty() && note == null) return
+    // Beside a typed dose it steps back, but it can still be read: this is when somebody compares the two.
+    val counted = if (plan.isTyped) c.textSecondary else c.text
 
     CxRowCard {
-        Column(Modifier.padding(start = CxSpace.Card, end = CxSpace.Card, top = 14.dp, bottom = 12.dp).alpha(if (plan.isTyped) 0.6f else 1f)) {
+        Column(Modifier.padding(start = CxSpace.Card, end = CxSpace.Card, top = 14.dp, bottom = 12.dp)) {
             Text(
                 if (plan.isTyped) "The calculator's dose, not used" else "How it adds up",
                 style = MaterialTheme.typography.titleSmall, color = c.textMuted,
@@ -353,21 +355,21 @@ private fun SumCard(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, un
             for (line in lines) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(line.label, style = MaterialTheme.typography.bodyLarge, color = if (line.counts) c.text else c.textMuted)
+                        Text(line.label, style = MaterialTheme.typography.bodyLarge, color = if (line.counts) counted else c.textMuted)
                         Text(line.detail, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }
                     Text(
-                        if (line.counts) signedUnits(line.units) else "not used",
+                        if (line.counts) signedUnits(line.units) else line.aside,
                         style = if (line.counts) CxNumbers.Small else MaterialTheme.typography.bodySmall,
-                        color = if (line.counts) c.text else c.textMuted,
+                        color = if (line.counts) counted else c.textMuted,
                     )
                 }
             }
             if (lines.count { it.counts } > 1) {
                 CxDivider(Modifier.padding(vertical = 8.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Calculated dose", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("${unitsText(plan.calculated.total)} u", style = CxNumbers.Small, color = c.bolus)
+                    Text("Calculated dose", style = MaterialTheme.typography.titleMedium, color = counted, modifier = Modifier.weight(1f))
+                    Text("${unitsText(plan.calculated.total)} u", style = CxNumbers.Small, color = if (plan.isTyped) counted else c.bolus)
                 }
             }
             if (note != null) {
@@ -378,7 +380,8 @@ private fun SumCard(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, un
                 )
             }
         }
-        plan.correction?.let { correction ->
+        // It changes the calculated dose only, so beside a typed one it would do nothing.
+        plan.correction?.takeUnless { plan.isTyped }?.let { correction ->
             CxDivider()
             CxSwitchRow(
                 title = correction.kind.title(),

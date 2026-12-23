@@ -97,8 +97,8 @@ fun BolusPermission.Refused.words(): String = when (reason) {
     else -> "The pump does not allow a bolus right now."
 }
 
-/** One line of the sum. [counts] false: shown, but not part of the dose. */
-data class BolusLine(val label: String, val detail: String, val units: Double, val counts: Boolean)
+/** One line of the sum. [counts] false: shown, but not part of the dose, and [aside] says so in place of the number. */
+data class BolusLine(val label: String, val detail: String, val units: Double, val counts: Boolean, val aside: String = "not used")
 
 /** How the calculated dose comes about, line by line. */
 fun bolusLines(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, unit: GlucoseUnit): List<BolusLine> = buildList {
@@ -116,7 +116,8 @@ fun bolusLines(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, unit: G
         )
     }
     if (snapshot.iob > 0) {
-        add(BolusLine("Insulin on board", "still working", plan.calculated.fromIOB, counts = corrected))
+        // How much there is matters most when it is not taken off: then only the user can allow for it.
+        add(BolusLine("Insulin on board", "${unitsText(InsulinUnit.from1000To1(snapshot.iob))} u still working", plan.calculated.fromIOB, counts = corrected, aside = "not taken off"))
     }
 }
 

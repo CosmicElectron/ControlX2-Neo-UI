@@ -112,7 +112,7 @@ class BolusWordsTest {
             listOf(
                 BolusLine("Carbs", "45 g, 1 u for 10 g", 4.5, true),
                 BolusLine("Glucose", "10.1, target 6.1", 2.0, true),
-                BolusLine("Insulin on board", "still working", -0.85, true),
+                BolusLine("Insulin on board", "0.85 u still working", -0.85, true, "not taken off"),
             ),
             bolusLines(p, s, GlucoseUnit.MMOL),
         )
@@ -130,6 +130,8 @@ class BolusWordsTest {
         assertEquals("Insulin on board already covers the correction, so none is added.", bolusNote(plan(covered, BolusInput(carbs = "45")), covered))
         val blind = snapshot(cgm = 0, iob = 850)
         assertEquals("Without a glucose there is no correction, and insulin on board is not taken off.", bolusNote(plan(blind, BolusInput(carbs = "45")), blind))
+        val onBoard = bolusLines(plan(blind, BolusInput(carbs = "45")), blind, GlucoseUnit.MMOL).last()
+        assertEquals("then the user has to know how much it is", listOf("0.85 u still working", "not taken off"), listOf(onBoard.detail, onBoard.aside))
     }
 
     @Test

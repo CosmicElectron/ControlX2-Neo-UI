@@ -281,7 +281,8 @@ fun BolusMiniBar(session: BolusSession, visible: Boolean, onOpen: () -> Unit) {
             ) {
                 BolusDrop(stage, stage.usualShare(Instant.now()), size = 34.dp, halo = false)
                 Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                // Its words belong to the bar, which is one button. Merged for themselves they would leave it without a name.
+                Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
                     Text(words.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (finished == null) listOfNotNull("${unitsText(order.units)} u", stage.usualTimeLeft(Instant.now())?.lowercase()).joinToString(", ") else "Tap to read more",

@@ -68,7 +68,13 @@ class BolusManagerTest {
         val sent = mutableListOf<Message>()
         override fun isConnected() = connected
         override fun send(type: SendType, messages: List<Message>) { sent += messages }
-        override fun requestBolus(request: InitiateBolusRequest) = manager.confirmBolusRequest(request, BolusManager.BolusRequestSource.PHONE)
+        /** The service gets to it a moment later. */
+        var isSlow = false
+        private var waiting: InitiateBolusRequest? = null
+        override fun requestBolus(request: InitiateBolusRequest) {
+            if (isSlow) waiting = request else manager.confirmBolusRequest(request, BolusManager.BolusRequestSource.PHONE)
+        }
+        fun getsToIt() = manager.confirmBolusRequest(waiting!!, BolusManager.BolusRequestSource.PHONE)
         override fun forgetRequest(bolusId: Int) = manager.forget(bolusId)
         val cancels get() = sent.filterIsInstance<CancelBolusRequest>().size
     }
@@ -486,6 +492,26 @@ class BolusManagerTest {
         running(11)
         assertEquals(listOf("Stop"), buttons)
         assertEquals("without a sound", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+    }
+
+    /** The service puts the question a moment after the page has turned to it, and a quick finger is back by then. */
+    @Test
+    fun goingBackBeforeTheQuestionWasPutCounts() {
+        line.isSlow = true
+        onTheOpenPage(4.1, 11)
+        shadowOf(app).clearBroadcastIntents()
+        PhoneBolus.answerApproval(false)
+        line.getsToIt()
+        assertNull("nobody is asked any more", PhoneBolus.approval)
+        answer(shadowOf(app).broadcastIntents.single { it.hasExtra("action") })
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
+        assertTrue(sentToService.isEmpty())
+        assertNull(shown)
+        PhoneBolus.session.flow.done()
+
+        line.isSlow = false
+        deliveredOnThePage(4.1, 12)
+        assertEquals("the next one is asked about as always", 12, PhoneBolus.openQuestion()?.request?.bolusID)
     }
 
     @Test
