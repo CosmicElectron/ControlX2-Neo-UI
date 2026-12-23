@@ -274,6 +274,9 @@ private fun StartInsulinDialog(
         answer = (got?.message as? LoadStatusResponse)?.let { LoadAnswer.Got(it) } ?: LoadAnswer.None
     }
 
+    // The pump's word is only good on the visit it was asked for on. It can come in while the page is away, so the visit
+    // counts from the asking and not from the answer. And only while nothing newer says otherwise.
+    val away = rememberOvertaken(Unit, change, key = attempt)
     val wide = Modifier.fillMaxWidth()
     when (val a = answer) {
         LoadAnswer.Asking -> CxDialog(onClose, title = "Start insulin?", icon = Icons.Rounded.PlayArrow, content = {
@@ -291,8 +294,7 @@ private fun StartInsulinDialog(
 
         is LoadAnswer.Got -> {
             val check = startCheck(a.load)
-            // The answer is only good while nothing newer says otherwise, and not after the page was put away.
-            val overtaken = rememberOvertaken(Unit, change, key = a) || liveLoad?.let { !startCheck(it).mayStart } == true
+            val overtaken = away || (!change.busy && liveLoad?.let { !startCheck(it).mayStart } == true)
             if (check.mayStart) CxChangeDialog(
                 change,
                 title = "Start insulin?",

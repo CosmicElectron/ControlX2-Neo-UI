@@ -56,9 +56,11 @@ Not fixed here
 - PST-D06 to D09, D20 to D22, D26, D27 belong to the other pump settings pages.
 
 Second round
-- The clock for a start time (segments and the sleep schedule) always uses the upright layout. With the phone on its side the
-  side-by-side layout did not fit the dialog and put the face over the minutes. The dialog now scrolls there, and the button is
-  reached by scrolling.
+- The clock for a start time (segments and the sleep schedule) always uses the upright layout. The side-by-side layout did not
+  fit the dialog and put the face over the minutes. On a screen lower than 500 dp (a phone on its side, a split screen) there is
+  no room for the face and the buttons, so the hour and the minute are typed.
+- A change on its way to the pump is not called "Reading the profile". After a refusal "Try again" stays in its place and waits
+  until the profiles have been read again.
 - A carb ratio and a correction factor read "1 u for 12 g" and "1 u for 3.0 mmol/L", as on the bolus page. They were "1 u : 12 g".
 - What stands in the way is called as on every page: "The pump is out of reach", "Insulin delivery actions are off".
 - With large text the unit of every field of a segment is in its label. The carb ratio kept its own at the side.

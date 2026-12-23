@@ -67,6 +67,8 @@ fun CxChangeDialog(
     doneText: String? = null,
     /** False for a command that adds up when it is sent twice, such as filling the cannula. */
     mayRepeat: Boolean = true,
+    /** The question is out of date for good, so "Try again" goes too. Not the same as a button that waits for something. */
+    locked: Boolean = !confirmEnabled,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val state = change.state
@@ -127,8 +129,8 @@ fun CxChangeDialog(
             is ChangeState.Blocked -> CxButton("Close", onClick = { close() }, style = CxButtonStyle.TONAL, modifier = wide)
             is ChangeState.Refused, ChangeState.Silence -> {
                 // A question that was locked (out of date) offers no second go, only the way out.
-                val again = mayRepeat && confirmEnabled
-                if (again) CxButton("Try again", onClick = onConfirm, modifier = wide)
+                val again = mayRepeat && !locked
+                if (again) CxButton("Try again", onClick = onConfirm, enabled = confirmEnabled, modifier = wide)
                 CxButton("Close", onClick = { close() }, style = if (again) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
             }
         }

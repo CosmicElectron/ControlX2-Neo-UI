@@ -287,11 +287,68 @@ class TimeDialogGallery : GalleryTest() {
         }
     }
 
+    @Test fun onItsSideWrongTime() {
+        RuntimeEnvironment.setQualifiers("w923dp-h412dp-land-420dpi")
+        shoot("time-dialog-landscape-wrong") {
+            { com.jwoglom.controlx2.presentation.screens.sections.components.profiles.TimeDialog(start = 630, is24h = true, problem = { "Another segment starts at 10:30 am." }, onPick = {}, onClose = {}) }
+        }
+    }
+
     @Test fun onItsSideLargeFont() {
         RuntimeEnvironment.setQualifiers("w923dp-h412dp-land-420dpi")
         RuntimeEnvironment.setFontScale(1.6f)
         shoot("time-dialog-landscape-large") {
             { com.jwoglom.controlx2.presentation.screens.sections.components.profiles.TimeDialog(start = 630, is24h = false, problem = { null }, onPick = {}, onClose = {}) }
         }
+    }
+}
+
+/** A question that was locked because the phone was put away while it was open. */
+class LockedQuestionGallery : GalleryTest() {
+    private fun locked(name: String) = shoot("locked-question-$name") {
+        {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val change = androidx.compose.runtime.remember {
+                com.jwoglom.controlx2.presentation.pump.PumpChange(scope, { _, _ -> }, { null })
+            }
+            com.jwoglom.controlx2.presentation.design.CxChangeDialog(
+                change,
+                title = "Stop the temp rate?",
+                text = "It is set to 120 % until 3:30 pm. Basal goes back to your profile's rate.",
+                confirmText = "Stop temp rate",
+                confirmEnabled = false,
+                onConfirm = {},
+                onClose = {},
+                content = com.jwoglom.controlx2.presentation.pump.overtakenContent(true, "The temp rate"),
+            )
+        }
+    }
+
+    /** The same after a request that got no answer: only the way out is left. */
+    @Test fun noAnswer() = shoot("locked-question-no-answer") {
+        {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val change = androidx.compose.runtime.remember {
+                com.jwoglom.controlx2.presentation.pump.PumpChange(scope, { _, _ -> }, { null }, timeoutMs = 1)
+            }
+            androidx.compose.runtime.LaunchedEffect(Unit) { change.send(com.jwoglom.pumpx2.pump.messages.request.control.StopTempRateRequest()) }
+            com.jwoglom.controlx2.presentation.design.CxChangeDialog(
+                change,
+                title = "Stop the temp rate?",
+                text = "It is set to 120 % until 3:30 pm. Basal goes back to your profile's rate.",
+                confirmText = "Stop temp rate",
+                confirmEnabled = false,
+                onConfirm = {},
+                onClose = {},
+                content = com.jwoglom.controlx2.presentation.pump.overtakenContent(true, "The temp rate"),
+            )
+        }
+    }
+
+    @Test fun normal() = locked("normal")
+
+    @Test fun largeFont() {
+        RuntimeEnvironment.setFontScale(1.6f)
+        locked("large")
     }
 }

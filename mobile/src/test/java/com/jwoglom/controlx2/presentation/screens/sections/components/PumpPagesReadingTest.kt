@@ -5,18 +5,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -24,23 +14,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.presentation.design.CxNotices
-import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
-import com.jwoglom.controlx2.presentation.pump.PumpAnswers
 import com.jwoglom.controlx2.presentation.screens.CxPreview
-import com.jwoglom.controlx2.presentation.screens.sections.CGMActions
-import com.jwoglom.controlx2.presentation.screens.sections.CartridgeActions
 import com.jwoglom.controlx2.presentation.screens.sections.ControlIQSettingsActions
-import com.jwoglom.controlx2.presentation.screens.sections.ProfileActions
 import com.jwoglom.controlx2.presentation.screens.sections.PumpTab
-import com.jwoglom.controlx2.presentation.screens.sections.TempRateWindow
 import com.jwoglom.controlx2.presentation.screens.sections.components.cartridge.CartridgeRuns
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.FakeProfilePump
-import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.addSegment
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
-import com.jwoglom.controlx2.shared.enums.BasalStatus
-import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
-import com.jwoglom.controlx2.shared.profiles.SegmentValues
 import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.pumpx2.pump.PumpState
@@ -48,17 +28,8 @@ import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.StatusMessage
-import com.jwoglom.pumpx2.pump.messages.request.control.ChangeControlIQSettingsRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.FillCannulaRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.SetIDPSegmentRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.StopDexcomCGMSensorSessionRequest
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
-import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LoadStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,8 +39,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.Duration
-import java.time.Instant
 
 /** What the Control-IQ page and the Pump tab say while the pump answers late or not at all. */
 @RunWith(RobolectricTestRunner::class)
@@ -118,11 +87,6 @@ class PumpPagesReadingTest {
         dataStore.setupDeviceName.value = "tslim X2 ***789"
     }
 
-    private fun mobi() {
-        dataStore.setupDeviceName.value = "Tandem Mobi 789"
-        PumpState.setPumpAPIVersion(KnownApiVersion.MOBI_API_V3_5.get())
-    }
-
     private fun show(page: @Composable () -> Unit) {
         rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
         rule.setContent { CxPreview { CompositionLocalProvider(LocalLifecycleOwner provides owner) { page() } } }
@@ -131,29 +95,6 @@ class PumpPagesReadingTest {
 
     private fun pass(ms: Long = 1500) {
         rule.mainClock.advanceTimeBy(ms)
-        rule.waitForIdle()
-    }
-
-    /** The phone goes into the pocket for an hour and comes out again. */
-    private fun away(meanwhile: () -> Unit = {}) {
-        rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
-        rule.waitForIdle()
-        meanwhile()
-        pass(3_600_000)
-        rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
-        rule.waitForIdle()
-    }
-
-    private fun tapLast(text: String) {
-        rule.onAllNodesWithText(text).onLast().performClick()
-        rule.waitForIdle()
-    }
-
-    /** Taps the last button with this text, if there is one. */
-    private fun tapIfThere(text: String) {
-        val nodes = rule.onAllNodes(hasText(text) and hasClickAction())
-        val n = nodes.fetchSemanticsNodes().size
-        if (n > 0) nodes[n - 1].performClick()
         rule.waitForIdle()
     }
 

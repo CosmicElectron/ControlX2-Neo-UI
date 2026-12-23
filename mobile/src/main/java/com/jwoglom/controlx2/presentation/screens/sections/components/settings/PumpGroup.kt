@@ -224,7 +224,7 @@ fun PumpGroup(
             confirmEnabled = !overtaken,
             onConfirm = { change.send(PlaySoundRequest()) },
             onClose = { askFind = false },
-            content = overtakenContent(overtaken, "The pump's link"),
+            content = overtakenContent(overtaken, "The state of the pump"),
         )
     }
 
