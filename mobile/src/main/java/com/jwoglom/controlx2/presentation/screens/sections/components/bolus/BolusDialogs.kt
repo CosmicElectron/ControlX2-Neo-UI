@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -43,8 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -116,8 +116,8 @@ internal sealed interface BolusQuestion {
     /** Is this the bolus? The button works once the pump has said that it allows one now. */
     data class First(override val order: BolusOrder, val permission: BolusPermission) : BolusQuestion
 
-    /** The second yes. */
-    data class Second(override val order: BolusOrder, val asked: BolusApproval) : BolusQuestion
+    /** The second yes. For the moment until the service has put the question, [asked] is null and nothing can be answered yet. */
+    data class Second(override val order: BolusOrder, val asked: BolusApproval?) : BolusQuestion
 }
 
 /**
@@ -180,7 +180,7 @@ internal fun BolusQuestionCard(
                         is BolusPermission.Granted -> CxButton("Deliver ${unitsWords(q.order.units)}", onClick = onConfirm, modifier = wide)
                         else -> {}
                     }
-                    is BolusQuestion.Second -> SlowButton("Approve ${unitsWords(q.order.units)}", onApprove, wide)
+                    is BolusQuestion.Second -> SlowButton("Approve ${unitsWords(q.order.units)}", isAsked = q.asked != null, onApprove, wide)
                 }
             }
             val trouble = (question as? BolusQuestion.First)?.permission?.trouble()
@@ -195,7 +195,7 @@ private fun Swap(question: BolusQuestion, content: @Composable (BolusQuestion) -
     AnimatedContent(
         targetState = question,
         contentKey = { it is BolusQuestion.First },
-        transitionSpec = { (fadeIn(tween(170, delayMillis = 60)) togetherWith fadeOut(tween(90))) using SizeTransform(clip = false) { _, _ -> tween(170) } },
+        transitionSpec = { (fadeIn(tween(170, delayMillis = 40)) togetherWith fadeOut(tween(90))) using SizeTransform(clip = false) { _, _ -> tween(170) } },
         contentAlignment = Alignment.Center,
         label = "question",
     ) { content(it) }
@@ -239,14 +239,14 @@ private fun Facts(question: BolusQuestion.First, unit: GlucoseUnit, calculated: 
 
 /** What the second yes does, and how long it still counts. */
 @Composable
-private fun SecondYes(asked: BolusApproval, now: Instant) {
-    val left = asked.secondsLeft(now).coerceAtLeast(0)
-    val byItself = asked.autoApproveSeconds > 0
-    val seconds = if (byItself) (asked.autoApproveSeconds - (asked.validSeconds - left)).coerceAtLeast(0) else left
-    val of = if (byItself) asked.autoApproveSeconds else asked.validSeconds
+private fun SecondYes(asked: BolusApproval?, now: Instant) {
+    val left = asked?.secondsLeft(now)?.coerceAtLeast(0)
+    val byItself = asked != null && asked.autoApproveSeconds > 0
+    val of = if (asked == null) 1 else if (byItself) asked.autoApproveSeconds else asked.validSeconds
+    val seconds = if (asked == null || left == null) null else if (byItself) (of - (asked.validSeconds - left)).coerceAtLeast(0) else left
     val c = Cx.colors
-    val hurry = seconds <= 10
-    val share by animateFloatAsState(seconds.toFloat() / of, tween(500, easing = LinearEasing), label = "left")
+    val hurry = seconds != null && seconds <= 10
+    val share by animateFloatAsState((seconds ?: of).toFloat() / of, tween(500, easing = LinearEasing), label = "left")
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             if (byItself) "It goes ahead by itself unless you reject it." else "The pump starts as soon as you approve.",
@@ -254,14 +254,14 @@ private fun SecondYes(asked: BolusApproval, now: Instant) {
         )
         Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = if (byItself) "Goes ahead in $seconds seconds" else "Runs out in $seconds seconds" },
+            Modifier.fillMaxWidth().clearAndSetSemantics { if (seconds != null) contentDescription = if (byItself) "Goes ahead in $seconds seconds" else "Runs out in $seconds seconds" },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(c.surfaceInput)) {
                 Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(if (hurry) c.glucoseHigh else c.accent))
             }
             Text(
-                "$seconds s", style = MaterialTheme.typography.labelMedium.forValue("$seconds"), color = if (hurry) c.glucoseHigh else c.textMuted,
+                if (seconds == null) "" else "$seconds s", style = MaterialTheme.typography.labelMedium.forValue("0"), color = if (hurry) c.glucoseHigh else c.textMuted,
                 textAlign = TextAlign.End, modifier = Modifier.padding(start = 10.dp).widthIn(min = 30.dp),
             )
         }
@@ -269,29 +269,46 @@ private fun SecondYes(asked: BolusApproval, now: Instant) {
 }
 
 /**
- * Comes up right where another button has just been tapped, so it takes half a second to fill before it does anything. A double tap
- * never answers two questions.
+ * Comes up right where another button has just been tapped, so it fills for a moment before it does anything. A double tap never answers
+ * two questions.
+ *
+ * @param isAsked the question has been put, so an answer to it counts
  */
 @Composable
-private fun SlowButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SlowButton(text: String, isAsked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val still = LocalInspectionMode.current
     val filled = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(Unit) { filled.animateTo(1f, tween(500, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(isAsked) {
+        val to = if (isAsked) 1f else 0.9f
+        filled.animateTo(to, tween(((to - filled.value).coerceAtLeast(0f) * FILL_MILLIS).toInt(), easing = LinearEasing))
+    }
     val c = Cx.colors
-    val ready = filled.value >= 1f
+    val ready = isAsked && filled.value >= 1f
+    val label: @Composable (Color) -> Unit = { color ->
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+            Text(text, style = MaterialTheme.typography.labelLarge, color = color, textAlign = TextAlign.Center)
+        }
+    }
     Box(
         modifier
             .heightIn(min = 54.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.accentSoft)
-            .drawBehind { drawRect(c.accent, size = Size(size.width * filled.value, size.height)) }
-            .clickable(enabled = ready, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .clickable(enabled = ready, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (filled.value > 0.55f) c.onAccent else c.onAccentSoft, textAlign = TextAlign.Center)
+        label(c.onAccentSoft)
+        // The same once more in the colours of a full button, as far as it is full.
+        Box(
+            Modifier.matchParentSize().clearAndSetSemantics {}
+                .drawWithContent { clipRect(right = size.width * filled.value) { this@drawWithContent.drawContent() } }
+                .background(c.accent),
+            contentAlignment = Alignment.Center,
+        ) { label(c.onAccent) }
     }
 }
+
+private const val FILL_MILLIS = 420
 
 /** The time for a question that stands. It goes away when it has run out or was settled elsewhere. */
 @Composable

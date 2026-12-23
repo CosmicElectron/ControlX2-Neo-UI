@@ -133,6 +133,9 @@ object PhoneBolus {
 
     val isConnected: Boolean get() = line?.isConnected() == true
 
+    /** The second question is put by the service of this phone. When the watch holds the connection, the watch asks. */
+    val asksHere: Boolean get() = service != null
+
     /**
      * A bolus is under way and can be stopped over this link, so the app must not be restarted now. Without a link a restart
      * can only help: the bolus is picked up again afterwards.
@@ -252,12 +255,16 @@ object PhoneBolus {
 
     // --- The second yes -----------------------------------------------------------------------------------------------------------
 
+    /** The user went back before the question was even put. It gets its "no" as soon as it comes. */
+    private var declined: Int? = null
+
     fun askApproval(request: InitiateBolusRequest, fromWatch: Boolean, autoApproveSeconds: Int) {
         if (approval?.request?.cargo?.contentEquals(request.cargo) == true) return
         val isOwn = !fromWatch && session.flow.bolusId == request.bolusID
         approval = BolusApproval(request, fromWatch, autoApproveSeconds, port.approvalSeconds, isOwn = isOwn, isAskedOnPage = isOwn && isInSight)
         // One answer of the pump can reach both devices, and then both use the same number for different doses.
         if (fromWatch) session.flow.replacedBy(request.bolusID)
+        if (isOwn && declined == request.bolusID) answerApproval(false)
         tellNotification()
     }
 
@@ -266,7 +273,9 @@ object PhoneBolus {
 
     /** The answer given in the app. It takes the same way as the buttons of the notification, with the same checks. */
     fun answerApproval(yes: Boolean) {
-        val asked = approval ?: return
+        val asked = approval
+        declined = if (asked == null && !yes) session.flow.bolusId else null
+        if (asked == null) return
         approval = null
         val context = context ?: return
         Timber.i("bolus approval in the app: %s for %s u", yes, asked.units)
