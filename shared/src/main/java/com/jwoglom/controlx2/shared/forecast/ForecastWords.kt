@@ -184,6 +184,61 @@ class ForecastWords(
         }
     }
 
+    // --- The glance: a few letters for the card of the notification ---
+
+    /** "<1 h", "~14 h", "~1.5 days", "~4 days", "2+ weeks". Never rounded up. */
+    private fun glance(end: Instant?): String {
+        if (end == null) return "2+ weeks"
+        val hours = floor(hoursTo(end)).toInt()
+        return when {
+            hours < 1 -> "<1 h"
+            hours < 36 -> "~$hours h"
+            hours < 48 -> "~1.5 days"
+            hours >= FORECAST_HORIZON.toHours() -> "2+ weeks"
+            else -> "~${hours / 24} days"
+        }
+    }
+
+    /** "30+ h", "6+ days": the pump knows only that there is at least this much. */
+    private fun glanceAtLeast(end: Instant?): String {
+        if (end == null) return "2+ weeks"
+        val hours = floor(hoursTo(end)).toInt()
+        return when {
+            hours < 1 -> "<1 h"
+            hours < 48 -> "$hours+ h"
+            hours >= FORECAST_HORIZON.toHours() -> "2+ weeks"
+            else -> "${hours / 24}+ days"
+        }
+    }
+
+    /**
+     * How long the insulin lasts, for the notification. The estimate of the tile and its urgency, or null when nothing honest can be
+     * said: stopped, too little history, a level that is too old. Basal alone is left out as well. It leaves out every bolus, and
+     * without the words around it that promises too much.
+     */
+    fun insulinGlance(f: InsulinForecast): ForecastLine? {
+        val smart = f.smart ?: return null
+        val urgency = insulinUrgency(f)
+        return ForecastLine(
+            when {
+                smart.end != null && smart.end <= now -> "empty?"
+                f.now.atLeast -> glanceAtLeast(smart.end)
+                else -> glance(smart.end)
+            },
+            urgency,
+        )
+    }
+
+    /** How long the battery lasts, for the notification. Null when nothing honest can be said. */
+    fun batteryGlance(f: BatteryForecast): ForecastLine? {
+        f.path?.let { return ForecastLine(if (it.end != null && it.end <= now) "empty?" else glance(it.end), batteryUrgency(f)) }
+        return when (f.why) {
+            NoEstimate.CHARGING -> ForecastLine("charging")
+            NoEstimate.CHARGE_NOW -> ForecastLine("charge now", Urgency.TONIGHT)
+            else -> null
+        }
+    }
+
     // --- The page ---
 
     /** The answer, large: "Friday, about 2 pm". */

@@ -128,4 +128,81 @@ class ForecastWordsTest {
         )
         assertEquals("It has been falling about 14 % a day while not charging, seen over 6 days.", words().batteryBasis(BatteryUse(14.4, knownHours = 150.0)))
     }
+
+    // --- The glance ---
+
+    private fun glance(end: LocalDateTime?, range: EndRange? = null, atLeast: Boolean = false) = words().insulinGlance(insulin(end, range, atLeast))
+
+    @Test
+    fun theGlanceIsAFewLettersAndNeverRoundedUp() {
+        assertEquals("<1 h", glance(now.plusMinutes(59))?.text)
+        assertEquals("~1 h", glance(now.plusMinutes(60))?.text)
+        assertEquals("~14 h", glance(now.plusHours(14).plusMinutes(59))?.text)
+        assertEquals("under 36 hours is hours", "~35 h", glance(now.plusHours(35).plusMinutes(59))?.text)
+        assertEquals("~1.5 days", glance(now.plusHours(36))?.text)
+        assertEquals("under 48 is one and a half", "~1.5 days", glance(now.plusHours(47).plusMinutes(59))?.text)
+        assertEquals("~2 days", glance(now.plusHours(48))?.text)
+        assertEquals("whole days, never rounded up", "~4 days", glance(now.plusHours(119).plusMinutes(59))?.text)
+        assertEquals("~13 days", glance(now.plusDays(13).plusHours(23))?.text)
+        assertEquals("2+ weeks", glance(now.plusDays(14))?.text)
+        assertEquals("2+ weeks", glance(null)?.text)
+    }
+
+    @Test
+    fun theGlanceSaysAtLeastWhenThePumpOnlyKnowsThat() {
+        assertEquals("30+ h", glance(now.plusHours(30), atLeast = true)?.text)
+        assertEquals("47+ h", glance(now.plusHours(47).plusMinutes(59), atLeast = true)?.text)
+        assertEquals("2+ days", glance(now.plusHours(48), atLeast = true)?.text)
+        assertEquals("6+ days", glance(now.plusHours(6 * 24 + 5), atLeast = true)?.text)
+        assertEquals("2+ weeks", glance(null, atLeast = true)?.text)
+    }
+
+    @Test
+    fun theGlanceHasTheUrgencyOfTheTile() {
+        for (hours in listOf(1L, 14L, 20L, 25L, 80L)) {
+            assertEquals("$hours h", words().insulinTile(insulin(now.plusHours(hours)))!!.urgency, glance(now.plusHours(hours))!!.urgency)
+        }
+        assertEquals(Urgency.TONIGHT, glance(now.plusHours(14))!!.urgency)
+        assertEquals(Urgency.SOON, glance(now.plusHours(20))!!.urgency)
+        assertEquals(Urgency.NONE, glance(now.plusHours(25))!!.urgency)
+        // The early end of the range lies in the night.
+        assertEquals(Urgency.SOON, glance(now.plusHours(30), range(now.plusHours(13), now.plusHours(40)))!!.urgency)
+        assertEquals(ForecastLine("empty?", Urgency.TONIGHT), glance(now.minusMinutes(5)))
+    }
+
+    @Test
+    fun theGlanceIsEmptyWhereNothingHonestCanBeSaid() {
+        fun line(why: NoEstimate, alone: LocalDateTime? = null) = words().insulinGlance(insulin(null, why = why, alone = alone))
+        assertNull("stopped", line(NoEstimate.STOPPED))
+        assertNull("too little history", line(NoEstimate.TOO_LITTLE_HISTORY))
+        assertNull("basal alone leaves out every bolus", line(NoEstimate.TOO_LITTLE_HISTORY, now.plusHours(130)))
+        assertNull("a level that is too old", line(NoEstimate.LEVEL_TOO_OLD))
+        assertNull(line(NoEstimate.EMPTY))
+        assertNull(line(NoEstimate.NO_LEVEL))
+        assertNull(words(is24h = true).insulinGlance(insulin(now.plusHours(5)).copy(smart = null, why = NoEstimate.STOPPED)))
+    }
+
+    private fun path(end: LocalDateTime?) = BatteryForecast(BatteryNow(50, false, at(now)), path = LevelPath(emptyList(), end?.let(::at)))
+    private fun battery(why: NoEstimate) = words().batteryGlance(BatteryForecast(BatteryNow(50, false, at(now)), why = why))
+
+    @Test
+    fun theBatteryGlanceSaysTheSameForTheBattery() {
+        assertEquals("~35 h", words().batteryGlance(path(now.plusHours(35).plusMinutes(59)))?.text)
+        assertEquals("~1.5 days", words().batteryGlance(path(now.plusHours(36)))?.text)
+        assertEquals("~2 days", words().batteryGlance(path(now.plusHours(48)))?.text)
+        assertEquals("<1 h", words().batteryGlance(path(now.plusMinutes(30)))?.text)
+        assertEquals("2+ weeks", words().batteryGlance(path(null))?.text)
+        assertEquals(ForecastLine("empty?", Urgency.TONIGHT), words().batteryGlance(path(now.minusMinutes(1))))
+        assertEquals(words().batteryTile(path(now.plusHours(14)))!!.urgency, words().batteryGlance(path(now.plusHours(14)))!!.urgency)
+        assertEquals(Urgency.TONIGHT, words().batteryGlance(path(now.plusHours(14)))!!.urgency)
+    }
+
+    @Test
+    fun theBatteryGlanceOnTheChargerAndWhenItIsTimeToCharge() {
+        assertEquals(ForecastLine("charging"), battery(NoEstimate.CHARGING))
+        assertEquals(ForecastLine("charge now", Urgency.TONIGHT), battery(NoEstimate.CHARGE_NOW))
+        assertNull(battery(NoEstimate.TOO_LITTLE_HISTORY))
+        assertNull(battery(NoEstimate.LEVEL_TOO_OLD))
+        assertNull(battery(NoEstimate.NO_LEVEL))
+    }
 }
