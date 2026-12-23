@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
@@ -113,6 +114,9 @@ class BolusManagerTest {
         BolusManager.cancelAutoApproveStatic(app)
         MessageBusFactory.setInstanceForTesting(null)
         prefs.edit().clear().commit()
+        // What was written to the session is told on, else a page in a test after this one never comes to rest.
+        Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun request(milliunits: Long, id: Int) = InitiateBolusRequest(milliunits, id, 0, 0, 0, 0, 0, 0)
