@@ -35,6 +35,7 @@ class MobileClientService : Service() {
     private var connectionState: ClientConnectionState = ClientConnectionState.UNKNOWN
 
     private lateinit var messageBus: MessageBus
+    private var messageListener: MessageListener? = null
     private lateinit var clientMessageHandler: ClientMessageHandler
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -97,7 +98,7 @@ class MobileClientService : Service() {
             scope = serviceScope,
         )
 
-        messageBus.addMessageListener(object : MessageListener {
+        messageListener = object : MessageListener {
             override fun onMessageReceived(path: String, data: ByteArray, sourceNodeId: String) {
                 if (path == com.jwoglom.controlx2.shared.MessagePaths.TO_CLIENT_WIZARD_PEER_RESCUED) {
                     if (!com.jwoglom.controlx2.shared.FeatureFlag.enabled(
@@ -115,7 +116,7 @@ class MobileClientService : Service() {
                 }
                 clientMessageHandler.handleMessage(path, data)
             }
-        })
+        }.also(messageBus::addMessageListener)
 
         Timber.d("MobileClientService: messageBus: $messageBus")
 
@@ -160,6 +161,7 @@ class MobileClientService : Service() {
 
     override fun onDestroy() {
         Timber.d("MobileClientService onDestroy")
+        messageListener?.let(messageBus::removeMessageListener)
         serviceScope.cancel()
         super.onDestroy()
     }

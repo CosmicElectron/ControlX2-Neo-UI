@@ -48,6 +48,7 @@ class ManifestPermissionsTest {
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
             "android.permission.POST_NOTIFICATIONS",
+            "android.permission.POST_PROMOTED_NOTIFICATIONS",
             "android.permission.USE_FULL_SCREEN_INTENT",
             "android.permission.WAKE_LOCK",
             "android.permission.RECEIVE_BOOT_COMPLETED",

@@ -135,6 +135,18 @@ class PumpCommHandler(
         }
     }
 
+    /** The service is over. The library keeps one link per process, and the next service needs one of its own. */
+    fun release() {
+        if (!this::tandemBTHandler.isInitialized) return
+        try {
+            if (this::pump.isInitialized) pump.lastPeripheral?.cancelConnection()
+            tandemBTHandler.stop()
+        } catch (e: Exception) {
+            Timber.w(e, "release: the link could not be closed")
+        }
+        TandemBluetoothHandler.resetInstance()
+    }
+
     @VisibleForTesting
     fun simulateConnectedPump(peripheral: BluetoothPeripheral) {
         pump.initializeConnection(peripheral)

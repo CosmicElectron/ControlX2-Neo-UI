@@ -35,6 +35,8 @@ The pairing machine (`PumpSetupStage` and its transitions, every message and eve
 - The first page no longer checks for updates when its version text is tapped.
 - App setup also has the two notification buttons, with the same effect as in Settings.
 - A link or a shortcut that opens the bolus or temp rate page counts once. Opened from the recent apps, or rebuilt by Android, the app no longer fills in the numbers of back then.
+- After "Nearby devices" was taken away, "Allow" on the home page asks again and the pages hear of the pump. The service that Android had restarted without the permission closed the message bus of the whole app. Now it leaves without a search and without touching what the others use.
+- The link to the pump comes back by itself after the phone was restarted and after an update of the app, under the conditions that hold when the app is opened: setup finished, "Talk to the pump" on, permissions given. Otherwise nothing happens. No page opens and nothing is asked. After "Force stop" Android keeps the app closed until it is opened.
 
 ## Not fixed here
 

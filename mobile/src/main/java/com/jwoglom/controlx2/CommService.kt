@@ -92,6 +92,11 @@ class CommService : Service(), CommServiceCallbacks {
     private var pumpFinderCommHandler: PumpFinderCommHandler? = null
 
     private lateinit var messageBus: MessageBus
+    private val messageListener = object : MessageListener {
+        override fun onMessageReceived(path: String, data: ByteArray, sourceNodeId: String) {
+            handleMessageReceived(path, data, sourceNodeId)
+        }
+    }
     var httpDebugApiService: HttpDebugApiService? = null
         private set
 
@@ -250,11 +255,7 @@ class CommService : Service(), CommServiceCallbacks {
         serviceLooper = handlerThread.looper
 
         messageBus = MessageBusFactory.createMessageBus(this)
-        messageBus.addMessageListener(object : MessageListener {
-            override fun onMessageReceived(path: String, data: ByteArray, sourceNodeId: String) {
-                handleMessageReceived(path, data, sourceNodeId)
-            }
-        })
+        messageBus.addMessageListener(messageListener)
 
         bolusManager = BolusManager(applicationContext, ::sendWearCommMessage)
         PhoneBolus.serve(applicationContext, bolusLine, bolusNotifier::onStage)
@@ -601,6 +602,11 @@ class CommService : Service(), CommServiceCallbacks {
         started = true
 
         updateNotification("Initializing...")
+        if (isRefusedByAndroid) {
+            // Without its permission the search would throw, and Android would only start this service again to fail again.
+            Timber.w("CommService may not run, giving up until the app is opened")
+            return START_NOT_STICKY
+        }
 
         Timber.i("CommService onStartCommand has pumpFinderCommHandler=${pumpFinderCommHandler} pumpCommHandler=${pumpCommHandler}")
 
@@ -625,6 +631,9 @@ class CommService : Service(), CommServiceCallbacks {
         return START_STICKY
     }
 
+    /** Android did not let the service run in the foreground: "Nearby devices" was taken away, or it was no moment to start. */
+    private var isRefusedByAndroid = false
+
     private fun startForegroundWrapped(id: Int, notification: Notification): Boolean {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -640,6 +649,13 @@ class CommService : Service(), CommServiceCallbacks {
                 "ControlX2 needs Bluetooth permissions before starting the background service",
                 Toast.LENGTH_LONG
             ).show()
+            isRefusedByAndroid = true
+            stopSelf()
+            false
+        } catch (e: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException, from Android 12 on
+            Timber.e(e, "Unable to start foreground service: not allowed at this moment")
+            isRefusedByAndroid = true
             stopSelf()
             false
         }
@@ -813,7 +829,10 @@ class CommService : Service(), CommServiceCallbacks {
 
     private val handleWriteCharacteristicFailedCallback: (String) -> Unit = { uuid ->
         Timber.i("handleWriteCharacteristicFailedCallback($uuid)")
-        pumpCommHandler?.obtainMessage()?.also { msg ->
+        // The log belongs to the whole process, and calls the service that set it up. A later one has to hear of it too.
+        if (isOver) MessageBusFactory.createMessageBus(applicationContext)
+            .sendMessage(MessagePaths.TO_SERVER_WRITE_CHARACTERISTIC_FAILED_CALLBACK, uuid.toByteArray(), MessageBusSender.COMM_SERVICE)
+        else pumpCommHandler?.obtainMessage()?.also { msg ->
             msg.what = CommServiceCodes.WRITE_CHARACTERISTIC_FAILED_CALLBACK.ordinal
             msg.obj = uuid
             pumpCommHandler?.sendMessage(msg)
@@ -856,14 +875,21 @@ class CommService : Service(), CommServiceCallbacks {
         }
     }
 
+    private var isOver = false
+
     override fun onDestroy() {
         super.onDestroy()
+        isOver = true
         PhoneBolus.stopServing(bolusLine)
         unregisterAppReloadShutdownHook(appReloadShutdownHook)
         pumpCommHandler?.stopHistoryLogSyncWorker()
         scope.cancel()
-        messageBus.close()
+        // The bus belongs to the whole process. The activity and the next service in this process go on using it.
+        if (::messageBus.isInitialized) messageBus.removeMessageListener(messageListener)
         httpDebugApiService?.stop()
+        // Otherwise this service would go on telling the pages every few seconds how it is doing.
+        pumpCommHandler?.release()
+        serviceLooper?.quitSafely()
     }
 
     private fun createNotification(): Notification {

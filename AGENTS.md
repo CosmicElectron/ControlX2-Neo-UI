@@ -95,7 +95,7 @@ This document summarizes the structure, design, and common workflows inside the 
 - `AppVersionCheck/AppVersionInfo` handle version telemetry and update notifications.
 - `ShouldLogToFile` gates file logging based on prefs.
 - `AppVersionCheck`, `VolleyQueue`, and network calls rely on the `android.permission.INTERNET` declared in the manifest.
-- `LaunchCommServiceBroadcastReceiver` exists as a stub (currently no-op) if you need to bootstrap the service from broadcast events (e.g., BOOT_COMPLETED).
+- `LaunchCommServiceBroadcastReceiver` starts the service again after the phone was restarted (`BOOT_COMPLETED`) or the app was updated (`MY_PACKAGE_REPLACED`), under the conditions in `PumpServiceStart`.
 
 ## `wear` module
 ### Entry points & navigation
