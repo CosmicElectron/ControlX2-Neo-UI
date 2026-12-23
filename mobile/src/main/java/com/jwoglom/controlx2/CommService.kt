@@ -718,7 +718,8 @@ class CommService : Service(), CommServiceCallbacks {
             pumpSid = { Prefs(applicationContext).currentPumpSid() },
             isConnected = bolusLine::isConnected,
             isWatched = PumpLastsKeeper.screenIsOn(this),
-            refresh = { mainHandler.post { showPumpNotification(Because.NEWS) } },
+            // Its answer follows the news of the pump, which have shown the notification already. It does not bring back one that was swiped away.
+            refresh = { mainHandler.post { if (!isOver) showPumpNotification(Because.TIME_WENT_BY) } },
         )
     }
     private var shownContent: PumpNotificationContent? = null

@@ -6,6 +6,7 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.PumpForecast
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.PumpHabits
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.readHabits
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.withRecentBoluses
 import com.jwoglom.controlx2.pump.cards.PumpLasts
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.forecast.BatteryNow
@@ -22,6 +23,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryAbs
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -42,15 +44,16 @@ import java.time.ZoneId
  * notification does when it is built, and with the screen off nobody asks. [lasts] never waits: it gives the present answer, and
  * [refresh] is called when a new one is ready.
  *
- * - The habits are learned from two weeks of records. That is the expensive part: at most every three hours, the first time as
+ * - The habits are learned from two weeks of records. That is the expensive part: at most every three hours, more often while only a few days are known, the first time as
  *   soon as there is a history, and again for another pump. Never on the main thread.
- * - The estimate itself is worked out again when a level, the basal rate or "stopped" changes, and otherwise every ten minutes.
+ * - The estimate itself is worked out again when a level, the basal rate, "stopped" or the pump's clock changes, and otherwise every ten
+ *   minutes. The boluses of the last hours are read anew each time, because the habits may be from before them.
  *   The words are made anew with each question, so that "~14 h" does not stay true for longer than it is.
  *
  * @param pumpSid the pump whose history counts. Another pump has other habits.
  * @param isConnected the pump is in reach. Otherwise the card says of when its numbers are, and nothing is promised.
  * @param isWatched somebody may be reading the notification. With the screen off, nothing is worked out.
- * @param refresh a new answer is ready, call [lasts] again. Not on the main thread.
+ * @param refresh [lasts] would say something else than when it was last asked. Not on the main thread.
  */
 internal class PumpLastsKeeper(
     private val scope: CoroutineScope,
@@ -63,7 +66,9 @@ internal class PumpLastsKeeper(
 ) {
     // --- What the pump says: what rememberPumpForecast takes from the DataStore ---------------------------------------------
 
-    private val moments = PumpMoments()
+    /** The pump all of this is from. */
+    private var heardFrom: Int? = null
+    private var moments = PumpMoments()
     private var units: Int? = null
     private var unitsAt: Instant? = null
     private var atLeast = false
@@ -71,16 +76,33 @@ internal class PumpLastsKeeper(
     private var percentAt: Instant? = null
     private var charging = false
     private var basalRate: Double? = null
-    private var stopped = false
+    /** Null until the pump has said so, and with it whether there is only "at least" so much. */
+    private var stopped: Boolean? = null
 
-    /** What a new estimate has to start over for. Not when the same level is heard again. */
-    private data class Levels(val units: Int?, val atLeast: Boolean, val percent: Int?, val charging: Boolean, val basalRate: Double?, val stopped: Boolean)
+    /** What a new estimate has to start over for. Not when the same level is heard again. [zone] is that of the pump's clock, on which the habits are. */
+    private data class Levels(
+        val units: Int?, val atLeast: Boolean, val percent: Int?, val charging: Boolean, val basalRate: Double?, val stopped: Boolean?, val zone: ZoneId,
+    )
 
-    private fun levels() = Levels(units, atLeast, percent, charging, basalRate, stopped)
+    private fun levels() = Levels(units, atLeast, percent, charging, basalRate, stopped, moments.time.clockZone())
+
+    /** What another pump has said is nothing this one says. */
+    private fun listenTo(sid: Int) {
+        if (heardFrom == sid) return
+        heardFrom = sid
+        moments = PumpMoments()
+        units = null
+        atLeast = false
+        percent = null
+        charging = false
+        basalRate = null
+        stopped = null
+    }
 
     /** Keeps what is about the levels, read as the pages read it. True when it was. */
     @Synchronized
     fun onMessage(message: Message): Boolean {
+        listenTo(pumpSid())
         when (message) {
             is TimeSinceResetResponse -> moments.clockShows(PumpTime(message, now()))
             is CurrentBatteryAbstractResponse -> {
@@ -116,37 +138,63 @@ internal class PumpLastsKeeper(
     private var job: Job? = null
     @Volatile private var isStopped = false
 
+    /** What [lasts] said last. */
+    private var said = PumpLasts()
+
     /** The present answer, at once. Empty while the pump is out of reach, while nothing is known, and for a pump that has not been learned yet. */
     fun lasts(): PumpLasts {
-        if (!isConnected()) return PumpLasts()
+        val connected = isConnected()
         val sid = pumpSid()
         val t = now()
-        val forecast = synchronized(this) {
-            if (isWatched() && !isStopped && isDue(sid, t)) ask()
-            answer?.takeIf { it.sid == sid }?.forecast
-        } ?: return PumpLasts()
-        // Of this moment, as on the home page.
-        val words = ForecastWords(t, ZoneId.systemDefault())
-        return PumpLasts(words.insulinGlance(forecast.insulin), words.batteryGlance(forecast.battery))
+        return synchronized(this) {
+            if (connected) {
+                listenTo(sid)
+                if (isWatched() && !isStopped && isDue(sid, t)) ask()
+            } else {
+                // Somebody may stop the insulin or fill a cartridge meanwhile. It is asked again as soon as the pump is back.
+                stopped = null
+            }
+            answerAt(connected, sid, t).also { said = it }
+        }
     }
+
+    /** In words of this moment, as on the home page. */
+    private fun answerAt(connected: Boolean, sid: Int, t: Instant): PumpLasts {
+        val a = answer?.takeIf { connected && it.sid == sid } ?: return PumpLasts()
+        val forecast = a.forecast ?: return PumpLasts()
+        val words = ForecastWords(t, ZoneId.systemDefault())
+        val levels = levels()
+        // Until the next answer is ready the last one stands, but not beside a new cartridge, or while the insulin has been stopped.
+        val isInsulinOfNow = levels.stopped == false && levels.atLeast == a.levels.atLeast && isNear(levels.units, a.levels.units)
+        val isBatteryOfNow = levels.charging == a.levels.charging && (levels.charging || isNear(levels.percent, a.levels.percent))
+        return PumpLasts(
+            if (isInsulinOfNow) words.insulinGlance(forecast.insulin) else null,
+            if (isBatteryOfNow) words.batteryGlance(forecast.battery) else null,
+        )
+    }
+
+    /** A little has been used, and what is said of the level before is still about true. */
+    private fun isNear(level: Int?, before: Int?) = level != null && before != null && level in before * 9 / 10..before
 
     /** Whether there is something to work out again. */
     private fun isDue(sid: Int, t: Instant): Boolean {
         val a = answer ?: return true
-        return a.sid != sid || a.levels != levels() || since(a.at, t) >= FORECAST_EVERY || isLearningDue(sid, t)
+        return a.sid != sid || a.levels != levels() || isOver(FORECAST_EVERY, a.at, t) || isLearningDue(sid, t)
     }
 
-    private fun since(from: Instant, to: Instant) = Duration.between(from, to)
+    /** Also when the phone's clock was set back. Otherwise nothing would happen until it is where it was. */
+    private fun isOver(wait: Duration, from: Instant, to: Instant): Boolean = Duration.between(from, to).let { it >= wait || it < CLOCK_WAS_SET }
 
     private fun isLearningDue(sid: Int, t: Instant): Boolean {
         val tried = triedAt
         if (habitsSid != sid || tried == null) return true
+        val known = habits?.insulin?.takeIf { it.known }
         val wait = when {
             lastRows == 0 -> NO_HISTORY_YET_EVERY
-            habits?.insulin?.known != true -> TOO_LITTLE_EVERY
+            known == null || known.basis.days < DAYS_THAT_LAST -> TOO_LITTLE_EVERY
             else -> LEARN_EVERY
         }
-        return since(tried, t) >= wait
+        return isOver(wait, tried, t)
     }
 
     /** One job at a time. A question that comes while it works makes it go round once more. */
@@ -160,28 +208,28 @@ internal class PumpLastsKeeper(
             try {
                 do {
                     synchronized(this@PumpLastsKeeper) { again = false }
-                    try {
-                        work()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.w(e, "how long insulin and battery last cannot be worked out")
-                    }
-                    if (!isStopped) refresh()
+                    work()
+                    if (saysSomethingElse()) refresh()
                 } while (synchronized(this@PumpLastsKeeper) { again.also { if (!it) working = false } })
-            } finally {
+            } catch (e: CancellationException) {
                 synchronized(this@PumpLastsKeeper) { working = false }
+                throw e
             }
         }
+    }
+
+    /** Showing the notification again for nothing costs battery. */
+    private fun saysSomethingElse(): Boolean {
+        val connected = isConnected()
+        val sid = pumpSid()
+        return synchronized(this) { !isStopped && answerAt(connected, sid, now()) != said }
     }
 
     private suspend fun work() {
         val sid = pumpSid()
         val t = now()
-        val (seen, pumpTime) = synchronized(this) { levels() to moments.time }
-        val (insulinAt, batteryAt) = synchronized(this) { (unitsAt ?: t) to (percentAt ?: t) }
-        // Habits are on the pump's clock, as on the home page.
-        val zone = pumpTime.clockZone()
+        val (seen, insulinAt, batteryAt) = synchronized(this) { Triple(levels(), minOf(unitsAt ?: t, t), minOf(percentAt ?: t, t)) }
+        val zone = seen.zone
 
         val learn = synchronized(this) {
             val due = isLearningDue(sid, t)
@@ -194,33 +242,39 @@ internal class PumpLastsKeeper(
         }
         if (learn) {
             var rows = 0
-            val learned = try {
-                readHabits(
-                    items = { types, since -> repo.getItemsForTypesSince(sid, types.mapNotNull { HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID[it] }, since).first().also { rows = it.size } },
-                    holes = { since -> repo.getHolesSince(sid, since) },
-                    now = t, zone = zone,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // It goes on with what was learned before. Basal alone says too little to be shown here.
-                Timber.w(e, "the history for how long insulin and battery last cannot be read")
-                null
+            val learned = orNull {
+                readHabits(items = { types, since -> records(sid, types, since).also { rows = it.size } }, holes = { since -> repo.getHolesSince(sid, since) }, now = t, zone = zone)
             }
             synchronized(this) {
                 lastRows = rows
+                // Without new ones it goes on with what was learned before. Basal alone says too little to be shown here.
                 if (habitsSid == sid && learned != null) habits = learned
             }
         }
 
-        val h = synchronized(this) { habits.takeIf { habitsSid == sid } }
-        val forecast = h?.let {
-            PumpForecast(
-                forecastInsulin(InsulinNow(seen.units, seen.atLeast, insulinAt, seen.basalRate, seen.stopped), it.insulin, zone, t),
-                forecastBattery(BatteryNow(seen.percent, seen.charging, batteryAt), it.battery, t),
-            )
+        val forecast = synchronized(this) { habits.takeIf { habitsSid == sid } }?.let { h ->
+            val insulin = if (learn || !h.insulin.known) h.insulin else orNull { h.insulin.withRecentBoluses({ types, since -> records(sid, types, since) }, insulinAt, zone) } ?: h.insulin
+            orNull {
+                PumpForecast(
+                    forecastInsulin(InsulinNow(seen.units, seen.atLeast, insulinAt, seen.basalRate, stopped = seen.stopped == true), insulin, zone, t),
+                    forecastBattery(BatteryNow(seen.percent, seen.charging, batteryAt), h.battery, t),
+                )
+            }
         }
+        // Also when it failed: nothing is said then, and it is tried again at the usual time and not at once.
         synchronized(this) { answer = Answer(sid, seen, t, forecast) }
+    }
+
+    private suspend fun records(sid: Int, types: List<Class<out HistoryLog>>, since: Long) =
+        repo.getItemsForTypesSince(sid, types.mapNotNull { HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID[it] }, since).first()
+
+    private suspend fun <T> orNull(of: suspend () -> T): T? = try {
+        of()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.w(e, "how long insulin and battery last cannot be worked out")
+        null
     }
 
     /** Nothing is being worked out. For tests. */
@@ -239,8 +293,17 @@ internal class PumpLastsKeeper(
         /** Learning reads two weeks of records. */
         val LEARN_EVERY: Duration = Duration.ofHours(3)
 
-        /** While the history is short, it grows, and what is learned from it does not last. */
+        /**
+         * While the history is short, it grows, and what is learned from it does not last. After an installation it is read from the pump
+         * for minutes, the newest first, and habits from the first day of it would stand for three hours.
+         */
         val TOO_LITTLE_EVERY: Duration = Duration.ofMinutes(15)
+
+        /** Days of history from which on three more hours change little. */
+        const val DAYS_THAT_LAST = 5
+
+        /** Further back than two readings of the clock can be apart. */
+        private val CLOCK_WAS_SET: Duration = Duration.ofMinutes(-1)
 
         /** Asking for nothing costs nothing. */
         val NO_HISTORY_YET_EVERY: Duration = Duration.ofMinutes(1)

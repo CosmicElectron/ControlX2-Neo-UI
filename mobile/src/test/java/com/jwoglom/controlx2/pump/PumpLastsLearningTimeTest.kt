@@ -7,6 +7,7 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.shared.forecast.clockOf
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusCompletedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
@@ -90,6 +91,7 @@ class PumpLastsLearningTimeTest {
             val keeper = PumpLastsKeeper(scope, HistoryLogRepo(db.historyLogDao()), { sid }, { true }, { now }) {}
             keeper.onMessage(InsulinStatusResponse(142, 0, 20))
             keeper.onMessage(CurrentBatteryV2Response(72, 72, 0, 0, 0, 0, 0))
+            keeper.onMessage(HomeScreenMirrorResponse(3, 255, 0, 0, 0, 0, 0, false, true))
             val start = System.nanoTime()
             keeper.lasts()
             repeat(1200) { if (!keeper.isIdle) Thread.sleep(5) }

@@ -25,6 +25,7 @@ import com.jwoglom.controlx2.shared.forecast.HISTORY_DAYS
 import com.jwoglom.controlx2.shared.forecast.InsulinForecast
 import com.jwoglom.controlx2.shared.forecast.InsulinNow
 import com.jwoglom.controlx2.shared.forecast.InsulinUse
+import com.jwoglom.controlx2.shared.forecast.JUST_TAKEN_SECONDS
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.forecast.RecordHole
 import com.jwoglom.controlx2.shared.forecast.clockOf
@@ -74,6 +75,12 @@ internal suspend fun readHabits(
     val missing = rows.firstOrNull()?.let { first -> holes(first.seqId) }.orEmpty()
     // Not HistoryLogItem.parse: thousands of these would push everything else out of that small cache.
     learnHabits(readPumpRecords(rows.mapNotNull { it.read() }, missing.map { RecordHole(it.afterSeqId, it.beforeSeqId) }), now, zone)
+}
+
+/** Habits that were learned a while ago, with the boluses taken since then. Reads a few records only. [at]: when the level was heard. */
+internal suspend fun InsulinUse.withRecentBoluses(items: suspend (List<Class<out HistoryLog>>, Long) -> List<HistoryLogItem>, at: Instant, zone: ZoneId): InsulinUse {
+    val since = clockOf(at, zone) - Dates.JANUARY_1_2008_UNIX_EPOCH - JUST_TAKEN_SECONDS
+    return withRecent(readPumpRecords(items(PumpRecords.bolusTypes, since).mapNotNull { it.read() }))
 }
 
 internal suspend fun readHabits(history: HistoryLogViewModel, now: Instant, zone: ZoneId): PumpHabits =

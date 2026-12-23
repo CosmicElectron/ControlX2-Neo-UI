@@ -1,5 +1,12 @@
 package com.jwoglom.controlx2
 
+import com.jwoglom.controlx2.db.historylog.HistoryLogItem
+import com.jwoglom.controlx2.pump.PumpNotificationContent
+import com.jwoglom.controlx2.pump.fiveDaysOfRecords
+import com.jwoglom.controlx2.shared.forecast.clockOf
+import com.jwoglom.pumpx2.pump.messages.helpers.Dates
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
 import com.jwoglom.controlx2.pump.rememberThatCardsAreDrawn
 import com.welie.blessed.ConnectionState
 import com.jwoglom.controlx2.pump.Severity
@@ -787,6 +794,39 @@ class CommServiceIntegrationTest {
         assertEquals("1.10 u of insulin on board", title())
         val age = System.currentTimeMillis() - shadowOf(service).lastForegroundNotification.`when`
         assertTrue("$age ms", age in 0..60_000)
+    }
+
+    /** From the pump's answers and the history in the database to what the notification is built of. */
+    @Test
+    fun connectedPump_theNotificationSaysHowLongItLasts_andDoesNotComeBackForIt() {
+        startServiceAndConnectPump()
+        val pumpNow = clockOf(Instant.now(), java.time.ZoneId.systemDefault()) - Dates.JANUARY_1_2008_UNIX_EPOCH
+        kotlinx.coroutines.runBlocking {
+            fiveDaysOfRecords(pumpNow).forEach {
+                service.historyLogRepo.insert(HistoryLogItem(it.sequenceNum, Prefs(context).currentPumpSid(), it.typeId(), it.cargo, it.pumpTimeSec, java.time.LocalDateTime.of(2026, 1, 1, 0, 0)))
+            }
+        }
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        fun isThere() = manager.activeNotifications.any { it.id == 1 }
+        fun content() = CommService::class.java.getDeclaredField("shownContent").apply { isAccessible = true }.get(service) as PumpNotificationContent
+        fun minuteGoesBy(until: () -> Boolean) {
+            context.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_TIME_TICK))
+            repeat(100) { if (!until()) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() } }
+        }
+        service.updateNotificationWithPumpData(InsulinStatusResponse(142, 0, 20))
+        service.updateNotificationWithPumpData(CurrentBatteryV2Response(72, 72, 0, 0, 0, 0, 0))
+        service.updateNotificationWithPumpData(HomeScreenMirrorResponse(3, 255, 0, 0, 0, 0, 0, false, true))
+
+        assertTrue(isThere())
+        manager.cancel(1) // swiped away
+        minuteGoesBy { isThere() }
+        assertFalse("an estimate that is ready is no reason to bring it back", isThere())
+
+        service.updateNotification("the pump says something")
+        minuteGoesBy { content().card.insulin?.lasts != null }
+        val card = content().card
+        assertTrue("$card", card.insulin!!.lasts!!.text.matches(Regex("~\\d+ days")))
+        assertTrue("$card", card.battery!!.lasts!!.text.matches(Regex("~\\d+ days")))
     }
 
     @Test

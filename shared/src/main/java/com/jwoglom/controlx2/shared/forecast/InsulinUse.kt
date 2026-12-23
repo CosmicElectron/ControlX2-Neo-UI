@@ -84,6 +84,12 @@ class InsulinUse internal constructor(
 
     /** Units of bolus after [from] up to [to], on the pump's clock. */
     internal fun bolusedBetween(from: Long, to: Long): Double = recentBoluses.filter { it.clock > from && it.clock <= to }.sumOf { it.units }
+
+    /**
+     * The same habits with the boluses of the last hours ([JUST_TAKEN_SECONDS]) as they are known by now. Habits stay true for a while, but
+     * a bolus taken since they were learned would be counted twice: it is out of the cartridge, and expected still to come.
+     */
+    fun withRecent(records: PumpRecords): InsulinUse = InsulinUse(basis, weekdays, weekends, days, records.boluses)
 }
 
 internal fun ageWeight(ageSeconds: Long): Double = 0.5.pow(max(0.0, ageSeconds / DAY.toDouble()) / HALF_LIFE_DAYS)

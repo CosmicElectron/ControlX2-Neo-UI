@@ -21,9 +21,11 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2R
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DailyBasalHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,6 +45,19 @@ import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
+/** Hourly records up to [pumpNow] at [rate] u/h and 6 units at one in the afternoon, for five days, the battery falling about 8 % a day. */
+internal fun fiveDaysOfRecords(pumpNow: Long, rate: Float = 0.5f): List<HistoryLog> = (0..5 * 24).flatMap { h ->
+    val time = pumpNow - h * 3600L
+    val seq = 100_000L - h * 2
+    val hour = Math.floorMod(time, 86_400L) / 3600
+    val basal = DailyBasalHistoryLog(time, seq, hour * rate, rate, 0f, false, 40 + h / 3, 3900)
+    if (h == 0) listOf(basal) else listOf(basal, bolusRecord(time + 60, seq + 1, h, if (hour == 13L) 6000 else 0))
+}
+
+private fun bolusRecord(time: Long, seq: Long, id: Int, milliunits: Int) = BolusDeliveryHistoryLog(
+    time, seq, id, 0, setOf(BolusDeliveryHistoryLog.BolusType.FOOD1), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 6000, 0, 0, 0, milliunits,
+)
+
 /** How long insulin and battery last for the notification, from messages and a pretended history, on a pretended clock. */
 class PumpLastsKeeperTest {
     private val zone = ZoneId.systemDefault()
@@ -51,10 +66,14 @@ class PumpLastsKeeperTest {
 
     private val rows = CopyOnWriteArrayList<HistoryLogItem>()
     private val inner = HistoryLogDummyDao(rows)
+    /** Two weeks read to learn from, and the little that is read for each estimate after that. */
     private val reads = AtomicInteger()
+    private val estimates = AtomicInteger()
+    @Volatile private var isBroken = false
     private val dao = object : HistoryLogDao by inner {
         override fun getItemsForTypesSince(pumpSid: Int, typeIds: List<Int>, minPumpTimeSec: Long): Flow<List<HistoryLogItem>> {
-            reads.incrementAndGet()
+            (if (HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID[DailyBasalHistoryLog::class.java] in typeIds) reads else estimates).incrementAndGet()
+            if (isBroken) throw IllegalStateException("a broken database")
             return inner.getItemsForTypesSince(pumpSid, typeIds, minPumpTimeSec)
         }
     }
@@ -76,21 +95,7 @@ class PumpLastsKeeperTest {
     private fun item(log: HistoryLog, pump: Int) =
         HistoryLogItem(log.sequenceNum, pump, log.typeId(), log.cargo, log.pumpTimeSec, LocalDateTime.of(2026, 1, 1, 0, 0))
 
-    /** Hourly records at [rate] u/h and 6 units at one in the afternoon, for five days, the battery falling about 8 % a day. */
-    private fun fiveDays(rate: Float = 0.5f): List<HistoryLog> {
-        val pumpNow = clockOf(clock, zone) - Dates.JANUARY_1_2008_UNIX_EPOCH
-        return (0..5 * 24).flatMap { h ->
-            val time = pumpNow - h * 3600L
-            val seq = 100_000L - h * 2
-            val hour = Math.floorMod(time, 86_400L) / 3600
-            val basal = DailyBasalHistoryLog(time, seq, hour * rate, rate, 0f, false, 40 + h / 3, 3900)
-            val bolus = BolusDeliveryHistoryLog(
-                time + 60, seq + 1, h, 0, setOf(BolusDeliveryHistoryLog.BolusType.FOOD1), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 6000, 0, 0, 0,
-                if (hour == 13L) 6000 else 0,
-            )
-            if (h == 0) listOf(basal) else listOf(basal, bolus)
-        }
-    }
+    private fun fiveDays(rate: Float = 0.5f) = fiveDaysOfRecords(clockOf(clock, zone) - Dates.JANUARY_1_2008_UNIX_EPOCH, rate)
 
     /** Made once, whatever the clock does after that. */
     private val usual by lazy { fiveDays() }
@@ -134,10 +139,11 @@ class PumpLastsKeeperTest {
 
     /** Asks, and gives whatever work there is a moment to start. Nothing is to come of it. */
     private fun askedInVain(): PumpLasts {
-        val before = calledBack.get()
+        fun work() = Triple(reads.get(), estimates.get(), calledBack.get())
+        val before = work()
         val answer = keeper.lasts()
         Thread.sleep(250)
-        assertEquals("nothing was to be worked out", before, calledBack.get())
+        assertEquals("nothing was to be worked out", before, work())
         return answer
     }
 
@@ -283,7 +289,8 @@ class PumpLastsKeeperTest {
         assertEquals(expected(), first)
 
         sid = 790
-        assertEquals("the habits of the other pump are not this one's", PumpLasts(), keeper.lasts())
+        assertEquals("neither the habits nor the levels of the other pump are this one's", PumpLasts(), asked())
+        hears()
         val other = asked()
         assertEquals(expected(second), other)
         assertNotEquals(first, other)
@@ -294,6 +301,7 @@ class PumpLastsKeeperTest {
         assertEquals(PumpLasts(), keeper.lasts())
         assertEquals(PumpLasts(), asked())
         sid = 789
+        hears()
         assertEquals(PumpLasts(), keeper.lasts())
         assertEquals(first, asked())
         assertEquals(4, reads.get())
@@ -313,5 +321,135 @@ class PumpLastsKeeperTest {
         hears(units = 120)
         asked()
         assertEquals(2, reads.get())
+    }
+
+    /** What has left the cartridge at lunch is not expected to leave it a second time. */
+    @Test
+    fun aBolusSinceTheHabitsWereLearnedCountsAsOnTheHomePage() {
+        clock = LocalDateTime.of(2026, 12, 22, 12, 30).atZone(zone).toInstant()
+        records()
+        hears(units = 26)
+        asked()
+        clock = clock.plus(Duration.ofMinutes(40))
+        hears(units = 20)
+        val lunch = bolusRecord(clockOf(clock, zone) - Dates.JANUARY_1_2008_UNIX_EPOCH - 300, 100_001, 900, 6000)
+        val withoutIt = expected(units = 20).insulin
+        records(listOf(lunch))
+        val home = expected(logs = usual + lunch, units = 20).insulin
+        assertNotEquals("it makes a difference", withoutIt, home)
+        assertEquals(home, asked().insulin)
+        assertEquals("the habits were not learned again for that", 1, reads.get())
+    }
+
+    /** The service shows the notification again each time, also one that was swiped away. */
+    @Test
+    fun itCallsBackOnlyWhenItSaysSomethingElse() {
+        hears()
+        repeat(4) {
+            asked()
+            clock = clock.plus(Duration.ofSeconds(61))
+        }
+        assertTrue("it has looked for a history", reads.get() >= 4)
+        assertEquals("and has nothing to tell", 0, calledBack.get())
+        records()
+        asked()
+        assertEquals(1, calledBack.get())
+        clock = clock.plus(Duration.ofMinutes(11))
+        asked()
+        assertEquals("the same words", 1, calledBack.get())
+    }
+
+    @Test
+    fun theLastAnswerDoesNotStandBesideANewCartridgeOrAStop() {
+        records()
+        hears(units = 20)
+        assertNotNull(asked().insulin)
+        watched = false // so that nothing new can be ready
+        hears(units = 19)
+        assertNotNull("a little less is still about true", keeper.lasts().insulin)
+        hears(units = 250, percent = 95)
+        assertEquals(PumpLasts(), keeper.lasts())
+        hears(units = 5)
+        assertEquals("much less", null, keeper.lasts().insulin)
+        hears(units = 20, stopped = true)
+        assertEquals(null, keeper.lasts().insulin)
+        hears(units = 20, charging = true)
+        assertEquals("another thing altogether", null, keeper.lasts().battery)
+        watched = true
+        hears(units = 250)
+        assertEquals(expected(units = 250), asked())
+    }
+
+    @Test
+    fun nothingIsSaidOfTheInsulinUntilThePumpHasSaidWhetherItIsStopped() {
+        records()
+        keeper.onMessage(InsulinStatusResponse(142, 0, 20))
+        keeper.onMessage(CurrentBatteryV2Response(72, 72, 0, 0, 0, 0, 0))
+        assertEquals(PumpLasts(null, expected().battery), asked())
+        hears()
+        assertEquals(expected(), asked())
+        // Out of reach somebody may have stopped it at the pump.
+        connected = false
+        keeper.lasts()
+        connected = true
+        keeper.onMessage(InsulinStatusResponse(142, 0, 20))
+        assertEquals(null, asked().insulin)
+        hears()
+        assertEquals(expected(), asked())
+    }
+
+    @Test
+    fun aShortHistoryIsLearnedFromAgainWhileItGrows() {
+        records(usual.filter { it.sequenceNum > 100_000 - 2 * 30 })
+        hears()
+        assertNotNull("a day is enough to say something", asked().insulin)
+        records(usual.filter { it.sequenceNum <= 100_000 - 2 * 30 })
+        clock = clock.plus(Duration.ofMinutes(16))
+        assertEquals(expected(), asked())
+        assertEquals(2, reads.get())
+        clock = clock.plus(Duration.ofMinutes(16))
+        asked()
+        assertEquals(2, reads.get())
+    }
+
+    @Test
+    fun aPhoneClockThatIsSetBackDoesNotStopIt() {
+        records()
+        clock = clock.plus(Duration.ofDays(1))
+        hears()
+        asked()
+        clock = clock.minus(Duration.ofDays(1))
+        assertEquals(expected(), asked())
+        assertEquals(2, reads.get())
+    }
+
+    @Test
+    fun aPumpWhoseClockIsSetIsWorkedOutOnThatClock() {
+        records()
+        hears()
+        asked()
+        fun clockShows(ahead: Long) = TimeSinceResetResponse(clockOf(clock, zone) - Dates.JANUARY_1_2008_UNIX_EPOCH + ahead, 1000)
+        keeper.onMessage(clockShows(0))
+        askedInVain()
+        val before = estimates.get()
+        keeper.onMessage(clockShows(3 * 3600))
+        asked()
+        assertEquals(before + 1, estimates.get())
+        assertEquals("not a reason to learn again", 1, reads.get())
+    }
+
+    /** As in the service, where being called back means asking again. */
+    @Test
+    fun aHistoryThatCannotBeReadIsNotTriedWithoutEnd() {
+        isBroken = true
+        lateinit var asking: PumpLastsKeeper
+        asking = PumpLastsKeeper(scope, HistoryLogRepo(dao), { sid }, { connected }, { clock }) { asking.lasts() }
+        asking.onMessage(InsulinStatusResponse(142, 0, 20))
+        asking.lasts()
+        waitFor { asking.isIdle }
+        Thread.sleep(250)
+        assertEquals(1, reads.get())
+        assertEquals(PumpLasts(), asking.lasts())
+        asking.stop()
     }
 }

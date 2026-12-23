@@ -52,12 +52,15 @@ data class PumpRecords(
     val holes: List<RecordHole> = emptyList(),
 ) {
     companion object {
-        /** The kinds of record [readPumpRecords] understands. */
-        val types: List<Class<out HistoryLog>> = listOf(
-            DailyBasalHistoryLog::class.java,
+        val bolusTypes: List<Class<out HistoryLog>> = listOf(
             BolusDeliveryHistoryLog::class.java,
             BolusCompletedHistoryLog::class.java,
             BolexCompletedHistoryLog::class.java,
+        )
+
+        /** The kinds of record [readPumpRecords] understands. */
+        val types: List<Class<out HistoryLog>> = bolusTypes + listOf(
+            DailyBasalHistoryLog::class.java,
             UsbConnectedHistoryLog::class.java,
             UsbDisconnectedHistoryLog::class.java,
         )
