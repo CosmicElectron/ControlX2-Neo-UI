@@ -36,6 +36,7 @@ import com.jwoglom.controlx2.pump.PumpHistoryLogSyncWorker
 import com.jwoglom.controlx2.pump.PumpCardKeeper
 import com.jwoglom.controlx2.pump.PumpLastsKeeper
 import com.jwoglom.controlx2.pump.PumpNotificationContent
+import com.jwoglom.controlx2.pump.PhoneNoticeKeeper
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.PumpTrouble
 import com.jwoglom.controlx2.pump.PumpSession
@@ -66,6 +67,7 @@ import com.jwoglom.controlx2.shared.util.unregisterAppReloadShutdownHook
 import com.jwoglom.controlx2.util.AppVersionCheck
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.bluetooth.Characteristic
+import com.jwoglom.pumpx2.pump.messages.builders.ControlIQInfoRequestBuilder
 import com.jwoglom.pumpx2.pump.messages.builders.CurrentBatteryRequestBuilder
 import com.jwoglom.pumpx2.pump.messages.builders.LastBolusStatusRequestBuilder
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
@@ -77,6 +79,7 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.AlarmStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.AlertStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CGMStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
@@ -204,6 +207,9 @@ class CommService : Service(), CommServiceCallbacks {
                 // For the notification: glucose, and the arrow to it. The home page asks for the same.
                 CurrentEGVGuiDataRequest(),
                 HomeScreenMirrorRequest(),
+                // For the notice that data has stopped: whether a sensor session runs, and whether Control-IQ is on.
+                CGMStatusRequest(),
+                ControlIQInfoRequestBuilder.create(apiVersion()),
                 // The pump tells of an alarm by itself. This is for the end of one that was missed.
                 AlarmStatusRequest(),
                 AlertStatusRequest(),
@@ -413,6 +419,7 @@ class CommService : Service(), CommServiceCallbacks {
                 // Rebuild the ongoing notification so toggled quick-action buttons
                 // (bolus / temp-rate, issue #152) appear or disappear immediately.
                 updateNotification()
+                notices.lookAgain()
             }
             MessagePaths.TO_SERVER_SERVICE_STATUS_ACKNOWLEDGED -> {
                 Timber.i("service-status acknowledged, stopping periodic sender")
@@ -657,6 +664,7 @@ class CommService : Service(), CommServiceCallbacks {
             return START_NOT_STICKY
         }
         pumpCard.start()
+        notices.start()
 
         Timber.i("CommService onStartCommand has pumpFinderCommHandler=${pumpFinderCommHandler} pumpCommHandler=${pumpCommHandler}")
 
@@ -746,6 +754,20 @@ class CommService : Service(), CommServiceCallbacks {
     }
     private var shownContent: PumpNotificationContent? = null
 
+    /** "Data has stopped" and the note about Control-IQ's boluses, each with a switch. */
+    private val notices by lazy {
+        PhoneNoticeKeeper(
+            this,
+            isConnected = bolusLine::isConnected,
+            // The pump has been silent although the link is up: the questions of the notification, which the next regular round would ask too.
+            ask = {
+                sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
+                    TimeSinceResetRequest(), CurrentEGVGuiDataRequest(), CGMStatusRequest(),
+                )))
+            },
+        )
+    }
+
     /** After an installation the notification is a plain one, until Android has shown that it can draw the card. */
     private val cardTrial by lazy {
         CardTrial(this, card = { pumpNotification(applicationContext, notificationContent(), asCard = true) }, onPassed = { showPumpNotification(Because.ASKED) })
@@ -794,6 +816,7 @@ class CommService : Service(), CommServiceCallbacks {
     }
 
     override fun updateNotificationWithPumpData(message: com.jwoglom.pumpx2.pump.messages.Message) {
+        notices.onMessage(message)
         pumpLasts.onMessage(message)
         if (pumpTrouble.onMessage(message)) pumpCard.refreshSoon()
         var changed = false
@@ -991,6 +1014,7 @@ class CommService : Service(), CommServiceCallbacks {
         PhoneBolus.stopServing(bolusLine)
         bolusNotifier.stop()
         pumpCard.stop()
+        notices.stop()
         pumpLasts.stop()
         cardTrial.stop()
         unregisterAppReloadShutdownHook(appReloadShutdownHook)

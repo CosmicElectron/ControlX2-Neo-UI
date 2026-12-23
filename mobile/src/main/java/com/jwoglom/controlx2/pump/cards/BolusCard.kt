@@ -150,4 +150,4 @@ internal fun BolusOutcome.shortWords(asked: Double): ShortWords? = when (this) {
 }
 
 /** How a card with words looks: its colour and its picture. */
-internal enum class MessageLook { NOTHING_GIVEN, LOOK_AT_PUMP, UPDATE }
+internal enum class MessageLook { NOTHING_GIVEN, LOOK_AT_PUMP, UPDATE, DATA_STOPPED, CONTROL_IQ_GAVE }

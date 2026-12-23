@@ -59,3 +59,7 @@ internal fun watchWaitSubtitle(seconds: Int): String =
 /** What the update check tells the outside world. Said on the switch itself, not hidden in a document. */
 internal const val UPDATE_CHECK_TEXT =
     "It asks GitHub if this fork has a newer version. Nothing about you or your pump is sent."
+
+/** The two notices of the phone, on their switches. */
+internal const val DATA_STOPS_TEXT = "After 30 minutes without the pump or a sensor reading."
+internal const val CONTROL_IQ_BOLUS_TEXT = "A quiet note, without a sound."

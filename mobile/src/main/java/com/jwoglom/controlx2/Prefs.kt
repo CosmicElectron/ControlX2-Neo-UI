@@ -165,6 +165,33 @@ class Prefs(val context: Context) {
         prefs().edit().putBoolean("show-temp-rate-notification-button", b).commit()
     }
 
+    /** Whether the phone says so when the pump, or its sensor, has sent nothing for 30 minutes. */
+    fun warnWhenDataStops(): Boolean {
+        return prefs().getBoolean("warn-when-data-stops", true)
+    }
+
+    fun setWarnWhenDataStops(b: Boolean) {
+        prefs().edit().putBoolean("warn-when-data-stops", b).commit()
+    }
+
+    /** Whether the phone leaves a quiet note for each bolus that Control-IQ gives. */
+    fun tellAboutControlIqBoluses(): Boolean {
+        return prefs().getBoolean("tell-about-control-iq-boluses", false)
+    }
+
+    fun setTellAboutControlIqBoluses(b: Boolean) {
+        prefs().edit().putBoolean("tell-about-control-iq-boluses", b).commit()
+    }
+
+    /** The Control-IQ bolus the phone told of last, so that a restart does not tell of it again. */
+    fun lastToldControlIqBolus(): String? {
+        return prefs().getString("last-told-control-iq-bolus", null)
+    }
+
+    fun setLastToldControlIqBolus(key: String) {
+        prefs().edit().putString("last-told-control-iq-bolus", key).commit()
+    }
+
     /**
      * Sends basic application version telemetry to the server and enables automatic update checks.
      */
