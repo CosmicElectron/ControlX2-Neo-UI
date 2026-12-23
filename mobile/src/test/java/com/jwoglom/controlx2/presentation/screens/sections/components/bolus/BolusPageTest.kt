@@ -136,6 +136,19 @@ class BolusPageTest {
         rule.onNodeWithText("Waiting for your approval").assertIsDisplayed()
     }
 
+    @Test
+    fun aPageThatIsTakenAwaySaysSo() {
+        setUpPreviewState(dataStore)
+        var isThere by mutableStateOf(true)
+        session.open()
+        rule.setContent { if (isThere) CxPreview(dark = true) { BolusScreen(session, onClose = {}, openSettings = {}, gate = gate) } }
+        rule.waitForIdle()
+        assertEquals(true, session.isOpen)
+        rule.runOnIdle { isThere = false }
+        rule.waitForIdle()
+        assertEquals("nobody looks at it any more", false, session.isOpen)
+    }
+
     private fun openWithoutPump() {
         setUpPreviewState(dataStore)
         dataStore.pumpConnected.value = false

@@ -588,6 +588,23 @@ class BolusManagerTest {
         assertEquals("with the app out of sight it makes itself heard", BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
     }
 
+    /** Swiped away from the recent apps while the bolus runs. Opened again, the app stands on its home page, and nobody reads the page. */
+    @Test
+    fun aPageThatWentWithTheAppDoesNotKeepABadEndQuiet() {
+        val visit = PhoneBolus.session.pageCame()
+        onTheOpenPage(4.1, 11)
+        yesInTheApp()
+        taken(11)
+        running(11)
+        PhoneBolus.isInSight = false
+        PhoneBolus.session.pageWent(visit)
+        PhoneBolus.isInSight = true
+        nothingRunning()
+        last(11, 500, BolusStatus.STOPPED_ALARM)
+        assertEquals(BolusOutcome.StoppedEarly(0.5, BolusStatus.STOPPED_ALARM), outcome)
+        assertEquals("it is heard", BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
+    }
+
     /** The phone can be in a pocket, or in the hand that wants to approve. */
     @Test
     fun aBolusOfTheWatchAsksWhereItsOwnerLooks() {

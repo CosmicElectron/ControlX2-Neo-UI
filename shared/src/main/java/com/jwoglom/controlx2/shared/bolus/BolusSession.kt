@@ -66,6 +66,7 @@ class BolusSession(
     private val answeredAt = mutableMapOf<Part, Instant>()
     private var loader: Job? = null
     private var leftAt: Instant? = null
+    private var visits = 0
 
     // --- The page -----------------------------------------------------------------------------------------------------------------
 
@@ -84,14 +85,31 @@ class BolusSession(
 
     /** Forgets what was typed. A bolus under way goes on, and stays in [flow]. */
     fun close() {
+        leave()
+        flow.done()
+    }
+
+    private fun leave() {
         isOpen = false
+        leftAt = null
         loader?.cancel()
         flow.backToEditing()
-        flow.done()
         input = BolusInput()
         declined = emptySet()
         answers = BolusAnswers()
         fresh = false
+    }
+
+    /** The page is drawn. What it gets back it says when it goes. */
+    fun pageCame(): Int = ++visits
+
+    /**
+     * The page went without having been closed, for example with the whole app. Until this was told, the app took it for a page in front of the
+     * user, and a bolus that ended badly made no sound. A result that came meanwhile has not been read by anybody, so it stays.
+     * @param visit what [pageCame] gave. The next page can be there before the last one has gone.
+     */
+    fun pageWent(visit: Int) {
+        if (isOpen && visit == visits) leave()
     }
 
     fun appLeft() {

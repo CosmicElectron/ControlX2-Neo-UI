@@ -310,6 +310,37 @@ class BolusSessionTest {
         assertTrue("and nothing new can be typed under it", session.input.isEmpty)
     }
 
+    /** The whole app can go with the page open, while the service lives on and the bolus runs. */
+    @Test
+    fun aPageThatWentWithTheAppIsNotOpenAnyMore() = test {
+        session.open()
+        runCurrent()
+        answerAll()
+        val visit = session.pageCame()
+        session.type { it.copy(units = "2") }
+        session.flow.follow(2.0, 11)
+        session.appLeft()
+        session.pageWent(visit)
+        assertFalse(session.isOpen)
+        assertTrue(session.input.isEmpty)
+        assertTrue("the bolus goes on", session.flow.stage.isUnderWay)
+        session.flow.onLast(LastBolusStatusResponse(1, 11, 100, 500, LastBolusStatusAbstractResponse.BolusStatus.STOPPED_ALARM.id(), 0, 0, 0, byteArrayOf(0, 0)))
+        session.open()
+        assertTrue("and nobody has read yet what came of it", session.flow.stage is BolusStage.Finished)
+    }
+
+    @Test
+    fun theLastPageDoesNotCloseTheNextOne() = test {
+        session.open()
+        val first = session.pageCame()
+        session.close()
+        session.open(BolusInput(units = "3"))
+        session.pageCame()
+        session.pageWent(first)
+        assertTrue(session.isOpen)
+        assertEquals("3", session.input.units)
+    }
+
     @Test
     fun leavingTheAppClosesTheQuestion() = test {
         session.open()
