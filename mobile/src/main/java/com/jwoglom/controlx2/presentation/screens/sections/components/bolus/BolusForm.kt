@@ -391,7 +391,8 @@ private fun SumCard(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, un
             CxSwitchRow(
                 title = correction.kind.title(),
                 subtitle = when {
-                    correction.kind == CorrectionKind.NONE_AT_ALL && !correction.declined -> "Your glucose is too far below target for these carbs"
+                    correction.kind == CorrectionKind.NONE_AT_ALL && !correction.declined ->
+                        if (plan.calculated.fromIOB < plan.calculated.fromBG) "Because of the insulin on board" else "Your glucose is too far below target for these carbs"
                     correction.declined -> "Left out"
                     else -> "${signedUnits(correction.units)} u"
                 },

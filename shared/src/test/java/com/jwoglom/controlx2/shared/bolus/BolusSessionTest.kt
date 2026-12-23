@@ -101,6 +101,22 @@ class BolusSessionTest {
     }
 
     @Test
+    fun theFormAfterABolusAsksThePumpAlsoWhenTheOwnerLookedAtAnotherAppMeanwhile() = test {
+        session.open()
+        runCurrent()
+        answerAll()
+        session.flow.follow(4.1, 11)
+        session.appLeft()
+        session.appBack()
+        session.flow.onLast(LastBolusStatusResponse(1, 11, 100, 4100, LastBolusStatusAbstractResponse.BolusStatus.COMPLETE.id(), 0, 0, 0, byteArrayOf(0, 0)))
+        runCurrent()
+        asked.clear()
+        session.flow.done()
+        runCurrent()
+        assertEquals(listOf(true), asked)
+    }
+
+    @Test
     fun itAsksAgainUntilItIsAnswered() = test {
         session.open()
         wait(2.5)

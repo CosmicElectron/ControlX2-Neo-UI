@@ -71,10 +71,10 @@ class BolusSession(
 
     /** Opens on a bolus that is still under way, or whose result has not been read, if there is one. Otherwise empty. */
     fun open(prefill: BolusInput? = null) {
-        isOpen = true
-        leftAt = null
         // What came of the bolus of this morning must not greet whoever wants to give the next one.
         if (flow.finishedAt?.let { Duration.between(it, now()) > RESULT_IS_NEWS_FOR } == true) flow.done()
+        isOpen = true
+        leftAt = null
         if (flow.stage.isUnderWay || flow.stage is BolusStage.Finished) return
         flow.backToEditing()
         input = prefill ?: BolusInput()
@@ -104,7 +104,9 @@ class BolusSession(
 
     /** A question was closed without a bolus, or a bolus is over. Either way the numbers from before it no longer count. */
     private fun onEditing() {
-        if (loader?.isActive == true) load()
+        // Not "while it is loading". Nothing loads during a bolus, so whoever looked at another app then came back to a form that asked for
+        // nothing any more and stood at "Asking the pump" for ever.
+        if (isOpen && leftAt == null) load()
     }
 
     /** What was typed survives a look at another app, but not half an afternoon. The pump is asked again either way. */
