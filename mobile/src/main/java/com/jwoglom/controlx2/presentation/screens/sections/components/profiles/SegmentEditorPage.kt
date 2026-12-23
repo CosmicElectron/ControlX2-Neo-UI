@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.TimePickerLayoutType
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
@@ -183,6 +185,7 @@ internal fun SegmentEditorPage(
             // Adding twice could leave two of them. Changing twice comes to the same thing.
             mayRepeat = index != null,
             confirmEnabled = !changedMeanwhile && !overtaken && possible == ChangesPossible.YES,
+            locked = changedMeanwhile || overtaken,
             onConfirm = { change.send(r.request, onDone = { accepted = sends }) },
             onClose = {
                 review = null
@@ -192,7 +195,7 @@ internal fun SegmentEditorPage(
             if (changedMeanwhile || overtaken) {
                 OvertakenNotice(if (index != null) "The segment" else "The profile")
                 Spacer(Modifier.height(14.dp))
-            } else ChangesNotYet(possible)
+            } else ChangesNotYet(possible, change)
             ChangeList(r.changes)
         }
     }
@@ -270,7 +273,10 @@ internal fun ValueFields(
     }
 }
 
-/** Asks for a time of day with the clock picker, in the phone's 12 or 24 hour style. [problem] says what is wrong with a time. */
+/** Below this height of the screen the clock and the buttons do not fit into one dialog. */
+private const val ROOM_FOR_A_CLOCK_DP = 500
+
+/** Asks for a time of day with the clock picker, or with two fields where there is no room for it, in the phone's 12 or 24 hour style. [problem] says what is wrong with a time. */
 @Composable
 internal fun TimeDialog(
     start: Int,
@@ -287,20 +293,20 @@ internal fun TimeDialog(
     CxDialog(
         onDismissRequest = onClose, title = title,
         content = {
-            TimePicker(
-                state,
-                // The side-by-side layout needs more than the dialog is wide, and puts the face over the minutes.
-                layoutType = TimePickerLayoutType.Vertical,
-                colors = TimePickerDefaults.colors(
-                    clockDialColor = c.surfaceInput, selectorColor = c.accent, containerColor = c.surfaceRaised,
-                    clockDialSelectedContentColor = c.onAccent, clockDialUnselectedContentColor = c.text,
-                    periodSelectorBorderColor = c.outline,
-                    periodSelectorSelectedContainerColor = c.accentSoft, periodSelectorSelectedContentColor = c.onAccentSoft,
-                    periodSelectorUnselectedContainerColor = c.surfaceRaised, periodSelectorUnselectedContentColor = c.textMuted,
-                    timeSelectorSelectedContainerColor = c.accentSoft, timeSelectorSelectedContentColor = c.onAccentSoft,
-                    timeSelectorUnselectedContainerColor = c.surfaceInput, timeSelectorUnselectedContentColor = c.text,
-                ),
+            val colors = TimePickerDefaults.colors(
+                clockDialColor = c.surfaceInput, selectorColor = c.accent, containerColor = c.surfaceRaised,
+                clockDialSelectedContentColor = c.onAccent, clockDialUnselectedContentColor = c.text,
+                periodSelectorBorderColor = c.outline,
+                periodSelectorSelectedContainerColor = c.accentSoft, periodSelectorSelectedContentColor = c.onAccentSoft,
+                periodSelectorUnselectedContainerColor = c.surfaceRaised, periodSelectorUnselectedContentColor = c.textMuted,
+                timeSelectorSelectedContainerColor = c.accentSoft, timeSelectorSelectedContentColor = c.onAccentSoft,
+                timeSelectorUnselectedContainerColor = c.surfaceInput, timeSelectorUnselectedContentColor = c.text,
             )
+            // With the phone on its side there is no room for the face of the clock: half of it and both buttons would be
+            // below the edge, and a finger that wants to scroll there turns the hand. So the time is typed.
+            if (LocalConfiguration.current.screenHeightDp < ROOM_FOR_A_CLOCK_DP) TimeInput(state, colors = colors)
+            // The side-by-side layout needs more than the dialog is wide, and puts the face over the minutes.
+            else TimePicker(state, colors = colors, layoutType = TimePickerLayoutType.Vertical)
             if (wrong != null) Text(wrong, style = MaterialTheme.typography.bodySmall, color = c.danger)
         },
     ) {

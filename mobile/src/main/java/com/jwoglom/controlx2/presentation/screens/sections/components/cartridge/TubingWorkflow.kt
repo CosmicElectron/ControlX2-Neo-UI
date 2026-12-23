@@ -241,6 +241,7 @@ fun FillTubingWorkflow(
             confirmText = "Start tubing fill",
             confirmStyle = CxButtonStyle.PRIMARY,
             confirmEnabled = sure && !overtaken,
+            locked = overtaken,
             icon = Icons.Rounded.LinkOff,
             tone = CxTone.DANGER,
             onConfirm = {

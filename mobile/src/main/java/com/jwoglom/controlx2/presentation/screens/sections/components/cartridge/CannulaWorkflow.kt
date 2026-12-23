@@ -250,7 +250,9 @@ fun FillCannulaWorkflow(
     confirming?.let { amount ->
         // Filling adds up, so it is sent only from the step it was asked at and only on an answer that is not old.
         val away = rememberOvertaken(Unit, env.dialog, key = amount)
-        val overtaken = away || (env.dialog.state != ChangeState.Done && !env.dialog.busy && step != CannulaStep.AMOUNT)
+        // After no answer the page itself counts it as sent, which is no news from the pump.
+        val movedOn = step != CannulaStep.AMOUNT && env.dialog.state !in setOf(ChangeState.Sending, ChangeState.Done, ChangeState.Silence)
+        val overtaken = away || movedOn
         CxChangeDialog(
             env.dialog,
             title = "Fill the cannula?",

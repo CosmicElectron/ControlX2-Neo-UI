@@ -23,6 +23,7 @@ internal fun lateRefusal(messageName: String): LateRefusal {
             "Glucose not written down",
             "The pump did not write down the glucose. This is not about the bolus: the bolus page says what the bolus did.",
         )
+        "InitiateBolusResponse" -> LateRefusal("The pump said no to a bolus", REFUSED_WORDS)
         else -> LateRefusal("The pump said no", "A change from this app was not taken. $REFUSED_WORDS")
     }
 }

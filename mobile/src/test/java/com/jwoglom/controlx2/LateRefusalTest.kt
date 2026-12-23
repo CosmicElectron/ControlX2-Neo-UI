@@ -85,4 +85,11 @@ class LateRefusalTest {
         assertFalse(text, "Response" in text || "failed" in text.lowercase())
         assertTrue(text, "carbs" in text && "not about the bolus" in text)
     }
+
+    /** A bolus that no page of this phone shows, such as one from the watch. "A change" would not say what it was. */
+    @Test
+    fun aRefusedBolusIsCalledABolus() {
+        val words = com.jwoglom.controlx2.presentation.pump.lateRefusal("response.control.InitiateBolusResponse")
+        assertTrue(words.title, "bolus" in words.title)
+    }
 }

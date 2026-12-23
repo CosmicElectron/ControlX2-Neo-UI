@@ -37,6 +37,8 @@ import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.strong
+import com.jwoglom.controlx2.presentation.pump.ChangeState
+import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.presentation.intervalOf
@@ -90,10 +92,14 @@ internal fun ChangesBlockedBanner(possible: ChangesPossible, modifier: Modifier 
     )
 }
 
-/** Above a question that cannot be sent right now because the profiles are not settled: being read again, or the link is gone. */
+/**
+ * Above a question that cannot be sent right now because the profiles are not settled: being read again, or the link is
+ * gone. A change that is on its way, and the reading that follows every change, are no reason to say so.
+ */
 @Composable
-internal fun ChangesNotYet(possible: ChangesPossible) {
-    if (possible == ChangesPossible.YES) return
+internal fun ChangesNotYet(possible: ChangesPossible, change: PumpChange) {
+    if (possible == ChangesPossible.YES || change.state in setOf(ChangeState.Sending, ChangeState.Done)) return
+    if (possible == ChangesPossible.READING && change.state != ChangeState.Idle) return
     CxBanner(possible.title, text = possible.text, tone = CxTone.WARNING)
     Spacer(Modifier.height(12.dp))
 }

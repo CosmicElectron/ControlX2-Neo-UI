@@ -135,7 +135,7 @@ internal fun NewProfilePage(
             },
         ) {
             OvertakenAbove(overtaken, "The profiles on the pump")
-            if (!overtaken) ChangesNotYet(possible)
+            if (!overtaken) ChangesNotYet(possible, change)
             ChangeList(r.changes)
         }
     }
