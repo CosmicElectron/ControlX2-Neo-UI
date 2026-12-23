@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.settings
 
 import com.jwoglom.pumpx2.pump.messages.Message
+import com.jwoglom.pumpx2.pump.messages.Messages
 import com.jwoglom.pumpx2.pump.messages.annotations.MessageProps
 import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionReleaseRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
@@ -27,6 +28,7 @@ import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsReq
 import com.jwoglom.pumpx2.pump.messages.request.control.SetSleepScheduleRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.StartDexcomG6SensorSessionRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ActiveAamBitsRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.IDPSegmentRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.IDPSettingsRequest
 import java.lang.reflect.Constructor
@@ -239,6 +241,15 @@ object FormCatalog {
             "IDPSettingsRequest", "Read a profile's settings", "Asks for the settings of an insulin delivery profile.", Risk.READ,
             listOf(whole("idp", "Profile id")),
         ) { IDPSettingsRequest(it.int("idp")) },
+        FormSpec(
+            "ActiveAamBitsRequest", "Read active alerts of one kind", "Asks which alerts of one kind are active. Only newer pumps know this question.", Risk.READ,
+            listOf(
+                FormField(
+                    "type", "Kind", FieldKind.CHOICE, choices = listOf("0", "1", "2", "3", "4"),
+                    choiceLabels = mapOf("0" to "Reminder", "1" to "Alert", "2" to "Alarm", "3" to "Sensor alert", "4" to "Malfunction"),
+                ),
+            ),
+        ) { ActiveAamBitsRequest(byteArrayOf(it.int("type").toByte())) },
         FormSpec(
             "CancelBolusRequest", "Stop a bolus", "Asks the pump to stop the bolus with this id.", Risk.DELIVER,
             listOf(whole("bolusId", "Bolus id", "From the last bolus status.")),
@@ -506,10 +517,14 @@ fun parseDebugConstructorArg(raw: String, type: Class<*>): Any = when {
 fun formatDebugConstructorSignature(messageClass: Class<out Message>, constructor: Constructor<out Message>): String =
     "${messageClass.simpleName}(" + constructor.parameterTypes.joinToString(", ") { it.simpleName } + ")"
 
+/** Some constructors without arguments are for the library's own reading only: what they build lacks its body, and nobody can read it. */
+private fun makesWholeMessage(noArguments: Constructor<out Message>): Boolean =
+    runCatching { noArguments.newInstance().let { Messages.parse(it.cargo, it.opCode().toInt(), it.characteristic) } }.getOrNull() != null
+
 /** The public constructors the generic form can fill in, the one without arguments first. */
 fun usableConstructors(messageClass: Class<out Message>): List<Constructor<out Message>> {
     val all = messageClass.constructors.filterIsInstance<Constructor<out Message>>().filter { java.lang.reflect.Modifier.isPublic(it.modifiers) }
-    val noArg = all.filter { it.parameterCount == 0 }
+    val noArg = all.filter { it.parameterCount == 0 && makesWholeMessage(it) }
     val withArgs = all
         .filter { it.parameterCount > 0 }
         .filter { ctor -> ctor.parameterTypes.none { it == ByteArray::class.java } }

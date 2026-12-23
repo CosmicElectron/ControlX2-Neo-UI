@@ -195,7 +195,13 @@ public class PumpMessageSerializer {
         List<Message> messages = new ArrayList<>();
         String tmp = new String(bytes);
         for (String m : tmp.split(";;;")) {
-            messages.add(fromBytes(m.getBytes()));
+            Message message = fromBytes(m.getBytes());
+            // Whoever asks for the list sends each message on or looks into it. A hole in it would end the app.
+            if (message != null) {
+                messages.add(message);
+            } else {
+                Timber.e("Left out, because it cannot be read: %s", m);
+            }
         }
         return messages;
     }

@@ -65,6 +65,7 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
 - "Give a bolus" is gone from the list of pump messages. The service has always dropped a bolus that does not come from the bolus page, yet the page said that it was sent.
 - Messages that the pump library refuses while "Insulin delivery actions" is off, such as a temp rate, say so and cannot be sent. Sending one closed the app. If one gets to the service another way it is dropped and the link goes on.
 - A message that has to be signed is dropped while the pump has not told its time yet, in the first moments of a link. The library throws there, and that closed the app.
+- 14 messages, such as "Active aam bits", were offered without arguments although they need some. The service could not read what it got, and the app closed. They are offered only in a form that can be sent, and the service leaves out what it cannot read.
 - "Fill the cannula" warned to send it with the cannula out of the body. It is filled once it is in, and the text says that the insulin goes into the body.
 - The HTTP debug API says that it does not start without a password.
 - Switches that restart the app do so even if the page is left at once: "Talk to the pump", xDrip+, and the same in the debug tools and on the "The pump link is off" banner. The restart used to be lost, and the app went on as before.

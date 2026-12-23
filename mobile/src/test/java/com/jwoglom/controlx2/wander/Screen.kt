@@ -87,7 +87,9 @@ internal class Screen(rule: ComposeTestRule) {
     }
 
     val things: List<Thing> by lazy {
-        nodes.filter { SemanticsActions.OnClick in it.config || SemanticsActions.SetText in it.config || SemanticsActions.ScrollBy in it.config }
+        // Material's typed time keeps a second field for each of hour and minute that is measured and never placed.
+        nodes.filter { it.layoutInfo.isPlaced }
+            .filter { SemanticsActions.OnClick in it.config || SemanticsActions.SetText in it.config || SemanticsActions.ScrollBy in it.config }
             .map { Thing(it, it.boundsInRoot, density) }
             .filter { it.shown.width > 1 && it.shown.height > 1 }
     }

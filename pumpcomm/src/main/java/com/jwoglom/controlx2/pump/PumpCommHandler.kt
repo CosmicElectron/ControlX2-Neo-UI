@@ -784,8 +784,10 @@ class PumpCommHandler(
             }
             CommServiceCodes.SEND_PUMP_COMMAND.ordinal -> {
                 Timber.i("pumpCommHandler send command raw: ${String(msg.obj as ByteArray)}")
-                val pumpMsg = PumpMessageSerializer.fromBytes(msg.obj as ByteArray)
-                if (isBolusCommand(pumpMsg)) {
+                val pumpMsg: com.jwoglom.pumpx2.pump.messages.Message? = PumpMessageSerializer.fromBytes(msg.obj as ByteArray)
+                if (pumpMsg == null) {
+                    Timber.e("SEND_PUMP_COMMAND cannot be read")
+                } else if (isBolusCommand(pumpMsg)) {
                     Timber.e("SEND_PUMP_COMMAND blocked bolus command")
                 } else if (pumpConnectedPrecondition()) {
                     Timber.i("pumpCommHandler send command: $pumpMsg")

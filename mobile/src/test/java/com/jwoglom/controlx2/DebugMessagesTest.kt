@@ -8,6 +8,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.settings.F
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.FormCheck
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.deliveryOffWhy
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.messageEntries
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.usableConstructors
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.testutil.RecordingMessageBus
@@ -17,6 +18,7 @@ import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.bluetooth.PumpStateSupplier
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ActiveAamBitsRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import com.jwoglom.pumpx2.pump.messages.util.MessageHelpers
 import com.welie.blessed.BluetoothPeripheral
@@ -26,6 +28,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -135,6 +138,31 @@ class DebugMessagesTest {
         // The same on every other way to the pump, and the link still works afterwards.
         listOf(MessagePaths.TO_PUMP_COMMAND, MessagePaths.TO_PUMP_COMMANDS, MessagePaths.TO_PUMP_COMMANDS_BUST_CACHE, MessagePaths.TO_PUMP_CACHED_COMMANDS)
             .forEach { send(SetTempRateRequest(30, 50), it) }
+        assertNull("${died.get()}", died.get())
+        verify(exactly = 0) { peripheral.writeCharacteristic(any(), any(), any(), any()) }
+        send(TimeSinceResetRequest())
+        verify(atLeast = 1) { peripheral.writeCharacteristic(any(), any(), any(), any()) }
+    }
+
+    /** Some messages have a constructor without arguments for the library's own use only. What it builds lacks its body, and the service cannot read it. */
+    @Test
+    fun whatIsOfferedCanBeReadByTheService() {
+        val unreadable = messageEntries(MessageHelpers.getAllPumpRequestMessages().toList())
+            .filter { FormCatalog.specFor(it.path) == null && !FormCatalog.isBolusIdMessage(it.path) }
+            .flatMap { usableConstructors(Class.forName(MessageHelpers.REQUEST_PACKAGE + "." + it.path).asSubclass(Message::class.java)) }
+            .filter { it.parameterCount == 0 && PumpMessageSerializer.fromBytes(PumpMessageSerializer.toBytes(it.newInstance())) == null }
+        assertEquals(emptyList<String>(), unreadable.map { it.declaringClass.simpleName })
+        val kinds = FormCatalog.specFor("currentStatus.ActiveAamBitsRequest")!!.fields.single().choices
+        kinds.forEach { kind ->
+            val message = (FormCatalog.specFor("ActiveAamBitsRequest")!!.check(mapOf("type" to kind)) as FormCheck.Ready).message
+            assertEquals(kind.toInt(), PumpMessageSerializer.fromBytes(PumpMessageSerializer.toBytes(message)).cargo.single().toInt())
+        }
+    }
+
+    @Test
+    fun aMessageThatNobodyCanReadDoesNotCloseTheApp() {
+        listOf(MessagePaths.TO_PUMP_DEBUG_COMMANDS, MessagePaths.TO_PUMP_COMMAND, MessagePaths.TO_PUMP_COMMANDS, MessagePaths.TO_PUMP_COMMANDS_BUST_CACHE, MessagePaths.TO_PUMP_CACHED_COMMANDS)
+            .forEach { send(ActiveAamBitsRequest(), it) }
         assertNull("${died.get()}", died.get())
         verify(exactly = 0) { peripheral.writeCharacteristic(any(), any(), any(), any()) }
         send(TimeSinceResetRequest())

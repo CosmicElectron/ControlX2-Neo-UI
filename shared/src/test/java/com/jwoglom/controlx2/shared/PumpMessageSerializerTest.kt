@@ -45,4 +45,11 @@ class PumpMessageSerializerTest {
         assertEquals(expected2.majorVersion, (actual[1] as ApiVersionResponse).majorVersion)
         assertEquals(expected2.minorVersion, (actual[1] as ApiVersionResponse).minorVersion)
     }
+
+    /** The second one has no body, as some of the library's own constructors build it. */
+    @Test
+    fun fromBulkBytes_leavesOutWhatCannotBeRead() {
+        val actual = PumpMessageSerializer.fromBulkBytes("""{"opCode":33,"cargo":"02000500","characteristic":"CURRENT_STATUS"};;;{"opCode":-110,"cargo":"","characteristic":"CURRENT_STATUS"};;;nonsense""".toByteArray())
+        assertEquals(listOf(ApiVersionResponse::class.java), actual.map { it.javaClass })
+    }
 }
