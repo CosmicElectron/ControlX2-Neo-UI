@@ -403,6 +403,7 @@ fun Landing(
                         sheet = BottomScaffoldState.NONE
                         selectedItem = LandingSection.SETTINGS
                     },
+                    history = historyLogViewModel,
                 ) }
                 BottomScaffoldState.TEMP_RATE_WINDOW -> OnTop("Temp rate") { TempRateWindow(
                     sendPumpCommands = sendPumpCommands,

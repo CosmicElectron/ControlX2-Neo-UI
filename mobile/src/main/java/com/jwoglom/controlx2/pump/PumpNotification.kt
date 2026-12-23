@@ -21,6 +21,8 @@ import com.jwoglom.controlx2.pump.cards.pumpCard
 import com.jwoglom.controlx2.pump.cards.pumpClosed
 import com.jwoglom.controlx2.pump.cards.pumpOpen
 import com.jwoglom.controlx2.shared.LinkState
+import com.jwoglom.controlx2.shared.design.DatedReading
+import com.jwoglom.controlx2.shared.design.glucoseChange
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import java.time.Instant
 
@@ -51,9 +53,11 @@ internal fun pumpNotificationContent(
     val clock = phoneClock(context)
     val isPaired = prefs.pumpSetupComplete()
     val readings = chart?.takeIf { it.readings.isNotEmpty() }
+    // The reading before the last one is in the same chart as the notification draws.
+    val change = glucose?.at?.let { glucoseChange(DatedReading(glucose.reading, it), readings?.readings.orEmpty(), glucose.unit, now) }
     return PumpNotificationContent(
         notice = pumpNotice(connected, numbers, lastHeard, link, clock).let { if (connected && trouble != null) PumpNotice(trouble.title, trouble.line ?: it.title) else it },
-        card = pumpCard(connected, numbers, lastHeard, glucose, hasReadings = readings != null, now, lasts, link, trouble, clock),
+        card = pumpCard(connected, numbers, lastHeard, glucose, hasReadings = readings != null, now, lasts, link, trouble, change, clock),
         chart = readings,
         unit = prefs.glucoseUnit() ?: GlucoseUnit.MGDL,
         hasBolus = isPaired && prefs.showBolusNotificationButton(),

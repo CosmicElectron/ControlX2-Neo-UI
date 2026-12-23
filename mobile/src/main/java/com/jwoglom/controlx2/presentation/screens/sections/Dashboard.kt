@@ -54,6 +54,7 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.sections.components.ChartPreviewData
 import com.jwoglom.controlx2.presentation.screens.sections.components.GlucoseChart
 import com.jwoglom.controlx2.presentation.screens.sections.components.TimeRange
+import com.jwoglom.controlx2.presentation.screens.sections.components.rememberDayOfReadings
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HISTORY_IS_OFF
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.PumpClockNotice
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.alertNotice
@@ -70,6 +71,9 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGl
 import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.BasalStatus
+import com.jwoglom.controlx2.shared.forecast.controlIqForecast
+import com.jwoglom.controlx2.shared.presentation.intervalOf
+import java.time.Instant
 import com.jwoglom.controlx2.presentation.screens.setup.rememberPhoneState
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.enums.UserMode
@@ -88,6 +92,7 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CGMStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ExtendedBolusStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.GlobalMaxBolusSettingsRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
@@ -113,6 +118,8 @@ fun Dashboard(
     val context = LocalContext.current
     val historyIsRead = remember(context) { Prefs(context).autoFetchHistoryLogs() }
     val refresh = rememberPumpRefresh(dashboardFields, sendPumpCommands) { dashboardCommands }
+    // The hero reads its change from them, and the tiles their time in range.
+    val day = chartPreview?.cgmDataPoints ?: rememberDayOfReadings(historyLogViewModel)
 
     CxRefreshBox(
         refreshing = refresh.refreshing && connected,
@@ -131,7 +138,7 @@ fun Dashboard(
             item {
                 val now = rememberGlucoseNow()
                 val iob by ds.iobUnits.observeAsState()
-                GlucoseHero(now, iob, connected, Modifier.padding(horizontal = CxSpace.Screen + 4.dp))
+                GlucoseHero(now, iob, connected, Modifier.padding(horizontal = CxSpace.Screen + 4.dp), readings = day)
             }
 
             item { HomeChart(historyLogViewModel, connected, chartPreview) }
@@ -140,7 +147,7 @@ fun Dashboard(
                 HomeTiles(
                     historyLogViewModel, connected,
                     Modifier.padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp),
-                    previewReadings = chartPreview?.cgmDataPoints,
+                    previewReadings = day,
                     previewRecords = chartPreview?.pumpRecords,
                 )
             }
@@ -248,8 +255,20 @@ private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, connected: Bool
     var range by remember {
         mutableStateOf(prefs.dashboardChartTimeRange()?.toTimeRangeOrNull() ?: TimeRange.SIX_HOURS)
     }
-    val unit = rememberGlucoseNow().unit
-    val data = rememberGlucoseChartData(historyLogViewModel, range, preview)
+    val glucose = rememberGlucoseNow()
+    val unit = glucose.unit
+    val chartData = rememberGlucoseChartData(historyLogViewModel, range, preview)
+    // Control-IQ's own forecast: for the short views only, while it is on, the pump is there and the reading is of now.
+    val controlIq by ds.controlIQEnabled.observeAsState()
+    val minute = intervalOf(60)
+    val data = remember(chartData, controlIq, connected, glucose, range, minute) {
+        val now = Instant.now()
+        chartData.copy(
+            forecast = chartData.takeIf { range.hours <= TimeRange.SIX_HOURS.hours }?.let {
+                controlIqForecast(it.cycle, it.readings.lastOrNull(), controlIq, connected, !glucose.isStale(now), now.epochSecond)
+            },
+        )
+    }
     val historyStatus by ds.historyLogStatus.observeAsState()
     val historyIsRead = remember(prefs) { prefs.autoFetchHistoryLogs() }
 
@@ -304,6 +323,8 @@ val dashboardCommands: List<Message> get() = listOf(
     ControlIQIOBRequest(),
     InsulinStatusRequest(),
     LastBolusStatusRequestBuilder.create(apiVersion()),
+    // One that was started on the pump and still runs. Insulin on board does not count it.
+    ExtendedBolusStatusRequest(),
     HomeScreenMirrorRequest(),
     ControlIQInfoRequestBuilder.create(apiVersion()),
     CurrentBasalStatusRequest(),

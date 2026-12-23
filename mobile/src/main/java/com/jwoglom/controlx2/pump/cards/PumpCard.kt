@@ -6,6 +6,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.Gluco
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.Trouble
 import com.jwoglom.controlx2.shared.bolus.unitsText
+import com.jwoglom.controlx2.shared.design.GlucoseChange
 import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
@@ -34,13 +35,18 @@ internal data class GlucoseFace(
     val isStale: Boolean,
     /** Nobody knows how old it is. */
     val isUnclear: Boolean = false,
+    /** "+0.3": since the reading before. Only in a reading of now. */
+    val change: GlucoseChange? = null,
 ) {
     val isCurrent: Boolean get() = range != null
 
     /** The one thing that is written under the number. The colour says the rest, and who does not see it hears [spoken]. */
-    val under: String? get() = if (isUnclear) state else age
+    val under: String? get() = if (isUnclear) state else listOfNotNull(change?.text, age).joinToString(" \u00b7 ").ifEmpty { null }
 
-    val spoken: String get() = listOfNotNull("Glucose $text $unit".trim(), state.lowercase(), direction, age).joinToString(", ")
+    /** The same without the change, for where there is no room for it. */
+    val withoutChange: GlucoseFace get() = if (change == null) this else copy(change = null)
+
+    val spoken: String get() = listOfNotNull("Glucose $text $unit".trim(), state.lowercase(), direction, change?.spoken, age).joinToString(", ")
 }
 
 /** How long it will last, in a few letters: "~4 days". Null when nothing can be said. The same estimates as on the home page. */
@@ -80,7 +86,7 @@ internal data class PumpCard(
         get() = isConnected && trouble == null && (glucose == null || glucose.isCurrent && glucose.range != GlucoseRange.LOW && glucose.range != GlucoseRange.URGENT_LOW)
 }
 
-internal fun glucoseFace(glucose: GlucoseNow?, connected: Boolean, now: Instant): GlucoseFace? {
+internal fun glucoseFace(glucose: GlucoseNow?, connected: Boolean, now: Instant, change: GlucoseChange? = null): GlucoseFace? {
     val range = glucose?.reading?.range(glucose.unit) ?: return null
     val isStale = glucose.isStale(now)
     val isUnclear = glucose.isUnclear(now)
@@ -104,6 +110,7 @@ internal fun glucoseFace(glucose: GlucoseNow?, connected: Boolean, now: Instant)
         },
         isStale = isStale,
         isUnclear = isUnclear,
+        change = change.takeIf { isCurrent },
     )
 }
 
@@ -121,9 +128,9 @@ internal fun batteryStock(percent: Int?): Stock? =
  */
 internal fun pumpCard(
     connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow?, hasReadings: Boolean, now: Instant, lasts: PumpLasts = PumpLasts(),
-    link: LinkState? = null, trouble: Trouble? = null, clock: (Instant) -> String,
+    link: LinkState? = null, trouble: Trouble? = null, change: GlucoseChange? = null, clock: (Instant) -> String,
 ): PumpCard {
-    val face = glucoseFace(glucose, connected, now)
+    val face = glucoseFace(glucose, connected, now, change)
     val hasNone = numbers == PumpNumbers()
     val areOld = !connected || ReadingAge.isStale(lastHeard, now)
     val standstill = standstill(link).takeIf { !connected }

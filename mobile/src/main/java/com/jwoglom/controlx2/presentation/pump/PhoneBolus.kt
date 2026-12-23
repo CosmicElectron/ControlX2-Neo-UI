@@ -26,6 +26,7 @@ import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.BolusCalcDataSnapshotRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ExtendedBolusStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBolusStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.LastBGRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
@@ -132,6 +133,9 @@ object PhoneBolus {
     }
 
     val isConnected: Boolean get() = line?.isConnected() == true
+
+    /** The bolus page says what is still to come of an extended bolus that runs. This only asks, and is not part of the dose. */
+    fun askExtended() = send(SendType.STANDARD, ExtendedBolusStatusRequest())
 
     /** The second question is put by the service of this phone. When the watch holds the connection, the watch asks. */
     val asksHere: Boolean get() = service != null

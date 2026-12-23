@@ -1,7 +1,9 @@
 package com.jwoglom.controlx2.presentation
 
 import androidx.lifecycle.MutableLiveData
+import com.jwoglom.controlx2.shared.history.toAnswer
 import com.jwoglom.controlx2.shared.util.BOLUS_TIME
+import com.jwoglom.controlx2.shared.util.EXTENDED_BOLUS_TIME
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.READING_TIME
 import com.jwoglom.controlx2.shared.util.SENSOR_TIME
@@ -12,6 +14,8 @@ import com.jwoglom.controlx2.shared.util.shortTimeAgo
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ExtendedBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ExtendedBolusStatusV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
@@ -33,6 +37,7 @@ fun DataStore.takePumpTime(message: TimeSinceResetResponse, cached: Boolean, now
     lastBolusAt.move(moments[BOLUS_TIME])
     cgmSensorStarted.move(moments[SENSOR_TIME])
     tempRateStarted.move(moments[TEMP_RATE_TIME])
+    extendedBolus.value?.let { answer -> moments[EXTENDED_BOLUS_TIME].let { if (it != answer.startedAt) extendedBolus.value = answer.copy(startedAt = it) } }
     lastBolusStatus.move(lastBolusLine())
     showSensorEnd()
 }
@@ -49,6 +54,15 @@ fun DataStore.takeLastBolus(message: LastBolusStatusAbstractResponse, now: Insta
     lastBolusAt.value = moments.put(message, now)
     lastBolus.value = message
     lastBolusStatus.value = lastBolusLine()
+}
+
+/** The extended bolus that runs, as the pump says. Its start is put into the store as a real moment, like every other time. */
+fun DataStore.takeExtendedBolus(message: ExtendedBolusStatusResponse, now: Instant = Instant.now()) {
+    extendedBolus.value = message.toAnswer(moments.put(message, now), now)
+}
+
+fun DataStore.takeExtendedBolus(message: ExtendedBolusStatusV2Response, now: Instant = Instant.now()) {
+    extendedBolus.value = message.toAnswer(moments.put(message, now), now)
 }
 
 /** "2.50u at 3:05pm" */

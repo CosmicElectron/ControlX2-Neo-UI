@@ -53,6 +53,7 @@ import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.strong
+import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.phoneClock
 import com.jwoglom.controlx2.presentation.screens.sections.components.rememberDayOfReadings
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
@@ -324,6 +325,7 @@ fun HomeTiles(
     val sensorStarted by ds.cgmSensorStarted.observeAsState()
     val transmitter by ds.cgmTransmitterStatus.observeAsState()
 
+    val extended = rememberExtendedBolus(historyLogViewModel)?.takeIf { !it.isOver(now) }
     val known = previewReadings ?: rememberDayOfReadings(historyLogViewModel)
     val readings = remember(known) { known.map { it.timestamp to it.value } }
 
@@ -356,7 +358,11 @@ fun HomeTiles(
             },
         )
         TileRow(
-            { StatTile(CxIcons.Drop, "Last bolus", lastBolusText(lastBolus, lastBolusAt, lastBolusShort, now), tile, !connected) },
+            {
+                // One that runs on its own is not in the insulin on board: what is to come is what somebody wants to know.
+                if (extended != null) StatTile(CxIcons.Drop, "Extended bolus", extendedBolusTile(extended, now, phoneClock(context)), tile, !connected)
+                else StatTile(CxIcons.Drop, "Last bolus", lastBolusText(lastBolus, lastBolusAt, lastBolusShort, now), tile, !connected)
+            },
             { StatTile(CxIcons.Basal, "Basal", basalText(basalRate, basalStatus), tile, !connected) },
         )
         TileRow(

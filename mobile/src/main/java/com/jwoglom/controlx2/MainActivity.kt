@@ -38,6 +38,7 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogViewModelFactory
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.weightUnitStored
 import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.MobileApp
+import com.jwoglom.controlx2.presentation.takeExtendedBolus
 import com.jwoglom.controlx2.presentation.takeLastBolus
 import com.jwoglom.controlx2.presentation.takePumpTime
 import com.jwoglom.controlx2.presentation.takeReadingTime
@@ -104,6 +105,8 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatu
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ExtendedBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ExtendedBolusStatusV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.GetSavedG7PairingCodeResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.GlobalMaxBolusSettingsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HistoryLogStatusResponse
@@ -771,6 +774,8 @@ class MainActivity : ComponentActivity() {
             is LastBolusStatusAbstractResponse -> {
                 dataStore.takeLastBolus(message)
             }
+            is ExtendedBolusStatusResponse -> dataStore.takeExtendedBolus(message)
+            is ExtendedBolusStatusV2Response -> dataStore.takeExtendedBolus(message)
             is HomeScreenMirrorResponse -> {
                 dataStore.controlIQStatus.value = when (message.apControlStateIcon) {
                     HomeScreenMirrorResponse.ApControlStateIcon.STATE_GRAY -> "On"

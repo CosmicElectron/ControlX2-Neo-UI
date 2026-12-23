@@ -23,6 +23,7 @@ import com.jwoglom.controlx2.db.historylog.clockMovedBy
 import com.jwoglom.controlx2.shared.cgm.CgmReadingHistoryLogs
 import com.jwoglom.controlx2.shared.cgm.recordedGlucose
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import com.jwoglom.controlx2.shared.forecast.CycleGuess
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.history.CarbLogs
 import com.jwoglom.controlx2.shared.history.correctedCarbs
@@ -38,6 +39,7 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalDeliveryHistory
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalRateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.ControlIQCycleHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.ControlIQUserModeChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DailyBasalHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
@@ -148,7 +150,9 @@ data class ChartPreviewData(
     val modeEvents: List<ModeEvent> = emptyList(),
     val currentTimeSeconds: Long? = null,
     /** What the tiles learn from, to say how long insulin and battery last. */
-    val pumpRecords: PumpRecords? = null
+    val pumpRecords: PumpRecords? = null,
+    /** The newest record of Control-IQ's own cycle, for its forecast. */
+    val cycle: CycleGuess? = null,
 )
 
 data class BasalInterval(
@@ -195,6 +199,8 @@ internal data class ChartRecords(
     val modes: List<ModeEvent> = emptyList(),
     /** When the pump wrote anything at all, in order. Where that is nothing for long, nothing is known. */
     val heard: List<Long> = emptyList(),
+    /** The newest record 227: what Control-IQ expects 30 minutes after its reading. */
+    val cycle: CycleGuess? = null,
 )
 
 /** What the pump writes in some minutes. Hours of it are many more. */
@@ -265,6 +271,7 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
         val basal = mutableListOf<BasalDataPoint>()
         val modes = mutableListOf<ModeEvent>()
         val heard = mutableListOf<Long>()
+        var cycle: CycleGuess? = null
         val inOrder = logs.values.filterNotNull().sortedBy { it.sequenceNum }
         val moved = clockMovedAfter(inOrder)
         val corrected = correctedCarbs(inOrder)
@@ -297,6 +304,7 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
                     duration = null,
                     seqId = log.sequenceNum,
                 )
+                is ControlIQCycleHistoryLog -> cycle = CycleGuess(at, log.predictedGlucoseX100)
                 else -> log.toCgmDataPoint()?.let { readings += it.copy(timestamp = at) }
             }
         }
@@ -307,6 +315,7 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
             basal = basal.distinctBy { Triple(it.timestamp, it.rate, it.isTemp) }.sortedBy { it.timestamp },
             modes = modes.sortedBy { it.timestamp },
             heard = heard.sorted(),
+            cycle = cycle,
         )
     }
 
@@ -387,6 +396,8 @@ private fun rememberChartRecords(history: HistoryLogViewModel, timeRange: TimeRa
             history.itemsForTypesSince(ChartLogs, since),
             // The mode that is on may have been switched on long before the chart begins.
             history.latestItemsForTypes(listOf(ControlIQUserModeChangeHistoryLog::class.java), 60),
+            // Control-IQ writes its own record every five minutes. Only the newest is of use, and it is the one that moves the chart's end.
+            history.latestItemsForTypes(listOf(ControlIQCycleHistoryLog::class.java), 2),
         )
     }
 }
@@ -487,6 +498,7 @@ fun rememberGlucoseChartData(
             carbs = records.carbs,
             basal = buildBasalIntervals(start, end, records.basal, heard),
             modes = buildModeIntervals(records.modes, start, end, heard),
+            cycle = records.cycle,
         )
     }
 }
@@ -494,4 +506,5 @@ fun rememberGlucoseChartData(
 private fun ChartPreviewData.records() = ChartRecords(
     cgmDataPoints, bolusEvents, carbEvents, basalDataPoints, modeEvents,
     heard = (cgmDataPoints.map { it.timestamp } + basalDataPoints.map { it.timestamp }).sorted(),
+    cycle = cycle,
 )

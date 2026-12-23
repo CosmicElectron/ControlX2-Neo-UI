@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,6 +90,8 @@ import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.bolus.unitsWords
 import com.jwoglom.controlx2.shared.bolus.words
 import com.jwoglom.controlx2.shared.design.ReadingAge
+import com.jwoglom.controlx2.shared.history.ExtendedBolusLeft
+import com.jwoglom.controlx2.shared.history.words
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.GlucoseConverter
@@ -105,6 +108,8 @@ internal fun BolusForm(
     bottom: PaddingValues,
     onClose: () -> Unit,
     openSettings: () -> Unit,
+    /** An extended bolus that runs. Said above the dose, because insulin on board does not count it. */
+    extended: ExtendedBolusLeft? = null,
 ) {
     intervalOf(15) // keeps the ages right, and re-reads what is too old to count
     val unit = glucose.unit
@@ -146,6 +151,11 @@ internal fun BolusForm(
         }
         if (problem == BolusProblem.PUMP_TOO_OLD) item {
             CxBanner(title = "Not with this pump software", text = problem.words(snapshot, unit), tone = CxTone.WARNING, icon = Icons.Rounded.SystemUpdate)
+        }
+
+        val clock = Instant.now()
+        if (extended != null && !extended.isOver(clock)) item {
+            Text(extended.words(clock, phoneClock(LocalContext.current)).line, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
         }
 
         item {

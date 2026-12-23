@@ -20,6 +20,7 @@ import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.enums.UserMode
+import com.jwoglom.controlx2.shared.history.ExtendedBolusAnswer
 import com.jwoglom.controlx2.shared.util.PumpMoments
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
@@ -69,6 +70,8 @@ class DataStore {
     /** The pump's full answer about the last bolus. */
     val lastBolus = MutableLiveData<LastBolusStatusAbstractResponse>()
     val lastBolusAt = MutableLiveData<Instant?>()
+    /** What the pump last said about its extended bolus, with its start as a real moment. Null before the first answer. */
+    val extendedBolus = MutableLiveData<ExtendedBolusAnswer?>()
     val controlIQStatus = MutableLiveData<String>()
     val controlIQMode = MutableLiveData<UserMode>()
     val controlIQEnabled = MutableLiveData<Boolean>()
@@ -172,6 +175,7 @@ class DataStore {
         lastBolusStatus.logOnChange("lastBolusStatus")
         lastBolus.logOnChange("lastBolus")
         lastBolusAt.logOnChange("lastBolusAt")
+        extendedBolus.logOnChange("extendedBolus")
         controlIQStatus.logOnChange("controlIQStatus")
         controlIQMode.logOnChange("controlIQMode")
         controlIQEnabled.logOnChange("controlIQEnabled")
