@@ -92,7 +92,6 @@ fun PumpGroup(
     var askPair by remember { mutableStateOf(false) }
     var askSwitchRole by remember { mutableStateOf(false) }
     var askRescue by remember { mutableStateOf(false) }
-    var restarting by remember { mutableStateOf(false) }
 
     val paired = Prefs(context).pumpSetupComplete()
     val title = SettingsText.pumpTitle(deviceName, paired)
@@ -218,33 +217,7 @@ fun PumpGroup(
         )
     }
 
-    if (askPair) CxDialog(
-        onDismissRequest = { if (!restarting) askPair = false },
-        dismissible = !restarting,
-        title = SettingsText.PAIR_AGAIN_TITLE,
-        text = SettingsText.pairAgainText(mobi),
-        icon = Icons.Rounded.LinkOff,
-        tone = CxTone.DANGER,
-    ) {
-        CxButton(
-            if (restarting) "Restarting the app" else SettingsText.PAIR_AGAIN_CONFIRM,
-            onClick = {
-                restarting = true
-                Prefs(context).setPumpSetupComplete(false)
-                Prefs(context).setPumpFinderPumpMac("")
-                Prefs(context).setPumpFinderPairingCodeType("")
-                Prefs(context).setPumpFinderServiceEnabled(true)
-                Prefs(context).setCurrentPumpSid(-1)
-                PumpState.resetState(context)
-                sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
-            },
-            style = CxButtonStyle.DANGER,
-            enabled = !restarting,
-            busy = restarting,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        CxButton("Keep the pump paired", onClick = { askPair = false }, style = CxButtonStyle.TEXT, enabled = !restarting, modifier = Modifier.fillMaxWidth())
-    }
+    if (askPair) PairAgainDialog(mobi, sendMessage) { askPair = false }
 
     if (askSwitchRole) {
         val newRole = opposite(Prefs(context).deviceRole())
@@ -361,5 +334,39 @@ fun PumpClockDialog(
                 CxBanner("A big change", text = SettingsText.CLOCK_LARGE_WARNING, tone = CxTone.WARNING)
             }
         }
+    }
+}
+
+/** Forgets the pump on this phone and restarts the app into the setup. */
+@Composable
+internal fun PairAgainDialog(mobi: Boolean, sendMessage: (String, ByteArray) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var restarting by remember { mutableStateOf(false) }
+    CxDialog(
+        onDismissRequest = { if (!restarting) onClose() },
+        dismissible = !restarting,
+        title = SettingsText.PAIR_AGAIN_TITLE,
+        text = SettingsText.pairAgainText(mobi),
+        icon = Icons.Rounded.LinkOff,
+        tone = CxTone.DANGER,
+    ) {
+        CxButton(
+            if (restarting) "Restarting the app" else SettingsText.PAIR_AGAIN_CONFIRM,
+            onClick = {
+                restarting = true
+                Prefs(context).setPumpSetupComplete(false)
+                Prefs(context).setPumpFinderPumpMac("")
+                Prefs(context).setPumpFinderPairingCodeType("")
+                Prefs(context).setPumpFinderServiceEnabled(true)
+                Prefs(context).setCurrentPumpSid(-1)
+                PumpState.resetState(context)
+                sendMessage(MessagePaths.TO_SERVER_APP_RELOAD, "".toByteArray())
+            },
+            style = CxButtonStyle.DANGER,
+            enabled = !restarting,
+            busy = restarting,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        CxButton("Keep the pump paired", onClick = { onClose() }, style = CxButtonStyle.TEXT, enabled = !restarting, modifier = Modifier.fillMaxWidth())
     }
 }

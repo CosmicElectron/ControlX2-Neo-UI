@@ -205,6 +205,8 @@ class PairingStepsTest {
         }
         assertTrue(helpFor(WaitingFor.ANY_PUMP, mobi = false).steps.none { it.contains("charging pad") })
         assertTrue(findSteps(mobi = false).none { it.contains("Mobi ") || it.contains("charging") })
+        // A pump that is still paired with the official app has to let go of that first.
+        assertTrue(findSteps(mobi = false)[2].contains("Unpair Device"))
     }
 
     @Test

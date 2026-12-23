@@ -9,10 +9,12 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.messaging.MessageBusFactory
 import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
+import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.testutil.RecordingMessageBus
+import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
@@ -190,5 +192,46 @@ class MainActivityMessagesTest {
         assertEquals(2L, a.historyLogViewModel().latest.read()?.seqId)
         assertFalse(before === a.historyLogViewModel())
         assertTrue("the same one while the pump stays the same", a.historyLogViewModel() === a.historyLogViewModel())
+    }
+
+    private fun setUpBefore() = Prefs(context).run { setTosAccepted(true); setPumpSetupComplete(true); setAppSetupComplete(true) }
+
+    /** The link drops while a reconnect checks the saved keys. */
+    @Test
+    fun aDropAtAReconnectIsNoRefusedCode() {
+        setUpBefore()
+        PumpState.setPairingCode(context, "123456")
+        open()
+        val pump = "tslim X2 ***789"
+        fun reconnect() {
+            receive(MessagePaths.FROM_PUMP_PUMP_DISCOVERED, "$pump;;UNKNOWN")
+            receive(MessagePaths.FROM_PUMP_INITIAL_PUMP_CONNECTION, pump)
+            receive(MessagePaths.FROM_PUMP_ENTERED_PAIRING_CODE)
+        }
+        reconnect()
+        receive(MessagePaths.FROM_PUMP_PUMP_CONNECTED, pump)
+        receive(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, pump)
+        reconnect()
+        receive(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, pump)
+        assertEquals(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, dataStore.pumpSetupStage.value)
+        assertEquals("123456", PumpState.getPairingCode(context))
+        reconnect()
+        receive(MessagePaths.FROM_PUMP_INVALID_PAIRING_CODE)
+        assertEquals("the pump's own word", PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE, dataStore.pumpSetupStage.value)
+    }
+
+    /** The service found it out before the app was opened, and says it only once. */
+    @Test
+    fun aMissingCodeIsKnownFromTheStart() {
+        setUpBefore()
+        PumpState.setPairingCode(context, "")
+        open()
+        assertEquals(true, dataStore.pairingCodeMissing.value)
+        receive(MessagePaths.FROM_PUMP_ENTERED_PAIRING_CODE)
+        assertEquals(false, dataStore.pairingCodeMissing.value)
+        receive(MessagePaths.FROM_PUMP_MISSING_PAIRING_CODE)
+        assertEquals(true, dataStore.pairingCodeMissing.value)
+        receive(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, "tslim X2 ***789")
+        assertEquals("it still is", true, dataStore.pairingCodeMissing.value)
     }
 }

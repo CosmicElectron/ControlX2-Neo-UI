@@ -589,13 +589,17 @@ enum class PumpSetupStage(val step: Int, val description: String) {
     PUMPX2_PUMP_CONNECTED(7, "Pairing code accepted"),
     ;
 
-    fun nextStage(stage: PumpSetupStage): PumpSetupStage {
+    /**
+     * @param isPaired the pump has taken the code before. The saved keys are then checked at every reconnect, and a link that
+     * drops in that moment is a link that dropped. Only a new code can be what the pump did not like about it.
+     */
+    fun nextStage(stage: PumpSetupStage, isPaired: Boolean = false): PumpSetupStage {
         Timber.d("PumpSetupStage.nextStage(%s) from %s", stage, this)
         if (stage == PUMPX2_INVALID_PAIRING_CODE) {
             return stage
         }
 
-        if (this == PUMPX2_SENDING_PAIRING_CODE && stage == PUMPX2_PUMP_DISCONNECTED) {
+        if (this == PUMPX2_SENDING_PAIRING_CODE && stage == PUMPX2_PUMP_DISCONNECTED && !isPaired) {
             return PUMPX2_INVALID_PAIRING_CODE
         }
 

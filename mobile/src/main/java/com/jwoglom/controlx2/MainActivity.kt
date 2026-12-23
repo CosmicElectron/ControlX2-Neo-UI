@@ -180,6 +180,9 @@ class MainActivity : ComponentActivity() {
 
         PhoneBolus.connect(this, bolusLine)
         historyOf.value = Prefs(applicationContext).currentPumpSid()
+        // The service may have run into it before there was an activity to hear of it.
+        dataStore.pairingCodeMissing.value = Prefs(applicationContext).run { pumpSetupComplete() && deviceRole() == DeviceRole.PUMP_HOST } &&
+            PumpState.getPairingCode(applicationContext).isNullOrBlank()
 
         setContent {
             MobileApp(
@@ -525,10 +528,12 @@ class MainActivity : ComponentActivity() {
             }
 
             MessagePaths.FROM_PUMP_ENTERED_PAIRING_CODE -> {
+                dataStore.pairingCodeMissing.value = false
                 dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_SENDING_PAIRING_CODE)
             }
 
             MessagePaths.FROM_PUMP_MISSING_PAIRING_CODE -> {
+                dataStore.pairingCodeMissing.value = Prefs(applicationContext).pumpSetupComplete()
                 dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE)
             }
 
@@ -583,6 +588,7 @@ class MainActivity : ComponentActivity() {
             }
 
             MessagePaths.FROM_PUMP_PUMP_CONNECTED -> {
+                dataStore.pairingCodeMissing.value = false
                 dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_CONNECTED)
                 dataStore.setupDeviceName.value = String(data)
                 extractPumpSid(String(data))?.let {
@@ -600,7 +606,7 @@ class MainActivity : ComponentActivity() {
 
             // on explicit disconnection
             MessagePaths.FROM_PUMP_PUMP_DISCONNECTED -> {
-                dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED)
+                dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, isPaired = Prefs(applicationContext).pumpSetupComplete())
                 dataStore.setupDeviceModel.value = String(data)
                 dataStore.pumpConnected.value = false
             }
@@ -609,7 +615,7 @@ class MainActivity : ComponentActivity() {
             MessagePaths.FROM_PUMP_PUMP_NOT_CONNECTED -> {
                 if (dataStore.pumpConnected.value == true) {
                     Timber.i("tracked implicit disconnection (before pump-disconnected)")
-                    dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED)
+                    dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, isPaired = Prefs(applicationContext).pumpSetupComplete())
                     dataStore.pumpConnected.value = false
                 }
             }

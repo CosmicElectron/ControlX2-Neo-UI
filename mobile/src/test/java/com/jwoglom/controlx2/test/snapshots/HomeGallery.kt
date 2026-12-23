@@ -155,6 +155,18 @@ class HomeGallery : GalleryTest() {
         dataStore.pumpSetupStage.value = PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE
     }
 
+    @Test fun codeMissing() = home("code-missing") {
+        dataStore.pumpConnected.value = false
+        dataStore.pumpLastMessageTimestamp.value = Instant.now().minusSeconds(4 * 60)
+        dataStore.pumpSetupStage.value = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
+        dataStore.pairingCodeMissing.value = true
+    }
+
+    @Test fun codeMissingLarge() = large("code-missing-large", 1.6f) {
+        dataStore.pumpConnected.value = false
+        dataStore.pumpSetupStage.value = PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE
+    }
+
     @Test fun pumpError() = home("pump-error") {
         dataStore.pumpConnected.value = false
         dataStore.pumpLastMessageTimestamp.value = Instant.now().minusSeconds(4 * 60)
