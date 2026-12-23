@@ -1,11 +1,13 @@
 package com.jwoglom.controlx2
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
 import android.os.Build
 import android.os.Handler
@@ -31,9 +33,12 @@ import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.pump.PumpFinderCommHandler
 import com.jwoglom.controlx2.pump.PumpHistoryLogFetcher
 import com.jwoglom.controlx2.pump.PumpHistoryLogSyncWorker
+import com.jwoglom.controlx2.pump.PumpCardKeeper
+import com.jwoglom.controlx2.pump.PumpNotificationContent
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.PumpSession
 import com.jwoglom.controlx2.pump.pumpNotification
+import com.jwoglom.controlx2.pump.pumpNotificationContent
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncWorker
@@ -67,7 +72,9 @@ import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ControlIQIOBResponse
@@ -79,6 +86,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import timber.log.Timber
 import java.time.Instant
 
@@ -179,7 +187,10 @@ class CommService : Service(), CommServiceCallbacks {
                 // of reach is found here, and its time can only be read with the time the pump's clock shows.
                 CurrentBasalStatusRequest(),
                 TimeSinceResetRequest(),
-                LastBolusStatusRequestBuilder.create(apiVersion())
+                LastBolusStatusRequestBuilder.create(apiVersion()),
+                // For the notification: glucose, and the arrow to it. The home page asks for the same.
+                CurrentEGVGuiDataRequest(),
+                HomeScreenMirrorRequest(),
             )))
         }
     }
@@ -556,7 +567,10 @@ class CommService : Service(), CommServiceCallbacks {
             pumpSession = pumpSession,
             autoFetchEnabled = autoFetchEnabled,
             broadcastCallback = { item -> httpDebugApiService?.onHistoryLogInsertedCallback?.invoke(item) },
-            onHistoryRead = { HistoryReadTo(applicationContext).set(pumpSid, it) },
+            onHistoryRead = {
+                HistoryReadTo(applicationContext).set(pumpSid, it)
+                pumpCard.readHistory()
+            },
         )
     }
 
@@ -579,6 +593,8 @@ class CommService : Service(), CommServiceCallbacks {
         CurrentBatteryRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()),
         ControlIQIOBRequest(),
         InsulinStatusRequest(),
+        CurrentEGVGuiDataRequest(),
+        HomeScreenMirrorRequest(),
     )))
 
     override fun showToast(text: String, duration: Int) {
@@ -601,6 +617,7 @@ class CommService : Service(), CommServiceCallbacks {
         started = true
 
         updateNotification("Initializing...")
+        pumpCard.start()
 
         Timber.i("CommService onStartCommand has pumpFinderCommHandler=${pumpFinderCommHandler} pumpCommHandler=${pumpCommHandler}")
 
@@ -654,7 +671,35 @@ class CommService : Service(), CommServiceCallbacks {
                 if (bolusLine.isConnected()) PhoneBolus.lookForRunning()
             }
         }
-        startForegroundWrapped(1, createNotification())
+        showPumpNotification(Because.ASKED)
+    }
+
+    /** The glucose of the notification, and when the notification has to be shown again only because time went by. */
+    private val pumpCard by lazy {
+        PumpCardKeeper(
+            this, scope,
+            rows = { types, since -> historyLogRepo.getItemsForTypesSince(Prefs(applicationContext).currentPumpSid(), types, since).first() },
+            refresh = { onlyTime -> showPumpNotification(if (onlyTime) Because.TIME_WENT_BY else Because.NEWS) },
+        )
+    }
+    private var shownContent: PumpNotificationContent? = null
+
+    private enum class Because { ASKED, NEWS, TIME_WENT_BY }
+
+    /** Shows it again, unless it would only say the same. */
+    @Synchronized
+    private fun showPumpNotification(why: Because) {
+        val content = notificationContent()
+        if (why != Because.ASKED && (!started || content == shownContent)) return
+        // Android lets the user swipe it away. Then it must not be back within the minute.
+        if (why == Because.TIME_WENT_BY && getSystemService(NotificationManager::class.java)?.activeNotifications?.none { it.id == PUMP_NOTIFICATION_ID } == true) return
+        if (startForegroundWrapped(PUMP_NOTIFICATION_ID, pumpNotification(applicationContext, content))) shownContent = content
+    }
+
+    /** The size of the text, or 12 and 24 hours. Light and dark Android does by itself. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (started) showPumpNotification(Because.ASKED)
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -706,8 +751,8 @@ class CommService : Service(), CommServiceCallbacks {
             val now = Instant.now()
             val isOld = currentPumpData.lastMessageTime?.isBefore(now.minusSeconds(60)) ?: true
             currentPumpData.lastMessageTime = now
-            if (changed || isOld) updateNotification()
-        }
+            if (changed || isOld) pumpCard.refreshSoon()
+        } else pumpCard.onMessage(message)
     }
 
     private fun sendInitPumpFinderComm() {
@@ -851,6 +896,8 @@ class CommService : Service(), CommServiceCallbacks {
 
 
     companion object {
+        private const val PUMP_NOTIFICATION_ID = 1
+
         fun cancelAutoApproveStatic(context: Context?) {
             BolusManager.cancelAutoApproveStatic(context)
         }
@@ -859,6 +906,8 @@ class CommService : Service(), CommServiceCallbacks {
     override fun onDestroy() {
         super.onDestroy()
         PhoneBolus.stopServing(bolusLine)
+        bolusNotifier.stop()
+        pumpCard.stop()
         unregisterAppReloadShutdownHook(appReloadShutdownHook)
         pumpCommHandler?.stopHistoryLogSyncWorker()
         scope.cancel()
@@ -866,14 +915,15 @@ class CommService : Service(), CommServiceCallbacks {
         httpDebugApiService?.stop()
     }
 
-    private fun createNotification(): Notification {
+    private fun notificationContent(): PumpNotificationContent {
         val connected = bolusLine.isConnected()
         val numbers = PumpNumbers(currentPumpData.iobUnits, currentPumpData.cartridgeRemainingUnits, currentPumpData.batteryPercent)
-        return pumpNotification(
+        return pumpNotificationContent(
             applicationContext, connected, numbers,
             // Next to numbers this is their age, and connecting does not make them any younger.
             lastHeard = if (connected && numbers != PumpNumbers()) currentPumpData.lastMessageTime
             else listOfNotNull(currentPumpData.lastMessageTime, currentPumpData.connectionTime).maxOrNull(),
+            glucose = pumpCard.glucose(), chart = pumpCard.chart(),
         )
     }
 

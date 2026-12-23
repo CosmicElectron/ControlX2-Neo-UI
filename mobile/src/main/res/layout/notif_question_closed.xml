@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The question whether a bolus may be given, folded up by the user. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <LinearLayout android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView android:id="@+id/dose"
+            style="@style/Nt.Figure"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="19sp" />
+
+        <TextView android:id="@+id/source"
+            style="@style/Nt.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <ImageView android:id="@+id/reject"
+        android:layout_width="56dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/nt_pill_danger_soft"
+        android:contentDescription="Reject"
+        android:padding="12dp"
+        android:src="@drawable/nt_cross"
+        android:tint="@color/nt_on_danger_soft" />
+
+    <ImageView android:id="@+id/approve"
+        android:layout_width="56dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/nt_pill_accent"
+        android:padding="11dp"
+        android:src="@drawable/nt_check"
+        android:tint="@color/nt_on_accent" />
+</LinearLayout>

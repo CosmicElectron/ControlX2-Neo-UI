@@ -1,0 +1,125 @@
+package com.jwoglom.controlx2.pump.cards
+
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
+import com.jwoglom.controlx2.pump.PumpNumbers
+import com.jwoglom.controlx2.shared.bolus.unitsText
+import com.jwoglom.controlx2.shared.design.GlucoseRange
+import com.jwoglom.controlx2.shared.design.GlucoseReading
+import com.jwoglom.controlx2.shared.design.GlucoseTrend
+import com.jwoglom.controlx2.shared.design.ReadingAge
+import java.time.Instant
+
+// What the card of the pump says. Plain functions, so that the words can be tested without drawing anything. The rules are those of the
+// home page (GlucoseHero).
+
+/** Glucose as the card shows it. */
+internal data class GlucoseFace(
+    /** "7.2", "LOW" */
+    val text: String,
+    val unit: String,
+    /** The colour. Null when the number is not one of this moment. */
+    val range: GlucoseRange?,
+    val trend: GlucoseTrend?,
+    /** "In range". In an old one "Old reading", "Last reading" or "Time unclear". */
+    val state: String,
+    /** "rising slowly" */
+    val direction: String?,
+    /** "3 min ago" */
+    val age: String?,
+    /** Too old to go by, as opposed to one from before the pump went out of reach a minute ago. */
+    val isStale: Boolean,
+) {
+    val isCurrent: Boolean get() = range != null
+    val spoken: String get() = listOfNotNull("Glucose $text $unit".trim(), state.lowercase(), direction, age).joinToString(", ")
+}
+
+/** Something in the pump that runs out. */
+internal data class Stock(val number: String, val unit: String?, val label: String, val level: Level) {
+    enum class Level { FINE, LOW, VERY_LOW }
+
+    val text: String get() = listOfNotNull(number, unit).joinToString(" ")
+}
+
+internal data class PumpCard(
+    /** What stands before everything else, because the numbers are not those of this moment, or there are none. */
+    val headline: String?,
+    val subline: String?,
+    val isConnected: Boolean,
+    val glucose: GlucoseFace?,
+    /** Why there is no glucose, for someone who has a sensor: "Starting up" */
+    val note: String?,
+    /** "1.85" */
+    val onBoard: String?,
+    val insulin: Stock?,
+    val battery: Stock?,
+    /** The pump has not said for a while what is on board and what is left. */
+    val areNumbersOld: Boolean,
+) {
+    val hasNumbers: Boolean get() = glucose != null || onBoard != null || insulin != null || battery != null
+}
+
+internal fun glucoseFace(glucose: GlucoseNow?, connected: Boolean, now: Instant): GlucoseFace? {
+    val range = glucose?.reading?.range ?: return null
+    val isStale = glucose.isStale(now)
+    val isUnclear = glucose.isUnclear(now)
+    val isCurrent = connected && !isStale
+    return GlucoseFace(
+        text = glucose.reading.text(glucose.unit),
+        unit = if (glucose.reading is GlucoseReading.Value) glucose.unit.abbreviation else "",
+        range = range.takeIf { isCurrent },
+        trend = glucose.trend,
+        state = when {
+            isCurrent -> range.label
+            isUnclear -> "Time unclear"
+            isStale -> "Old reading"
+            else -> "Last reading"
+        },
+        direction = glucose.trend?.label?.takeIf { isCurrent },
+        age = when {
+            isUnclear && glucose.at == null -> "see the pump"
+            isUnclear -> "the pump's clock is off"
+            else -> glucose.at?.let { ReadingAge.words(it, now) }
+        },
+        isStale = isStale,
+    )
+}
+
+internal fun insulinStock(units: Int?): Stock? = when {
+    units == null -> null
+    units <= 0 -> Stock("Empty", null, "cartridge", Stock.Level.VERY_LOW)
+    else -> Stock("$units", "u", if (units < 50) "insulin low" else "insulin left", if (units < 20) Stock.Level.VERY_LOW else if (units < 50) Stock.Level.LOW else Stock.Level.FINE)
+}
+
+internal fun batteryStock(percent: Int?): Stock? =
+    percent?.let { Stock("$it", "%", if (it < 25) "battery low" else "battery", if (it < 10) Stock.Level.VERY_LOW else if (it < 25) Stock.Level.LOW else Stock.Level.FINE) }
+
+/**
+ * @param hasReadings the chart has something to show, so there is a sensor, and it is worth a word when it says nothing
+ */
+internal fun pumpCard(
+    connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow?, hasReadings: Boolean, now: Instant, clock: (Instant) -> String,
+): PumpCard {
+    val face = glucoseFace(glucose, connected, now)
+    val hasNone = numbers == PumpNumbers()
+    val areOld = !connected || ReadingAge.isStale(lastHeard, now)
+    return PumpCard(
+        headline = when {
+            !connected -> if (lastHeard == null) "Looking for the pump" else "The pump is out of reach"
+            face == null && hasNone -> "Connected to the pump"
+            else -> null
+        },
+        subline = when {
+            !connected -> if (lastHeard == null) "Keep the phone near it" else "Last heard from it at ${clock(lastHeard)}"
+            face == null && hasNone -> "Asking for its numbers"
+            areOld && !hasNone && lastHeard != null -> "Insulin and battery as of ${clock(lastHeard)}"
+            else -> null
+        },
+        isConnected = connected,
+        glucose = face,
+        note = glucose?.note?.takeIf { connected && (it != "No sensor reading" || hasReadings) && it != "No sensor running" },
+        onBoard = numbers.insulinOnBoard?.let(::unitsText),
+        insulin = insulinStock(numbers.insulinLeft),
+        battery = batteryStock(numbers.battery),
+        areNumbersOld = areOld,
+    )
+}

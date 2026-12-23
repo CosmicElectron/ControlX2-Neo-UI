@@ -12,10 +12,18 @@ import com.jwoglom.controlx2.MainActivity
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.phoneClock
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
+import com.jwoglom.controlx2.pump.cards.CardChart
+import com.jwoglom.controlx2.pump.cards.PumpCard
+import com.jwoglom.controlx2.pump.cards.PumpCardActions
+import com.jwoglom.controlx2.pump.cards.pumpCard
+import com.jwoglom.controlx2.pump.cards.pumpClosed
+import com.jwoglom.controlx2.pump.cards.pumpOpen
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import java.time.Instant
 
 // The notification that stands for as long as the app looks after the pump. Android asks for one, so it may as well be
-// useful: what is on board, what is left, and whether the pump is there at all.
+// useful: glucose, what is on board, what is left, and whether the pump is there at all.
 
 /** Its name for Android stays as it was, so that what the user has set for it stays too. */
 private const val PUMP_CHANNEL = "ControlX2 Background Notification"
@@ -23,7 +31,36 @@ private const val PUMP_CHANNEL = "ControlX2 Background Notification"
 /** False when it is known to be a t:slim X2, which only takes one on its own screen. */
 internal fun takesTempRates(prefs: Prefs): Boolean = prefs.pumpModelName() != "t:slim X2"
 
-internal fun pumpNotification(context: Context, connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?): Notification {
+/** Everything the notification shows. When none of it has changed, there is nothing to show again. */
+internal data class PumpNotificationContent(
+    val notice: PumpNotice,
+    val card: PumpCard,
+    val chart: CardChart?,
+    val unit: GlucoseUnit,
+    /** How old the numbers are. Null when they are not of now anyway. */
+    val lastHeard: Instant?,
+    val hasBolus: Boolean,
+    val hasTempRate: Boolean,
+)
+
+internal fun pumpNotificationContent(
+    context: Context, connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow? = null, chart: CardChart? = null, now: Instant = Instant.now(),
+): PumpNotificationContent {
+    val prefs = Prefs(context)
+    val clock = phoneClock(context)
+    val readings = chart?.takeIf { it.readings.isNotEmpty() }
+    return PumpNotificationContent(
+        notice = pumpNotice(connected, numbers, lastHeard, clock),
+        card = pumpCard(connected, numbers, lastHeard, glucose, hasReadings = readings != null, now, clock),
+        chart = readings,
+        unit = prefs.glucoseUnit() ?: GlucoseUnit.MGDL,
+        lastHeard = lastHeard.takeIf { connected },
+        hasBolus = prefs.showBolusNotificationButton(),
+        hasTempRate = prefs.showTempRateNotificationButton() && takesTempRates(prefs),
+    )
+}
+
+internal fun pumpNotification(context: Context, content: PumpNotificationContent): Notification {
     val channel = NotificationChannel(PUMP_CHANNEL, "Pump connection", NotificationManager.IMPORTANCE_LOW).apply {
         description = "Shows that the app is looking after your pump, and its latest numbers"
         setShowBadge(false)
@@ -39,24 +76,25 @@ internal fun pumpNotification(context: Context, connected: Boolean, numbers: Pum
         return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    val notice = pumpNotice(connected, numbers, lastHeard, phoneClock(context))
+    val actions = PumpCardActions(
+        bolus = if (content.hasBolus) open(MainActivity.ACTION_OPEN_BOLUS, 2010) else null,
+        tempRate = if (content.hasTempRate) open(MainActivity.ACTION_OPEN_TEMP_RATE, 2011) else null,
+    )
     val builder = NotificationCompat.Builder(context, channel.id)
         .setSmallIcon(R.drawable.pump_notif_1d)
         .setColor(ContextCompat.getColor(context, R.color.accent))
-        .setContentTitle(notice.title)
-        .setContentText(notice.text)
+        // In words, for whatever cannot show the drawing: a watch, a car, a screen reader.
+        .setContentTitle(content.notice.title)
+        .setContentText(content.notice.text)
+        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+        .setCustomContentView(pumpClosed(context, content.card))
+        .setCustomBigContentView(pumpOpen(context, content.card, content.chart, content.unit, actions))
         .setContentIntent(open(Intent.ACTION_MAIN, 0))
         .setOngoing(true)
         .setSilent(true)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
     // How old the numbers are
-    if (connected && lastHeard != null) builder.setShowWhen(true).setWhen(lastHeard.toEpochMilli()) else builder.setShowWhen(false)
-
-    val prefs = Prefs(context)
-    if (prefs.showBolusNotificationButton()) builder.addAction(R.drawable.bolus_icon, "Bolus", open(MainActivity.ACTION_OPEN_BOLUS, 2010))
-    if (prefs.showTempRateNotificationButton() && takesTempRates(prefs)) {
-        builder.addAction(R.drawable.bolus_icon_secondary, "Temp rate", open(MainActivity.ACTION_OPEN_TEMP_RATE, 2011))
-    }
+    if (content.lastHeard != null) builder.setShowWhen(true).setWhen(content.lastHeard.toEpochMilli()) else builder.setShowWhen(false)
     return builder.build()
 }

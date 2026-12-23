@@ -6,9 +6,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.testutil.NotificationButtons
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -42,20 +42,20 @@ class PumpNotificationTest {
 
     @Test
     fun aButtonThatWouldLeadNowhereIsLeftOut() {
-        fun buttons() = pumpNotification(app, true, PumpNumbers(1.25, 142, 85), heard).actions?.map { it.title.toString() }
-        assertEquals(listOf("Bolus", "Temp rate"), buttons())
+        fun buttons() = NotificationButtons(app, pumpNotification(app, pumpNotificationContent(app, true, PumpNumbers(1.25, 142, 85), heard))).inOpen
+        assertEquals(listOf("Temp rate", "Bolus"), buttons())
         Prefs(app).setPumpModelName("t:slim X2")
         assertEquals("a t:slim X2 takes no temporary rate from an app", listOf("Bolus"), buttons())
         Prefs(app).setPumpModelName("Tandem Mobi")
         Prefs(app).setShowBolusNotificationButton(false)
         assertEquals(listOf("Temp rate"), buttons())
         Prefs(app).setShowTempRateNotificationButton(false)
-        assertNull(buttons())
+        assertEquals(emptyList<String>(), buttons())
     }
 
     @Test
     fun itSaysHowOldTheNumbersAre() {
-        val n = pumpNotification(app, true, PumpNumbers(1.25), heard)
+        val n = pumpNotification(app, pumpNotificationContent(app, true, PumpNumbers(1.25), heard))
         assertEquals(heard.toEpochMilli(), n.`when`)
         assertEquals(true, n.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
     }

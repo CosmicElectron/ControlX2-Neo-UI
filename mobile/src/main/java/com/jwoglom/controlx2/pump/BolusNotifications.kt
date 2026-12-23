@@ -8,15 +8,28 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.core.os.bundleOf
 import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
 import com.jwoglom.controlx2.MainActivity
+import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.presentation.pump.BolusApproval
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.phoneClock
+import com.jwoglom.controlx2.pump.cards.BolusCard
+import com.jwoglom.controlx2.pump.cards.MessageForm
+import com.jwoglom.controlx2.pump.cards.MessageLook
+import com.jwoglom.controlx2.pump.cards.QuestionCard
+import com.jwoglom.controlx2.pump.cards.bolusCard
+import com.jwoglom.controlx2.pump.cards.bolusClosed
+import com.jwoglom.controlx2.pump.cards.bolusOpen
+import com.jwoglom.controlx2.pump.cards.look
+import com.jwoglom.controlx2.pump.cards.messageViews
+import com.jwoglom.controlx2.pump.cards.questionClosed
+import com.jwoglom.controlx2.pump.cards.questionHeadsUp
+import com.jwoglom.controlx2.pump.cards.questionOpen
 import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusPhase
 import com.jwoglom.controlx2.shared.bolus.BolusStage
@@ -24,7 +37,6 @@ import com.jwoglom.controlx2.shared.bolus.NotGivenReason
 import com.jwoglom.controlx2.shared.bolus.STOP_ANSWER_SECONDS
 import com.jwoglom.controlx2.shared.bolus.advice
 import com.jwoglom.controlx2.shared.bolus.order
-import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.bolus.unitsWords
 import com.jwoglom.controlx2.shared.bolus.words
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
@@ -33,17 +45,14 @@ import java.time.Instant
 
 // The notification of the bolus. First it asks, then it follows the bolus and can stop it, and in the end it gives the
 // pump's last word. There is never more than one, because there is never more than one bolus.
+//
+// What is seen of it is drawn in pump/cards. The title and the text are the same in words, for whatever cannot show the drawing.
 
 internal const val BOLUS_NOTIFICATION_ID = 1000
 
 /** Its name for Android stays as it was, so that what the user has set for it stays too. */
 internal const val BOLUS_QUESTIONS_CHANNEL = "Confirm Bolus"
 internal const val BOLUS_PROGRESS_CHANNEL = "Bolus Under Way"
-
-// Android 16 keeps a notification with the first one open at the top, and puts the second one into the status bar. The names
-// are those of Notification.EXTRA_REQUEST_PROMOTED_ONGOING and NotificationCompat.EXTRA_SHORT_CRITICAL_TEXT.
-internal const val STAYS_OPEN = "android.requestPromotedOngoing"
-internal const val IN_STATUS_BAR = "android.shortCriticalText"
 
 private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -77,10 +86,18 @@ private fun builder(context: Context, title: String, text: String?, isUrgent: Bo
         .setColor(ContextCompat.getColor(context, R.color.accent))
         .setContentTitle(title)
         .setContentText(text)
-        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+        // The watch shows and stops a bolus in its own way, and one that it has asked for must not be approved on it.
+        .setLocalOnly(true)
         .setContentIntent(PendingIntent.getActivity(context, if (action == null) 2020 else 2021, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         .setPriority(if (isUrgent) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_DEFAULT)
 }
+
+/** A card that says something in words, in all its sizes. */
+internal fun NotificationCompat.Builder.setMessage(context: Context, look: MessageLook, title: String, text: String?): NotificationCompat.Builder = this
+    .setCustomContentView(messageViews(context, look, title, text, MessageForm.CLOSED))
+    .setCustomHeadsUpContentView(messageViews(context, look, title, text, MessageForm.HEADS_UP))
+    .setCustomBigContentView(messageViews(context, look, title, text, MessageForm.OPEN))
 
 private fun show(context: Context, notification: Notification) = manager(context).notify(BOLUS_NOTIFICATION_ID, notification)
 
@@ -94,6 +111,13 @@ private fun showBolusQuestion(context: Context, asked: BolusApproval, now: Insta
     fun button(yes: Boolean, code: Int): PendingIntent = PendingIntent.getBroadcast(
         context, code, BolusNotificationBroadcastReceiver.answer(context, asked.request, yes), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT,
     )
+    val card = QuestionCard(
+        units, asked.fromWatch, goesAheadByItself = byItself > 0,
+        // It stands exactly as long as its countdown.
+        endsAt = SystemClock.elapsedRealtime() + (if (byItself > 0) byItself else left) * 1000L,
+    )
+    val yes = button(yes = true, code = 2001)
+    val no = button(yes = false, code = 2000)
     clearBolusNotification(context) // so that a second question makes itself heard as well
     show(
         context,
@@ -104,8 +128,9 @@ private fun showBolusQuestion(context: Context, asked: BolusApproval, now: Insta
             else "The pump starts as soon as you approve. The request runs out after $left s.",
             isUrgent = true,
         )
-            .addAction(R.drawable.decline, "Reject", button(yes = false, code = 2000))
-            .addAction(R.drawable.bolus_icon, "Approve ${unitsText(units)} u", button(yes = true, code = 2001))
+            .setCustomContentView(questionClosed(context, card, yes, no))
+            .setCustomHeadsUpContentView(questionHeadsUp(context, card, yes, no))
+            .setCustomBigContentView(questionOpen(context, card, yes, no))
             .setTimeoutAfter(left * 1000L)
             .build(),
     )
@@ -114,7 +139,7 @@ private fun showBolusQuestion(context: Context, asked: BolusApproval, now: Insta
 /** Something is not as the user expects, and there is no bolus to follow. */
 internal fun showBolusProblem(context: Context, title: String, text: String) {
     clearBolusNotification(context)
-    show(context, builder(context, title, text, isUrgent = true).setAutoCancel(true).build())
+    show(context, builder(context, title, text, isUrgent = true).setMessage(context, MessageLook.LOOK_AT_PUMP, title, text).setAutoCancel(true).build())
 }
 
 /** What the notification says at one moment of a bolus. */
@@ -172,6 +197,7 @@ internal class BolusNotifier(private val context: Context, private val now: () -
     private val later = Runnable { refresh() }
     private var stage: BolusStage = BolusStage.Editing
     private var shown: BolusNotice? = null
+    private var shownCard: BolusCard? = null
     private var asked: BolusApproval? = null
 
     /** The last result, when it came up on the page in front of the user. Then it needs no sound, now or later. */
@@ -183,6 +209,9 @@ internal class BolusNotifier(private val context: Context, private val now: () -
         remember(stage)
         refresh()
     }
+
+    /** The service ends. What is shown stays, and a new one takes it up. */
+    fun stop() = main.removeCallbacks(later)
 
     /** Also for when the pump comes into reach or goes out of it. */
     fun refresh() {
@@ -208,27 +237,43 @@ internal class BolusNotifier(private val context: Context, private val now: () -
         val notice = bolusNotice(stage, isConnected(), now(), phoneClock(context))?.let { if (stage === seen) it.copy(isUrgent = false) else it }
         if (notice == null) {
             if (shown != null || stage is BolusStage.Finished) clearBolusNotification(context)
-        } else if (notice != shown) {
-            if (shown?.isUrgent != notice.isUrgent) clearBolusNotification(context)
-            show(context, notification(stage, notice))
+            shownCard = null
+        } else {
+            val card = bolusCard(stage, isConnected(), now(), knowsPace = Prefs(context).pumpModelName() == "t:slim X2", stop = notice.stop, clock = phoneClock(context))
+            if (notice != shown || card != shownCard) {
+                if (shown?.isUrgent != notice.isUrgent) clearBolusNotification(context)
+                show(context, notification(stage, notice, card))
+            }
+            shownCard = card
+            // The ring moves on for as long as anything can be said about the time.
+            if (card?.share != null) main.postDelayed(later, PROGRESS_EVERY_MS)
         }
         shown = notice
         if (stage is BolusStage.Stopping && stage.answered == null) main.postDelayed(later, STOP_ANSWER_SECONDS * 1000L + 500)
     }
 
-    private fun notification(stage: BolusStage, notice: BolusNotice): Notification {
+    private fun notification(stage: BolusStage, notice: BolusNotice, card: BolusCard?): Notification {
         val builder = builder(context, notice.title, notice.text, notice.isUrgent, if (notice.isUnderWay) MainActivity.ACTION_OPEN_BOLUS else null)
             .setOngoing(notice.isUnderWay)
             .setAutoCancel(!notice.isUnderWay)
             .setOnlyAlertOnce(!notice.isUrgent)
         val units = stage.order()?.units
-        val bolusId = PhoneBolus.session.flow.bolusId
-        if (notice.isUnderWay && units != null && bolusId != null) {
-            builder.addExtras(bundleOf(STAYS_OPEN to true, IN_STATUS_BAR to "${unitsText(units)} u"))
-            notice.stop?.let {
-                val stop = PendingIntent.getBroadcast(context, 2003, BolusNotificationBroadcastReceiver.stop(context, bolusId, units), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                builder.addAction(R.drawable.decline, it, stop)
-            }
+        val bolusId = when (stage) {
+            is BolusStage.Sending -> stage.bolusId
+            is BolusStage.Running -> stage.bolusId
+            else -> null
+        }
+        if (card != null) {
+            val stop = if (notice.stop == null || units == null || bolusId == null) null
+            else PendingIntent.getBroadcast(context, 2003, BolusNotificationBroadcastReceiver.stop(context, bolusId, units), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val closed = bolusClosed(context, card, stop)
+            val advice = card.advice
+            builder.setCustomContentView(closed)
+                .setCustomBigContentView(bolusOpen(context, card, stop))
+                // It comes up over another app only when the user has to do something, and then that is what it says.
+                .setCustomHeadsUpContentView(if (advice?.isSerious == true) messageViews(context, MessageLook.LOOK_AT_PUMP, advice.title, advice.text, MessageForm.HEADS_UP) else closed)
+        } else if (stage is BolusStage.Finished) {
+            builder.setMessage(context, stage.outcome.look(notice.isUrgent), notice.title, notice.text)
         }
         if (stage is BolusStage.Finished && stage.outcome is BolusOutcome.Delivered) builder.setTimeoutAfter(DELIVERED_STAYS_MS)
         return builder.build()
@@ -271,6 +316,7 @@ internal class BolusNotifier(private val context: Context, private val now: () -
         const val TO_BE_STOPPED = "to_be_stopped"
         const val AT = "at"
         const val DELIVERED_STAYS_MS = 60 * 60 * 1000L
+        const val PROGRESS_EVERY_MS = 4000L
         const val PICK_UP_FOR_MS = 60 * 60 * 1000L
     }
 }

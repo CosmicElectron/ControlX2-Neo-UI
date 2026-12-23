@@ -20,11 +20,14 @@ import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.messaging.MessageBusSender
+import com.jwoglom.controlx2.testutil.NotificationButtons
 import com.jwoglom.controlx2.testutil.RecordingMessageBus
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ApiVersionRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
 import com.jwoglom.pumpx2.shared.Hex
 import io.mockk.every
@@ -462,7 +465,7 @@ class CommServiceIntegrationTest {
         fun title() = shown()?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         fun text() = shown()?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         fun tap(button: String) {
-            val intent = shadowOf(shown()!!.actions.first { it.title.startsWith(button) }.actionIntent).savedIntent
+            val intent = NotificationButtons(context, shown()!!).intent(button)
             BolusNotificationBroadcastReceiver().onReceive(context, intent)
             shadowOf(Looper.getMainLooper()).idle()
         }
@@ -743,7 +746,10 @@ class CommServiceIntegrationTest {
     fun connectedPump_afterAReconnect_theNotificationForgetsTheOldNumbers() {
         startServiceAndConnectPump()
         service.updateNotificationWithPumpData(ControlIQIOBResponse(3200, 3600, 3200, 3200, 0))
-        fun title() = shadowOf(service).lastForegroundNotification.extras.getString(Notification.EXTRA_TITLE)
+        fun title(): String? {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)) // several answers are one change of the notification
+            return shadowOf(service).lastForegroundNotification.extras.getString(Notification.EXTRA_TITLE)
+        }
         assertEquals("3.20 u of insulin on board", title())
 
         service.simulateConnectedPump(mockPeripheral)
@@ -765,10 +771,10 @@ class CommServiceIntegrationTest {
         val sent = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
         every { mockPeripheral.writeCharacteristic(any<java.util.UUID>(), any<java.util.UUID>(), any<ByteArray>(), any()) } answers { sent.add(thirdArg()) }
         service.onPumpReady()
-        repeat(50) { if (sent.size < 3) Thread.sleep(100) }
+        repeat(50) { if (sent.size < 5) Thread.sleep(100) }
         val asked = sent.map { it[2] } // after the packet's own two bytes comes the number of the request
-        assertEquals(3, asked.size)
-        assertTrue("$asked", asked.containsAll(listOf(ControlIQIOBRequest().opCode(), InsulinStatusRequest().opCode())))
+        assertEquals(5, asked.size)
+        assertTrue("$asked", asked.containsAll(listOf(ControlIQIOBRequest(), InsulinStatusRequest(), CurrentEGVGuiDataRequest(), HomeScreenMirrorRequest()).map { it.opCode() }))
     }
 
     // =========================================================================

@@ -20,6 +20,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.bolus.NotGivenReason
 import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.controlx2.testutil.NotificationButtons
 import com.jwoglom.controlx2.testutil.RecordingMessageBus
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
@@ -114,9 +115,9 @@ class BolusManagerTest {
     private val shown: Notification? get() = all().singleOrNull()
     private val title get() = shown?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
     private val text get() = shown?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-    private val buttons get() = shown?.actions?.map { it.title.toString() } ?: emptyList()
+    private val buttons get() = shown?.let { NotificationButtons(app, it).inOpen } ?: emptyList()
 
-    private fun intent(button: String): Intent = shadowOf(shown!!.actions.first { it.title.startsWith(button) }.actionIntent).savedIntent
+    private fun intent(button: String): Intent = NotificationButtons(app, shown!!).intent(button)
 
     /** What Android does with a tap. */
     private fun answer(intent: Intent) {
@@ -206,7 +207,7 @@ class BolusManagerTest {
         answer(yes)
         assertEquals("the question stood in the app too, and was answered there as well", 1, sentToWatch.size)
         assertEquals("Bolus of 2.00 units", title)
-        assertEquals(listOf("Cancel"), buttons)
+        assertEquals(listOf("Cancel the bolus"), buttons)
     }
 
     @Test
@@ -294,12 +295,12 @@ class BolusManagerTest {
         val channel = (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).getNotificationChannel(shown!!.channelId)
         assertEquals("not among the silent ones", NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
         assertNull("and still without a sound", channel.sound)
-        assertTrue("open at the top on Android 16", shown!!.extras.getBoolean(STAYS_OPEN))
-        assertEquals("4.10 u", shown!!.extras.getString(IN_STATUS_BAR))
+        assertEquals("with the card closed as well", listOf("Stop"), NotificationButtons(app, shown!!).inClosed)
+        assertTrue("the watch has its own way to stop it", shown!!.flags and Notification.FLAG_LOCAL_ONLY != 0)
         nothingRunning()
         last(11, 4100, BolusStatus.COMPLETE)
         assertEquals("4.10 units delivered", title)
-        assertFalse("once it is over it is a notification like any other", shown!!.extras.getBoolean(STAYS_OPEN))
+        assertTrue("once it is over there is nothing left to stop", buttons.isEmpty() && NotificationButtons(app, shown!!).inClosed.isEmpty())
     }
 
     @Test
@@ -311,7 +312,7 @@ class BolusManagerTest {
         assertEquals("The pump is getting ready. It has taken the bolus.", text)
         running(11)
         assertTrue(text!!, text!!.startsWith("Delivering since "))
-        assertEquals(listOf("Stop"), buttons)
+        assertEquals(listOf("Stop the bolus"), buttons)
         assertTrue("it cannot be swiped away by accident", shown!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
         nothingRunning()
         assertEquals("Checking how much was given. The bolus is no longer running.", text)
@@ -391,7 +392,7 @@ class BolusManagerTest {
         line.connected = false
         notifier.refresh()
         assertTrue(text!!, text!!.startsWith("The pump is out of reach. The bolus goes on in the pump."))
-        assertEquals(listOf("Stop"), buttons)
+        assertEquals(listOf("Stop the bolus"), buttons)
     }
 
     @Test
@@ -411,7 +412,7 @@ class BolusManagerTest {
         next.pickUp()
         assertEquals(11, PhoneBolus.session.flow.bolusId)
         assertEquals("Asking the pump. The app was restarted. The bolus may still be running.", text)
-        assertEquals(listOf("Stop"), buttons)
+        assertEquals(listOf("Stop the bolus"), buttons)
         nothingRunning()
         last(11, 4100, BolusStatus.COMPLETE)
         assertEquals("4.10 units delivered", title)
@@ -481,10 +482,10 @@ class BolusManagerTest {
         PhoneBolus.isInSight = true
         yesInTheApp()
         assertEquals("from the yes on it is there to follow the bolus and to stop it", "Bolus of 4.10 units", title)
-        assertEquals(listOf("Cancel"), buttons)
+        assertEquals(listOf("Cancel the bolus"), buttons)
         taken(11)
         running(11)
-        assertEquals(listOf("Stop"), buttons)
+        assertEquals(listOf("Stop the bolus"), buttons)
         assertEquals("without a sound", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
     }
 
