@@ -39,5 +39,7 @@ internal fun clockSpan(last: PumpClockSpan?, pumpSid: Int, shown: Instant, at: I
         return last.copy(lastAt = maxOf(last.lastAt, at.epochSecond), lastSeqId = maxOf(last.lastSeqId, newestSeqId))
     val right = phone.totalSeconds.toLong()
     val ahead = if (Math.abs(measured - right) <= SAME_CLOCK_SECONDS) right else measured
-    return PumpClockSpan(pumpSid, firstAt = at.epochSecond, lastAt = at.epochSecond, ahead = ahead, lastSeqId = newestSeqId)
+    // The rows stay in order, also when the phone's own clock was set back.
+    val from = maxOf(at.epochSecond, (last?.firstAt ?: 0) + 1)
+    return PumpClockSpan(pumpSid, firstAt = from, lastAt = from, ahead = ahead, lastSeqId = maxOf(newestSeqId, last?.lastSeqId ?: -1))
 }

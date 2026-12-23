@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.messaging.MessageBusFactory
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.pump.BOLUS_NOTIFICATION_ID
+import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
@@ -560,6 +561,27 @@ class CommServiceIntegrationTest {
             onReceiveMessage(LastBolusStatusResponse(1, 5, ended, 600, BolusStatus.STOPPED_USER_TERMINATED.id(), 0, 0, 0, byteArrayOf(0, 0)))
         }
         assertEquals(listOf(0.6), bolusesSent())
+    }
+
+    /** The pump says its time before anything reads its history, and again every five minutes. Both are written down for that history. */
+    @Test
+    fun history_knowsWhatThePumpsClockShows() {
+        startServiceAndConnectPump()
+        capturedPump!!.onReceiveMessage(mockPeripheral, TimeSinceResetResponse(500_000_000, 1000))
+        capturedPump!!.onPumpConnected(mockPeripheral)
+        val dao = HistoryLogDatabase.getDatabase(context).historyLogDao()
+        fun written(count: Int) = kotlinx.coroutines.runBlocking {
+            repeat(50) {
+                val rows = dao.getClockSpans(12345)
+                if (rows.size == count) return@runBlocking rows
+                Thread.sleep(100)
+            }
+            error("no $count rows: ${dao.getClockSpans(12345)}")
+        }
+        written(1)
+        capturedPump!!.onReceiveMessage(mockPeripheral, TimeSinceResetResponse(500_010_800, 1010))
+        val (before, after) = written(2)
+        assertEquals("the clock was put forward by three hours", 10_800.0, (after.ahead - before.ahead).toDouble(), 10.0)
     }
 
     @Test

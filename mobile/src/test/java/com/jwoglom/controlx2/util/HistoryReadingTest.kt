@@ -772,7 +772,7 @@ class HistoryReadingTest {
         assertEquals(
             listOf(
                 PumpClockSpan(TEST_PUMP_SID, firstAt = at.epochSecond, lastAt = at.epochSecond + 3600, ahead = 5 * 3600, lastSeqId = 7),
-                PumpClockSpan(TEST_PUMP_SID, firstAt = at.epochSecond + 7200, lastAt = at.epochSecond + 7200, ahead = 8 * 3600, lastSeqId = -1),
+                PumpClockSpan(TEST_PUMP_SID, firstAt = at.epochSecond + 7200, lastAt = at.epochSecond + 7200, ahead = 8 * 3600, lastSeqId = 7),
             ),
             db.historyLogDao().getClockSpans(TEST_PUMP_SID),
         )
