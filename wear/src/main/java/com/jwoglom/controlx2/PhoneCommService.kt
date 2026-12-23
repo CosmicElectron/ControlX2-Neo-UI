@@ -50,7 +50,8 @@ class PhoneCommService : Service() {
     /** When the phone last said something about the pump. */
     private var heardAt: Instant? = null
 
-    private lateinit var messageBus: MessageBus
+    internal lateinit var messageBus: MessageBus
+    private var hasAskedForTheUnit = false
     private lateinit var clientMessageHandler: ClientMessageHandler
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -134,6 +135,12 @@ class PhoneCommService : Service() {
             return
         }
         val kept = StatePrefs(applicationContext)
+        // The phone names the unit when somebody chooses it and when the pump connects. A watch app that came later has to ask, or a face shows
+        // mg/dL to someone who reads mmol/L. Only once, because an older phone app has no answer.
+        if (kept.knownGlucoseUnit == null && path != MessagePaths.TO_CLIENT_GLUCOSE_UNIT && !hasAskedForTheUnit) {
+            hasAskedForTheUnit = true
+            messageBus.sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, "unit".toByteArray())
+        }
         if (path == MessagePaths.FROM_PUMP_PUMP_CONNECTED && kept.pumpIs(String(data))) WearX2Complication.entries.forEach { UpdateComplication(this, it) }
         // First, so that it is there when clientMessageHandler asks the watch face to draw itself again:
         // the handler passes on the number, but not the pump's word on whether it can be used. What the pump's

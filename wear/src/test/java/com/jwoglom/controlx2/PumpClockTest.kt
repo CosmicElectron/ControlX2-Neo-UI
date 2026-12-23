@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.presentation.ui.chart.GlucoseTrace
+import com.jwoglom.controlx2.shared.messaging.MessageBusSender
+import com.jwoglom.controlx2.shared.messaging.MessageBus
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.enums.DeviceRole
@@ -154,6 +156,27 @@ class PumpClockTest {
         service.hears(ApiVersionResponse(3, 5))
         assertEquals(ApiVersion(3, 5), kept.pumpApi)
         assertEquals(ApiVersion(3, 5), PumpState.getPumpAPIVersion())
+    }
+
+    /** The app on the watch was installed after the unit was chosen on the phone and after the pump had connected. */
+    @Test
+    fun theServiceAsksForTheUnitItWasNeverTold() {
+        val service = service()
+        val asked = mutableListOf<String>()
+        val bus = service.messageBus
+        service.messageBus = object : MessageBus by bus {
+            override fun sendMessage(path: String, data: ByteArray, sender: MessageBusSender) { asked += path }
+        }
+        service.hears(ApiVersionResponse(3, 5))
+        service.hears(ApiVersionResponse(3, 5))
+        assertEquals("once, because an older phone app does not answer", listOf(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED), asked)
+
+        service.onMessage(MessagePaths.TO_CLIENT_GLUCOSE_UNIT, "MMOL".toByteArray())
+        assertEquals(GlucoseUnit.MMOL, kept.knownGlucoseUnit)
+        val later = service()
+        later.messageBus = service.messageBus
+        later.hears(ApiVersionResponse(3, 5))
+        assertEquals("it is known now", 1, asked.size)
     }
 
     @Test

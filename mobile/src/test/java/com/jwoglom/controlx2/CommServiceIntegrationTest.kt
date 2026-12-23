@@ -676,6 +676,16 @@ class CommServiceIntegrationTest {
         )
     }
 
+    /** A watch app that was installed after the unit was chosen. */
+    @Test
+    fun lifecycle_isPumpConnected_tellsTheUnitToo() {
+        startServiceNormal()
+        messageBus.clear()
+        Prefs(context).setGlucoseUnit(com.jwoglom.controlx2.shared.enums.GlucoseUnit.MMOL)
+        sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED)
+        assertEquals(listOf("MMOL"), messageBus.sentMessages.filter { it.path == MessagePaths.TO_CLIENT_GLUCOSE_UNIT }.map { String(it.data) })
+    }
+
     @Test
     fun lifecycle_pumpReadyForHistoryFetch_whenNoSession_returnsFalse() {
         startServiceNormal()

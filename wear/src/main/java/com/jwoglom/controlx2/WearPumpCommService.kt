@@ -290,6 +290,8 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
                 sendStopPumpComm()
             }
             MessagePaths.TO_SERVER_IS_PUMP_CONNECTED -> {
+                // The first question of everyone who comes later than the choice of the unit and the link to the pump, such as a new watch app.
+                prefGlucoseUnit()?.let { sendWearCommMessage(MessagePaths.TO_CLIENT_GLUCOSE_UNIT, it.name.toByteArray()) }
                 sendCheckPumpConnected()
             }
             MessagePaths.TO_PUMP_PAIR -> {
