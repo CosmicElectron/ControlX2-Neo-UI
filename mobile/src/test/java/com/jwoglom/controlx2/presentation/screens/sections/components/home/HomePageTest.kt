@@ -3,6 +3,11 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.home
 import android.content.Context
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -18,9 +23,11 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.screens.CxPreview
+import com.jwoglom.controlx2.presentation.screens.LandingForPreview
 import com.jwoglom.controlx2.presentation.screens.sections.components.GlucoseChartData
 import com.jwoglom.controlx2.presentation.screens.sections.components.TimeRange
 import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGlucoseChartData
+import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
 import com.jwoglom.controlx2.presentation.screens.sections.dashboardCommands
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.presentation.takePumpTime
@@ -144,6 +151,24 @@ class HomePageTest {
         rule.runOnUiThread { clockIs(Duration.ofHours(-3)) }
         rule.waitForIdle()
         assertEquals(1, rule.onAllNodesWithText("Open Settings").fetchSemanticsNodes().size)
+    }
+
+    // --- What stays ---
+
+    /** The hours on the chart are still the chosen ones when the app is started again. */
+    @Test
+    fun theHoursOnTheChartAreKept() {
+        var start by mutableStateOf(0)
+        rule.setContent { CxPreview { key(start) { LandingForPreview() } } }
+        for (hours in listOf("12h", "6h", "3h", "24h")) {
+            rule.onNodeWithText(hours).performClick()
+            rule.onNodeWithText(hours).assertIsSelected()
+            // What is on the disk, and not only what this page remembers.
+            assertEquals(hours, Prefs(context).dashboardChartTimeRange()?.toTimeRangeOrNull()?.label)
+            start++
+            rule.waitForIdle()
+            rule.onNodeWithText(hours).assertIsSelected()
+        }
     }
 
     // --- The history behind the chart ---
