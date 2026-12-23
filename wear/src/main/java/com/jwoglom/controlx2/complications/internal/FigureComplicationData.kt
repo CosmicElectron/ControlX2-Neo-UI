@@ -57,6 +57,16 @@ internal fun figureComplication(
     val age = face.since?.takeIf { alwaysAge || (face.old && !neverAge) }?.let {
         TimeDifferenceComplicationText.Builder(TimeDifferenceStyle.SHORT_DUAL_UNIT, CountUpTimeReference(it)).build()
     }
+    // A bar in pieces came with Wear OS 4. Older watches never ask for it.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && type == ComplicationType.WEIGHTED_ELEMENTS) {
+        if (face.pieces.isEmpty()) return null
+        return WeightedElementsComplicationData.Builder(face.pieces.map { WeightedElementsComplicationData.Element(it.weight, it.color.toArgb()) }, spoken)
+            .setText(text)
+            .setMonochromaticImage(image)
+            .setTitle(age)
+            .setTapAction(tap)
+            .build()
+    }
     return when (type) {
         ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(text, spoken)
             .setMonochromaticImage(image)
@@ -71,14 +81,6 @@ internal fun figureComplication(
             .setTitle(age)
             .setTapAction(tap)
             .build()
-        // A bar in pieces came with Wear OS 4. Older watches never ask for it.
-        ComplicationType.WEIGHTED_ELEMENTS -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || face.pieces.isEmpty()) null else
-            WeightedElementsComplicationData.Builder(face.pieces.map { WeightedElementsComplicationData.Element(it.weight, it.color.toArgb()) }, spoken)
-                .setText(text)
-                .setMonochromaticImage(image)
-                .setTitle(age)
-                .setTapAction(tap)
-                .build()
         else -> null
     }
 }
