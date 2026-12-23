@@ -73,6 +73,7 @@ import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.filterNumber
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.togetherAfterUntil
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.controlx2.shared.bolus.BolusGate
@@ -108,7 +109,7 @@ internal fun BolusForm(
     bottom: PaddingValues,
     onClose: () -> Unit,
     openSettings: () -> Unit,
-    /** An extended bolus that runs. Said above the dose, because insulin on board does not count it. */
+    /** An extended bolus that runs. Said above the dose. It is for reading only and does not change the dose. */
     extended: ExtendedBolusLeft? = null,
 ) {
     intervalOf(15) // keeps the ages right, and re-reads what is too old to count
@@ -155,7 +156,7 @@ internal fun BolusForm(
 
         val clock = Instant.now()
         if (extended != null && !extended.isOver(clock)) item {
-            Text(extended.words(clock, phoneClock(LocalContext.current)).line, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
+            Text(extended.words(clock, phoneClock(LocalContext.current)).line.togetherAfterUntil(), style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
         }
 
         item {

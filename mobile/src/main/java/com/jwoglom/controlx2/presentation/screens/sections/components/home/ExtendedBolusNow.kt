@@ -23,8 +23,12 @@ import java.time.Instant
 /** The tile that takes the place of "Last bolus" while one runs: "1.20 u", "to come, until 7:40 pm". */
 internal fun extendedBolusTile(left: ExtendedBolusLeft, now: Instant, clock: (Instant) -> String): TileText {
     val words = left.words(now, clock)
-    return TileText(value = words.value, unit = "u", note = words.note, tone = CxTone.ACCENT)
+    return TileText(value = words.value, unit = "u", note = words.note.togetherAfterUntil(), tone = CxTone.ACCENT)
 }
+
+/** So that "until 7:40 pm" breaks as a whole, and not with "pm" alone on a line. */
+internal fun String.togetherAfterUntil(): String =
+    replace(Regex("until (.*)$")) { "until\u00A0" + it.groupValues[1].replace(' ', '\u00A0') }
 
 /**
  * What is still to come of the extended bolus that runs, or null. It counts down with the time: whoever shows it asks for [ExtendedBolusLeft.isOver]

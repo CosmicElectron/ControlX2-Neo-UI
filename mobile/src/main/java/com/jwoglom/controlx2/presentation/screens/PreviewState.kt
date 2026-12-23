@@ -50,6 +50,7 @@ fun setUpPreviewState(ds: DataStore) {
     ds.setupDeviceName.value = "tslim X2 ***789"
     ds.setupDeviceModel.value = "X2"
     ds.pumpConnected.value = true
+    ds.extendedBolus.value = null
     ds.pumpLastConnectionTimestamp.value = now.minusSeconds(120)
     ds.pumpLastMessageTimestamp.value = now.minusSeconds(8)
     ds.glucoseUnitPreference.value = GlucoseUnit.MMOL

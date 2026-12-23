@@ -87,7 +87,7 @@ that nobody "repairs" it.
 - `Landing` is the app after the setup: the title line and tab bar (`LandingBars.kt`), the tabs and their pages (`LandingSection`, with `parent` for the way back), and the bolus and temp rate pages, which lie over
   everything.
 - Pages are in `screens/sections`, their parts in `screens/sections/components/<area>`:
-  - **Home** `Dashboard.kt`, `components/home`: glucose, chart, tiles, what is wrong with the link, and "How long it lasts" (`ForecastPage`, arithmetic in `shared/forecast`).
+  - **Home** `Dashboard.kt`, `components/home`: glucose, chart, tiles, what is wrong with the link, and "How long it lasts" (`ForecastPage`, arithmetic in `shared/forecast`). The change since the last reading is `shared/design/GlucoseChange.kt`, Control-IQ's forecast for the chart (3 h and 6 h only) is `shared/forecast/ControlIqForecast.kt`, and what is still to come of an extended bolus is `shared/history/ExtendedBolusLeft.kt`. All three are for reading only and never reach `shared/bolus`.
   - **Alerts** `Notifications.kt`, `components/alerts`. Words for all alerts are in `shared/alerts`.
   - **Pump** `Actions.kt`, `components/pump`, and from there `CGMActions`, `CartridgeActions`, `ProfileActions`, `ControlIQSettingsActions`, `SafetyLimitsActions`, `QuickBolusSettingsActions`, `SoundSettingsActions`
     with their folders. What a t:slim X2 does not take from a phone is not offered there.
@@ -131,7 +131,7 @@ same helpers as the phone in `presentation/pump`.
 - Every page has its words in a `…Text.kt` beside it.
 
 ### Complications
-- Complication services under `wear/complications` supply pump battery, pump IOB, CGM reading (one with its age, one with the trend arrow, one as a scale of colours with a mark), and quick actions (bolus/app launch). They share helper data classes (e.g., `ButtonComplicationData`) and use `StatePrefs` to read cached values. When adding new complications, follow the existing pattern: build data via `DataFields`, respect recency thresholds, and provide preview data.
+- Complication services under `wear/complications` supply pump battery, pump IOB, CGM reading (one with its age, one with the trend arrow, one with the arrow and the change since the reading before, one as a scale of colours with a mark), and quick actions (bolus/app launch). They share helper data classes (e.g., `ButtonComplicationData`) and use `StatePrefs` to read cached values. When adding new complications, follow the existing pattern: build data via `DataFields`, respect recency thresholds, and provide preview data.
 - `ComplicationToggleReceiver` and `ComplicationToggleArgs` support interactive complications (currently mostly boilerplate for future toggles).
 
 ## Messaging patterns & helper enums
