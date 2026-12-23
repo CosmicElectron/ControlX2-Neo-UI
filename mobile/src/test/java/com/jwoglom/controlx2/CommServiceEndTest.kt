@@ -92,18 +92,20 @@ class CommServiceEndTest {
     /** After a restart of the phone no page may open for days. */
     @Test
     fun itStopsSayingThatItRunsWhenNobodyAnswers() {
-        fun saidIn(minutes: Long): Int {
+        // The first report after a start comes at once, on the service's own thread. So the count begins before the start.
+        fun saidAfter(event: () -> Unit): Int {
             bus.clear()
-            serviceThread().idleFor(Duration.ofMinutes(minutes))
+            event()
+            serviceThread().idleFor(Duration.ofMinutes(3))
             return bus.sentMessages.count { it.path == MessagePaths.TO_SERVER_COMM_STARTED }
         }
-        assertEquals(30, saidIn(3))
-        assertEquals(0, saidIn(3))
-        controller.startCommand(0, 2) // the app is opened
-        assertEquals(30, saidIn(3))
-        controller.get().handleMessageReceived(MessagePaths.TO_SERVER_SERVICE_STATUS_ACKNOWLEDGED, ByteArray(0), "test")
-        controller.startCommand(0, 3)
-        assertEquals(0, saidIn(3))
+        assertEquals(30, saidAfter {})
+        assertEquals(0, saidAfter {})
+        assertEquals("the app is opened", 30, saidAfter { controller.startCommand(0, 2) })
+        assertEquals(0, saidAfter {
+            controller.get().handleMessageReceived(MessagePaths.TO_SERVER_SERVICE_STATUS_ACKNOWLEDGED, ByteArray(0), "test")
+            controller.startCommand(0, 3)
+        })
         controller.destroy()
     }
 }
