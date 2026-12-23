@@ -35,10 +35,12 @@ class NightscoutSyncCoordinator(
     /** Up to which number the history has been read to the end, see [com.jwoglom.controlx2.db.historylog.HistoryReadTo]. */
     private val historyReadTo: Long = Long.MAX_VALUE,
 ) {
+    private val history = UploadHistory(historyLogRepo, pumpSid, historyReadTo)
+
     // Map processor types to instances
     private val processorMap: Map<ProcessorType, BaseProcessor> = mapOf(
         ProcessorType.CGM_READING to ProcessCGMReading(nightscoutApi, historyLogRepo),
-        ProcessorType.BOLUS to ProcessBolus(nightscoutApi, historyLogRepo),
+        ProcessorType.BOLUS to ProcessBolus(nightscoutApi, historyLogRepo, history),
         ProcessorType.BASAL to ProcessBasal(nightscoutApi, historyLogRepo),
         ProcessorType.BASAL_SUSPENSION to ProcessBasalSuspension(nightscoutApi, historyLogRepo),
         ProcessorType.BASAL_RESUME to ProcessBasalResume(nightscoutApi, historyLogRepo),
@@ -46,7 +48,7 @@ class NightscoutSyncCoordinator(
         ProcessorType.CGM_ALERT to ProcessCGMAlert(nightscoutApi, historyLogRepo),
         ProcessorType.USER_MODE to ProcessUserMode(nightscoutApi, historyLogRepo),
         ProcessorType.CARTRIDGE to ProcessCartridge(nightscoutApi, historyLogRepo),
-        ProcessorType.CARB to ProcessCarb(nightscoutApi, historyLogRepo),
+        ProcessorType.CARB to ProcessCarb(nightscoutApi, historyLogRepo, history),
         ProcessorType.DEVICE_STATUS to ProcessDeviceStatus(nightscoutApi, historyLogRepo)
     )
 
@@ -116,12 +118,14 @@ class NightscoutSyncCoordinator(
             }
 
             try {
+                var waiting = emptySet<Long>()
                 if (relevantLogs.isNotEmpty()) {
-                    val uploadedCount = processor.process(relevantLogs, config)
-                    totalUploaded += uploadedCount
-                    Timber.i("${processorType.name}: processed ${relevantLogs.size} logs, uploaded $uploadedCount items")
+                    val outcome = processor.send(relevantLogs, config)
+                    waiting = outcome.waiting
+                    totalUploaded += outcome.uploaded
+                    Timber.i("${processorType.name}: processed ${relevantLogs.size} logs, uploaded ${outcome.uploaded} items, ${waiting.size} wait")
                 }
-                var numbers = state.numbers.plus(seqIds)
+                var numbers = state.numbers.plus(seqIds.filter { it !in waiting })
                 // The pump is never asked for what is so old, so gaps from there need not be kept in mind.
                 if (!found.isAnyUnclear && within == null) numbers = numbers.upTo(newest.seqId - NOT_READ_ANY_MORE)
                 save(mapOf(processorType to state.copy(numbers = numbers)))

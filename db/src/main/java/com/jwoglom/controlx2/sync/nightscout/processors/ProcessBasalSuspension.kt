@@ -63,7 +63,6 @@ class ProcessBasalSuspension(
 
         return when (parsed) {
             is PumpingSuspendedHistoryLog -> {
-                val insulinAmount = parsed.insulinAmount / 1000.0
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Temp Basal",
                     timestamp = item.at,
@@ -72,7 +71,7 @@ class ProcessBasalSuspension(
                     absolute = 0.0,
                     duration = null,
                     reason = "Pumping suspended (reason: ${parsed.reasonId})",
-                    notes = "Pumping suspended, IOB: ${insulinAmount}U, reason code: ${parsed.reasonId}"
+                    notes = "Pumping suspended, insulin left in the cartridge: ${parsed.insulinAmount}U, reason code: ${parsed.reasonId}"
                 )
             }
             is HypoMinimizerSuspendHistoryLog -> {

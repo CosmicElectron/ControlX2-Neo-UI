@@ -63,13 +63,12 @@ class ProcessBasalResume(
 
         return when (parsed) {
             is PumpingResumedHistoryLog -> {
-                val insulinAmount = parsed.insulinAmount / 1000.0
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Note",
                     timestamp = item.at,
                     seqId = item.seqId,
                     reason = "Pumping resumed",
-                    notes = "Pumping resumed, IOB: ${insulinAmount}U"
+                    notes = "Pumping resumed, insulin left in the cartridge: ${parsed.insulinAmount}U"
                 )
             }
             is HypoMinimizerResumeHistoryLog -> {
