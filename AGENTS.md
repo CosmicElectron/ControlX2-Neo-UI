@@ -124,7 +124,7 @@ same helpers as the phone in `presentation/pump`.
 - Every page has its words in a `…Text.kt` beside it.
 
 ### Complications
-- Complication services under `wear/complications` supply pump battery, pump IOB, CGM reading (one with its age, one with the trend arrow), and quick actions (bolus/app launch). They share helper data classes (e.g., `ButtonComplicationData`) and use `StatePrefs` to read cached values. When adding new complications, follow the existing pattern: build data via `DataFields`, respect recency thresholds, and provide preview data.
+- Complication services under `wear/complications` supply pump battery, pump IOB, CGM reading (one with its age, one with the trend arrow, one as a scale of colours with a mark), and quick actions (bolus/app launch). They share helper data classes (e.g., `ButtonComplicationData`) and use `StatePrefs` to read cached values. When adding new complications, follow the existing pattern: build data via `DataFields`, respect recency thresholds, and provide preview data.
 - `ComplicationToggleReceiver` and `ComplicationToggleArgs` support interactive complications (currently mostly boilerplate for future toggles).
 
 ## Messaging patterns & helper enums
