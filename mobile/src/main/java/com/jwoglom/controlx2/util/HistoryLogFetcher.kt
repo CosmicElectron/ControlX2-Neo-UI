@@ -8,6 +8,7 @@ import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HistoryLogRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HistoryLogStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
@@ -34,7 +35,8 @@ private const val Tries = 2
  *
  * Before every request it looks for what is missing at that moment. So a gap that a lost connection has left in the
  * middle is filled as well, nothing is asked for twice, and what the pump adds while a long history is being read comes
- * first. When the pump falls silent it stops, and goes on with the next status.
+ * first. When the pump falls silent it stops, and goes on with the next status. So it does when the database cannot be read
+ * or written at the moment (the disk is full): nothing here may end the app, which would take the bolus page with it.
  *
  * @param onHistoryRead told when nothing up to this number is missing any more that the pump would give
  */
@@ -118,6 +120,10 @@ class HistoryLogFetcher(
                     seen = range
                     break
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "HistoryLogFetcher: the database does not work, the next status tries again")
             } finally {
                 isReading.set(false)
             }
@@ -184,7 +190,13 @@ class HistoryLogFetcher(
     }
 
     override suspend fun onPumpTime(time: PumpTime) = streamResponseLock.withLock {
-        historyLogRepo.clockShows(pumpSid, time)
+        try {
+            historyLogRepo.clockShows(pumpSid, time)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "HistoryLogFetcher: the pump's time cannot be written down, it says it again soon")
+        }
     }
 
     override suspend fun onStreamResponse(log: HistoryLog) {
@@ -200,8 +212,17 @@ class HistoryLogFetcher(
                 pumpTime = LocalDateTime.ofInstant(log.pumpTimeSecInstant, ZoneId.systemDefault()),
                 addedTime = LocalDateTime.now()
             )
+            val isNew = try {
+                historyLogRepo.insert(item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Then it is missing, and is asked for again.
+                Timber.e(e, "HistoryLogFetcher: record ${log.sequenceNum} cannot be stored")
+                return
+            }
             // One that is here already, or comes twice, is left as it is.
-            if (historyLogRepo.insert(item)) broadcastCallback?.invoke(item)
+            if (isNew) broadcastCallback?.invoke(item)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.jwoglom.controlx2.db.historylog
 
+import android.database.sqlite.SQLiteDatabaseCorruptException
+import android.database.sqlite.SQLiteException
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -8,37 +10,68 @@ import androidx.lifecycle.viewModelScope
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.time.Instant
 
+/** Long enough for what passes, and not so often that it costs something. */
+private const val TRY_AGAIN_MS = 30_000L
+
+/**
+ * For a page. When the history cannot be read, the page has [nothing] and lives on, and the same question is asked again
+ * after a while. What was read before stays, unless the file it came from is gone.
+ */
+internal fun <T> Flow<T>.orNothing(nothing: T, tryAgainMs: Long = TRY_AGAIN_MS): Flow<T> = flow {
+    var hasAnswer = false
+    emitAll(this@orNothing.onEach { hasAnswer = true }.retryWhen { e, _ ->
+        if (e !is Exception || e is CancellationException) return@retryWhen false
+        Timber.e(e, "The history cannot be read")
+        val isGone = e is SQLiteDatabaseCorruptException
+        if (isGone || !hasAnswer) emit(nothing)
+        hasAnswer = true
+        // The file was put aside already, and the new one is there.
+        delay(if (isGone) 1000 else tryAgainMs)
+        true
+    })
+}
+
+private fun <T> Flow<T?>.liveOrNull(): LiveData<T?> = orNothing(null).asLiveData()
+private fun <T> Flow<List<T>>.live(): LiveData<List<T>> = orNothing(emptyList()).asLiveData()
+
 class HistoryLogViewModel(private val repo: HistoryLogRepo, private val pumpSid: Int): ViewModel() {
-    val count: LiveData<Long?> = repo.getCount(pumpSid).asLiveData()
-    val all: LiveData<List<HistoryLogItem>> = repo.getAll(pumpSid).asLiveData()
-    val latest: LiveData<HistoryLogItem?> = repo.getLatest(pumpSid).asLiveData()
-    val oldest: LiveData<HistoryLogItem?> = repo.getOldest(pumpSid).asLiveData()
+    val count: LiveData<Long?> = repo.getCount(pumpSid).liveOrNull()
+    val all: LiveData<List<HistoryLogItem>> = repo.getAll(pumpSid).live()
+    val latest: LiveData<HistoryLogItem?> = repo.getLatest(pumpSid).liveOrNull()
+    val oldest: LiveData<HistoryLogItem?> = repo.getOldest(pumpSid).liveOrNull()
 
     fun getCountAboveSeqId(minSeqId: Long): LiveData<Long?> {
-        return repo.getCountAboveSeqId(pumpSid, minSeqId).asLiveData()
+        return repo.getCountAboveSeqId(pumpSid, minSeqId).liveOrNull()
     }
 
     fun latestForType(typeId: Int): LiveData<HistoryLogItem?> {
-        return repo.getLatestForType(pumpSid, typeId).asLiveData()
+        return repo.getLatestForType(pumpSid, typeId).liveOrNull()
     }
 
     fun latestItemsForType(typeId: Int, maxItems: Int): LiveData<List<HistoryLogItem>> {
-        return repo.getLatestItemsForType(pumpSid, typeId, maxItems).asLiveData()
+        return repo.getLatestItemsForType(pumpSid, typeId, maxItems).live()
     }
 
     fun latestItemsForType(typeClass: Class<out HistoryLog>, maxItems: Int): LiveData<List<HistoryLogItem>> {
         val typeId = LOG_MESSAGE_CLASS_TO_ID[typeClass]
-            ?: return repo.getLatestItemsForTypes(pumpSid, emptyList(), maxItems).asLiveData()
+            ?: return repo.getLatestItemsForTypes(pumpSid, emptyList(), maxItems).live()
         return latestItemsForType(typeId, maxItems)
     }
 
     fun latestItemsForTypes(typeIds: Array<Int>, maxItems: Int): LiveData<List<HistoryLogItem>> {
-        return repo.getLatestItemsForTypes(pumpSid, typeIds.toList(), maxItems).asLiveData()
+        return repo.getLatestItemsForTypes(pumpSid, typeIds.toList(), maxItems).live()
     }
 
     fun latestItemsForTypes(typeClasses: List<Class<out HistoryLog>>, maxItems: Int): LiveData<List<HistoryLogItem>> {
@@ -60,7 +93,7 @@ class HistoryLogViewModel(private val repo: HistoryLogRepo, private val pumpSid:
      */
     fun itemsForTypesSince(typeClasses: List<Class<out HistoryLog>>, minPumpTimeSec: Long): LiveData<List<HistoryLogItem>> {
         val typeIds = typeClasses.mapNotNull { LOG_MESSAGE_CLASS_TO_ID[it] }
-        return repo.getItemsForTypesSince(pumpSid, typeIds, minPumpTimeSec).asLiveData()
+        return repo.getItemsForTypesSince(pumpSid, typeIds, minPumpTimeSec).live()
     }
 
     /** Like [itemsForTypesSince], but read once, for work that is done in the background now and then. */
@@ -87,7 +120,11 @@ class HistoryLogViewModel(private val repo: HistoryLogRepo, private val pumpSid:
     }
 
     fun insert(historyLogItem: HistoryLogItem) = viewModelScope.launch {
-        repo.insert(historyLogItem)
+        try {
+            repo.insert(historyLogItem)
+        } catch (e: SQLiteException) {
+            Timber.e(e, "The record cannot be stored")
+        }
     }
 
 }

@@ -313,10 +313,16 @@ fun Debug(
             onClick = {
                 askEmptyDb = false
                 afterSaving.launch {
-                    HistoryLogDatabase.getDatabase(context).historyLogDao().deleteAll()
-                    HistoryReadTo(context).forget()
+                    val isEmpty = try {
+                        HistoryLogDatabase.getDatabase(context).historyLogDao().deleteAll()
+                        HistoryReadTo(context).forget()
+                        true
+                    } catch (e: Exception) {
+                        Timber.e(e, "The history database cannot be emptied")
+                        false
+                    }
+                    CxNotices.show(if (isEmpty) "History database emptied" else "The database could not be emptied")
                 }
-                CxNotices.show("History database emptied")
             },
             style = CxButtonStyle.DANGER, modifier = Modifier.fillMaxWidth(),
         )

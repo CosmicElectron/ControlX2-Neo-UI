@@ -46,6 +46,7 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateActivatedHis
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateCompletedHistoryLog
 import java.time.Instant
 import kotlin.math.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
@@ -309,7 +310,15 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
     suspend fun checked(records: ChartRecords, since: Long, holesAfter: suspend (Long) -> List<HistoryLogHole>): ChartRecords {
         val old = records.modes.lastOrNull { it.timestamp < since }?.takeIf { it.mode != TherapyMode.STANDARD } ?: return records
         if (sure == old.seqId) return records
-        if (holesAfter(old.seqId).isNotEmpty()) return records.copy(modes = records.modes - old)
+        val isMissing = try {
+            holesAfter(old.seqId).isNotEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "history: what is missing cannot be told")
+            true
+        }
+        if (isMissing) return records.copy(modes = records.modes - old)
         sure = old.seqId
         return records
     }
