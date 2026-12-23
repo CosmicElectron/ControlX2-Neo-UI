@@ -32,7 +32,8 @@ class WidgetSizesTest {
     @Test
     fun theLauncherTakesTheLargestThatFits() {
         assertEquals(WidgetSize.SMALL, sizeFor(130f, 57f))
-        assertEquals(WidgetSize.WIDE, sizeFor(276f, 57f))
+        assertEquals(WidgetSize.WIDE, sizeFor(203f, 57f))
+        assertEquals(WidgetSize.WIDE_270, sizeFor(276f, 57f))
         assertEquals(WidgetSize.TALL, sizeFor(130f, 129f))
         assertEquals(WidgetSize.CHART_190, sizeFor(203f, 129f))
         assertEquals(WidgetSize.CHART_270, sizeFor(276f, 129f))
@@ -110,6 +111,13 @@ class WidgetSizesTest {
             assertTrue("$name $size: $texts", texts.none { it.contains("ControlX2") || it == "Bolus" || it == "Temp rate" })
             assertTrue("$name $size: no button", room(size, make()).allViews().none { it is android.widget.Button })
         }
+    }
+
+    @Test
+    fun theLookInTheListOfWidgetsIsMadeOfTheSamePartsAndHasNoNumberOfNow() {
+        val v = shade.view(RemoteViews(shade.app.packageName, R.layout.widget_preview), 203f, 129f)
+        val texts = v.allViews().filterIsInstance<TextView>().map { it.text.toString() }.toList()
+        assertTrue(texts.toString(), texts.containsAll(listOf("7.2", "2 min ago", "1.85 u", "on board")))
     }
 
     @Test

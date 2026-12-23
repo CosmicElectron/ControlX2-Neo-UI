@@ -32,6 +32,27 @@ class WidgetGallery {
         sheet("$name-light", some, WidgetShade(false, scale), rooms)
     }
 
+    /** The picture for the list of widgets on an Android before 12: `src/main/res/drawable-nodpi/widget_preview.png` is this, made by hand from it. */
+    @Test fun preview() {
+        val shade = WidgetShade(false)
+        shade.set()
+        val room = Room.THREE_BY_TWO
+        val picture = shade.picture(states.readings.first().second(), room)
+        val m = (6 * shade.app.resources.displayMetrics.density).toInt()
+        val out = android.graphics.Bitmap.createBitmap(picture, m, m, picture.width - 2 * m, picture.height - 2 * m)
+        java.io.File("src/test/snapshots/gallery/widget-preview.png").outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** The layout that Android 12 and later show in the list. */
+    @Test fun previewLayout() {
+        val pictures = listOf(true, false).map { dark ->
+            val shade = WidgetShade(dark)
+            shade.set()
+            shade.picture(android.widget.RemoteViews(shade.app.packageName, com.jwoglom.controlx2.R.layout.widget_preview), 203f, 129f)
+        }
+        NotificationShade.sheet("widget-preview-layout", listOf(true to listOf("dark" to pictures[0]), false to listOf("light" to pictures[1])))
+    }
+
     @Test fun readings() = inBoth("readings", states.readings)
     @Test fun notices() = inBoth("notices", states.notices)
 

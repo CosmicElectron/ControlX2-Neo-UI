@@ -22,6 +22,7 @@ internal enum class WidgetSize(
     SMALL(120f, 52f, hasOnBoard = false, hasChart = false),
     TALL(120f, 100f, hasOnBoard = false, hasChart = false, isTall = true),
     WIDE(190f, 52f, hasOnBoard = true, hasChart = false),
+    WIDE_270(270f, 52f, hasOnBoard = true, hasChart = false),
 
     // Wider ones draw their chart anew, so that its line is not stretched much when the widget is a little wider than the size it was drawn for.
     CHART_190(190f, 120f, hasOnBoard = true, hasChart = true),
@@ -164,6 +165,8 @@ private fun readingLook(face: WidgetFace, size: WidgetSize, space: CardSpace): W
         // The arrow does not shrink, so the figure may have to give a little more
         while (height(figureSize, underSize) > textHeight && figureSize > MIN_FIGURE) { figureSize *= 0.96f; underSize *= 0.98f }
     }
+    // In two lines it breaks where the words do: "Old reading" and "27 min ago"
+    if (underLines == 2) under = under?.replace(", ", "\n")
     return WidgetLook(
         size, figure = figureSize, arrow = arrowSize, under = under, underSize = underSize, underLines = underLines,
         onBoardSize = besideSize, onBoardLabel = onBoardLabel, labelSize = labelSize, note = note, hasChart = hasChart,
