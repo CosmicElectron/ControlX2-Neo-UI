@@ -10,10 +10,20 @@ Drawn by the app itself, inside Android's own card (`DecoratedCustomViewStyle`):
   looks for the app's file where it was before, sometimes for minutes. It throws away a card that it cannot draw, and for one of a foreground service Android ends the app. An app that does not outlive its
   first card by six seconds goes back to plain by itself, whatever the reason was.
 - The buttons "Bolus" and "Temp rate" are there once a pump is paired. They used to be there from the first start on.
-- **The pump.** Closed: glucose with its arrow in a capsule of its colour, insulin on board, insulin left, battery. Open: the same large, "In
-  range, rising slowly, 3 min ago", the last three hours with boluses, and a real Bolus button. It was a line about insulin on board.
-- An old reading loses its colour and says how old it is, by the rules of the home page. Out of reach that comes first, old numbers are grey,
-  and insulin on board says of when it is. Before, old numbers were left out.
+- **The pump.** Closed: glucose with its arrow in a capsule of its colour, insulin on board, insulin left, battery. It was a line about
+  insulin on board.
+- **Open it is for a glance**, drawn by hand by a user: two rows and next to no text, about 185 dp high with Android's own line (it was 290).
+  First glucose with its arrow and its age, the last three hours as a line without letters, insulin on board. Then insulin and battery with
+  how long each lasts ("~4 days", the estimates of the home page), and the Bolus button right under insulin on board. "In range, rising
+  slowly" and the captions "insulin left" and "battery" are gone: the colour, the arrow and the icons say it, and TalkBack says it in words.
+  Hours and figures of the chart are on the home page, one tap away. Do not add a line of text here without taking one out.
+- Where there is no estimate, nothing stands in its place, except "insulin low" or "battery low" when little is left. Out of reach there is
+  none, because the numbers are old.
+- An old reading loses its colour, and its age turns amber, by the rules of the home page. Out of reach that comes first, old numbers are
+  grey, and insulin on board says of when it is unless the headline has said it. Before, old numbers were left out.
+- **Everything about a bolus is as low**: the button to stop it stands beside the dose, where it is in the closed card too (138 dp, it was
+  217). The question about a bolus of the watch has the time that is left beside the dose.
+- As long as nothing was heard from a pump there are no buttons: they would lead nowhere.
 - The card follows the clock: "3 min ago" moves on with each minute while the screen is on, and at once when it is switched on. It is only
   shown again when it says something new, and a card that was swiped away does not come back because of the clock.
 - **Several answers of the pump are one change** of the card, up to 0.7 s later. Each answer used to be one.

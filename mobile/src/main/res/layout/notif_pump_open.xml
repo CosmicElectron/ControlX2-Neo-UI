@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The pump, open, in the order of the home page: glucose large, what it does, insulin on board, the last three hours. Then what is left in
-     the pump, and the way to a bolus. What is not known is gone, with its room. -->
+<!-- The pump, open. One row with glucose, the last three hours and insulin on board, and one with what is left, how long it lasts, and the way
+     to a bolus. It is for a glance, so it stays low and says little. What is not known is gone, with its room. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -11,16 +11,16 @@
     <LinearLayout android:id="@+id/headline_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="10dp"
+        android:layout_marginBottom="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageView android:id="@+id/emblem"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="12dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="10dp"
             android:importantForAccessibility="no"
-            android:padding="10dp" />
+            android:padding="8dp" />
 
         <LinearLayout android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -31,45 +31,75 @@
                 style="@style/Nt.Strong"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="16sp" />
+                android:maxLines="1"
+                android:textSize="15sp" />
 
             <TextView android:id="@+id/subline"
                 style="@style/Nt.Secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textSize="13sp" />
+                android:layout_marginTop="1dp"
+                android:maxLines="1"
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Everything here stands on the same line. The small words are in the descriptions of the numbers above them. -->
     <LinearLayout android:id="@+id/hero"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
+        android:baselineAligned="false"
+        android:gravity="bottom"
         android:orientation="horizontal">
 
-        <TextView android:id="@+id/figure"
-            style="@style/Nt.Figure"
-            android:layout_width="wrap_content"
+        <LinearLayout android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:letterSpacing="-0.03"
-            android:textSize="48sp" />
+            android:orientation="vertical">
 
-        <ImageView android:id="@+id/arrow"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_marginStart="10dp"
-            android:importantForAccessibility="no"
-            android:padding="8dp" />
+            <LinearLayout android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-        <FrameLayout android:layout_width="0dp"
+                <TextView android:id="@+id/figure"
+                    style="@style/Nt.Figure"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="-0.03"
+                    android:textSize="40sp" />
+
+                <ImageView android:id="@+id/arrow"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="8dp"
+                    android:importantForAccessibility="no"
+                    android:padding="6dp" />
+            </LinearLayout>
+
+            <TextView android:id="@+id/under"
+                style="@style/Nt.Muted"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:importantForAccessibility="no"
+                android:maxLines="1" />
+        </LinearLayout>
+
+        <ImageView android:id="@+id/chart"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:scaleType="centerInside" />
+
+        <FrameLayout android:id="@+id/no_chart"
+            android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />
 
         <LinearLayout android:id="@+id/on_board_group"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="12dp"
             android:gravity="end"
             android:orientation="vertical">
 
@@ -77,51 +107,21 @@
                 style="@style/Nt.Figure"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="24sp" />
+                android:textSize="22sp" />
 
             <TextView android:id="@+id/on_board_label"
                 style="@style/Nt.Muted"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="1dp"
-                android:maxLines="1"
-                android:text="insulin on board" />
+                android:importantForAccessibility="no"
+                android:maxLines="1" />
         </LinearLayout>
     </LinearLayout>
 
-    <LinearLayout android:id="@+id/words_row"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:baselineAligned="true"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView android:id="@+id/state"
-            style="@style/Nt.Strong"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1" />
-
-        <TextView android:id="@+id/words"
-            style="@style/Nt"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1" />
-    </LinearLayout>
-
-    <ImageView android:id="@+id/chart"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:adjustViewBounds="true"
-        android:scaleType="fitStart" />
-
     <LinearLayout android:id="@+id/tiles"
         android:layout_width="match_parent"
-        android:layout_height="50dp"
-        android:layout_marginTop="10dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="6dp"
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
@@ -131,91 +131,84 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingEnd="4dp">
+            android:orientation="horizontal">
 
-            <LinearLayout android:layout_width="match_parent"
+            <ImageView android:id="@+id/insulin_icon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="6dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/nt_drop" />
+
+            <LinearLayout android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView android:id="@+id/insulin_icon"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:layout_marginEnd="4dp"
-                    android:importantForAccessibility="no" />
+                android:orientation="vertical">
 
                 <TextView android:id="@+id/insulin"
                     style="@style/Nt.Figure"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textSize="15sp" />
+
+                <TextView android:id="@+id/insulin_lasts"
+                    style="@style/Nt.Muted"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:fontFeatureSettings="tnum"
+                    android:importantForAccessibility="no"
+                    android:maxLines="1" />
             </LinearLayout>
-
-            <TextView android:id="@+id/insulin_label"
-                style="@style/Nt.Secondary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:maxLines="1" />
         </LinearLayout>
-
-        <FrameLayout android:id="@+id/tiles_gap1"
-            android:layout_width="8dp"
-            android:layout_height="1dp" />
 
         <LinearLayout android:id="@+id/battery_tile"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingEnd="4dp">
+            android:orientation="horizontal">
 
-            <LinearLayout android:layout_width="match_parent"
+            <ImageView android:id="@+id/battery_icon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="6dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/nt_battery" />
+
+            <LinearLayout android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView android:id="@+id/battery_icon"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:layout_marginEnd="4dp"
-                    android:importantForAccessibility="no" />
+                android:orientation="vertical">
 
                 <TextView android:id="@+id/battery"
                     style="@style/Nt.Figure"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textSize="15sp" />
-            </LinearLayout>
 
-            <TextView android:id="@+id/battery_label"
-                style="@style/Nt.Secondary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:maxLines="1" />
+                <TextView android:id="@+id/battery_lasts"
+                    style="@style/Nt.Muted"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:fontFeatureSettings="tnum"
+                    android:importantForAccessibility="no"
+                    android:maxLines="1" />
+            </LinearLayout>
         </LinearLayout>
 
-        <FrameLayout android:id="@+id/tiles_gap2"
-            android:layout_width="8dp"
-            android:layout_height="1dp" />
-
+        <!-- As high as a finger needs it. The pill in it is lower. -->
         <LinearLayout android:id="@+id/bolus"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1.2"
-            android:background="@drawable/nt_pill_accent"
+            android:background="@drawable/nt_pill_accent_low"
             android:gravity="center"
             android:orientation="horizontal">
 
             <ImageView android:id="@+id/bolus_icon"
-                android:layout_width="17dp"
-                android:layout_height="17dp"
-                android:layout_marginEnd="7dp"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="6dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/nt_drop"
                 android:tint="@color/nt_on_accent" />
@@ -239,40 +232,72 @@
         android:orientation="horizontal"
         android:visibility="gone">
 
-        <ImageView android:id="@+id/insulin2_icon"
-            android:layout_width="14dp"
-            android:layout_height="14dp"
-            android:layout_marginEnd="4dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/nt_drop" />
-
-        <TextView android:id="@+id/insulin2"
-            style="@style/Nt.Strong"
+        <LinearLayout android:id="@+id/insulin2_group"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="18dp"
-            android:fontFeatureSettings="tnum"
-            android:maxLines="1" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <ImageView android:id="@+id/battery2_icon"
-            android:layout_width="14dp"
-            android:layout_height="14dp"
-            android:layout_marginEnd="3dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/nt_battery" />
+            <ImageView android:id="@+id/insulin2_icon"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="4dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/nt_drop" />
 
-        <TextView android:id="@+id/battery2"
-            style="@style/Nt.Strong"
+            <TextView android:id="@+id/insulin2"
+                style="@style/Nt.Strong"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1" />
+
+            <TextView android:id="@+id/insulin2_lasts"
+                style="@style/Nt.Muted"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFeatureSettings="tnum"
+                android:importantForAccessibility="no"
+                android:maxLines="1" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/battery2_group"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:maxLines="1" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView android:id="@+id/battery2_icon"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="4dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/nt_battery" />
+
+            <TextView android:id="@+id/battery2"
+                style="@style/Nt.Strong"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1" />
+
+            <TextView android:id="@+id/battery2_lasts"
+                style="@style/Nt.Muted"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFeatureSettings="tnum"
+                android:importantForAccessibility="no"
+                android:maxLines="1" />
+        </LinearLayout>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/buttons"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:layout_marginTop="8dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="6dp"
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -283,7 +308,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="@drawable/nt_pill_quiet"
+            android:background="@drawable/nt_pill_quiet_low"
             android:text="Temp rate" />
 
         <FrameLayout android:id="@+id/button_gap"
@@ -294,14 +319,14 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="@drawable/nt_pill_accent"
+            android:background="@drawable/nt_pill_accent_low"
             android:gravity="center"
             android:orientation="horizontal">
 
             <ImageView android:id="@+id/bolus2_icon"
-                android:layout_width="17dp"
-                android:layout_height="17dp"
-                android:layout_marginEnd="7dp"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="6dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/nt_drop"
                 android:tint="@color/nt_on_accent" />

@@ -5,6 +5,11 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.res.Configuration
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import android.widget.TextView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -25,6 +30,8 @@ import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.forecast.ForecastLine
+import com.jwoglom.controlx2.shared.forecast.Urgency
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
@@ -51,8 +58,10 @@ class NotificationCardsTest {
     private fun glucose(reading: GlucoseReading = GlucoseReading.Value(130), minutesAgo: Long? = 3, note: String? = null) =
         GlucoseNow(reading, GlucoseTrend.RISING_SLOWLY, minutesAgo?.let { now.minusSeconds(it * 60) }, GlucoseUnit.MMOL, note)
 
-    private fun card(glucose: GlucoseNow? = glucose(), connected: Boolean = true, numbers: PumpNumbers = PumpNumbers(1.85, 142, 72), heard: Long? = 1, hasReadings: Boolean = true) =
-        pumpCard(connected, numbers, heard?.let { now.minusSeconds(it * 60) }, glucose, hasReadings, now) { "2:31 pm" }
+    private val lasts = PumpLasts(ForecastLine("~14 h", Urgency.SOON), ForecastLine("~3 days"))
+    private fun card(
+        glucose: GlucoseNow? = glucose(), connected: Boolean = true, numbers: PumpNumbers = PumpNumbers(1.85, 142, 72), heard: Long? = 1, hasReadings: Boolean = true, lasts: PumpLasts = this.lasts,
+    ) = pumpCard(connected, numbers, heard?.let { now.minusSeconds(it * 60) }, glucose, hasReadings, now, lasts) { "2:31 pm" }
 
     // --- The pump ---------------------------------------------------------------------------------------------------------------------
 
@@ -80,8 +89,8 @@ class NotificationCardsTest {
     @Test
     fun outOfReachItSaysSoFirstAndNoNumberIsOfNow() {
         val c = card(connected = false, heard = 4)
-        assertEquals("The pump is out of reach", c.headline)
-        assertEquals("Last heard from it at 2:31 pm", c.subline)
+        assertEquals("Pump out of reach", c.headline)
+        assertEquals("Last heard at 2:31 pm", c.subline)
         assertTrue(c.areNumbersOld)
         assertFalse("although it is only three minutes old", c.glucose!!.isCurrent)
         assertEquals("Last reading", c.glucose!!.state)
@@ -145,7 +154,7 @@ class NotificationCardsTest {
     fun theDropFillsOnlyWithAnHonestGuess() {
         val c = card(running(66))!!
         assertTrue("${c.share}", c.share!! in 450..550) // 4.1 units take about 133 seconds
-        assertEquals("as on the bolus page", listOf("Delivering", "About 1 min left, since 7:31 am", "About 1 min left"), listOf(c.state) + c.details)
+        assertEquals("as on the bolus page", listOf("Delivering", "About 1 min left, since 7:31 am", "About 1 min left", "About 1 min"), listOf(c.state) + c.details)
         assertEquals("the level of the bolus page", 120 + c.share!! * 4 / 5, c.drop.level)
         assertNull("the pace of this pump is not known", card(running(66), knowsPace = false)!!.share)
         assertNull("longer than usual", card(running(200))!!.share)
@@ -217,6 +226,76 @@ class NotificationCardsTest {
             assertTrue("$width dp x$scale: $battery", battery.any { "6 %" in it })
             assertTrue("old numbers still say so: ", tap.textsOf(pumpClosed(app, card(glucose(minutesAgo = 27), numbers = low))).any { "27 min ago" in it })
         }
+    }
+
+    // --- The open card is for a glance ---------------------------------------------------------------------------------------------------
+
+    private val tap get() = PendingIntent.getActivity(app, 0, Intent("x"), PendingIntent.FLAG_IMMUTABLE)
+    private val hours get() = CardChart(now.epochSecond - 10800, now.epochSecond, (0..36L).map { point(it * 5, 60f + it * 6) }, listOf(ChartBolus(now.epochSecond - 3600, 1.0, false)))
+    private fun open(card: PumpCard, chart: CardChart? = hours, tempRate: Boolean = false) = pumpOpen(app, card, chart, GlucoseUnit.MMOL, PumpCardActions(tap, tap.takeIf { tempRate }))
+    private fun textsOf(views: RemoteViews) = NotificationButtons(app, Notification()).textsOf(views)
+
+    private fun views(views: RemoteViews): List<View> {
+        val drawn = views.apply(app, FrameLayout(app))
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        return all(drawn)
+    }
+
+    private fun heightDp(views: RemoteViews): Float {
+        val density = app.resources.displayMetrics.density
+        val drawn = views.apply(app, FrameLayout(app))
+        drawn.measure(View.MeasureSpec.makeMeasureSpec((311 * density).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        return drawn.measuredHeight / density
+    }
+
+    /** Asked for by the user: numbers with how long they last, no sentences, and not half a screen. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h923dp-420dpi")
+    fun theOpenCardSaysLittleAndStaysLow() {
+        assertEquals(listOf("7.2", "3 min ago", "1.85 u", "on board", "142 u", "~14 h", "72 %", "~3 days", "Bolus"), textsOf(open(card())))
+        val heights = mapOf(
+            "the pump" to open(card()), "a Mobi" to open(card(), tempRate = true), "out of reach" to open(card(connected = false)),
+            "a bolus" to bolusOpen(app, card(running(60))!!, tap), "the question" to questionOpen(app, QuestionCard(4.1, fromWatch = true, goesAheadByItself = false, endsAt = 60_000), tap, tap),
+        ).mapValues { heightDp(it.value) }
+        val most = mapOf("the pump" to 122f, "a Mobi" to 146f, "out of reach" to 166f, "a bolus" to 74f, "the question" to 124f)
+        for ((name, height) in heights) assertTrue("$heights", height > 40f && height <= most.getValue(name))
+    }
+
+    /** What the colours and the icons say is heard in words. */
+    @Test
+    fun whatIsNotWrittenIsSpoken() {
+        val spoken = views(open(card())).mapNotNull { it.contentDescription?.toString() }
+        val wanted = listOf(
+            "Glucose 7.2 mmol/L, in range, rising slowly, 3 min ago", "Glucose of the last 3 hours, lowest 3.3, highest 15.3", "1.85 units of insulin on board",
+            "142 u, insulin left, about 14 h", "72 %, battery, about 3 days",
+        )
+        assertTrue("$spoken", spoken.containsAll(wanted))
+        val without = views(open(card(glucose(GlucoseReading.None, note = "Sensor failed")))).mapNotNull { it.contentDescription?.toString() }
+        assertTrue("$without", "1.85 units of insulin on board. Sensor failed" in without)
+    }
+
+    @Test
+    fun anEndThatIsNearHasTheColourOfAWarning() {
+        fun color(text: String, views: RemoteViews) = views(views).filterIsInstance<TextView>().first { it.text.toString() == text }.currentTextColor
+        val get = colors(isNight = false)
+        assertEquals(get(R.color.nt_high), Color(color("~14 h", open(card()))))
+        assertEquals(get(R.color.nt_text_secondary), Color(color("~3 days", open(card()))))
+        val tonight = card(lasts = PumpLasts(ForecastLine("~3 h", Urgency.TONIGHT), null))
+        assertEquals(get(R.color.nt_danger), Color(color("~3 h", open(tonight))))
+        val low = card(numbers = PumpNumbers(1.85, 142, 6), lasts = PumpLasts())
+        assertEquals("without an estimate it says so in words", get(R.color.nt_danger), Color(color("battery low", open(low))))
+    }
+
+    @Test
+    fun noEstimateFromNumbersThatAreOld() {
+        for (c in listOf(card(connected = false), card(heard = 20))) assertTrue("${textsOf(open(c))}", textsOf(open(c)).none { "~" in it })
+        assertTrue("and then it says of when they are", "on board at 2:31 pm" in textsOf(open(card(heard = 20))))
+    }
+
+    @Test
+    fun beforeAnythingIsKnownThereIsNothingToPress() {
+        val looking = card(null, connected = false, numbers = PumpNumbers(), heard = null, hasReadings = false, lasts = PumpLasts())
+        assertEquals(listOf("Looking for the pump", "Keep the phone near it"), textsOf(open(looking, chart = null, tempRate = true)))
     }
 
     // --- The colours -----------------------------------------------------------------------------------------------------------------
@@ -297,9 +376,9 @@ class NotificationCardsTest {
     fun theCardsShowTheirWords() {
         val drawn = drawAll()
         assertTrue("${drawn[0]}", "7.2" in drawn[0] && "1.85 u on board" in drawn[0])
-        assertTrue("${drawn[2]}", drawn[2].containsAll(listOf("The pump is out of reach", "Last reading", ", 3 min ago", "on board at 2:31 pm")))
+        assertTrue("${drawn[2]}", drawn[2].containsAll(listOf("Pump out of reach", "Last heard at 2:31 pm", "3 min ago", "on board")))
         assertTrue("without a temp rate there is none", "Temp rate" in drawn[1] && "Temp rate" !in drawn[2])
-        assertTrue("${drawn[6]}", drawn[6].containsAll(listOf("4.10", "units", "The pump is out of reach", "Stop the bolus")))
+        assertTrue("${drawn[6]}", drawn[6].containsAll(listOf("4.10", "units", "The pump is out of reach", "Stop")))
         assertTrue("${drawn[8]}", drawn[8].containsAll(listOf("4.10 units", "From your watch, expires without an answer", "Reject", "Approve 4.10 u")))
     }
 

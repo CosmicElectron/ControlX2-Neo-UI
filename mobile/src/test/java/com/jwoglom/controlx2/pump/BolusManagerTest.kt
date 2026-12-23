@@ -215,7 +215,7 @@ class BolusManagerTest {
         answer(yes)
         assertEquals("the question stood in the app too, and was answered there as well", 1, sentToWatch.size)
         assertEquals("Bolus of 2.00 units", title)
-        assertEquals(listOf("Cancel the bolus"), buttons)
+        assertEquals(listOf("Cancel"), buttons)
     }
 
     @Test
@@ -338,7 +338,7 @@ class BolusManagerTest {
         assertEquals("The pump is getting ready. It has taken the bolus.", text)
         running(11)
         assertTrue(text!!, text!!.startsWith("Delivering since "))
-        assertEquals(listOf("Stop the bolus"), buttons)
+        assertEquals(listOf("Stop"), buttons)
         assertTrue("it cannot be swiped away by accident", shown!!.flags and Notification.FLAG_ONGOING_EVENT != 0)
         nothingRunning()
         assertEquals("Checking how much was given. The bolus is no longer running.", text)
@@ -445,7 +445,7 @@ class BolusManagerTest {
         line.connected = false
         notifier.refresh()
         assertTrue(text!!, text!!.startsWith("The pump is out of reach. The bolus goes on in the pump."))
-        assertEquals(listOf("Stop the bolus"), buttons)
+        assertEquals(listOf("Stop"), buttons)
     }
 
     @Test
@@ -465,7 +465,7 @@ class BolusManagerTest {
         next.pickUp()
         assertEquals(11, PhoneBolus.session.flow.bolusId)
         assertEquals("Asking the pump. The app was restarted. The bolus may still be running.", text)
-        assertEquals(listOf("Stop the bolus"), buttons)
+        assertEquals(listOf("Stop"), buttons)
         nothingRunning()
         last(11, 4100, BolusStatus.COMPLETE)
         assertEquals("4.10 units delivered", title)
@@ -535,10 +535,10 @@ class BolusManagerTest {
         PhoneBolus.isInSight = true
         yesInTheApp()
         assertEquals("from the yes on it is there to follow the bolus and to stop it", "Bolus of 4.10 units", title)
-        assertEquals(listOf("Cancel the bolus"), buttons)
+        assertEquals(listOf("Cancel"), buttons)
         taken(11)
         running(11)
-        assertEquals(listOf("Stop the bolus"), buttons)
+        assertEquals(listOf("Stop"), buttons)
         assertEquals("without a sound", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
     }
 

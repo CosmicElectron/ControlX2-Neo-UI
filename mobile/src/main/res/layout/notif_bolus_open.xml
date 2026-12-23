@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A bolus under way, open. The drop that fills is the one of the bolus page. -->
+<!-- A bolus under way, open, and what came of it. As low as it can be: the drop of the bolus page, the dose and what is happening, and beside
+     them the button that stops it, where it is in the closed card too. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -14,9 +15,9 @@
 
         <!-- The glass, what falls into it, and in front of both the liquid -->
         <FrameLayout android:id="@+id/drop_group"
-            android:layout_width="64dp"
-            android:layout_height="88dp"
-            android:layout_marginEnd="18dp"
+            android:layout_width="48dp"
+            android:layout_height="66dp"
+            android:layout_marginEnd="14dp"
             android:importantForAccessibility="noHideDescendants">
 
             <ImageView android:id="@+id/glass"
@@ -52,8 +53,8 @@
                     style="@style/Nt.Figure"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:letterSpacing="-0.03"
-                    android:textSize="38sp" />
+                    android:letterSpacing="-0.02"
+                    android:textSize="30sp" />
 
                 <TextView android:id="@+id/dose_unit"
                     style="@style/Nt.Secondary"
@@ -61,68 +62,71 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="5dp"
                     android:maxLines="1"
-                    android:textSize="15sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <TextView android:id="@+id/state"
                 style="@style/Nt.Strong"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textSize="15sp" />
+                android:layout_marginTop="1dp"
+                android:textSize="14sp" />
 
             <TextView android:id="@+id/detail"
                 style="@style/Nt.Secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="1dp"
                 android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/stop"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/nt_pill_danger"
+            android:gravity="center"
+            android:minWidth="80dp"
+            android:orientation="horizontal"
+            android:paddingEnd="16dp"
+            android:paddingStart="16dp">
+
+            <ImageView android:id="@+id/stop_icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="5dp"
+                android:importantForAccessibility="no"
+                android:tint="@color/nt_on_danger" />
+
+            <TextView android:id="@+id/stop_text"
+                style="@style/Nt.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/nt_on_danger" />
         </LinearLayout>
     </LinearLayout>
 
     <LinearLayout android:id="@+id/advice"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
         android:orientation="vertical"
-        android:paddingBottom="11dp"
+        android:paddingBottom="9dp"
         android:paddingEnd="14dp"
         android:paddingStart="14dp"
-        android:paddingTop="10dp">
+        android:paddingTop="8dp">
 
         <TextView android:id="@+id/advice_title"
             style="@style/Nt.Strong"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
 
         <TextView android:id="@+id/advice_text"
             style="@style/Nt"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:textSize="13.5sp" />
-    </LinearLayout>
-
-    <LinearLayout android:id="@+id/stop"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="14dp"
-        android:background="@drawable/nt_pill_danger"
-        android:gravity="center"
-        android:orientation="horizontal">
-
-        <ImageView android:id="@+id/stop_icon"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_marginEnd="7dp"
-            android:importantForAccessibility="no"
-            android:tint="@color/nt_on_danger" />
-
-        <TextView android:id="@+id/stop_text"
-            style="@style/Nt.Button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="@color/nt_on_danger" />
+            android:layout_marginTop="1dp"
+            android:textSize="13sp" />
     </LinearLayout>
 </LinearLayout>

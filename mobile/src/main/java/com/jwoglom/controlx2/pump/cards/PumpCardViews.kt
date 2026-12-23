@@ -6,17 +6,15 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
-import android.text.format.DateFormat
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.shared.design.CxColors
 import com.jwoglom.controlx2.shared.design.CxDarkColors
 import com.jwoglom.controlx2.shared.design.CxLightColors
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.jwoglom.controlx2.shared.forecast.Urgency
 
 /** What the buttons of the card do. Null: the button is not there. */
 internal class PumpCardActions(val bolus: PendingIntent?, val tempRate: PendingIntent?)
@@ -27,6 +25,21 @@ private fun Stock.color(isOld: Boolean, quiet: Int): Int = when {
     level == Stock.Level.LOW -> R.color.nt_high
     else -> quiet
 }
+
+/** What stands under the number: how long it lasts, or in words that there is little left. */
+private fun Stock.under(isOld: Boolean): String? = lasts?.text?.takeIf { !isOld } ?: label.takeIf { level != Stock.Level.FINE }
+
+/** The more serious of the two: how little is left, and how soon it ends. */
+private fun Stock.underColor(isOld: Boolean): Int = when {
+    isOld -> R.color.nt_text_muted
+    level == Stock.Level.VERY_LOW || lasts?.urgency == Urgency.TONIGHT -> R.color.nt_danger
+    level == Stock.Level.LOW || lasts?.urgency == Urgency.SOON -> R.color.nt_high
+    else -> R.color.nt_text_secondary
+}
+
+/** "142 u, insulin left, about 4 days" */
+private fun Stock.spoken(isOld: Boolean): String =
+    listOfNotNull(text, label, lasts?.text?.takeIf { !isOld }?.replace("~", "about ")?.replace("<", "less than ")).joinToString(", ")
 
 /** "142 u left", "battery 72 %": with its name, because beside it stands another number. */
 private fun insulinWords(insulin: Stock) = if (insulin.unit != null) "${insulin.text} left" else "cartridge empty"
@@ -82,7 +95,8 @@ internal fun pumpClosed(context: Context, card: PumpCard): RemoteViews {
     /** Insulin and battery, as many as there is room for. A number never stands there without its name. */
     fun stocks() {
         fun show(id: Int, stock: Stock, text: String) {
-            v.text(id, text, space.size(text, 12f, secondMax, room, isBold = false))
+            // Behind the insulin is a gap, also when nothing follows it.
+            v.text(id, text, space.size(text, 12f, secondMax, if (id == R.id.insulin) room - 10f else room, isBold = false))
             v.textColor(context, id, stock.color(false, R.color.nt_text_muted))
             v.setContentDescription(id, "${stock.text}, ${stock.label}")
         }
@@ -161,155 +175,152 @@ internal fun RemoteViews.emblem(context: Context, tone: CardTone, icon: Int) {
 internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit: GlucoseUnit, actions: PumpCardActions): RemoteViews {
     val space = CardSpace(context)
     val v = RemoteViews(context.packageName, R.layout.notif_pump_open)
-    val isLarge = space.fontScale > 1.35f
-    // With a second button, and in large text, what is left stands in one line, and the buttons have the whole width under it.
-    val inLine = actions.tempRate != null || isLarge
-    val hasTwoButtons = actions.bolus != null && actions.tempRate != null
-
     v.show(R.id.headline_row, card.headline != null)
     if (card.headline != null) {
         v.emblem(context, if (card.isConnected) CardTone.ACCENT else CardTone.WARNING, if (card.isConnected) R.drawable.nt_drop else R.drawable.nt_no_link)
-        // Where there is less height, in one line each
-        val room = if (space.isLow) space.openDp - 52f else Float.MAX_VALUE
-        v.text(R.id.headline, card.headline, space.size(card.headline, 16f, 24f, room))
-        v.text(R.id.subline, card.subline, card.subline?.let { space.size(it, 13f, 19f, room, isBold = false) })
+        val room = space.openDp - 44f
+        v.text(R.id.headline, card.headline, space.size(card.headline, 15f, 22f, room))
+        v.text(R.id.subline, card.subline, card.subline?.let { space.size(it, 12f, 17f, room, isBold = false) })
     }
-
-    // The large number
-    val glucose = card.glucose
-    val onBoard = card.onBoard
-    v.show(R.id.hero, glucose != null || onBoard != null)
-    val numbers = if (card.areNumbersOld) R.color.nt_text_muted else R.color.nt_accent
-    // Next to a headline there is less room, and the number is an old one.
-    val heroSp = if (card.headline != null) 34f else 48f
-    // Insulin on board does not stand still, so an old number says when it was so.
-    val onBoardLabel = card.numbersFrom?.let { "on board at $it" } ?: "insulin on board"
-    if (glucose != null) {
-        val beside = if (onBoard == null) 0f else 8f + maxOf(space.width("$onBoard u", 24f * space.fontScale.coerceAtMost(1.3f)), space.width(onBoardLabel, 12f * space.fontScale.coerceAtMost(1.3f), isBold = false))
-        val arrow = if (glucose.trend != null) 46f else 0f
-        v.text(R.id.figure, glucose.text, space.size(glucose.text, heroSp, heroSp * 1.25f, space.openDp - beside - arrow - 4f))
-        v.textColor(context, R.id.figure, glucoseColor(glucose.range))
-        v.setContentDescription(R.id.figure, glucose.spoken)
-        v.show(R.id.arrow, glucose.trend != null)
-        glucose.trend?.let {
-            v.background(R.id.arrow, glucoseSoft(glucose.range))
-            v.icon(context, R.id.arrow, arrowIcon(it), glucoseColor(glucose.range))
-        }
-        v.show(R.id.on_board_group, onBoard != null)
-        if (onBoard != null) {
-            v.text(R.id.on_board, figure(onBoard, "u"), space.size("$onBoard u", 24f, 31f))
-            v.textColor(context, R.id.on_board, numbers)
-            v.setContentDescription(R.id.on_board, "$onBoard units of")
-            v.text(R.id.on_board_label, onBoardLabel, space.size(onBoardLabel, 12f, 15.6f, isBold = false))
-        }
-    } else if (onBoard != null) {
-        v.show(R.id.on_board_group, false)
-        v.show(R.id.arrow, false)
-        v.text(R.id.figure, figure(onBoard, "u", 0.42f), space.size(onBoard, heroSp, heroSp * 1.25f))
-        v.textColor(context, R.id.figure, numbers)
-        v.setContentDescription(R.id.figure, "$onBoard units")
-    }
-
-    // "In range, rising slowly · 3 min ago". The first words carry the colour of the number, or that of a warning.
-    val words: List<Pair<String?, String>> = when {
-        glucose != null -> {
-            val age = glucose.age?.let { if (glucose.isCurrent) "  ·  $it" else ", $it" }.orEmpty()
-            // The arrow says it as well.
-            listOf(glucose.state to glucose.direction?.let { ", $it" }.orEmpty() + age, glucose.state to age)
-        }
-        onBoard != null -> listOf(null to listOfNotNull(onBoardLabel.replaceFirstChar { it.uppercase() }, card.note).joinToString("  ·  "))
-        else -> emptyList()
-    }
-    val wordsWanted = 14f * space.fontScale.coerceAtMost(1.5f)
-    val fitting = words.firstOrNull { space.width(it.first.orEmpty() + it.second, wordsWanted) <= space.openDp } ?: words.lastOrNull()
-    val rest = fitting?.second
-    val wordsSize = fitting?.let { space.size(it.first.orEmpty() + it.second, 14f, wordsWanted, space.openDp.toFloat()) }
-    v.show(R.id.words_row, rest != null)
-    v.text(R.id.state, glucose?.state, wordsSize)
-    v.text(R.id.words, rest, wordsSize)
-    if (glucose != null) v.textColor(context, R.id.state, if (glucose.isCurrent) glucoseColor(glucose.range) else if (glucose.isStale) R.color.nt_high else R.color.nt_text)
-
-    // The line gets what the rest leaves of the height that Android gives a card, and it goes first when the text needs the room.
-    val headlineHeight = if (card.headline == null) 0f else 10f + maxOf(40f, lineHeight(minOf(16f * space.fontScale, 24f)) + 2f + lineHeight(minOf(13f * space.fontScale, 19f)))
-    val stockSize = 14f * space.fontScale.coerceAtMost(1.45f)
-    val used = headlineHeight + lineHeight(heroSp * space.fontScale.coerceAtMost(1.25f)) + 2f + lineHeight(wordsWanted) +
-        (if (inLine) 8f + lineHeight(stockSize) + 52f else 60f)
-    val chartHeight = minOf(space.openHeight - used - 8f, if (space.fontScale > 1.15f) 88f else 80f)
-    val hasChart = chart != null && chart.readings.size > 1 && !isLarge && chartHeight >= 44f
-    v.show(R.id.chart, hasChart)
-    if (hasChart) {
-        v.chart(context, chart!!, ChartLook(space.openDp.toFloat(), chartHeight, space.density, space.fontScale, CxLightColors, unit, isCurrent = glucose?.isCurrent == true))
-        v.setContentDescription(R.id.chart, spoken(chart, unit))
-    }
-
-    // What is left, and what can be done
-    v.stock(context, space, card.insulin.takeIf { !inLine }, card.areNumbersOld, R.drawable.nt_drop, R.color.nt_accent, R.id.insulin_tile, R.id.insulin_icon, R.id.insulin, R.id.insulin_label)
-    v.stock(context, space, card.battery.takeIf { !inLine }, card.areNumbersOld, R.drawable.nt_battery, R.color.nt_in_range, R.id.battery_tile, R.id.battery_icon, R.id.battery, R.id.battery_label)
-    v.stockRow(context, space, card, inLine, stockSize)
-    val bolusInRow = actions.bolus != null && !inLine
-    val hasStocks = !inLine && (card.insulin != null || card.battery != null)
-    v.show(R.id.tiles, hasStocks || bolusInRow)
-    v.show(R.id.bolus, bolusInRow)
-    v.show(R.id.tiles_gap1, !inLine && card.insulin != null && card.battery != null)
-    v.show(R.id.tiles_gap2, bolusInRow && hasStocks)
-    v.show(R.id.buttons, inLine && (actions.bolus != null || actions.tempRate != null))
-    v.show(R.id.temp_rate, actions.tempRate != null)
-    v.show(R.id.bolus2, inLine && actions.bolus != null)
-    v.show(R.id.button_gap, hasTwoButtons)
-    v.setTextViewTextSize(R.id.temp_rate, TypedValue.COMPLEX_UNIT_DIP, space.size("Temp rate", 15f, 21f, space.openDp / 2f - 20f))
-    for ((button, icon, text) in listOf(Triple(R.id.bolus, R.id.bolus_icon, R.id.bolus_text), Triple(R.id.bolus2, R.id.bolus2_icon, R.id.bolus2_text))) {
-        val room = if (button == R.id.bolus && hasStocks) (space.openDp - 16f) * 1.2f / 3.2f else space.openDp / 2f
-        val size = space.size("Bolus", 15f, 21f, room - 16f)
-        v.setTextViewTextSize(text, TypedValue.COMPLEX_UNIT_DIP, size)
-        v.show(icon, space.width("Bolus", size) + 24f + 24f <= room)
-        v.background(button, if (card.invitesBolus) R.drawable.nt_pill_accent else R.drawable.nt_pill_quiet)
-        v.textColor(context, text, if (card.invitesBolus) R.color.nt_on_accent else R.color.nt_text)
-        v.color(context, icon, "setColorFilter", if (card.invitesBolus) R.color.nt_on_accent else R.color.nt_text)
-        actions.bolus?.let { v.setOnClickPendingIntent(button, it) }
-    }
-    actions.tempRate?.let { v.setOnClickPendingIntent(R.id.temp_rate, it) }
+    v.hero(context, space, card, chart, unit)
+    v.rest(context, space, card, actions)
     return v
 }
 
-/** "142 u left   battery 72 %", in one line. */
-private fun RemoteViews.stockRow(context: Context, space: CardSpace, card: PumpCard, isWanted: Boolean, wanted: Float) {
-    val insulin = card.insulin.takeIf { isWanted }
-    val battery = card.battery.takeIf { isWanted }
-    show(R.id.stock_row, insulin != null || battery != null)
-    if (insulin == null && battery == null) return
-    val icons = 18f * listOfNotNull(insulin, battery).size + 18f
-    val size = space.size(insulin?.let(::insulinWords).orEmpty() + battery?.let(::batteryWords).orEmpty(), wanted, wanted, space.openDp - icons)
-    fun one(stock: Stock?, icon: Int, id: Int, text: String?, tint: Int) {
-        show(icon, stock != null)
-        text(id, text, size)
-        if (stock == null) return
-        textColor(context, id, stock.color(card.areNumbersOld, R.color.nt_text))
-        color(context, icon, "setColorFilter", stock.color(card.areNumbersOld, tint))
+/** Glucose, the last hours and insulin on board, on one line. Without glucose insulin on board is the large number. */
+private fun RemoteViews.hero(context: Context, space: CardSpace, card: PumpCard, chart: CardChart?, unit: GlucoseUnit) {
+    val glucose = card.glucose
+    val onBoard = card.onBoard
+    show(R.id.hero, glucose != null || onBoard != null)
+    if (glucose == null && onBoard == null) return
+
+    val numbers = if (card.areNumbersOld) R.color.nt_text_muted else R.color.nt_accent
+    // Insulin on board does not stand still, so an old number says when it was so. A headline has said it already.
+    val at = card.numbersFrom?.takeIf { card.headline == null }?.let { " at $it" }.orEmpty()
+    val spokenOnBoard = "$onBoard units of insulin on board" + (card.numbersFrom?.let { " at $it" } ?: "")
+    val under = if (glucose != null) glucose.under else "insulin on board$at"
+    val beside = if (glucose != null) onBoard else null
+    val besideLabel = if (glucose != null) "on board$at".takeIf { onBoard != null } else card.note
+
+    val wordSize = 12f * space.fontScale.coerceAtMost(1.3f)
+    val besideSize = 22f * space.fontScale.coerceAtMost(1.2f)
+    val right = maxOf(beside?.let { space.figureWidth(it, "u", besideSize) } ?: 0f, besideLabel?.let { space.width(it, wordSize, isBold = false) } ?: 0f)
+    val arrow = if (glucose?.trend != null) 36f else 0f
+    val room = space.openDp - arrow - (if (right > 0f) right + 12f else 0f)
+    val size = if (glucose != null) space.size(glucose.text, 40f, 48f, room) else space.size("$onBoard u", 40f, 48f, room)
+    val left = maxOf(arrow + if (glucose != null) space.width(glucose.text, size, family = "google-sans") else space.figureWidth(onBoard!!, "u", size, 0.5f), under?.let { space.width(it, wordSize, isBold = false) } ?: 0f)
+
+    text(R.id.figure, glucose?.text ?: figure(onBoard!!, "u", 0.5f), size)
+    textColor(context, R.id.figure, if (glucose != null) glucoseColor(glucose.range) else numbers)
+    setContentDescription(R.id.figure, glucose?.spoken ?: listOfNotNull(spokenOnBoard, card.note).joinToString(". "))
+    show(R.id.arrow, glucose?.trend != null)
+    glucose?.trend?.let {
+        background(R.id.arrow, glucoseSoft(glucose.range))
+        icon(context, R.id.arrow, arrowIcon(it), glucoseColor(glucose.range))
     }
-    one(insulin, R.id.insulin2_icon, R.id.insulin2, insulin?.let(::insulinWords), R.color.nt_accent)
-    one(battery, R.id.battery2_icon, R.id.battery2, battery?.let(::batteryWords), R.color.nt_in_range)
+    text(R.id.under, under, wordSize)
+    textColor(context, R.id.under, if (glucose?.isStale == true) R.color.nt_high else R.color.nt_text_muted)
+
+    show(R.id.on_board_group, right > 0f)
+    text(R.id.on_board, beside?.let { figure(it, "u") }, besideSize)
+    textColor(context, R.id.on_board, numbers)
+    setContentDescription(R.id.on_board, spokenOnBoard)
+    text(R.id.on_board_label, besideLabel, wordSize)
+
+    // The line takes what the numbers leave, and it goes when that is too little for a line.
+    val chartWidth = space.openDp - left - 12f - (if (right > 0f) right + 12f else 0f)
+    val hasChart = chart != null && chart.readings.size > 1 && chartWidth >= 52f
+    show(R.id.chart, hasChart)
+    show(R.id.no_chart, !hasChart)
+    if (hasChart) {
+        chart(context, chart!!, ChartLook(chartWidth, CHART_HEIGHT, space.density, CxLightColors, isCurrent = glucose?.isCurrent == true))
+        setContentDescription(R.id.chart, spoken(chart, unit))
+    }
 }
 
-private fun RemoteViews.stock(context: Context, space: CardSpace, stock: Stock?, isOld: Boolean, icon: Int, iconColor: Int, tile: Int, iconId: Int, text: Int, label: Int) {
-    show(tile, stock != null)
-    if (stock == null) return
-    val room = (space.openDp - 16f) / 3.2f - 4f
-    val size = space.size(stock.text, 15f, 22f, room)
-    text(text, if (stock.unit != null) figure(stock.number, stock.unit) else stock.number, size)
-    textColor(context, text, stock.color(isOld, R.color.nt_text))
-    show(iconId, space.width(stock.text, size) + 18f <= room)
-    icon(context, iconId, icon, stock.color(isOld, iconColor))
-    text(label, stock.label, space.size(stock.label, 12f, 15f, room + 2f, isBold = false))
-    textColor(context, label, if (!isOld && stock.level != Stock.Level.FINE) stock.color(false, R.color.nt_text_secondary) else if (isOld) R.color.nt_text_muted else R.color.nt_text_secondary)
-    setContentDescription(text, "${stock.text}, ${stock.label}")
+/** As in the layout */
+private const val CHART_HEIGHT = 52f
+
+/** What is left in the pump, how long it lasts, and what can be done. */
+private fun RemoteViews.rest(context: Context, space: CardSpace, card: PumpCard, actions: PumpCardActions) {
+    // Where nothing has been heard from a pump yet, a bolus would lead nowhere.
+    val hasNumbers = card.glucose != null || card.onBoard != null || card.insulin != null || card.battery != null
+    val bolus = actions.bolus.takeIf { hasNumbers }
+    val tempRate = actions.tempRate.takeIf { hasNumbers }
+    // With a second button, and in large text, what is left stands in one line, and the buttons have the whole width under it.
+    val inLine = tempRate != null || space.fontScale > 1.35f
+
+    tiles(context, space, card, !inLine)
+    stockRow(context, space, card, inLine)
+    val bolusInRow = bolus != null && !inLine
+    val hasStocks = card.insulin != null || card.battery != null
+    show(R.id.tiles, !inLine && hasStocks || bolusInRow)
+    show(R.id.bolus, bolusInRow)
+    show(R.id.buttons, inLine && (bolus != null || tempRate != null))
+    show(R.id.temp_rate, tempRate != null)
+    show(R.id.bolus2, inLine && bolus != null)
+    show(R.id.button_gap, bolus != null && tempRate != null)
+    setTextViewTextSize(R.id.temp_rate, TypedValue.COMPLEX_UNIT_DIP, space.size("Temp rate", 15f, 21f, space.openDp / 2f - 20f))
+    for ((button, icon, text) in listOf(Triple(R.id.bolus, R.id.bolus_icon, R.id.bolus_text), Triple(R.id.bolus2, R.id.bolus2_icon, R.id.bolus2_text))) {
+        val room = if (button == R.id.bolus && hasStocks) space.openDp * 1.2f / 3.2f else space.openDp / 2f
+        val size = space.size("Bolus", 15f, 21f, room - 16f)
+        setTextViewTextSize(text, TypedValue.COMPLEX_UNIT_DIP, size)
+        show(icon, space.width("Bolus", size) + 22f + 20f <= room)
+        background(button, if (card.invitesBolus) R.drawable.nt_pill_accent_low else R.drawable.nt_pill_quiet_low)
+        textColor(context, text, if (card.invitesBolus) R.color.nt_on_accent else R.color.nt_text)
+        color(context, icon, "setColorFilter", if (card.invitesBolus) R.color.nt_on_accent else R.color.nt_text)
+        bolus?.let { setOnClickPendingIntent(button, it) }
+    }
+    tempRate?.let { setOnClickPendingIntent(R.id.temp_rate, it) }
+}
+
+/** "142 u" with "~4 days" under it, beside its icon. */
+private fun RemoteViews.tiles(context: Context, space: CardSpace, card: PumpCard, isWanted: Boolean) {
+    val room = space.openDp / 3.2f - 28f
+    val stocks = listOfNotNull(card.insulin, card.battery)
+    // When only one has a second line, both numbers still stand at the same height.
+    val hasLine = stocks.any { it.under(card.areNumbersOld) != null }
+    fun tile(stock: Stock?, tile: Int, icon: Int, tint: Int, text: Int, line: Int) {
+        show(tile, isWanted && stock != null)
+        if (!isWanted || stock == null) return
+        text(text, if (stock.unit != null) figure(stock.number, stock.unit) else stock.number, space.size(stock.text, 15f, 22f, room))
+        textColor(context, text, stock.color(card.areNumbersOld, R.color.nt_text))
+        color(context, icon, "setColorFilter", stock.color(card.areNumbersOld, tint))
+        setContentDescription(text, stock.spoken(card.areNumbersOld))
+        val under = stock.under(card.areNumbersOld)
+        text(line, under.orEmpty(), space.size(under.orEmpty(), 12f, 17f, room, isBold = false))
+        textColor(context, line, stock.underColor(card.areNumbersOld))
+        setViewVisibility(line, if (under != null) View.VISIBLE else if (hasLine) View.INVISIBLE else View.GONE)
+    }
+    tile(card.insulin, R.id.insulin_tile, R.id.insulin_icon, R.color.nt_accent, R.id.insulin, R.id.insulin_lasts)
+    tile(card.battery, R.id.battery_tile, R.id.battery_icon, R.color.nt_in_range, R.id.battery, R.id.battery_lasts)
+}
+
+/** The same in one line: "142 u ~4 days   72 % ~3 days" */
+private fun RemoteViews.stockRow(context: Context, space: CardSpace, card: PumpCard, isWanted: Boolean) {
+    val stocks = listOfNotNull(card.insulin, card.battery)
+    show(R.id.stock_row, isWanted && stocks.isNotEmpty())
+    if (!isWanted) return
+    val lines = stocks.mapNotNull { it.under(card.areNumbersOld) }
+    val wanted = 14f * space.fontScale.coerceAtMost(1.45f)
+    val width = stocks.sumOf { space.width(it.text, wanted).toDouble() } + lines.sumOf { space.width(it, wanted * 0.9f, isBold = false).toDouble() }
+    val fixed = 18f * stocks.size + 6f * lines.size + 18f
+    val size = wanted * ((space.openDp - fixed) / width.toFloat()).coerceAtMost(1f)
+    fun one(stock: Stock?, group: Int, icon: Int, tint: Int, text: Int, line: Int) {
+        show(group, stock != null)
+        if (stock == null) return
+        text(text, stock.text, size)
+        textColor(context, text, stock.color(card.areNumbersOld, R.color.nt_text))
+        color(context, icon, "setColorFilter", stock.color(card.areNumbersOld, tint))
+        setContentDescription(text, stock.spoken(card.areNumbersOld))
+        text(line, stock.under(card.areNumbersOld), size * 0.9f)
+        textColor(context, line, stock.underColor(card.areNumbersOld))
+    }
+    one(card.insulin, R.id.insulin2_group, R.id.insulin2_icon, R.color.nt_accent, R.id.insulin2, R.id.insulin2_lasts)
+    one(card.battery, R.id.battery2_group, R.id.battery2_icon, R.color.nt_in_range, R.id.battery2, R.id.battery2_lasts)
 }
 
 // --- The chart -------------------------------------------------------------------------------------------------------------------
-
-private fun hours(context: Context): (Long) -> String {
-    val format = SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h a", Locale.getDefault())
-    return { format.format(Date(it * 1000)).lowercase(Locale.getDefault()) }
-}
 
 private fun spoken(chart: CardChart, unit: GlucoseUnit): String {
     val low = chart.readings.minBy { it.value }.reading.text(unit)
@@ -328,12 +339,11 @@ private object LastChart {
 }
 
 private fun RemoteViews.chart(context: Context, chart: CardChart, look: ChartLook) {
-    val hour = hours(context)
-    fun draw(colors: CxColors) = drawChart(chart, look.copy(colors = colors), hour)
+    fun draw(colors: CxColors) = drawChart(chart, look.copy(colors = colors))
     val isDark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     // From Android 12 on the app can be dark while Android is light, and the other way round, so Android gets both pictures.
     val hasBoth = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val (first, second) = LastChart.get(listOf(chart, look, isDark || hasBoth, hour(0))) {
+    val (first, second) = LastChart.get(listOf(chart, look, isDark || hasBoth)) {
         if (hasBoth) draw(CxLightColors) to draw(CxDarkColors) else draw(if (isDark) CxDarkColors else CxLightColors) to null
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && second != null) {

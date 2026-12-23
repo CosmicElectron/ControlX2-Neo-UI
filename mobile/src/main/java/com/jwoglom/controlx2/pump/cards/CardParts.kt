@@ -38,10 +38,9 @@ internal class CardSpace(context: Context) {
     val openDp: Int = if (hasLineAbove) cardDp - 2 * 16 else cardDp - 52 - 16
     val closedDp: Int = if (hasLineAbove) cardDp - 2 * 16 else cardDp - 52 - 56
 
-    /** How high the content may be: closed, over another app, and open. */
+    /** How high the content may be, closed and over another app. */
     val closedHeight: Float = context.resources.getDimension(R.dimen.nt_closed) / density
     val headsUpHeight: Float = context.resources.getDimension(R.dimen.nt_heads_up) / density
-    val openHeight: Float = if (hasLineAbove) 222f else 236f
 
     /** The most that is ever shown of it. What is needed may be this high, what is only nice not. */
     val mostHeight: Float = if (hasLineAbove) 224f else 320f
@@ -55,6 +54,9 @@ internal class CardSpace(context: Context) {
         paint.textSize = dp * density // at the size it is drawn in, because small letters are rounded to whole pixels
         return paint.measureText(text) / density * 1.04f // the shade may use a font that runs a little wider
     }
+
+    /** The same for a number and its smaller unit, as [figure] writes them. */
+    fun figureWidth(number: String, unit: String, dp: Float, share: Float = UNIT_SHARE): Float = width(number, dp, family = "google-sans") + width(" $unit", dp * share, family = "google-sans")
 
     /** [sp] as the user has set their text, but no larger than [maxDp], and small enough for [text] to fit into [widthDp]. */
     fun size(text: String, sp: Float, maxDp: Float, widthDp: Float = Float.MAX_VALUE, isBold: Boolean = true): Float {
@@ -73,8 +75,10 @@ internal fun CardSpace.wrappedHeight(text: String, dp: Float, roomDp: Float, isB
     return lineHeight(dp) * (if (width <= roomDp) 1f else ceil(width * 1.1f / roomDp))
 }
 
+private const val UNIT_SHARE = 0.68f
+
 /** "1.85 u": the unit stands smaller than its number. */
-internal fun figure(number: String, unit: String, share: Float = 0.68f): CharSequence =
+internal fun figure(number: String, unit: String, share: Float = UNIT_SHARE): CharSequence =
     SpannableString("$number $unit").apply { setSpan(RelativeSizeSpan(share), number.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
 
 /** A text with its size in dp, worked out before. */

@@ -154,7 +154,7 @@ class BolusNotifierTest {
         val card = NotificationButtons(app, shown!!)
         for (views in listOf(card.closed!!, card.open!!, card.headsUp!!)) {
             val texts = card.textsOf(views)
-            assertTrue("$texts", texts.any { it.startsWith("Starts any moment") } && texts.none { ":" in it })
+            assertTrue("$texts", texts.any { "tarts any moment" in it } && texts.none { ":" in it })
         }
         assertEquals("it can still be answered", 2, card.inClosed.size)
     }

@@ -29,8 +29,14 @@ internal data class GlucoseFace(
     val age: String?,
     /** Too old to go by, as opposed to one from before the pump went out of reach a minute ago. */
     val isStale: Boolean,
+    /** Nobody knows how old it is. */
+    val isUnclear: Boolean = false,
 ) {
     val isCurrent: Boolean get() = range != null
+
+    /** The one thing that is written under the number. The colour says the rest, and who does not see it hears [spoken]. */
+    val under: String? get() = if (isUnclear) state else age
+
     val spoken: String get() = listOfNotNull("Glucose $text $unit".trim(), state.lowercase(), direction, age).joinToString(", ")
 }
 
@@ -92,6 +98,7 @@ internal fun glucoseFace(glucose: GlucoseNow?, connected: Boolean, now: Instant)
             else -> glucose.at?.let { ReadingAge.words(it, now) }
         },
         isStale = isStale,
+        isUnclear = isUnclear,
     )
 }
 
@@ -115,12 +122,12 @@ internal fun pumpCard(
     val areOld = !connected || ReadingAge.isStale(lastHeard, now)
     return PumpCard(
         headline = when {
-            !connected -> if (lastHeard == null) "Looking for the pump" else "The pump is out of reach"
+            !connected -> if (lastHeard == null) "Looking for the pump" else "Pump out of reach"
             face == null && hasNone -> "Connected to the pump"
             else -> null
         },
         subline = when {
-            !connected -> if (lastHeard == null) "Keep the phone near it" else "Last heard from it at ${clock(lastHeard)}"
+            !connected -> if (lastHeard == null) "Keep the phone near it" else "Last heard at ${clock(lastHeard)}"
             face == null && hasNone -> "Asking for its numbers"
             areOld && !hasNone && lastHeard != null -> "Insulin and battery as of ${clock(lastHeard)}"
             else -> null

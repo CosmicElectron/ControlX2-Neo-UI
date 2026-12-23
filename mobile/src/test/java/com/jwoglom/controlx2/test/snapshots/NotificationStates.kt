@@ -14,6 +14,7 @@ import com.jwoglom.controlx2.pump.BolusNotifier
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.cards.CardChart
 import com.jwoglom.controlx2.pump.cards.ChartBolus
+import com.jwoglom.controlx2.pump.cards.PumpLasts
 import com.jwoglom.controlx2.pump.pumpNotification
 import com.jwoglom.controlx2.pump.pumpNotificationContent
 import com.jwoglom.controlx2.pump.rememberThatCardsAreDrawn
@@ -29,6 +30,8 @@ import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.design.READS_HIGH
 import com.jwoglom.controlx2.shared.design.READS_LOW
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.forecast.ForecastLine
+import com.jwoglom.controlx2.shared.forecast.Urgency
 import com.jwoglom.controlx2.util.UpdateAnswer
 import com.jwoglom.controlx2.util.updateNotification
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
@@ -69,31 +72,41 @@ class NotificationStates {
     private fun glucose(reading: GlucoseReading, trend: GlucoseTrend?, ago: Long = 3, note: String? = null) =
         GlucoseNow(reading, trend, now.minusSeconds(ago * 60), GlucoseUnit.MMOL, note)
 
+    private val days = PumpLasts(ForecastLine("~4 days"), ForecastLine("~3 days"))
+
+    /** As when little is left of both. */
+    private val hours = PumpLasts(ForecastLine("~14 h", Urgency.SOON), ForecastLine("~20 h", Urgency.SOON))
+    private val nearlyNothing = PumpLasts(ForecastLine("~3 h", Urgency.TONIGHT), ForecastLine("charge now", Urgency.TONIGHT))
+
     private fun pump(
         glucose: GlucoseNow? = glucose(GlucoseReading.Value(130), GlucoseTrend.RISING_SLOWLY), chart: CardChart? = day(130),
         connected: Boolean = true, numbers: PumpNumbers = PumpNumbers(1.85, 142, 72), heard: Instant? = now.minusSeconds(60), mobi: Boolean = false, unit: GlucoseUnit = GlucoseUnit.MMOL,
+        lasts: PumpLasts = if (connected) days else PumpLasts(),
     ): () -> Notification = {
         Prefs(app).setPumpModelName(if (mobi) "Tandem Mobi" else "t:slim X2")
         Prefs(app).setGlucoseUnit(unit)
-        pumpNotification(app, pumpNotificationContent(app, connected, numbers, heard, glucose?.copy(unit = unit), chart, now))
+        pumpNotification(app, pumpNotificationContent(app, connected, numbers, heard, glucose?.copy(unit = unit), chart, now, lasts))
     }
 
     private val noChart: CardChart? = null
     val pumpStates: List<Pair<String, () -> Notification>> get() = listOf(
         "in range" to pump(),
-        "high, rising fast" to pump(glucose(GlucoseReading.Value(238), GlucoseTrend.RISING_FAST, 1), day(238, 170), numbers = PumpNumbers(12.4, 34, 21)),
-        "low" to pump(glucose(GlucoseReading.Value(65), GlucoseTrend.FALLING_SLOWLY, 0), day(64), numbers = PumpNumbers(0.35, 8, 6)),
-        "below the scale" to pump(glucose(GlucoseReading.BelowScale, GlucoseTrend.FALLING_FAST), day(38)),
+        "high, rising fast" to pump(glucose(GlucoseReading.Value(238), GlucoseTrend.RISING_FAST, 1), day(238, 170), numbers = PumpNumbers(12.4, 34, 21), lasts = hours),
+        "low" to pump(glucose(GlucoseReading.Value(65), GlucoseTrend.FALLING_SLOWLY, 0), day(64), numbers = PumpNumbers(0.35, 8, 6), lasts = nearlyNothing),
+        "below the scale" to pump(glucose(GlucoseReading.BelowScale, GlucoseTrend.FALLING_FAST), day(38), lasts = PumpLasts()),
         "old reading, gap" to pump(glucose(GlucoseReading.Value(140), GlucoseTrend.STEADY, 27), day(140, ago = 27, gap = true)),
         "sensor starts" to pump(glucose(GlucoseReading.None, null, note = "Sensor starting up"), day(130, ago = 95)),
-        "no sensor" to pump(null, noChart),
+        "no sensor" to pump(null, noChart, lasts = PumpLasts(battery = ForecastLine("~1.5 days"))),
         "out of reach" to pump(glucose(GlucoseReading.Value(130), GlucoseTrend.RISING_SLOWLY, 42), day(130, ago = 42), connected = false, heard = now.minusSeconds(2400)),
         "looking" to pump(null, noChart, connected = false, numbers = PumpNumbers(), heard = null),
-        "just connected" to pump(null, noChart, numbers = PumpNumbers(), heard = null),
+        "just connected" to pump(null, noChart, numbers = PumpNumbers(), heard = null, lasts = PumpLasts()),
         "a Mobi" to pump(mobi = true),
         "a Mobi out of reach" to pump(glucose(GlucoseReading.Value(130), GlucoseTrend.RISING_SLOWLY, 25), day(130, ago = 25), connected = false, heard = now.minusSeconds(1500), mobi = true),
-        "old reading, little left" to pump(glucose(GlucoseReading.Value(140), GlucoseTrend.STEADY, 27), day(140, ago = 27), numbers = PumpNumbers(1.85, 8, 6)),
-        "high at the start, mg/dL" to pump(glucose(GlucoseReading.Value(178), GlucoseTrend.RISING, 1), day(178, start = 178), numbers = PumpNumbers(12.4, 8, 72), unit = GlucoseUnit.MGDL),
+        "old reading, little left" to pump(glucose(GlucoseReading.Value(140), GlucoseTrend.STEADY, 27), day(140, ago = 27), numbers = PumpNumbers(1.85, 8, 6), lasts = PumpLasts()),
+        "high at the start, mg/dL" to pump(glucose(GlucoseReading.Value(178), GlucoseTrend.RISING, 1), day(178, start = 178), numbers = PumpNumbers(12.4, 8, 72), unit = GlucoseUnit.MGDL, lasts = PumpLasts(ForecastLine("~5 h", Urgency.TONIGHT), days.battery)),
+        "silent for a while" to pump(heard = now.minusSeconds(1500)),
+        "a time that is off" to pump(glucose(GlucoseReading.Value(130), GlucoseTrend.STEADY, -40)),
+        "an empty cartridge" to pump(glucose(GlucoseReading.Value(268), GlucoseTrend.RISING, 2), day(268), numbers = PumpNumbers(0.0, 0, 55), lasts = PumpLasts(battery = ForecastLine("2+ weeks"))),
     )
 
     // --- The bolus -----------------------------------------------------------------------------------------------------------------

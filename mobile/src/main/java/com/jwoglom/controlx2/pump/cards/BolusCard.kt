@@ -23,9 +23,11 @@ import kotlin.math.roundToInt
 internal data class BolusCard(
     /** "4.10" */
     val dose: String,
-    /** "Delivering" */
+    /** "Delivering", as on the bolus page */
     val state: String,
-    /** "About 2 min left, since 7:31 am". The longest first; the card takes the first that fits. */
+    /** The same for the open card, where the button stands beside it. The longest first; the card takes the first that fits. */
+    val states: List<String>,
+    /** "About 2 min left, since 7:31 am". The longest first here too, and none if none fits. */
     val details: List<String>,
     /** For the closed card, which has one line: "About 2 min left", "Sending". The longest first here too. */
     val short: List<String>,
@@ -55,21 +57,26 @@ internal fun bolusCard(stage: BolusStage, connected: Boolean, now: Instant, know
     val isKnown = left != null && connected && advice?.isSerious != true
     val share = if (delivering != null && isKnown) (guessedShare(order.units, delivering.since, now) * 200).roundToInt() * 5 else null
     val since = delivering?.let { "since ${clock(it.since)}" }
+    val shorter = when {
+        stage is BolusStage.Sending && stage.isWaitingForApproval -> "Not sent yet"
+        stage is BolusStage.Sending && !stage.resumed -> "Sending"
+        stage is BolusStage.Running && stage.phase == BolusPhase.PREPARING -> "Getting ready"
+        else -> null
+    }
     return BolusCard(
         dose = unitsText(order.units),
         state = words.title,
-        details = if (left != null) listOf("$left, $since", left) else listOfNotNull(words.text),
+        states = listOfNotNull(words.title, shorter),
+        details = if (left != null) listOf("$left, $since", left, left.shortTime()) else listOfNotNull(words.text),
         short = when {
             advice?.isSerious == true && stage is BolusStage.Stopping -> listOf(advice.title, "No answer")
             advice?.isSerious == true -> listOf(advice.title, "Not stopped")
             advice != null -> listOf(advice.title, "Out of reach")
             // The drop shows that it delivers.
-            left != null -> listOf(left, if (left == "Less than a minute left") "Under a minute" else left.removeSuffix(" left"))
+            left != null -> listOf(left, left.shortTime())
             delivering != null -> listOf("Delivering $since", "Delivering")
             stage is BolusStage.Sending && stage.resumed -> listOf("Asking the pump")
-            stage is BolusStage.Sending -> listOf(words.title, "Sending")
-            stage is BolusStage.Running && stage.phase == BolusPhase.PREPARING -> listOf(words.title, "Getting ready")
-            else -> listOf(words.title)
+            else -> listOfNotNull(words.title, shorter)
         },
         share = share,
         drop = DropLook(level(stage, share, before), if ((stage as? BolusStage.Stopping)?.answered == true) Liquid.NOTHING else Liquid.INSULIN, isDripping = delivers(stage)),
@@ -77,6 +84,8 @@ internal fun bolusCard(stage: BolusStage, connected: Boolean, now: Instant, know
         stop = stop,
     )
 }
+
+private fun String.shortTime(): String = if (this == "Less than a minute left") "Under a minute" else removeSuffix(" left")
 
 /** Where the drop of the bolus page stands at this stage. The pump does not say how far it is, so a level is never more than a guess. */
 private fun level(stage: BolusStage, share: Int?, before: Int?): Int = when {
