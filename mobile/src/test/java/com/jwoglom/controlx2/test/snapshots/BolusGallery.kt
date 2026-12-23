@@ -86,6 +86,7 @@ class BolusGallery : GalleryTest() {
     // --- Form ---------------------------------------------------------------------------------------------------------------
 
     @Test fun empty() = page("empty") { session() }
+    @Test fun meal() = page("meal") { session(meal) }
     @Test fun mealWithHigh() = page("meal-high") { session(meal, cgm = 182, iob = 850) }
     @Test fun covered() = page("covered") { session(meal, cgm = 182, iob = 3200) }
     @Test fun low() = page("low") { session(meal, cgm = 74) }
