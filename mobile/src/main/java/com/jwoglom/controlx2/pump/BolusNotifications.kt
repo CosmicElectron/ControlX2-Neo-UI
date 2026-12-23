@@ -34,7 +34,6 @@ import com.jwoglom.controlx2.pump.cards.bolusClosed
 import com.jwoglom.controlx2.pump.cards.bolusOpen
 import com.jwoglom.controlx2.pump.cards.deliveredClosed
 import com.jwoglom.controlx2.pump.cards.deliveredOpen
-import com.jwoglom.controlx2.pump.cards.look
 import com.jwoglom.controlx2.pump.cards.messageViews
 import com.jwoglom.controlx2.pump.cards.questionClosed
 import com.jwoglom.controlx2.pump.cards.questionHeadsUp
@@ -371,7 +370,8 @@ internal class BolusNotifier(private val context: Context, private val now: () -
                 val closed = stoppedClosed(context, outcome, asked, notice.isUrgent)
                 setCustomContentView(closed).setCustomHeadsUpContentView(closed).setCustomBigContentView(stoppedOpen(context, outcome, asked, notice.isUrgent))
             }
-            else -> setMessage(context, outcome.look(notice.isUrgent), notice.title, notice.text, outcome.shortWords(asked))
+            // What is known not to have been given is calm. What came as a surprise has to be read.
+            else -> setMessage(context, if (outcome is BolusOutcome.NotGiven && !notice.isUrgent) MessageLook.NOTHING_GIVEN else MessageLook.LOOK_AT_PUMP, notice.title, notice.text, outcome.shortWords(asked))
         }
     }
 

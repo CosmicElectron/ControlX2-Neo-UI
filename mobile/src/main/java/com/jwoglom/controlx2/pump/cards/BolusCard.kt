@@ -141,14 +141,4 @@ internal fun BolusOutcome.shortWords(asked: Double): ShortWords? = when (this) {
 }
 
 /** How a card with words looks: its colour and its picture. */
-internal enum class MessageLook { DELIVERED, STOPPED, NOTHING_GIVEN, LOOK_AT_PUMP, UPDATE }
-
-/** @param isUrgent something the user does not expect, and has to read */
-internal fun BolusOutcome.look(isUrgent: Boolean): MessageLook = when {
-    isUrgent -> MessageLook.LOOK_AT_PUMP
-    this is BolusOutcome.Delivered -> MessageLook.DELIVERED
-    this is BolusOutcome.NotGiven -> MessageLook.NOTHING_GIVEN
-    // Also one that was unexpected but has been seen on the page already
-    this is BolusOutcome.StoppedEarly -> MessageLook.STOPPED
-    else -> MessageLook.LOOK_AT_PUMP
-}
+internal enum class MessageLook { NOTHING_GIVEN, LOOK_AT_PUMP, UPDATE }

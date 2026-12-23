@@ -14,8 +14,6 @@ internal fun messageViews(context: Context, look: MessageLook, title: String, te
     val space = CardSpace(context)
     val v = RemoteViews(context.packageName, R.layout.notif_message)
     val (tone, icon) = when (look) {
-        MessageLook.DELIVERED -> CardTone.OK to R.drawable.nt_check
-        MessageLook.STOPPED -> CardTone.WARNING to R.drawable.nt_stop
         MessageLook.NOTHING_GIVEN -> CardTone.QUIET to R.drawable.nt_cross
         MessageLook.LOOK_AT_PUMP -> CardTone.DANGER to R.drawable.nt_alert
         MessageLook.UPDATE -> CardTone.ACCENT to R.drawable.nt_update
