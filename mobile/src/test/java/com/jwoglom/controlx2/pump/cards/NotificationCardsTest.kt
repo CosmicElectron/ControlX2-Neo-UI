@@ -15,6 +15,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.Gluco
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.cardChart
 import com.jwoglom.controlx2.shared.bolus.BolusOrder
+import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusPhase
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
@@ -27,6 +28,7 @@ import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import com.jwoglom.controlx2.testutil.NotificationButtons
 import org.junit.Assert.assertEquals
@@ -140,17 +142,16 @@ class NotificationCardsTest {
     private fun card(stage: BolusStage, connected: Boolean = true, knowsPace: Boolean = true) = bolusCard(stage, connected, now, knowsPace, "Stop") { "7:31 am" }
 
     @Test
-    fun theRingFillsOnlyWithAnHonestGuess() {
+    fun theDropFillsOnlyWithAnHonestGuess() {
         val c = card(running(66))!!
         assertTrue("${c.share}", c.share!! in 450..550) // 4.1 units take about 133 seconds
-        assertEquals("Delivering since 7:31 am", c.state)
-        assertEquals("About 1 min left", c.detail)
+        assertEquals("as on the bolus page", listOf("Delivering", "About 1 min left, since 7:31 am", "About 1 min left"), listOf(c.state) + c.details)
+        assertEquals("the level of the bolus page", 120 + c.share!! * 4 / 5, c.drop.level)
         assertNull("the pace of this pump is not known", card(running(66), knowsPace = false)!!.share)
         assertNull("longer than usual", card(running(200))!!.share)
-        assertEquals("Since 7:31 am", card(running(200))!!.short)
-        assertEquals("1", c.minutesLeft)
-        assertEquals("<1", card(running(100))!!.minutesLeft)
-        assertNull(card(running(200))!!.minutesLeft)
+        assertEquals("Delivering since 7:31 am", card(running(200))!!.short.first())
+        assertEquals("half full, as nobody knows", 500, card(running(66), knowsPace = false)!!.drop.level)
+        assertEquals("it stays where it was", 870, bolusCard(running(200), true, now, true, "Stop", before = 870) { "" }!!.drop.level)
         assertNull("nobody knows what the pump does", card(running(66), connected = false)!!.share)
         assertNull(card(running(5, BolusPhase.PREPARING))!!.share)
     }
@@ -162,8 +163,32 @@ class NotificationCardsTest {
         assertTrue(c.isSerious)
         assertEquals("No answer from the pump", c.advice!!.title)
         val refused = card(running(20).copy(stopRefused = true))!!
-        assertNull("nobody is to wait for a ring", refused.share)
-        assertNull(refused.minutesLeft)
+        assertNull("nobody is to wait", refused.share)
+    }
+
+    /** A red drop is blood. */
+    @Test
+    fun theDropIsNeverRed() {
+        val stopping = BolusStage.Stopping(order, 7, now.minusSeconds(9))
+        for (stage in listOf(running(20), running(20).copy(stopRefused = true), stopping, stopping.copy(answered = false))) {
+            val drop = card(stage)!!.drop
+            assertEquals("$stage", Liquid.INSULIN, drop.liquid)
+            assertTrue("the pump may well go on", drop.isDripping)
+        }
+        assertEquals(DropLook(500, Liquid.NOTHING), card(stopping.copy(answered = true))!!.drop)
+        val stopped = BolusOutcome.StoppedEarly(1.025, BolusStatus.STOPPED_ALARM)
+        assertEquals("what the pump says it gave", DropLook(250, Liquid.CUT_SHORT), stopped.drop(4.1))
+        assertEquals("Given before it stopped", stopped.meaning())
+        assertEquals("Stopped, nothing delivered", stopped.copy(units = 0.0).meaning())
+    }
+
+    @Test
+    fun theLiquidStandsAsHighAsItSays() {
+        for (level in listOf(0, 250, 500, 1000)) {
+            val picture = drawDrop(DropLook(level, Liquid.INSULIN), 100f, 1f, CxDarkColors)
+            val full = (0 until picture.height).count { android.graphics.Color.alpha(picture.getPixel(picture.width / 2, it)) > 200 }
+            assertEquals("$level", level / 1000f * 96, full.toFloat(), 6f)
+        }
     }
 
     @Test
@@ -210,7 +235,7 @@ class NotificationCardsTest {
                 R.color.nt_text to cx.text, R.color.nt_text_secondary to cx.textSecondary, R.color.nt_text_muted to cx.textMuted,
                 R.color.nt_accent to cx.accent, R.color.nt_on_accent to cx.onAccent,
                 R.color.nt_urgent_low to cx.glucoseUrgentLow, R.color.nt_low to cx.glucoseLow, R.color.nt_in_range to cx.glucoseInRange,
-                R.color.nt_high to cx.glucoseHigh, R.color.nt_very_high to cx.glucoseVeryHigh,
+                R.color.nt_high to cx.glucoseHigh, R.color.nt_very_high to cx.glucoseVeryHigh, R.color.nt_drop_amber to Color(Liquid.CUT_SHORT.color(cx)),
                 R.color.nt_danger to cx.danger, R.color.nt_on_danger to cx.onDanger, R.color.nt_on_danger_soft to cx.onDangerSoft,
             )
             for ((id, color) in same) assertEquals("${app.resources.getResourceEntryName(id)} night=$isNight", color, get(id))

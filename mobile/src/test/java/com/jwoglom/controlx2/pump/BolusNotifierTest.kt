@@ -73,7 +73,7 @@ class BolusNotifierTest {
         PhoneBolus.approval = null
     }
 
-    /** It rang every four seconds until the bolus was over, because the ring went on under it. */
+    /** It rang every four seconds until the bolus was over, because the picture went on under it. */
     @Test
     fun aStopThatThePumpRefusesIsHeardOnce() {
         notifier.onStage(running(refused = true))
@@ -84,7 +84,7 @@ class BolusNotifierTest {
     }
 
     @Test
-    fun theRingMovesOnWithoutASound() {
+    fun theDropFillsWithoutASound() {
         notifier.onStage(running())
         val posts = posts(20)
         assertEquals("every four seconds", 5, posts.size)
@@ -161,7 +161,7 @@ class BolusNotifierTest {
         val end = BolusStage.Finished(order, 7, BolusOutcome.Delivered(4.1))
         notifier.onStage(running(ago = 100))
         notifier.onStage(end)
-        assertTrue("$closedTexts", closedTexts.any { it.startsWith("at ") })
+        assertTrue("$closedTexts", closedTexts.any { it.startsWith("Delivered at ") })
 
         notifier.onStage(BolusStage.Editing)
         notifier.onStage(running(ago = 100))
@@ -169,12 +169,12 @@ class BolusNotifierTest {
         notifier.refresh()
         isConnected = true
         notifier.onStage(end)
-        assertTrue("the pump was away: $closedTexts", closedTexts.any { it.startsWith("by ") })
+        assertTrue("the pump was away: $closedTexts", closedTexts.any { it.startsWith("Delivered by ") })
 
         notifier.onStage(BolusStage.Editing)
         notifier.onStage(running(ago = 1200))
         notifier.onStage(end)
-        assertTrue("the phone has slept: $closedTexts", closedTexts.any { it.startsWith("by ") })
+        assertTrue("the phone has slept: $closedTexts", closedTexts.any { it.startsWith("Delivered by ") })
     }
 
     @Test

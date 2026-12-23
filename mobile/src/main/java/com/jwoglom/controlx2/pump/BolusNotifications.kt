@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import androidx.annotation.ColorRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.jwoglom.controlx2.BolusNotificationBroadcastReceiver
@@ -89,14 +90,14 @@ private fun channel(context: Context, isUrgent: Boolean): String {
     return channel.id
 }
 
-private fun builder(context: Context, title: String, text: String?, isUrgent: Boolean, action: String? = null, isAlarm: Boolean = false): NotificationCompat.Builder {
+private fun builder(context: Context, title: String, text: String?, isUrgent: Boolean, action: String? = null, isAlarm: Boolean = false, @ColorRes tint: Int = R.color.accent): NotificationCompat.Builder {
     val open = Intent(context, MainActivity::class.java).apply {
         this.action = action ?: Intent.ACTION_MAIN
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
     }
     return NotificationCompat.Builder(context, channel(context, isUrgent))
-        .setSmallIcon(R.drawable.bolus_icon)
-        .setColor(ContextCompat.getColor(context, if (isAlarm) R.color.nt_danger else R.color.accent)) // Android's own icon on the card
+        .setSmallIcon(if (isAlarm) R.drawable.nt_alert else R.drawable.bolus_icon) // the drop is insulin, and never red
+        .setColor(ContextCompat.getColor(context, if (isAlarm) R.color.nt_danger else tint)) // Android's own icon on the card
         .setContentTitle(title)
         .setContentText(text)
         .setStyle(NotificationCompat.DecoratedCustomViewStyle())
@@ -218,6 +219,14 @@ private fun BolusOutcome.isExpected(): Boolean = when (this) {
     is BolusOutcome.Unknown -> false
 }
 
+/** Android's own icon has the colour of the drop beside it. */
+@ColorRes
+private fun BolusOutcome.tint(): Int = when (this) {
+    is BolusOutcome.Delivered -> R.color.nt_in_range
+    is BolusOutcome.StoppedEarly -> R.color.nt_drop_amber
+    else -> R.color.nt_text_muted
+}
+
 /** Keeps the notification in step with the bolus. It belongs to the service, so it works while the app is closed. */
 internal class BolusNotifier(private val context: Context, private val now: () -> Instant = Instant::now, private val isConnected: () -> Boolean) {
     private val main = Handler(Looper.getMainLooper())
@@ -311,15 +320,15 @@ internal class BolusNotifier(private val context: Context, private val now: () -
             if (shown != null || stage is BolusStage.Finished) clearBolusNotification(context)
             shownCard = null
         } else {
-            val card = bolusCard(stage, isConnected(), now, knowsPace = Prefs(context).pumpModelName() == "t:slim X2", stop = notice.stop, clock = phoneClock(context))
-            // Only what is new in words may be heard. The ring moving on is not news.
+            val card = bolusCard(stage, isConnected(), now, knowsPace = Prefs(context).pumpModelName() == "t:slim X2", stop = notice.stop, before = shownCard?.drop?.level, clock = phoneClock(context))
+            // Only what is new in words may be heard. The drop filling up is not news.
             val isNews = notice != shown
             if (isNews || card != shownCard) {
                 if (shown?.isUrgent != notice.isUrgent) clearBolusNotification(context)
                 show(context, notification(stage, notice, card, isHeard = isNews && notice.isUrgent))
             }
             shownCard = card
-            // The ring moves on for as long as anything can be said about the time, and somebody can see it.
+            // The drop fills on for as long as anything can be said about the time, and somebody can see it.
             if (card?.share != null && isScreenOn()) main.postDelayed(later, PROGRESS_EVERY_MS)
         }
         shown = notice
@@ -329,7 +338,7 @@ internal class BolusNotifier(private val context: Context, private val now: () -
     private fun notification(stage: BolusStage, notice: BolusNotice, card: BolusCard?, isHeard: Boolean): Notification {
         val builder = builder(
             context, notice.title, notice.text, notice.isUrgent, if (notice.isUnderWay) MainActivity.ACTION_OPEN_BOLUS else null,
-            isAlarm = notice.isUrgent,
+            isAlarm = notice.isUrgent, tint = (stage as? BolusStage.Finished)?.outcome?.tint() ?: R.color.accent,
         )
             .setOngoing(notice.isUnderWay)
             .setAutoCancel(!notice.isUnderWay)
@@ -359,8 +368,8 @@ internal class BolusNotifier(private val context: Context, private val now: () -
         when (val outcome = stage.outcome) {
             is BolusOutcome.Delivered -> setCustomContentView(deliveredClosed(context, outcome.units, ending)).setCustomBigContentView(deliveredOpen(context, outcome.units, ending))
             is BolusOutcome.StoppedEarly -> {
-                val closed = stoppedClosed(context, outcome, asked, ending, notice.isUrgent)
-                setCustomContentView(closed).setCustomHeadsUpContentView(closed).setCustomBigContentView(stoppedOpen(context, outcome, asked, ending, notice.isUrgent))
+                val closed = stoppedClosed(context, outcome, asked, notice.isUrgent)
+                setCustomContentView(closed).setCustomHeadsUpContentView(closed).setCustomBigContentView(stoppedOpen(context, outcome, asked, notice.isUrgent))
             }
             else -> setMessage(context, outcome.look(notice.isUrgent), notice.title, notice.text, outcome.shortWords(asked))
         }

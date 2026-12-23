@@ -324,25 +324,27 @@ class BolusManagerTest {
         assertNull("read in the app", shown)
     }
 
-    private fun ring(): android.widget.ProgressBar {
+    /** How full the drop is, in percent of its picture. */
+    private fun level(): Int {
         val card = NotificationButtons(app, shown!!)
-        return card.draw(card.closed!!).findViewById(com.jwoglom.controlx2.R.id.ring)
+        val picture = (card.draw(card.closed!!).findViewById<android.widget.ImageView>(com.jwoglom.controlx2.R.id.drop).drawable as android.graphics.drawable.BitmapDrawable).bitmap
+        return (0 until picture.height).count { android.graphics.Color.alpha(picture.getPixel(picture.width / 2, it)) > 200 } * 100 / picture.height
     }
 
     /** By itself, without a sound, and only for as long as there is something to say. */
     @Test
-    fun theRingMovesOnWhileItDelivers() {
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun theDropFillsWhileItDelivers() {
         Prefs(app).setPumpModelName("t:slim X2")
         val order = BolusOrder(BolusParameters(4.1, 0, 0), BolusCalcUnits.fromUser(4.1), null, BolusCalcDataSnapshotResponse(), TimeSinceResetResponse())
         fun stage() = BolusStage.Running(order, 11, com.jwoglom.controlx2.shared.bolus.BolusPhase.DELIVERING, Instant.now())
         notifier.onStage(stage())
-        val first = ring().progress
-        assertFalse(ring().isIndeterminate)
+        val first = level()
         repeat(6) { later(5) }
-        assertTrue("$first, then ${ring().progress}", ring().progress > first + 100)
+        assertTrue("$first, then ${level()}", level() in first + 10..90)
         assertTrue("silently", shown!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         repeat(30) { later(5) }
-        assertTrue("longer than usual, so nobody knows how far it is", ring().isIndeterminate)
+        assertTrue("longer than usual, but only the pump knows when it is over: ${level()}", level() in 70..93)
         val still = shown
         later(60)
         assertTrue("and there is nothing to show again", still === shown)

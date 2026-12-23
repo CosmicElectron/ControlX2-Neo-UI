@@ -21,8 +21,11 @@ internal fun messageViews(context: Context, look: MessageLook, title: String, te
         MessageLook.UPDATE -> CardTone.ACCENT to R.drawable.nt_update
     }
     val isSerious = tone == CardTone.DANGER
-    v.emblem(context, tone, icon)
-    v.color(context, R.id.mark, "setColorFilter", R.color.nt_danger)
+    // A bolus that was not given: the drop of the bolus page, empty.
+    if (look == MessageLook.NOTHING_GIVEN) {
+        v.setViewPadding(R.id.emblem, 0, 0, 0, 0)
+        v.picture(context, R.id.emblem) { drawDrop(DropLook(0, Liquid.NOTHING, DropMark.CROSS), 44f, space.density, it, withGlass = true) }
+    } else v.emblem(context, tone, icon)
     if (isSerious) {
         fun px(dp: Int) = (dp * space.density).roundToInt()
         v.background(R.id.card, R.drawable.nt_panel_danger)
@@ -32,12 +35,12 @@ internal fun messageViews(context: Context, look: MessageLook, title: String, te
         v.textColor(context, R.id.text, R.color.nt_text)
     }
     val full = (if (form == MessageForm.OPEN) space.openDp else space.closedDp) - (if (isSerious) 28f else 0f)
-    val picture = if (isSerious) 34f else if (space.isLow) 54f else 58f
+    // Android's own icon beside the panel is the mark of what is serious.
+    val picture = if (isSerious) 0f else if (space.isLow) 54f else 58f
 
     if (form == MessageForm.OPEN) {
         val scale = space.fontScale.coerceAtMost(1.5f)
         v.show(R.id.emblem, !isSerious && scale <= 1.35f)
-        v.show(R.id.mark, isSerious && scale <= 1.35f)
         v.text(R.id.title, short?.title ?: title, 16f * scale)
         v.text(R.id.text, text, 14f * scale)
         return v
@@ -51,7 +54,6 @@ internal fun messageViews(context: Context, look: MessageLook, title: String, te
     val fit = fit(space, heading, words, full - picture, height) ?: fit(space, heading, words, full, height, least = 11f) ?: Fit(14f, 11f, 9)
     val hasPicture = fit(space, heading, words, full - picture, height) != null
     v.show(R.id.emblem, !isSerious && hasPicture)
-    v.show(R.id.mark, isSerious && hasPicture)
     v.text(R.id.title, heading, fit.title)
     v.setInt(R.id.title, "setMaxLines", 1)
     v.text(R.id.text, words, fit.text)

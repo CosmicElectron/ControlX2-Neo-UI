@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A bolus under way, open. The ring with the drop is the one of the bolus page. -->
+<!-- A bolus under way, open. The drop that fills is the one of the bolus page. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -12,62 +12,29 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <FrameLayout android:id="@+id/ring_group"
-            android:layout_width="80dp"
-            android:layout_height="80dp"
-            android:layout_marginEnd="16dp">
+        <!-- The glass, what falls into it, and in front of both the liquid -->
+        <FrameLayout android:id="@+id/drop_group"
+            android:layout_width="64dp"
+            android:layout_height="88dp"
+            android:layout_marginEnd="18dp"
+            android:importantForAccessibility="noHideDescendants">
 
-            <ProgressBar android:id="@+id/ring"
-                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            <ImageView android:id="@+id/glass"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <ProgressBar android:id="@+id/drip"
+                style="@android:style/Widget.Material.ProgressBar"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:importantForAccessibility="no"
-                android:indeterminateDrawable="@drawable/nt_ring_turning_accent"
-                android:indeterminateDuration="1700"
-                android:max="1000"
-                android:progressDrawable="@drawable/nt_ring" />
-
-            <ProgressBar android:id="@+id/ring_danger"
-                style="@android:style/Widget.Material.ProgressBar.Horizontal"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:importantForAccessibility="no"
-                android:indeterminateDrawable="@drawable/nt_ring_turning_danger"
-                android:indeterminateDuration="1700"
-                android:max="1000"
-                android:progressDrawable="@drawable/nt_ring_danger" />
+                android:indeterminateDrawable="@drawable/nt_drip"
+                android:indeterminateOnly="true"
+                android:indeterminateTint="@color/nt_accent"
+                android:visibility="gone" />
 
             <ImageView android:id="@+id/drop"
-                android:layout_width="33dp"
-                android:layout_height="33dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/nt_drop" />
-
-            <!-- What nobody can see elsewhere: how many minutes are left -->
-            <LinearLayout android:id="@+id/minutes_group"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:gravity="center_horizontal"
-                android:importantForAccessibility="noHideDescendants"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView android:id="@+id/minutes"
-                    style="@style/Nt.Figure"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/nt_accent"
-                    android:textSize="28dp" />
-
-                <TextView android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    style="@style/Nt.Secondary"
-                    android:layout_marginTop="-2dp"
-                    android:text="min"
-                    android:textSize="12dp" />
-            </LinearLayout>
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
         </FrameLayout>
 
         <LinearLayout android:layout_width="0dp"

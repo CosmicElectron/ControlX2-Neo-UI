@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A small drop that grows at the tip of the glass and falls, over and over. It lies behind the liquid, so it is gone when it gets there, however high that
+  stands. In a ProgressBar it moves by itself, and there it gets its
+  colour. It ends invisible, which is what is seen when the user has switched Android's animations off.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="35.04dp" android:height="48dp" android:viewportWidth="14.6" android:viewportHeight="20">
+            <group android:translateX="-4.7" android:translateY="-2.2">
+                <group android:name="fall" android:pivotX="12" android:pivotY="4.6" android:scaleX="1" android:scaleY="1" android:translateY="3">
+                    <path android:fillColor="#FFFFFFFF" android:pathData="M12,3.3C12.3,4 12.75,4.55 12.75,5.1C12.75,6.1 11.25,6.1 11.25,5.1C11.25,4.55 11.7,4 12,3.3Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="fall">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="1500" android:interpolator="@android:interpolator/linear" android:repeatCount="infinite">
+                <propertyValuesHolder android:propertyName="scaleX" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="0" />
+                    <keyframe android:fraction="0.3" android:value="1" />
+                    <keyframe android:fraction="0.6" android:value="1" />
+                    <keyframe android:fraction="0.62" android:value="0" />
+                    <keyframe android:fraction="1" android:value="0" />
+                </propertyValuesHolder>
+                <propertyValuesHolder android:propertyName="scaleY" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="0" />
+                    <keyframe android:fraction="0.3" android:value="1" />
+                    <keyframe android:fraction="0.6" android:value="1" />
+                    <keyframe android:fraction="0.62" android:value="0" />
+                    <keyframe android:fraction="1" android:value="0" />
+                </propertyValuesHolder>
+                <propertyValuesHolder android:propertyName="translateY" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="0" />
+                    <keyframe android:fraction="0.3" android:value="0" />
+                    <keyframe android:fraction="0.6" android:interpolator="@android:interpolator/accelerate_quad" android:value="15" />
+                    <keyframe android:fraction="1" android:value="15" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Something to know, in words: that nothing was given, that the user has to look at the pump, that there is an update. Closed, open and over
-     other apps. What needs the user stands on a red panel, with a mark in place of the round picture. -->
+     other apps. What needs the user stands on a red panel, without the round picture. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/card"
     android:layout_width="match_parent"
@@ -15,13 +15,6 @@
         android:layout_marginEnd="14dp"
         android:importantForAccessibility="no"
         android:padding="10dp" />
-
-    <ImageView android:id="@+id/mark"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:layout_marginEnd="10dp"
-        android:importantForAccessibility="no"
-        android:src="@drawable/nt_alert" />
 
     <LinearLayout android:layout_width="0dp"
         android:layout_height="wrap_content"

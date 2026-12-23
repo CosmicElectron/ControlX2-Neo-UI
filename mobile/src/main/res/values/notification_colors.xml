@@ -9,7 +9,6 @@
     <color name="nt_text_secondary">#FF454D5B</color>
     <color name="nt_text_muted">#FF5F6879</color>
     <color name="nt_tile">#0D101828</color>
-    <color name="nt_track">#1F101828</color>
     <color name="nt_press">#29101828</color>
 
     <color name="nt_accent">#FF1F5FD6</color>
@@ -21,6 +20,7 @@
     <color name="nt_in_range">#FF0A7655</color>
     <color name="nt_high">#FF8A5300</color>
     <color name="nt_very_high">#FFAD4206</color>
+    <color name="nt_drop_amber">#FFD08A14</color>
     <color name="nt_urgent_low_soft">#1FB80F2A</color>
     <color name="nt_low_soft">#1FC5283F</color>
     <color name="nt_in_range_soft">#1F0A7655</color>

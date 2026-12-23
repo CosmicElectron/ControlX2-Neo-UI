@@ -6,8 +6,9 @@ import android.util.TypedValue
 import android.widget.RemoteViews
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.shared.bolus.BolusOutcome
+import com.jwoglom.controlx2.shared.bolus.text
 import com.jwoglom.controlx2.shared.bolus.unitsText
-import kotlin.math.roundToInt
+import com.jwoglom.controlx2.shared.bolus.unitsWords
 
 private fun RemoteViews.textSize(id: Int, dp: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, dp)
 
@@ -15,62 +16,51 @@ private fun wordFor(units: String) = if (units == "1.00") "unit" else "units"
 
 // --- A bolus under way -------------------------------------------------------------------------------------------------------------
 
-/** What stands in the middle of the ring. */
-private enum class RingMiddle(val icon: Int) { DROP(R.drawable.nt_drop), STOP(R.drawable.nt_stop), ALERT(R.drawable.nt_alert) }
-
-/**
- * The ring fills up when there is an honest guess how far the bolus is, and turns when there is none. It never claims to be full.
- * @param share in thousandths, null: it turns
- * @param minutes instead of a picture in its middle
- */
-private fun RemoteViews.ring(context: Context, share: Int?, isDanger: Boolean, middle: RingMiddle, minutes: String? = null, sizeDp: Float) {
-    show(R.id.ring, !isDanger)
-    show(R.id.ring_danger, isDanger)
-    setProgressBar(if (isDanger) R.id.ring_danger else R.id.ring, 1000, share ?: 0, share == null)
-    show(R.id.drop, minutes == null)
-    icon(context, R.id.drop, middle.icon, if (isDanger) R.color.nt_danger else R.color.nt_accent)
-    show(R.id.minutes_group, minutes != null)
-    text(R.id.minutes, minutes.orEmpty(), sizeDp * 0.35f)
-}
-
-private fun RemoteViews.ring(context: Context, card: BolusCard, sizeDp: Float) = ring(
-    context, card.share, isDanger = card.isStopping,
-    middle = if (card.isSerious) RingMiddle.ALERT else if (card.isStopping) RingMiddle.STOP else RingMiddle.DROP,
-    minutes = card.minutesLeft, sizeDp = sizeDp,
-)
-
 /** The first of these that fits in the size that is wanted. If none does, the last one gets smaller. */
 private fun RemoteViews.line(space: CardSpace, id: Int, texts: List<String>, sp: Float, maxDp: Float, room: Float, isBold: Boolean = false) {
     val text = texts.firstOrNull { space.width(it, (sp * space.fontScale).coerceAtMost(maxDp), isBold) <= room } ?: texts.last()
     text(id, text, space.size(text, sp, maxDp, room, isBold))
 }
 
-internal fun bolusClosed(context: Context, card: BolusCard, stop: PendingIntent?): RemoteViews {
+/** The drop, a figure and a line, closed. From the first moment of a bolus to its result everything keeps its place. */
+private fun closed(context: Context, drop: DropLook, figure: CharSequence, spoken: String, lines: List<String>, lineColor: Int, button: String?): RemoteViews {
     val space = CardSpace(context)
     val v = RemoteViews(context.packageName, R.layout.notif_bolus_closed)
-    val button = if (card.stop != null && stop != null) card.stop else null
     val buttonSize = button?.let { space.size(it, 15f, 21f) } ?: 0f
     val buttonWidth = button?.let { maxOf(72f, space.width(it, buttonSize) + 32f) + 8f } ?: 0f
-    // The dose, the state and the button come first. The ring only where there is room left.
-    val hasRing = space.closedDp - buttonWidth >= 58f + 66f * space.fontScale && space.fontScale <= 1.35f
-    val room = space.closedDp - buttonWidth - (if (hasRing) 58f else 0f)
-    v.show(R.id.ring_group, hasRing)
-    v.ring(context, card, space.closedHeight - 2f)
-    v.text(R.id.dose, figure(card.dose, "u"), space.size("${card.dose} u", 19f, if (space.isLow) 18.5f else 22f, room))
-    v.setContentDescription(R.id.dose, "Bolus of ${card.dose} ${wordFor(card.dose)}")
-    val states = when {
-        card.advice != null -> listOf(card.advice.title, card.short)
-        // The ring says how long it takes. Without the ring that is what the line is for.
-        card.minutesLeft != null && !hasRing -> listOf(card.short)
-        card.since != null -> listOf(card.state, card.since)
-        else -> listOf(card.state, card.short)
-    }
-    v.line(space, R.id.state, states, 13f, if (space.isLow) 14.5f else 16.5f, room)
-    v.setContentDescription(R.id.state, card.advice?.title ?: listOfNotNull(card.state, card.detail).joinToString(", "))
-    v.textColor(context, R.id.state, if (card.isSerious) R.color.nt_danger else if (card.advice != null) R.color.nt_high else R.color.nt_text_secondary)
+    val dropHeight = if (space.isLow) 40f else 46f
+    val dropWidth = dropHeight * DROP_ASPECT + 12.5f
+    // The figure, the line and the button come first. The drop only where there is room left.
+    val hasDrop = space.closedDp - buttonWidth >= dropWidth + 66f * space.fontScale && (space.fontScale <= 1.35f || button == null)
+    val room = space.closedDp - buttonWidth - (if (hasDrop) dropWidth else 0f)
+    v.drop(context, drop.takeIf { hasDrop }, dropHeight)
+    v.text(R.id.dose, figure, space.size("$figure", 19f, if (space.isLow) 18.5f else 22f, room))
+    v.setContentDescription(R.id.dose, spoken)
+    v.line(space, R.id.state, lines, 13f, if (space.isLow) 14.5f else 16.5f, room)
+    v.textColor(context, R.id.state, lineColor)
     v.text(R.id.stop, button, buttonSize)
-    if (button != null) v.setOnClickPendingIntent(R.id.stop, stop)
     return v
+}
+
+internal fun bolusClosed(context: Context, card: BolusCard, stop: PendingIntent?): RemoteViews {
+    val button = if (card.stop != null && stop != null) card.stop else null
+    val color = if (card.isSerious) R.color.nt_danger else if (card.advice != null) R.color.nt_high else R.color.nt_text_secondary
+    val v = closed(context, card.drop, figure(card.dose, "u"), "Bolus of ${card.dose} ${wordFor(card.dose)}", card.short, color, button)
+    v.setContentDescription(R.id.state, card.advice?.title ?: listOfNotNull(card.state, card.details.firstOrNull()).joinToString(". "))
+    if (button != null) {
+        v.stopStyle(context, R.id.stop, R.id.stop, null, card.stop)
+        v.setOnClickPendingIntent(R.id.stop, stop)
+    }
+    return v
+}
+
+/** What has not begun is cancelled, and that is less of a matter than to stop it. So it is on the bolus page. */
+private fun RemoteViews.stopStyle(context: Context, pill: Int, text: Int, icon: Int?, word: String?) {
+    val isCancel = word == "Cancel"
+    background(pill, if (isCancel) R.drawable.nt_pill_danger_soft else R.drawable.nt_pill_danger)
+    val color = if (isCancel) R.color.nt_on_danger_soft else R.color.nt_on_danger
+    textColor(context, text, color)
+    icon?.let { icon(context, it, if (isCancel) R.drawable.nt_cross else R.drawable.nt_stop, color) }
 }
 
 /** It could not be stopped. This is what comes up over another app, so what to press is here as well. */
@@ -86,7 +76,7 @@ internal fun alarmHeadsUp(context: Context, card: BolusCard, stop: PendingIntent
     val title = if (isOneLine) "Not stopped. $words" else if (button != null) advice.title else "${card.dose} u: ${advice.title.replaceFirstChar { it.lowercase() }}"
     val titleSize = space.size(title, 16f, 17f, room)
     v.text(R.id.title, title, titleSize)
-    val size = (13.5f * space.fontScale).coerceAtMost(if (button != null) 14.5f else 17f)
+    val size = minOf(13.5f * space.fontScale, if (button != null) 14.5f else 17f, titleSize)
     val height = space.headsUpHeight - lineHeight(titleSize) - 1f
     val lines = if (button != null) 1 else (height / lineHeight(size)).toInt().coerceIn(1, 3)
     v.text(R.id.text, words.takeIf { !isOneLine }, if (lines == 1) space.size(words, 13.5f, 14.5f, room, isBold = false) else size)
@@ -99,6 +89,9 @@ internal fun alarmHeadsUp(context: Context, card: BolusCard, stop: PendingIntent
     return v
 }
 
+/** The drop of the open card with the space beside it. */
+private const val OPEN_DROP = 82f
+
 internal fun bolusOpen(context: Context, card: BolusCard, stop: PendingIntent?): RemoteViews {
     val space = CardSpace(context)
     val v = RemoteViews(context.packageName, R.layout.notif_bolus_open)
@@ -106,35 +99,35 @@ internal fun bolusOpen(context: Context, card: BolusCard, stop: PendingIntent?):
     val button = if (card.stop != null && stop != null) "${card.stop} the bolus" else null
 
     // On an older Android there is less height than large text would like, and the button is the last thing that may be cut. First goes what
-    // the advice says better, then the ring, and then the text gets smaller.
+    // the advice says better, then the drop, and then the text gets smaller.
     val large = space.fontScale.coerceAtMost(1.45f)
-    fun height(scale: Float, hasState: Boolean, hasRing: Boolean): Float {
-        val room = space.openDp - (if (hasRing) 96f else 0f)
-        val top = lineHeight(38f * scale.coerceAtMost(1.3f)) + (if (hasState) 2f + lineHeight(15f * scale) else 0f) + (if (advice == null && card.detail != null) 2f + space.wrappedHeight(card.detail, 13f * scale, room) else 0f)
+    fun height(scale: Float, hasState: Boolean, hasDrop: Boolean): Float {
+        val room = space.openDp - (if (hasDrop) OPEN_DROP else 0f)
+        val top = lineHeight(38f * scale.coerceAtMost(1.3f)) + (if (hasState) 2f + lineHeight(15f * scale) else 0f) + (if (advice == null && card.details.isNotEmpty()) 2f + space.wrappedHeight(card.details.last(), 13f * scale, room) else 0f)
         val panel = if (advice == null) 0f else 35f + space.wrappedHeight(advice.title, 15f * scale, space.openDp - 28f, isBold = true) + space.wrappedHeight(advice.text, 13.5f * scale, space.openDp - 28f)
-        return maxOf(top, if (hasRing) 80f else 0f) + panel + (if (button != null) 62f else 0f)
+        return maxOf(top, if (hasDrop) 88f else 0f) + panel + (if (button != null) 62f else 0f)
     }
     var scale = large
     var hasState = true
-    var hasRing = space.fontScale <= 1.45f
-    if (height(scale, hasState, hasRing) > space.mostHeight && advice != null) hasState = false
-    if (height(scale, hasState, hasRing) > space.mostHeight) hasRing = false
-    while (scale > 0.95f && height(scale, hasState, hasRing) > space.mostHeight) scale -= 0.05f
+    var hasDrop = space.fontScale <= 1.45f
+    if (height(scale, hasState, hasDrop) > space.mostHeight && advice != null) hasState = false
+    if (height(scale, hasState, hasDrop) > space.mostHeight) hasDrop = false
+    while (scale > 0.95f && height(scale, hasState, hasDrop) > space.mostHeight) scale -= 0.05f
 
-    val room = space.openDp - (if (hasRing) 96f else 0f)
-    v.show(R.id.ring_group, hasRing)
-    v.ring(context, card, 80f)
+    val room = space.openDp - (if (hasDrop) OPEN_DROP else 0f)
+    v.drop(context, card.drop.takeIf { hasDrop }, 88f)
     v.doseLine(space, card.dose, wordFor(card.dose), room, scale)
     v.show(R.id.advice, advice != null)
     // In one line where that is still easy to read
     val stateSize = 15f * scale
     v.text(R.id.state, card.state.takeIf { hasState }, space.size(card.state, 15f, stateSize, room).takeIf { it >= stateSize * 0.86f } ?: stateSize)
     // What the user may have to do says it all, so what the app is doing stands back.
-    v.text(R.id.detail, card.detail.takeIf { advice == null }, 13f * scale)
+    val detail = card.details.firstOrNull { space.width(it, 13f * scale, isBold = false) <= room } ?: card.details.lastOrNull()
+    v.text(R.id.detail, detail.takeIf { advice == null }, 13f * scale)
     if (advice != null) v.advice(context, advice.title, advice.text, advice.isSerious, scale)
-    v.setImageViewResource(R.id.stop_icon, if (card.stop == "Cancel") R.drawable.nt_cross else R.drawable.nt_stop)
     v.show(R.id.stop, button != null)
     if (button != null) {
+        v.stopStyle(context, R.id.stop, R.id.stop_text, R.id.stop_icon, card.stop)
         v.text(R.id.stop_text, button, space.size(button, 15f, 23f, space.openDp - 60f))
         v.setOnClickPendingIntent(R.id.stop, stop)
     }
@@ -154,86 +147,52 @@ private fun RemoteViews.advice(context: Context, title: String, text: String, is
     text(R.id.advice_text, text, 13.5f * scale)
 }
 
-// --- One that was stopped early -----------------------------------------------------------------------------------------------------
+// --- What came of it ----------------------------------------------------------------------------------------------------------------
 
-private fun BolusOutcome.StoppedEarly.share(asked: Double): Int = if (asked > 0) (units / asked * 1000).roundToInt().coerceIn(0, 1000) else 0
-
-/** @param isSerious nobody has asked for it, so the user has to look */
-internal fun stoppedClosed(context: Context, outcome: BolusOutcome.StoppedEarly, asked: Double, ending: Ending?, isSerious: Boolean): RemoteViews {
-    val space = CardSpace(context)
-    val v = RemoteViews(context.packageName, R.layout.notif_bolus_closed)
-    val given = unitsText(outcome.units)
-    val rest = "of ${unitsText(asked)} u"
-    // The ring stands still where the pump has stopped.
-    val hasRing = space.closedDp >= 250 || space.fontScale <= 1.35f
-    val room = space.closedDp - (if (hasRing) 58f else 0f) - (if (isSerious) 16f else 0f)
-    v.show(R.id.ring_group, hasRing)
-    v.ring(context, outcome.share(asked), isSerious, if (isSerious) RingMiddle.ALERT else RingMiddle.STOP, sizeDp = space.closedHeight - 2f)
-    if (isSerious) {
-        v.background(R.id.card, R.drawable.nt_soft_low)
-        val side = ((if (hasRing) 1 else 16) * space.density).roundToInt()
-        v.setViewPadding(R.id.card, side, 0, (15 * space.density).roundToInt(), 0)
-    }
-    v.text(R.id.dose, figure(given, rest), space.size("$given $rest", if (space.isLow) 17f else 19f, if (space.isLow) 17f else 22f, room))
-    v.setContentDescription(R.id.dose, "$given of ${unitsText(asked)} units were delivered")
-    v.line(space, R.id.state, outcome.reasons(ending), if (space.isLow) 12.5f else 13f, if (space.isLow) 13.5f else 16.5f, room)
-    v.textColor(context, R.id.state, if (isSerious) R.color.nt_on_danger_soft else R.color.nt_text_secondary)
-    v.show(R.id.stop, false)
-    return v
-}
-
-internal fun stoppedOpen(context: Context, outcome: BolusOutcome.StoppedEarly, asked: Double, ending: Ending?, isSerious: Boolean): RemoteViews {
+/** The same card as while it ran: the drop, the figure and what it means keep their places. */
+private fun over(context: Context, drop: DropLook, units: String, unit: String, state: String, detail: String?): RemoteViews {
     val space = CardSpace(context)
     val v = RemoteViews(context.packageName, R.layout.notif_bolus_open)
     val scale = space.fontScale.coerceAtMost(1.45f)
-    val hasRing = space.fontScale <= 1.45f
-    val room = space.openDp - (if (hasRing) 96f else 0f)
-    v.show(R.id.ring_group, hasRing)
-    v.ring(context, outcome.share(asked), isSerious, if (isSerious) RingMiddle.ALERT else RingMiddle.STOP, sizeDp = 80f)
-    v.doseLine(space, unitsText(outcome.units), "of ${unitsText(asked)} ${wordFor(unitsText(asked))}", room, scale)
-    val reasons = outcome.reasons(ending = null)
-    v.show(R.id.advice, isSerious)
-    v.text(R.id.state, if (isSerious) "Not all was delivered" else reasons.first(), 15f * scale)
-    v.text(R.id.detail, ending?.takeIf { it.isExact }?.let { "at ${it.clock}" }, 13f * scale)
-    if (isSerious) v.advice(context, reasons.first(), "Look at the pump's own screen.", isSerious = true, scale)
-    v.show(R.id.stop, false)
-    return v
-}
-
-// --- One that was given ---------------------------------------------------------------------------------------------------------------
-
-/** The figure in a green capsule, and when it was. */
-internal fun deliveredClosed(context: Context, units: Double, ending: Ending?): RemoteViews {
-    val space = CardSpace(context)
-    val v = RemoteViews(context.packageName, R.layout.notif_delivered)
-    val dose = unitsText(units)
-    val size = space.size("$dose u", if (space.closedDp < 250) 23f else 25f, if (space.isLow) 26f else 30f)
-    v.text(R.id.figure, figure(dose, "u"), size)
-    v.setContentDescription(R.id.figure, "$dose ${wordFor(dose)}")
-    val room = space.closedDp - 69f - space.width("$dose u", size, family = "google-sans")
-    v.text(R.id.line1, "Delivered", space.size("Delivered", 15.5f, if (space.isLow) 17f else 19f, room))
-    val time = deliveredWhen(ending)
-    v.text(R.id.line2, time, space.size(time.orEmpty(), 13f, if (space.isLow) 14.5f else 16.5f, room, isBold = false))
-    return v
-}
-
-/** The same as while it ran, with the ring closed. */
-internal fun deliveredOpen(context: Context, units: Double, ending: Ending?): RemoteViews {
-    val space = CardSpace(context)
-    val v = RemoteViews(context.packageName, R.layout.notif_bolus_open)
-    val scale = space.fontScale.coerceAtMost(1.45f)
-    val hasRing = space.fontScale <= 1.45f
-    v.show(R.id.ring_group, hasRing)
-    v.background(R.id.ring_group, R.drawable.nt_ring_done)
-    v.show(R.id.ring, false)
-    v.show(R.id.ring_danger, false)
-    v.icon(context, R.id.drop, R.drawable.nt_check, R.color.nt_in_range)
-    v.doseLine(space, unitsText(units), wordFor(unitsText(units)), space.openDp - (if (hasRing) 96f else 0f), scale)
-    v.text(R.id.state, "Delivered", 15f * scale)
-    v.text(R.id.detail, deliveredWhen(ending), 13f * scale)
+    val hasDrop = space.fontScale <= 1.45f
+    val room = space.openDp - (if (hasDrop) OPEN_DROP else 0f)
+    v.drop(context, drop.takeIf { hasDrop }, 88f)
+    v.doseLine(space, units, unit, room, scale)
+    v.text(R.id.state, state, space.size(state, 15f, 15f * scale, room).takeIf { it >= 13f * scale } ?: (15f * scale))
+    v.text(R.id.detail, detail, 13f * scale)
     v.show(R.id.advice, false)
     v.show(R.id.stop, false)
     return v
+}
+
+/** @param isSerious nobody has asked for it, so the user has to look */
+internal fun stoppedClosed(context: Context, outcome: BolusOutcome.StoppedEarly, asked: Double, isSerious: Boolean): RemoteViews {
+    val given = unitsText(outcome.units)
+    return closed(
+        context, outcome.drop(asked), figure(given, "of ${unitsText(asked)} u"), "$given of ${unitsText(asked)} units were delivered",
+        // Of two reasons to read it, the one that nobody expects comes first.
+        if (isSerious) outcome.reasons() else listOf(outcome.meaning(), "Stopped early"),
+        if (isSerious) R.color.nt_danger else R.color.nt_text_secondary, button = null,
+    )
+}
+
+internal fun stoppedOpen(context: Context, outcome: BolusOutcome.StoppedEarly, asked: Double, isSerious: Boolean): RemoteViews {
+    val given = unitsText(outcome.units)
+    val askedFor = "${unitsWords(asked)} were asked for."
+    val v = over(context, outcome.drop(asked), given, wordFor(given), outcome.meaning(), if (isSerious) askedFor else outcome.text(asked))
+    v.show(R.id.advice, isSerious)
+    if (isSerious) v.advice(context, outcome.reasons().first(), "Look at the pump's own screen.", isSerious = true, CardSpace(context).fontScale.coerceAtMost(1.45f))
+    return v
+}
+
+internal fun deliveredClosed(context: Context, units: Double, ending: Ending?): RemoteViews {
+    val dose = unitsText(units)
+    return closed(context, DELIVERED, figure(dose, "u"), "$dose ${wordFor(dose)}", listOfNotNull(ending?.let { "Delivered ${it.words()}" }, "Delivered"), R.color.nt_in_range, button = null)
+}
+
+internal fun deliveredOpen(context: Context, units: Double, ending: Ending?): RemoteViews {
+    val dose = unitsText(units)
+    return over(context, DELIVERED, dose, wordFor(dose), "Delivered", ending?.words()?.replaceFirstChar { it.uppercase() })
 }
 
 // --- The question ------------------------------------------------------------------------------------------------------------------

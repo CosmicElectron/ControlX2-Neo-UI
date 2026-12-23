@@ -5,7 +5,6 @@
     <color name="nt_text_secondary">#FFBCC3CF</color>
     <color name="nt_text_muted">#FF929BAA</color>
     <color name="nt_tile">#12FFFFFF</color>
-    <color name="nt_track">#24FFFFFF</color>
     <color name="nt_press">#33FFFFFF</color>
 
     <color name="nt_accent">#FF6AA6FF</color>
@@ -17,6 +16,7 @@
     <color name="nt_in_range">#FF3DD6A8</color>
     <color name="nt_high">#FFFFC24B</color>
     <color name="nt_very_high">#FFFF9447</color>
+    <color name="nt_drop_amber">#FFFFC24B</color>
     <color name="nt_urgent_low_soft">#29FF5A69</color>
     <color name="nt_low_soft">#29FF7D88</color>
     <color name="nt_in_range_soft">#293DD6A8</color>

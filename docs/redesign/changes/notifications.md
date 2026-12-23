@@ -17,14 +17,17 @@ Drawn by the app itself, inside Android's own card (`DecoratedCustomViewStyle`):
   each of them once.
 - What is nearly used up (insulin, battery) comes before captions and before insulin on board, also on a narrow phone and in large text. The
   Bolus button is only blue when glucose is of now and not low. An old line is grey. The header has no time: the card says its own ages.
-- **A bolus under way.** A ring that fills by the usual time of a t:slim X2, with the minutes left in its middle, and only turns when nobody can
-  know; dose, state and the red Stop button also in the closed card. It moves on every four seconds, silently, only as long as something can be
-  said about the time and only while the screen is on.
+- **A bolus under way.** The drop of the bolus page: a glass that fills by the usual time of a t:slim X2, to the same level as there, and that
+  stands half full when nobody can know. Dose, state and the red Stop button also in the closed card, in the words of the page. It fills on
+  every four seconds, silently, only as long as something can be said about the time and only while the screen is on.
+- **The drop is never red**, because a red drop is blood. While a bolus is being stopped it stays blue and goes on dripping, until the pump has
+  said that it stopped. Red are the button, the panel with the warning, and Android's own icon, which is then a mark and no drop.
 - **A stop that did not work** is heard once. What comes up over another app has the Stop button too.
 - **The question about a bolus of the watch**: whose it is, the dose, a countdown that ticks by itself, and Reject and Approve of equal width.
   Also the closed card says what comes of doing nothing: "Starts by itself in 00:27" or "Runs out in 00:47". At zero it says "Starts any moment".
-- **What came of it**: the figure in a green capsule with its time, a ring that stands still where the bolus was stopped, or a red panel that
-  begins with what to do. The time is "at 7:33 am" only when the app has watched the bolus to its end, and otherwise "by 7:33 am".
+- **What came of it** stands on the same card, with everything in its place: the drop is full, green and has a tick, or amber at the share the
+  pump says it gave, and the large number is what was given. What needs the user is a red panel that begins with what to do. The time is "at
+  7:33 am" only when the app has watched the bolus to its end, and otherwise "by 7:33 am".
 - Everything about a bolus stays on the phone (`setLocalOnly`): the watch has its own way to stop one, and one that the watch has asked for
   must not be approved on it.
 - The two extras for the live updates of Android 16 and the permission `POST_PROMOTED_NOTIFICATIONS` are gone. Android does not allow them
@@ -41,10 +44,14 @@ words, which TalkBack, a watch and a car read.
   apps). The sizes are in `notification_dims.xml` (`values` and `values-v31`), and `CardSpace` knows them.
 - `NotificationRoomTest` draws every state in every form, at 360 and 411 dp, in text of 1.0, 1.3 and 1.6, on Android 9 and 15, and fails when
   a text is cut. The heights that older versions allow are from memory of Android's sources, not measured on a phone.
+- The drop is a picture (`DropBitmap.kt`, the shape and the colours of `BolusDrop`), drawn for day and night. What falls into it is an animated
+  vector (`nt_drip`) in a ProgressBar, because Android moves that by itself between two pictures.
 - The colours are resources (`nt_*`) with the values of `CxColors`, because a notification follows Android's dark mode and not the setting in
-  this app. A test holds the two together. The chart is drawn for both.
+  this app. A test holds the two together. Chart and drop are drawn for both.
 
 ## Not done
 
 - When the phone sleeps deeply, the regular round comes late. The card then shows its numbers in grey until the pump has answered. Asking as
   soon as the screen is switched on would help, but would change when the app talks to the pump.
+- When a bolus of the watch goes ahead by itself, the timer for that (`BolusManager.scheduleAutoApprove`) stands still while the phone sleeps, so
+  it can come late. The card says "Starts any moment" from zero on, and the question can still be answered. The timer is not part of this change.
