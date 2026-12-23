@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.pump
 
+import com.jwoglom.pumpx2.pump.messages.bluetooth.PumpStateSupplier
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.response.qualifyingEvent.QualifyingEvent
 import org.junit.Assert.assertEquals
@@ -24,6 +25,15 @@ class QuestionsAfterEventsTest {
         val asked = names(QualifyingEvent.CGM_CHANGE)
         assertEquals(setOf("CGMStatusRequest", "CurrentEGVGuiDataRequest", "HomeScreenMirrorRequest"), asked.toSet())
         assertEquals("HomeScreenMirrorRequest", asked.last())
+    }
+
+    /** So the phone knows at once that an extended bolus was started, ended or stopped on the pump. */
+    @Test
+    fun whenAnExtendedBolusChangesItsStateIsAsked() {
+        // The library builds one of its questions by the version of the pump's interface
+        PumpStateSupplier.pumpApiVersion = java.util.function.Supplier { com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion.API_V2_5.get() }
+        assertTrue(names(QualifyingEvent.EXTENDED_BOLUS_CHANGE).contains("ExtendedBolusStatusRequest"))
+        assertTrue(names(QualifyingEvent.EXTENDED_BOLUS_CHANGE, model = KnownDeviceModel.MOBI).contains("ExtendedBolusStatusRequest"))
     }
 
     @Test

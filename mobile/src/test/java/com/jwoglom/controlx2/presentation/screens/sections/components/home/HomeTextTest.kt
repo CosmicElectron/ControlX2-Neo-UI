@@ -52,6 +52,17 @@ class HomeTextTest {
         at: Instant? = now.minusSeconds(60), text: String? = "", session: CGMSessionState? = CGMSessionState.ACTIVE,
     ) = glucoseNow(mgdl, status, icon, arrow, at, GlucoseUnit.MMOL, text, session)
 
+    private fun readingAt(minutesAgo: Long, mgdl: Int) = com.jwoglom.controlx2.shared.design.CgmDataPoint(now.minusSeconds(minutesAgo * 60).epochSecond, mgdl.toFloat())
+
+    @Test
+    fun theChangeComesFromThePageOfReadingsOfTheDay() {
+        val g = glucose(130, at = now.minusSeconds(120))
+        assertEquals("+0.3", g.changeFrom(listOf(readingAt(12, 120), readingAt(7, 124), readingAt(2, 130)), now)?.text)
+        assertNull("no reading before", g.changeFrom(listOf(readingAt(2, 130)), now))
+        assertNull("a gap of twenty minutes", g.changeFrom(listOf(readingAt(22, 124), readingAt(2, 130)), now))
+        assertNull("an old reading", glucose(130, at = now.minusSeconds(1500)).changeFrom(listOf(readingAt(30, 124), readingAt(25, 130)), now))
+    }
+
     @Test
     fun aNumberIsShownEvenWhileThePumpShowsItsLowIcon() {
         val g = glucose(62, icon = "LOW")
