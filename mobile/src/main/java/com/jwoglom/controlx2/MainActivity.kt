@@ -171,12 +171,18 @@ class MainActivity : ComponentActivity() {
         val startDestination = determineStartDestination()
         Timber.d("startDestination=%s", startDestination)
         logIncomingIntent("onCreate", intent)
-        if (startDestination == Screen.Landing.route) {
+        // Android keeps the intent, and hands it over again when it rebuilds the page or the app is opened from the recent apps.
+        // What it asks for was for the first time only: a dose of hours ago must not fill itself in again.
+        val isNewRequest = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        if (startDestination == Screen.Landing.route && isNewRequest) {
             sheetLaunchRequestState.value = parseSheetLaunchRequest(intent, "onCreate")
         }
 
         PhoneBolus.connect(this, bolusLine)
         historyOf.value = Prefs(applicationContext).currentPumpSid()
+        // The service may have run into it before there was an activity to hear of it.
+        dataStore.pairingCodeMissing.value = Prefs(applicationContext).run { pumpSetupComplete() && deviceRole() == DeviceRole.PUMP_HOST } &&
+            PumpState.getPairingCode(applicationContext).isNullOrBlank()
 
         setContent {
             MobileApp(
@@ -270,48 +276,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startCommServiceWithPreconditions() {
-        if (!Prefs(applicationContext).tosAccepted()) {
-            Timber.i("commService not started because first TOS not accepted")
-        } else if (!Prefs(applicationContext).serviceEnabled()) {
-            Timber.i("commService not started because service not enabled")
-        } else if (notificationPermissionRequestInFlight) {
+        if (notificationPermissionRequestInFlight) {
             Timber.i("commService not started because notification permission request is in flight")
-        } else if (!hasCommServicePermissions()) {
-            Timber.i("commService not started because required permissions are not granted yet")
-        } else {
-            startCommService()
+            return
         }
-    }
-
-    /** Without these the service would only fail: the library refuses to search, and Android refuses to keep it running. */
-    private fun hasCommServicePermissions(): Boolean = missingPermissions().isEmpty() &&
-        (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
-            checkSelfPermission(Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE) == PackageManager.PERMISSION_GRANTED)
-
-    private fun startCommService() {
-        val role = Prefs(applicationContext).deviceRole()
-        when (role) {
-            DeviceRole.PUMP_HOST -> {
-                Timber.i("starting CommService (pump-host mode)")
-                val intent = Intent(applicationContext, CommService::class.java)
-                if (Build.VERSION.SDK_INT >= 26) {
-                    applicationContext.startForegroundService(intent)
-                } else {
-                    applicationContext.startService(intent)
-                }
-                applicationContext.bindService(intent, commServiceConnection, BIND_AUTO_CREATE)
-            }
-            DeviceRole.CLIENT -> {
-                Timber.i("starting MobileClientService (client mode)")
-                val intent = Intent(applicationContext, MobileClientService::class.java)
-                if (Build.VERSION.SDK_INT >= 26) {
-                    applicationContext.startForegroundService(intent)
-                } else {
-                    applicationContext.startService(intent)
-                }
-                applicationContext.bindService(intent, commServiceConnection, BIND_AUTO_CREATE)
-            }
-        }
+        val service = PumpServiceStart.intent(this) ?: return
+        Timber.i("starting %s", service.component?.shortClassName)
+        applicationContext.startForegroundService(service)
+        applicationContext.bindService(service, commServiceConnection, BIND_AUTO_CREATE)
     }
 
     private val commServiceConnection = object : ServiceConnection {
@@ -556,10 +528,12 @@ class MainActivity : ComponentActivity() {
             }
 
             MessagePaths.FROM_PUMP_ENTERED_PAIRING_CODE -> {
+                dataStore.pairingCodeMissing.value = false
                 dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_SENDING_PAIRING_CODE)
             }
 
             MessagePaths.FROM_PUMP_MISSING_PAIRING_CODE -> {
+                dataStore.pairingCodeMissing.value = Prefs(applicationContext).pumpSetupComplete()
                 dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE)
             }
 
@@ -614,6 +588,7 @@ class MainActivity : ComponentActivity() {
             }
 
             MessagePaths.FROM_PUMP_PUMP_CONNECTED -> {
+                dataStore.pairingCodeMissing.value = false
                 dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_CONNECTED)
                 dataStore.setupDeviceName.value = String(data)
                 extractPumpSid(String(data))?.let {
@@ -631,7 +606,7 @@ class MainActivity : ComponentActivity() {
 
             // on explicit disconnection
             MessagePaths.FROM_PUMP_PUMP_DISCONNECTED -> {
-                dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED)
+                dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, isPaired = Prefs(applicationContext).pumpSetupComplete())
                 dataStore.setupDeviceModel.value = String(data)
                 dataStore.pumpConnected.value = false
             }
@@ -640,7 +615,7 @@ class MainActivity : ComponentActivity() {
             MessagePaths.FROM_PUMP_PUMP_NOT_CONNECTED -> {
                 if (dataStore.pumpConnected.value == true) {
                     Timber.i("tracked implicit disconnection (before pump-disconnected)")
-                    dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED)
+                    dataStore.pumpSetupStage.value = dataStore.pumpSetupStage.value?.nextStage(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, isPaired = Prefs(applicationContext).pumpSetupComplete())
                     dataStore.pumpConnected.value = false
                 }
             }
@@ -952,7 +927,7 @@ class MainActivity : ComponentActivity() {
             Timber.i("askForBluetooth skipped because a Bluetooth permission request is already in flight")
             return
         }
-        val missing = missingPermissions()
+        val missing = PumpServiceStart.missingPermissions(this)
         val adapter = (getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         when {
             missing.isNotEmpty() -> {
@@ -967,11 +942,6 @@ class MainActivity : ComponentActivity() {
             else -> startCommServiceWithPreconditions()
         }
     }
-
-    private fun missingPermissions(): Array<String> =
-        BluetoothPermissions.required(Build.VERSION.SDK_INT, applicationInfo.targetSdkVersion)
-            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-            .toTypedArray()
 
     @Deprecated("The Activity Result API replaces it. ComponentActivity still calls it for requestPermissions.")
     override fun onRequestPermissionsResult(

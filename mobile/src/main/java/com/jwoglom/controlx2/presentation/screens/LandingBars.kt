@@ -80,6 +80,7 @@ internal fun PumpHeader(onRefresh: () -> Unit, modifier: Modifier = Modifier) {
     val link = rememberPumpLink()
     val name by ds.setupDeviceName.observeAsState()
     val stage by ds.pumpSetupStage.observeAsState()
+    val codeMissing by ds.pairingCodeMissing.observeAsState(false)
     val heard = lastHeard(link)
 
     Row(
@@ -98,7 +99,7 @@ internal fun PumpHeader(onRefresh: () -> Unit, modifier: Modifier = Modifier) {
             Text(
                 when (link) {
                     PumpLink.CONNECTED -> name?.let { prettyPumpName(it) } ?: "Connected"
-                    PumpLink.RECONNECTING -> linkWords(stage)
+                    PumpLink.RECONNECTING -> linkWords(stage, codeMissing)
                     PumpLink.OFF -> "Pump link is off"
                 },
                 style = MaterialTheme.typography.titleMedium,

@@ -189,7 +189,7 @@ internal fun LazyListScope.codeKindPage(usedBefore: PairingCodeType?, onChoose: 
     item("head") {
         Headline(
             "What does the code look like?",
-            "The one on the pump's *Pairing Code* screen. If it is not there: *OPTIONS*, *Device Settings*, *Bluetooth Settings*, *Pair Device*.",
+            "The one on the pump's *Pairing Code* screen. If it is not there: *OPTIONS*, *Device Settings*, *Bluetooth Settings*, *Pair Device*. If it shows *Unpair Device*, tap that first.",
         )
     }
     item("short") {

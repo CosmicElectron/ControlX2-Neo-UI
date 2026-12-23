@@ -94,7 +94,7 @@ fun MessagePickerPage(
         item {
             CxBanner(
                 "The pump's answer pops up in a box",
-                text = "Messages that change the pump or its insulin show what is about to be sent and ask once more. The pump has to be connected.",
+                text = "Messages that change the pump or its insulin show what is about to be sent and ask once more. The pump has to be connected. A bolus is only given from the bolus page.",
                 tone = CxTone.ACCENT,
             )
         }

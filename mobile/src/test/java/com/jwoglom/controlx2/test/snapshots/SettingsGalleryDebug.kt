@@ -62,6 +62,7 @@ class SettingsGalleryDebug : GalleryTest() {
         clean()
         setUpPreviewState(dataStore)
         Prefs(context).setServiceEnabled(true)
+        Prefs(context).setInsulinDeliveryActions(true)
         change()
         return@shoot {
             Debug(sendMessage = { _, _ -> }, sendPumpCommands = { _, _ -> }, startScreen = start)
@@ -78,6 +79,8 @@ class SettingsGalleryDebug : GalleryTest() {
         Prefs(context).setHttpDebugApiUsername("viewer")
         Prefs(context).setHttpDebugApiPassword("made-up-password")
     })
+
+    @Test fun httpApiNoPassword() = page("http-api-no-password", act = { scrollTo("HTTP debug API") }, change = { Prefs(context).setHttpDebugApiEnabled(true) })
 
     @Test fun largeFont() {
         RuntimeEnvironment.setFontScale(1.6f)
@@ -96,7 +99,8 @@ class SettingsGalleryDebug : GalleryTest() {
     @Test fun formTemp() = form("form-temp", "Set a temporary basal rate", "temp")
     @Test fun formTempProblems() = form("form-temp-problems", "Set a temporary basal rate", "temp", more = { tap("Review and send") })
     @Test fun formTempOffline() = form("form-temp-offline", "Set a temporary basal rate", "temp", change = { dataStore.pumpConnected.value = false })
-    @Test fun formBolus() = form("form-bolus", "Give a bolus", "give")
+    @Test fun formTempDeliveryOff() = form("form-temp-delivery-off", "Set a temporary basal rate", "temp", change = { Prefs(context).setInsulinDeliveryActions(false) })
+    @Test fun formCannula() = form("form-cannula", "Fill the cannula", "cannula")
     @Test fun formBg() = form("form-bg", "Enter a glucose value on the pump", "glucose")
     @Test fun formSegment() = form("form-segment", "Change a profile segment", "segment")
     @Test fun formDismiss() = form("form-dismiss", "Dismiss an alert on the pump", "dismiss")
@@ -109,15 +113,6 @@ class SettingsGalleryDebug : GalleryTest() {
         more = {
             field("Length (min)", "30")
             field("Rate (%)", "80")
-            tap("Review and send")
-        },
-    )
-
-    @Test fun formBolusConfirm() = form(
-        "form-bolus-confirm", "Give a bolus", "give",
-        more = {
-            field("Bolus id", "1000")
-            field("Insulin (milli-units)", "250")
             tap("Review and send")
         },
     )

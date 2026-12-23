@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BluetoothDisabled
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -15,6 +16,8 @@ import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.screens.setup.PhoneState
 import com.jwoglom.controlx2.presentation.screens.setup.openAppSettings
+import com.jwoglom.controlx2.presentation.screens.setup.openNotificationSettings
+import com.jwoglom.controlx2.presentation.screens.setup.watchWaitName
 import com.jwoglom.controlx2.shared.MessagePaths
 
 /** What on this phone keeps the running app from the pump. The setup has pages of its own for the same things. */
@@ -54,5 +57,21 @@ internal fun LinkBlockedBanner(block: LinkBlock, phone: PhoneState, sendMessage:
         ) {
             CxButton("Turn on Bluetooth", onClick = ask, modifier = Modifier.fillMaxWidth())
         }
+    }
+}
+
+/** What nobody will see while Android shows no notifications of this app. */
+internal fun notificationsOffText(asksHere: Boolean, autoApproveSeconds: Int): String = when {
+    !asksHere -> "You do not see how the link to the pump is doing while the app is closed."
+    autoApproveSeconds > 0 -> "While the app is closed the phone cannot ask you about a bolus from the watch. It goes ahead by itself after ${watchWaitName(autoApproveSeconds)}."
+    else -> "While the app is closed the phone cannot ask you about a bolus from the watch. Without your answer it is not given."
+}
+
+/** Not in the way of the pump, but the user should know. Android no longer asks once it was told no, so this leads to its settings. */
+@Composable
+internal fun NotificationsOffBanner(text: String) {
+    val context = LocalContext.current
+    CxBanner(title = "Notifications are off", text = text, tone = CxTone.ACCENT, icon = Icons.Rounded.NotificationsOff) {
+        CxButton("Open Android's settings", onClick = { openNotificationSettings(context) }, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
     }
 }

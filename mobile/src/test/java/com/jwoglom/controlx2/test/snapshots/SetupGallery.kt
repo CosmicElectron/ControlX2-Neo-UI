@@ -23,6 +23,8 @@ import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
 import com.jwoglom.controlx2.presentation.components.LinkBlock
 import com.jwoglom.controlx2.presentation.components.LinkBlockedBanner
+import com.jwoglom.controlx2.presentation.components.NotificationsOffBanner
+import com.jwoglom.controlx2.presentation.components.notificationsOffText
 import com.jwoglom.controlx2.presentation.components.PumpErrorCard
 import com.jwoglom.controlx2.presentation.screens.AppSetup
 import com.jwoglom.controlx2.presentation.screens.FirstLaunch
@@ -120,6 +122,21 @@ class SetupGallery : GalleryTest() {
                 )
             }
         }
+    }
+    private fun notificationsOff(name: String) = shoot("setup-home-$name") {
+        clean()
+        return@shoot {
+            Column(Modifier.padding(16.dp).padding(top = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                NotificationsOffBanner(notificationsOffText(asksHere = true, autoApproveSeconds = 0))
+                NotificationsOffBanner(notificationsOffText(asksHere = true, autoApproveSeconds = 60))
+                NotificationsOffBanner(notificationsOffText(asksHere = false, autoApproveSeconds = 0))
+            }
+        }
+    }
+    @Test fun homeNotificationsOff() = notificationsOff("notifications-off")
+    @Test fun homeNotificationsOffLarge() {
+        RuntimeEnvironment.setFontScale(1.6f)
+        notificationsOff("notifications-off-large")
     }
     @Test fun bluetoothOff() = pairing("bluetooth-off", PUMP_FINDER_SEARCHING_FOR_PUMPS, PhoneState(bluetoothOn = false))
 

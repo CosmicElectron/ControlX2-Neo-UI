@@ -38,6 +38,8 @@ import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.components.HistoryLogSyncProgressBar
 import com.jwoglom.controlx2.presentation.components.LinkBlockedBanner
+import com.jwoglom.controlx2.presentation.components.NotificationsOffBanner
+import com.jwoglom.controlx2.presentation.components.notificationsOffText
 import com.jwoglom.controlx2.presentation.components.ServiceDisabledMessage
 import com.jwoglom.controlx2.presentation.components.linkBlock
 import com.jwoglom.controlx2.presentation.design.CxBanner
@@ -179,7 +181,9 @@ private fun HomeNotices(
 
         // What the phone itself is missing explains the lost link better than any general tip.
         val phone = rememberPhoneState()
-        val blocked = if (linkOn) linkBlock(phone, holdsLink = Prefs(LocalContext.current).deviceRole() == DeviceRole.PUMP_HOST) else null
+        val prefs = Prefs(LocalContext.current)
+        val holdsLink = prefs.deviceRole() == DeviceRole.PUMP_HOST
+        val blocked = if (linkOn) linkBlock(phone, holdsLink) else null
         if (blocked != null) LinkBlockedBanner(blocked, phone, sendMessage)
         else if (linkOn) HomeConnectionHelp(sendMessage, alreadyWaited = if (isPicture) LINK_HELP_AFTER_SECONDS + 1 else 0)
 
@@ -198,6 +202,10 @@ private fun HomeNotices(
         }
 
         PumpClockNotice(openSettings)
+        // While the watch talks to the pump the watch asks about its boluses itself.
+        if (linkOn && blocked == null && !phone.notificationsAllowed) {
+            NotificationsOffBanner(notificationsOffText(asksHere = holdsLink && prefs.insulinDeliveryActions(), prefs.wearBolusAutoApproveTimeoutSeconds()))
+        }
         Spacer(Modifier.height(0.dp))
     }
 }

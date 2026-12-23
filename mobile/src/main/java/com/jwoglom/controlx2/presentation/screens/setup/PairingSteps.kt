@@ -198,7 +198,7 @@ internal fun findSteps(mobi: Boolean): List<String> = if (mobi) listOf(
 ) else listOf(
     "On the pump's Home screen tap *OPTIONS*, the down arrow, then *Device Settings*.",
     "Tap *Bluetooth Settings* and turn on *Mobile Connection*.",
-    "The pump asks if you want to pair now: tap the tick. If Mobile Connection was on already, tap *Pair Device*.",
+    "The pump asks if you want to pair now: tap the tick. If Mobile Connection was on already, tap *Pair Device*. If it shows *Unpair Device*, tap that first: it is still paired with another phone or app.",
     "The pump shows a *Pairing Code*. Leave that screen open. The cross on it cancels the pairing.",
 )
 

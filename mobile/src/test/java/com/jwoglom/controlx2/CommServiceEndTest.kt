@@ -1,0 +1,111 @@
+package com.jwoglom.controlx2
+
+import android.content.Context
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import com.jwoglom.controlx2.messaging.MessageBusFactory
+import com.jwoglom.controlx2.shared.MessagePaths
+import com.jwoglom.controlx2.testutil.RecordingMessageBus
+import com.jwoglom.pumpx2.pump.PumpState
+import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
+import com.jwoglom.pumpx2.pump.bluetooth.TandemBluetoothHandler
+import com.jwoglom.pumpx2.pump.bluetooth.TandemPump
+import com.welie.blessed.BluetoothPeripheral
+import com.welie.blessed.HciStatus
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkAll
+import io.mockk.verify
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** What is left of the service once it is over, and how much it says while nobody is there to hear it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class CommServiceEndTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val bus = RecordingMessageBus()
+    private val library: TandemBluetoothHandler = mockk(relaxed = true)
+    private val peripheral: BluetoothPeripheral = mockk(relaxed = true)
+    private lateinit var pump: TandemPump
+    private val controller by lazy { Robolectric.buildService(CommService::class.java) }
+
+    @Before
+    fun aServiceThatSearches() {
+        context.getSharedPreferences("WearX2", Context.MODE_PRIVATE).edit().clear().commit()
+        Prefs(context).apply { setTosAccepted(true); setServiceEnabled(true); setPumpSetupComplete(true); setAppSetupComplete(true); setPumpFinderServiceEnabled(false) }
+        MessageBusFactory.setInstanceForTesting(bus)
+        mockkStatic(TandemBluetoothHandler::class)
+        every { TandemBluetoothHandler.getInstance(any(), any(), any()) } answers { pump = secondArg(); library }
+        every { peripheral.name } returns "tslim X2 ***789"
+        PumpState.setPairingCode(context, "123456")
+        controller.create().startCommand(0, 1)
+        serviceThread().idle()
+    }
+
+    @After
+    fun tearDown() {
+        MessageBusFactory.setInstanceForTesting(null)
+        unmockkAll()
+    }
+
+    private fun serviceThread() = shadowOf(
+        CommService::class.java.getDeclaredField("serviceLooper").apply { isAccessible = true }.get(controller.get()) as Looper
+    )
+
+    /** The library connects again by itself after every disconnection. After the end it would hold the pump, and nobody would listen. */
+    @Test
+    fun theLibraryDoesNotGoOnWithoutTheService() {
+        assertTrue(pump.onPumpDiscovered(peripheral, null, PumpReadyState.UNKNOWN))
+        controller.destroy()
+        verify { peripheral.cancelConnection() } // also while Android is still trying to connect
+        verify { library.stop() }
+        assertFalse("it does not try again", pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS))
+        assertFalse("it takes no pump that it finds", pump.onPumpDiscovered(peripheral, null, PumpReadyState.UNKNOWN))
+    }
+
+    @Test
+    fun aRunningServiceTriesAgain() {
+        assertTrue(pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS))
+        controller.destroy()
+    }
+
+    @Test
+    fun thePagesHearThatTheLinkIsGone() {
+        controller.get().simulateConnectedPump(peripheral)
+        bus.clear()
+        controller.destroy()
+        assertTrue("${bus.sentMessages}", bus.hasMessage(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED))
+    }
+
+    /** After a restart of the phone no page may open for days. */
+    @Test
+    fun itStopsSayingThatItRunsWhenNobodyAnswers() {
+        // The first report after a start comes at once, on the service's own thread. So the count begins before the start.
+        fun saidAfter(event: () -> Unit): Int {
+            bus.clear()
+            event()
+            serviceThread().idleFor(Duration.ofMinutes(3))
+            return bus.sentMessages.count { it.path == MessagePaths.TO_SERVER_COMM_STARTED }
+        }
+        assertEquals(30, saidAfter {})
+        assertEquals(0, saidAfter {})
+        assertEquals("the app is opened", 30, saidAfter { controller.startCommand(0, 2) })
+        assertEquals(0, saidAfter {
+            controller.get().handleMessageReceived(MessagePaths.TO_SERVER_SERVICE_STATUS_ACKNOWLEDGED, ByteArray(0), "test")
+            controller.startCommand(0, 3)
+        })
+        controller.destroy()
+    }
+}

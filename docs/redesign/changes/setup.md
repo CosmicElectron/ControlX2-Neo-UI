@@ -34,6 +34,17 @@ The pairing machine (`PumpSetupStage` and its transitions, every message and eve
 - Turning insulin delivery on or off tells the services even if the page is left within a quarter of a second. Before, leaving at once lost the restart that makes "off" certain.
 - The first page no longer checks for updates when its version text is tapped.
 - App setup also has the two notification buttons, with the same effect as in Settings.
+- A link or a shortcut that opens the bolus or temp rate page counts once. Opened from the recent apps, or rebuilt by Android, the app no longer fills in the numbers of back then.
+- After "Nearby devices" was taken away, "Allow" on the home page asks again and the pages hear of the pump. The service that Android had restarted without the permission closed the message bus of the whole app. Now it leaves without a search and without touching what the others use.
+- The link to the pump comes back by itself after the phone was restarted and after an update of the app, under the conditions that hold when the app is opened: setup finished, "Talk to the pump" on, permissions given. Otherwise nothing happens. No page opens and nothing is asked. After "Force stop" Android keeps the app closed until it is opened.
+- The service says for a minute that it runs, and again when the app is opened. It used to say so every two seconds until a page answered, which can take days once the phone starts it.
+- A service that ends takes its link along: it cancels the connection, tells the pages, and the pump library no longer connects again on its own. The next service gets a link of its own.
+- "Pair again" shows the steps of a Mobi for a Mobi, also before the pump is heard.
+- The steps on the pump, and the page that asks what the code looks like, name "Unpair Device": a pump that is still paired with the official app shows that and has to let go first.
+- A setup that is finished on a phone without a saved code (a new phone or a new install restored from a backup, or a code the pump refused) said "Can't reach the pump". The home page now says that a new pairing code is needed and has "Pair again", with the same question as in Settings. The card for a refused code has the button too.
+- A link that drops while a reconnect checks the saved keys counts as a dropped link. It used to be shown as a refused code until the next connection. Before the first pairing it still counts as a wrong code, because the pump often says no in just that way.
+- The tips for a lost link also tell how to see that the pump was unpaired from this phone.
+- While Android shows no notifications of the app, the home page says so and what that means for a bolus from the watch. Before Android 13 the switch in Android's settings is read, also in the setup.
 
 ## Not fixed here
 

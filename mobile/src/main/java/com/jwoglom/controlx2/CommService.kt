@@ -100,6 +100,11 @@ class CommService : Service(), CommServiceCallbacks {
     private var pumpFinderCommHandler: PumpFinderCommHandler? = null
 
     private lateinit var messageBus: MessageBus
+    private val messageListener = object : MessageListener {
+        override fun onMessageReceived(path: String, data: ByteArray, sourceNodeId: String) {
+            handleMessageReceived(path, data, sourceNodeId)
+        }
+    }
     var httpDebugApiService: HttpDebugApiService? = null
         private set
 
@@ -128,10 +133,13 @@ class CommService : Service(), CommServiceCallbacks {
         }
     }
 
-    private var serviceStatusAcknowledged = false
+    @Volatile private var serviceStatusAcknowledged = false
+    /** Started by a restart of the phone there may be no page for days, and nobody to answer. A page that opens starts it again. */
+    @Volatile private var serviceStatusReportsLeft = SERVICE_STATUS_REPORTS
     private val serviceStatusTask = object : Runnable {
         override fun run() {
-            if (!serviceStatusAcknowledged) {
+            if (!serviceStatusAcknowledged && serviceStatusReportsLeft > 0) {
+                serviceStatusReportsLeft--
                 Timber.i("Periodically sending service status (not yet acknowledged)")
                 if (Prefs(applicationContext).pumpFinderServiceEnabled()) {
                     sendWearCommMessage(MessagePaths.TO_SERVER_PUMP_FINDER_STARTED, "".toByteArray())
@@ -261,11 +269,7 @@ class CommService : Service(), CommServiceCallbacks {
         serviceLooper = handlerThread.looper
 
         messageBus = MessageBusFactory.createMessageBus(this)
-        messageBus.addMessageListener(object : MessageListener {
-            override fun onMessageReceived(path: String, data: ByteArray, sourceNodeId: String) {
-                handleMessageReceived(path, data, sourceNodeId)
-            }
-        })
+        messageBus.addMessageListener(messageListener)
 
         bolusManager = BolusManager(applicationContext, ::sendWearCommMessage)
         PhoneBolus.serve(applicationContext, bolusLine, bolusNotifier::onStage)
@@ -611,12 +615,21 @@ class CommService : Service(), CommServiceCallbacks {
 
         if (started) {
             Timber.w("CommService onStartCommand when already running, ignoring")
+            if (!serviceStatusAcknowledged && serviceStatusReportsLeft == 0) {
+                serviceStatusReportsLeft = SERVICE_STATUS_REPORTS
+                serviceLooper?.let { Handler(it).post(serviceStatusTask) }
+            }
             return START_STICKY
         }
 
         started = true
 
         updateNotification("Initializing...")
+        if (isRefusedByAndroid) {
+            // Without its permission the search would throw, and Android would only start this service again to fail again.
+            Timber.w("CommService may not run, giving up until the app is opened")
+            return START_NOT_STICKY
+        }
         pumpCard.start()
 
         Timber.i("CommService onStartCommand has pumpFinderCommHandler=${pumpFinderCommHandler} pumpCommHandler=${pumpCommHandler}")
@@ -642,6 +655,9 @@ class CommService : Service(), CommServiceCallbacks {
         return START_STICKY
     }
 
+    /** Android did not let the service run in the foreground: "Nearby devices" was taken away, or it was no moment to start. */
+    private var isRefusedByAndroid = false
+
     private fun startForegroundWrapped(id: Int, notification: Notification): Boolean {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -657,6 +673,13 @@ class CommService : Service(), CommServiceCallbacks {
                 "ControlX2 needs Bluetooth permissions before starting the background service",
                 Toast.LENGTH_LONG
             ).show()
+            isRefusedByAndroid = true
+            stopSelf()
+            false
+        } catch (e: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException, from Android 12 on
+            Timber.e(e, "Unable to start foreground service: not allowed at this moment")
+            isRefusedByAndroid = true
             stopSelf()
             false
         }
@@ -858,7 +881,10 @@ class CommService : Service(), CommServiceCallbacks {
 
     private val handleWriteCharacteristicFailedCallback: (String) -> Unit = { uuid ->
         Timber.i("handleWriteCharacteristicFailedCallback($uuid)")
-        pumpCommHandler?.obtainMessage()?.also { msg ->
+        // The log belongs to the whole process, and calls the service that set it up. A later one has to hear of it too.
+        if (isOver) MessageBusFactory.createMessageBus(applicationContext)
+            .sendMessage(MessagePaths.TO_SERVER_WRITE_CHARACTERISTIC_FAILED_CALLBACK, uuid.toByteArray(), MessageBusSender.COMM_SERVICE)
+        else pumpCommHandler?.obtainMessage()?.also { msg ->
             msg.what = CommServiceCodes.WRITE_CHARACTERISTIC_FAILED_CALLBACK.ordinal
             msg.obj = uuid
             pumpCommHandler?.sendMessage(msg)
@@ -897,22 +923,31 @@ class CommService : Service(), CommServiceCallbacks {
 
     companion object {
         private const val PUMP_NOTIFICATION_ID = 1
+        /** One every two seconds. */
+        private const val SERVICE_STATUS_REPORTS = 30
 
         fun cancelAutoApproveStatic(context: Context?) {
             BolusManager.cancelAutoApproveStatic(context)
         }
     }
 
+    private var isOver = false
+
     override fun onDestroy() {
         super.onDestroy()
+        isOver = true
         PhoneBolus.stopServing(bolusLine)
         bolusNotifier.stop()
         pumpCard.stop()
         unregisterAppReloadShutdownHook(appReloadShutdownHook)
         pumpCommHandler?.stopHistoryLogSyncWorker()
         scope.cancel()
-        messageBus.close()
+        // The bus belongs to the whole process. The activity and the next service in this process go on using it.
+        if (::messageBus.isInitialized) messageBus.removeMessageListener(messageListener)
         httpDebugApiService?.stop()
+        // Otherwise this service would go on telling the pages every few seconds how it is doing.
+        pumpCommHandler?.release()
+        serviceLooper?.quitSafely()
     }
 
     private fun notificationContent(): PumpNotificationContent {

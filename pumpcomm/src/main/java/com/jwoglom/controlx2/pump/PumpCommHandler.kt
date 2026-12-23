@@ -135,6 +135,27 @@ class PumpCommHandler(
         }
     }
 
+    /** The service is over. The library keeps one link per process, and the next service needs one of its own. */
+    fun release() {
+        if (!this::tandemBTHandler.isInitialized) return
+        try {
+            pump.isReleased = true
+            val peripheral = pump.lastPeripheral ?: pump.connectingTo
+            if (pump.isConnected) {
+                // The thread that would hear of the disconnection ends with the service, so the pages are told here.
+                pump.isConnected = false
+                currentSession?.close()
+                currentSession = null
+                callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, peripheral?.name.orEmpty().toByteArray())
+            }
+            peripheral?.cancelConnection()
+            tandemBTHandler.stop()
+        } catch (e: Exception) {
+            Timber.w(e, "release: the link could not be closed")
+        }
+        TandemBluetoothHandler.resetInstance()
+    }
+
     @VisibleForTesting
     fun simulateConnectedPump(peripheral: BluetoothPeripheral) {
         pump.initializeConnection(peripheral)
@@ -249,6 +270,10 @@ class PumpCommHandler(
     private inner class Pump(var tandemConfig: TandemConfig) : TandemPump(callbacks.getApplicationContext(), tandemConfig) {
         private val scope = CoroutineScope(SupervisorJob(parent = callbacks.supervisorJob) + Dispatchers.IO)
         var lastPeripheral: BluetoothPeripheral? = null
+        /** The pump Android was told to connect to. It is known before there is a connection, which can take as long as the pump is away. */
+        @Volatile var connectingTo: BluetoothPeripheral? = null
+        /** The service is over. The library tries again by itself a moment later, and would hold the pump for nobody. */
+        @Volatile var isReleased = false
         var isConnected = false
         var pumpSid: Int? = null
         // Set by [shutdownAndAwaitDisconnect] so that the next disconnect
@@ -419,7 +444,8 @@ class PumpCommHandler(
             readyState: PumpReadyState
         ): Boolean {
             // Another pump that is only near is none of the app's business: its name says which model the owner has.
-            if (!super.onPumpDiscovered(peripheral, scanResult, readyState)) return false
+            if (isReleased || !super.onPumpDiscovered(peripheral, scanResult, readyState)) return false
+            connectingTo = peripheral
             callbacks.sendWearCommMessage(
                 MessagePaths.FROM_PUMP_PUMP_DISCOVERED,
                 "${peripheral?.name.orEmpty()};;${readyState.name}".toByteArray()
@@ -550,7 +576,7 @@ class PumpCommHandler(
             callbacks.markConnectionTime()
             callbacks.updateNotification("Disconnected from pump")
             shutdownLatch?.countDown()
-            return super.onPumpDisconnected(peripheral, status)
+            return super.onPumpDisconnected(peripheral, status) && !isReleased
         }
 
         override fun onPumpCriticalError(peripheral: BluetoothPeripheral?, reason: TandemError?) {
@@ -659,6 +685,20 @@ class PumpCommHandler(
         return (message is InitiateBolusRequest) || (message.opCode() == InitiateBolusRequest().opCode() && message.characteristic == Characteristic.CONTROL)
     }
 
+    /** The library throws at a message that affects insulin while that is switched off. Nothing was sent then, and the link has to go on. */
+    private fun sendOrDrop(message: com.jwoglom.pumpx2.pump.messages.Message) {
+        // The signature holds the time since the pump's last reset. In the first moments of a link it is not known, and the library would throw.
+        if (message.signed() && PumpState.getPumpTimeSinceReset() == null) {
+            Timber.e("Not sent, because the pump has not told the time that the signature needs: $message")
+            return
+        }
+        try {
+            pump.command(message)
+        } catch (e: Packetize.ActionsAffectingInsulinDeliveryNotEnabledInPumpX2Exception) {
+            Timber.e(e, "Not sent, because insulin delivery actions are off: $message")
+        }
+    }
+
     override fun handleMessage(msg: Message) {
         when (msg.what) {
             CommServiceCodes.INIT_PUMP_COMM.ordinal -> {
@@ -733,7 +773,7 @@ class PumpCommHandler(
                     Timber.e("SEND_PUMP_COMMAND blocked bolus command")
                 } else if (pumpConnectedPrecondition()) {
                     Timber.i("pumpCommHandler send command: $pumpMsg")
-                    pump.command(pumpMsg)
+                    sendOrDrop(pumpMsg)
                 }
             }
             CommServiceCodes.SEND_PUMP_COMMANDS_BULK.ordinal -> {
@@ -743,7 +783,7 @@ class PumpCommHandler(
                         Timber.e("SEND_PUMP_COMMAND blocked bolus command")
                     } else if (pumpConnectedPrecondition()) {
                         Timber.i("pumpCommHandler send command: $it")
-                        pump.command(it)
+                        sendOrDrop(it)
                     }
                 }
             }
@@ -758,7 +798,7 @@ class PumpCommHandler(
                         Timber.e("SEND_PUMP_COMMAND blocked bolus command")
                     } else if (pumpConnectedPrecondition()) {
                         Timber.i("pumpCommHandler send command bust cache: $it")
-                        pump.command(it)
+                        sendOrDrop(it)
                     }
                 }
             }
@@ -777,14 +817,14 @@ class PumpCommHandler(
                         } else {
                             Timber.i("pumpCommHandler expired cache hit $ageSeconds sec: $response")
                             if (!isBolusCommand(it) && pumpConnectedPrecondition()) {
-                                pump.command(it)
+                                sendOrDrop(it)
                             }
                         }
                     } else if (isBolusCommand(it)) {
                         Timber.e("CACHED_PUMP_COMMANDS_BULK blocked bolus command")
                     } else if (pumpConnectedPrecondition()) {
                         Timber.i("pumpCommHandler cached miss: $it")
-                        pump.command(it)
+                        sendOrDrop(it)
                     }
                 }
             }

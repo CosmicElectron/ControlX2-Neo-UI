@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.Lifecycle
@@ -44,8 +45,9 @@ internal fun readPhoneState(context: Context): PhoneState {
         locationAllowed = locationNeeded.all(context::allows),
         locationOn = locationNeeded.isEmpty() ||
             (context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager)?.let(LocationManagerCompat::isLocationEnabled) ?: true,
-        notificationsAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            context.allows(Manifest.permission.POST_NOTIFICATIONS),
+        // Before Android 13 there is no permission for them, only the switch in Android's settings.
+        notificationsAllowed = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) NotificationManagerCompat.from(context).areNotificationsEnabled()
+            else context.allows(Manifest.permission.POST_NOTIFICATIONS),
         bluetoothOn = adapter?.isEnabled ?: true,
     )
 }
@@ -98,6 +100,19 @@ internal fun openLocationSettings(context: Context) {
         context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, "Android has no settings page for location", Toast.LENGTH_LONG).show()
+    }
+}
+
+/** Android's switch for the notifications of this app. */
+internal fun openNotificationSettings(context: Context) {
+    try {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (e: ActivityNotFoundException) {
+        openAppSettings(context)
     }
 }
 

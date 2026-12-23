@@ -210,6 +210,49 @@ class HomeTextTest {
         assertEquals(LinkHelp.NONE, linkHelp(PumpSetupStage.PUMPX2_PUMP_CONNECTED, Severity.FATAL, 60))
     }
 
+    /** What MainActivity makes of the messages, one after the other. */
+    private fun after(vararg stages: PumpSetupStage, isPaired: Boolean = true) =
+        stages.fold(PumpSetupStage.WAITING_PUMP_FINDER_INIT) { now, next -> now.nextStage(next, isPaired) }
+
+    /** The setup is complete, but no code is saved: a phone restored from the cloud, or a restart after a refused code. */
+    @Test
+    fun aMissingCodeIsSaidAtOnceAndUntilThereIsOne() {
+        val waiting = after(
+            PumpSetupStage.PUMPX2_PUMP_DISCOVERED, PumpSetupStage.PUMPX2_PUMP_MODEL_METADATA,
+            PumpSetupStage.PUMPX2_INITIAL_PUMP_CONNECTION, PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE,
+        )
+        assertEquals("Pairing code missing", linkWords(waiting))
+        assertEquals(LinkHelp.CODE_MISSING, linkHelp(waiting, null, 0))
+        assertEquals(LinkHelp.CODE_MISSING, linkHelp(waiting, null, 60))
+        // The pump lets go and is found again, over and over.
+        for (stage in listOf(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, PumpSetupStage.PUMPX2_PUMP_DISCOVERED, PumpSetupStage.WAITING_PUMP_FINDER_INIT)) {
+            assertEquals(LinkHelp.CODE_MISSING, linkHelp(stage, Severity.ACTIONABLE, 60, codeMissing = true))
+            assertEquals("Pairing code missing", linkWords(stage, codeMissing = true))
+        }
+        assertEquals(LinkHelp.NONE, linkHelp(PumpSetupStage.PUMPX2_PUMP_CONNECTED, null, 60, codeMissing = true))
+        assertEquals(LinkHelp.CODE_REFUSED, linkHelp(PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE, null, 60, codeMissing = true))
+    }
+
+    /** Every reconnect checks the saved keys. The owner walks out of reach in that moment. */
+    @Test
+    fun aDropWhileTheSavedKeysAreCheckedIsNotARefusedCode() {
+        val drop = arrayOf(
+            PumpSetupStage.PUMPX2_PUMP_CONNECTED, PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, PumpSetupStage.PUMPX2_PUMP_DISCOVERED,
+            PumpSetupStage.PUMPX2_INITIAL_PUMP_CONNECTION, PumpSetupStage.PUMPX2_SENDING_PAIRING_CODE, PumpSetupStage.PUMPX2_PUMP_DISCONNECTED,
+        )
+        assertEquals(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, after(*drop))
+        assertEquals(LinkHelp.NONE, linkHelp(after(*drop), null, 5))
+        assertEquals("the pump itself says no", PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE, after(*drop, PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE))
+        assertEquals("a new code that ends the link was wrong", PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE, after(*drop, isPaired = false))
+    }
+
+    /** A pump that was paired with another phone since then drops the link without a word. */
+    @Test
+    fun theTipsAlsoKnowAPumpThatHasForgottenThePhone() {
+        assertTrue(linkTips(mobi = false).last().contains("Unpair Device"))
+        assertTrue("a Mobi has no screen", linkTips(mobi = true).none { "Unpair" in it })
+    }
+
     @Test
     fun linkHelp_saysTheMostUsefulThing() {
         val away = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED

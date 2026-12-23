@@ -91,7 +91,7 @@ that nobody "repairs" it.
 - `AppVersionCheck/AppVersionInfo` look for a newer release of this fork on GitHub and say so in a notification.
 - `ShouldLogToFile` gates file logging based on prefs.
 - `AppVersionCheck`, `VolleyQueue`, and network calls rely on the `android.permission.INTERNET` declared in the manifest.
-- `LaunchCommServiceBroadcastReceiver` starts the service again after the phone was restarted or the app was updated, under the same conditions as opening the app does.
+- `LaunchCommServiceBroadcastReceiver` starts the service again after the phone was restarted (`BOOT_COMPLETED`) or the app was updated (`MY_PACKAGE_REPLACED`), under the conditions in `PumpServiceStart`.
 
 ## `wear` module
 ### Entry points & navigation

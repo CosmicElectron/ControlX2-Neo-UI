@@ -51,6 +51,8 @@ class DataStore {
     val pumpSid = MutableLiveData<Int>()
     val setupDeviceModel = MutableLiveData<String>()
     val pumpCriticalError = MutableLiveData<PumpCriticalErrorState?>()
+    /** The setup was finished once, but no code for the pump is saved any more. Every attempt to connect stops there. */
+    val pairingCodeMissing = MutableLiveData(false)
     /** "name=address" of a pump that Android itself still has paired and does not let go of. The user has to remove it there. */
     val pumpStillBonded = MutableLiveData<String?>()
 
