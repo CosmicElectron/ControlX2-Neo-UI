@@ -181,11 +181,11 @@ internal fun PumpNowView(
 
             val pills: List<@Composable () -> Unit> = listOfNotNull(
                 when (mode) {
-                    UserMode.EXERCISE -> ({ CxPill("Exercise", tone = if (live) CxTone.EXERCISE else CxTone.NEUTRAL, icon = Icons.AutoMirrored.Rounded.DirectionsRun) })
-                    UserMode.SLEEP -> ({ CxPill("Sleep", tone = if (live) CxTone.SLEEP else CxTone.NEUTRAL, icon = Icons.Rounded.Bedtime) })
+                    UserMode.EXERCISE -> ({ CxPill("Exercise", tone = if (live) CxTone.EXERCISE else CxTone.NEUTRAL, icon = Icons.AutoMirrored.Rounded.DirectionsRun, dimmed = !live) })
+                    UserMode.SLEEP -> ({ CxPill("Sleep", tone = if (live) CxTone.SLEEP else CxTone.NEUTRAL, icon = Icons.Rounded.Bedtime, dimmed = !live) })
                     else -> null
                 },
-                controlIq?.let { on -> { CxPill(if (on) "Control-IQ on" else "Control-IQ off", icon = Icons.Rounded.AutoMode) } },
+                controlIq?.let { on -> { CxPill(controlIqWords(on, live), icon = Icons.Rounded.AutoMode, dimmed = !live) } },
             )
             if (pills.isNotEmpty() && !stopped) {
                 Spacer(Modifier.height(14.dp))

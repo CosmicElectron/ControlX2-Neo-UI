@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -192,7 +193,7 @@ fun CxPage(
             LazyColumn(
                 state = listState,
                 // Without a button at the end, the page goes on under the bar of the tabs.
-                modifier = Modifier.fillMaxSize().softEdges(listState, bottom = bottomBar != null),
+                modifier = Modifier.fillMaxSize().softEdges(listState, bottom = false),
                 contentPadding = PaddingValues(
                     start = CxSpace.Screen,
                     end = CxSpace.Screen,
@@ -207,9 +208,17 @@ fun CxPage(
             if (onRefresh != null) CxRefreshBox(refreshing, onRefresh) { list() } else list()
         }
         if (bottomBar != null) {
+            // While there is more to see, the button stands on a bar with an edge, as the tabs do. At the end both go away.
+            val edge = Cx.colors.hairline
+            val bar = Cx.colors.surface
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .drawBehind {
+                        if (!listState.canScrollForward) return@drawBehind
+                        drawRect(bar)
+                        drawRect(edge, size = Size(size.width, 1.dp.toPx()))
+                    }
                     .padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 10.dp, bottom = 14.dp + innerPadding.calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) { bottomBar() }

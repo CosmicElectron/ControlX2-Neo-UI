@@ -42,6 +42,7 @@ import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSegmented
 import com.jwoglom.controlx2.presentation.design.CxTextField
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.overtakenContent
 import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
@@ -169,7 +170,7 @@ fun CGMActions(
             ) {
                 item { SensorCard(card, readingWords(glucose, now), old = !connected) }
 
-                item { CxSectionTitle("Sensor session") }
+                item { CxSectionTitle("Sensor session", place = CxTitlePlace.OWN_ITEM) }
                 if (model == KnownDeviceModel.TSLIM_X2) {
                     item {
                         CxBanner(

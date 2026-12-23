@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.presentation.screens.sections.components
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
@@ -54,6 +55,32 @@ class GlucoseChartTest {
         val parts = splitAtGaps(at(0L to 100, 300L to 104, 900L to 110, 1_800L to 130, 2_100L to 131))
         // 600 s: one reading missed, still one line. 900 s: a real gap.
         assertEquals(listOf(3, 2), parts.map { it.size })
+    }
+
+    /** Every letter is 10 wide, and the row goes from 0 to 400. */
+    private fun carbs(vararg entries: Pair<Float, Int>) = carbLabels(entries.toList(), gap = 2f, from = 0f, to = 400f) { it.length * 10f }
+
+    @Test
+    fun carbsThatAreFarApartHaveTheirOwnLabels() =
+        assertEquals(listOf(CarbLabel("45g", 85f, 30f), CarbLabel("15g", 185f, 30f)), carbs(100f to 45, 200f to 15))
+
+    @Test
+    fun carbsThatAreCloseShareALabel() {
+        assertEquals(listOf(CarbLabel("45+15g", 75f, 60f)), carbs(100f to 45, 110f to 15))
+        // Joining two makes the label wider, so it may take in the next one as well.
+        assertEquals(listOf("45+15+20g"), carbs(100f to 45, 110f to 15, 150f to 20).map { it.text })
+        assertEquals(listOf("80g in 4", "9g"), carbs(100f to 20, 104f to 20, 108f to 20, 112f to 20, 300f to 9).map { it.text })
+    }
+
+    @Test
+    fun noTwoCarbLabelsTouchAndNoneLeavesTheChart() {
+        val random = java.util.Random(7)
+        repeat(300) {
+            val entries = List(random.nextInt(14)) { random.nextFloat() * 400 to 1 + random.nextInt(120) }.sortedBy { it.first }
+            val labels = carbs(*entries.toTypedArray())
+            labels.zipWithNext { a, b -> assertTrue("$labels", b.left >= a.left + a.width + 2f) }
+            assertTrue("$labels", labels.all { it.left >= 0f && it.left + it.width <= 400f || it.width > 400f })
+        }
     }
 
     @Test

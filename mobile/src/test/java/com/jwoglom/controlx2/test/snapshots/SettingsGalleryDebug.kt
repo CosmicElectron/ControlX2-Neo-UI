@@ -161,7 +161,7 @@ class SettingsGalleryDebug : GalleryTest() {
             clean()
             setUpPreviewState(dataStore)
             return@shoot @Composable {
-                HistoryLogDialog(status, if (connected) null else "The pump is not connected, so nothing can be sent.", onRequests = {}, onClose = {})
+                HistoryLogDialog(status, if (connected) null else "The pump is out of reach, so nothing can be sent.", onRequests = {}, onClose = {})
             }
         }
 

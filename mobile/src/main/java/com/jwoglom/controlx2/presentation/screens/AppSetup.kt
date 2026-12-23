@@ -21,6 +21,7 @@ import com.jwoglom.controlx2.presentation.components.ServiceDisabledMessage
 import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.navigation.Screen
 import com.jwoglom.controlx2.presentation.screens.setup.AppOptions
 import com.jwoglom.controlx2.presentation.screens.setup.GlucoseUnitOption
@@ -82,11 +83,11 @@ fun AppSetup(
         }
         if (!Prefs(context).serviceEnabled()) item("service") { ServiceDisabledMessage(sendMessage = sendMessage) }
         item("unit") { GlucoseUnitOption(sendMessage, askNow = unitMissing) }
-        item("delivery-title") { CxSectionTitle("Insulin from the phone and watch") }
+        item("delivery-title") { CxSectionTitle("Insulin from the phone and watch", place = CxTitlePlace.OWN_ITEM) }
         item("delivery") { InsulinDeliveryOptions(sendMessage) }
-        item("link-title") { CxSectionTitle("Pump link") }
+        item("link-title") { CxSectionTitle("Pump link", place = CxTitlePlace.OWN_ITEM) }
         item("link") { PumpLinkOptions(sendMessage) }
-        item("app-title") { CxSectionTitle("Notification and updates") }
+        item("app-title") { CxSectionTitle("Notification and updates", place = CxTitlePlace.OWN_ITEM) }
         item("app") { AppOptions(sendMessage) }
     }
 }

@@ -37,6 +37,7 @@ import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
@@ -81,7 +82,7 @@ internal fun ProfilesListPage(
                 when {
                     reader.phase == Phase.NO_ANSWER -> NoAnswer(null, onRefresh)
                     link != PumpLink.CONNECTED -> CxEmptyState(
-                        Icons.Rounded.BluetoothDisabled, "The pump is not connected",
+                        Icons.Rounded.BluetoothDisabled, "The pump is out of reach",
                         text = if (link == PumpLink.OFF) "The link to the pump is turned off, so its profiles cannot be read."
                         else "Its profiles show here as soon as it is back.",
                     )
@@ -95,7 +96,7 @@ internal fun ProfilesListPage(
             reader.phase == Phase.NO_ANSWER -> item { NoAnswer(readAtText(reader.readAt, is24h) ?: "earlier", onRefresh) }
             link != PumpLink.CONNECTED -> item {
                 CxBanner(
-                    "The pump is not connected", tone = CxTone.WARNING, icon = Icons.Rounded.BluetoothDisabled,
+                    "The pump is out of reach", tone = CxTone.WARNING, icon = Icons.Rounded.BluetoothDisabled,
                     text = "This is what it sent ${readAtText(reader.readAt, is24h) ?: "last"}.",
                 )
             }
@@ -113,7 +114,7 @@ internal fun ProfilesListPage(
             val others = profiles.drop(1)
             if (others.isNotEmpty()) item {
                 Column {
-                    CxSectionTitle("Other profiles")
+                    CxSectionTitle("Other profiles", place = CxTitlePlace.FIRST)
                     CxRowCard {
                         others.forEachIndexed { i, p ->
                             if (i > 0) CxDivider(inset = CxRowTextInset)

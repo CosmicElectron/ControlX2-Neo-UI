@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.presentation.design
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,6 +67,8 @@ fun CxValueLine(label: String, value: String, modifier: Modifier = Modifier, str
 /**
  * One line of a card: icon, title, an optional explanation, and a value or control at the end.
  * A row that does something when tapped shows an arrow, unless it carries its own control.
+ *
+ * When it is not [enabled], what can be tapped fades. The explanation and the value do not: they say why.
  */
 @Composable
 fun CxRow(
@@ -83,21 +86,21 @@ fun CxRow(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val stacked = value != null && stacksValues()
+    val faded = Modifier.alpha(if (enabled) 1f else DISABLED_ALPHA)
     Row(
         modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier)
-            .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .heightIn(min = 62.dp)
             .padding(horizontal = CxSpace.Card, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            CxIconTile(icon, tone = tone)
+            CxIconTile(icon, faded, tone = tone)
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+            Text(title, faded, style = MaterialTheme.typography.titleMedium, color = titleColor)
             if (stacked) Text(value.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
             if (!subtitle.isNullOrEmpty()) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
@@ -109,10 +112,10 @@ fun CxRow(
         }
         if (trailing != null) {
             Spacer(Modifier.width(12.dp))
-            trailing()
+            Box(faded) { trailing() }
         } else if (chevron) {
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Cx.colors.textMuted, modifier = Modifier.size(22.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Cx.colors.textMuted, modifier = faded.size(22.dp))
         }
     }
 }

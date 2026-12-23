@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.design
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -129,12 +130,8 @@ fun CxNumberField(
     }
 
     val c = Cx.colors
-    val unitInLabel = unit != null && unit.length > 2 && LocalDensity.current.fontScale > 1.25f
-    val border = when {
-        isError -> c.danger
-        focused -> c.accent
-        else -> Color.Transparent
-    }
+    val unitInLabel = unit != null && LocalDensity.current.fontScale > 1.25f
+    val border = fieldBorder(isError, focused)
     Column(modifier) {
         BasicTextField(
             value = shown,
@@ -156,10 +153,10 @@ fun CxNumberField(
             interactionSource = interaction,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = if (unit == null) label else "$label, $unit" },
             decorationBox = { inner ->
-                Box(Modifier.clip(CxSpace.InnerShape).background(c.surfaceInput).border(1.5.dp, border, CxSpace.InnerShape)) {
+                Box(Modifier.clip(CxSpace.InnerShape).background(c.surfaceInput).border(border, CxSpace.InnerShape)) {
                     Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 9.dp)) {
                         Text(
-                            // With large text a long unit would push the number out, so it moves up to the label.
+                            // With large text a unit would push the number out, so it moves up to the label. All of them do: fields stand next to each other.
                             if (unitInLabel) "$label, $unit" else label, style = MaterialTheme.typography.labelMedium, color = labelColor(isError, focused),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = if (trailing != null) 24.dp else 0.dp),
                         )
@@ -214,11 +211,7 @@ fun CxTextField(
     val c = Cx.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val border = when {
-        isError -> c.danger
-        focused -> c.accent
-        else -> Color.Transparent
-    }
+    val border = fieldBorder(isError, focused)
     Column(modifier) {
         BasicTextField(
             value = value,
@@ -234,7 +227,7 @@ fun CxTextField(
             modifier = Modifier.fillMaxWidth().semantics { if (isError) error(hint ?: label) },
             decorationBox = { inner ->
                 Row(
-                    Modifier.clip(CxSpace.InnerShape).background(c.surfaceInput).border(1.5.dp, border, CxSpace.InnerShape),
+                    Modifier.clip(CxSpace.InnerShape).background(c.surfaceInput).border(border, CxSpace.InnerShape),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f).padding(start = 14.dp, end = if (trailingIcon != null) 4.dp else 14.dp, top = 11.dp, bottom = 9.dp)) {
@@ -259,6 +252,17 @@ fun CxTextField(
                 modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),
             )
         }
+    }
+}
+
+/** In the light theme a field has an edge of its own. On dark its colour is enough. */
+@Composable
+private fun fieldBorder(isError: Boolean, focused: Boolean): BorderStroke {
+    val c = Cx.colors
+    return when {
+        isError -> BorderStroke(1.5.dp, c.danger)
+        focused -> BorderStroke(1.5.dp, c.accent)
+        else -> BorderStroke(1.dp, if (c.isDark) Color.Transparent else c.outline.copy(alpha = 0.16f))
     }
 }
 

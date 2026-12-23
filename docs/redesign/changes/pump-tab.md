@@ -47,6 +47,10 @@
 - Control-IQ being on is a warning on the temp rate screen, not a stop. pumpX2 and the 7.4 guide say it must be off, but Tandem's
   support page says that Control-IQ+ accepts a temp rate and goes on adjusting it.
 
+- For a t:slim X2 the list of what is done on the pump itself stands last, so the sensor and the cartridge are in sight. While
+  insulin is stopped it stays on top: then it holds the answer.
+- "Control-IQ was on" while the pump is out of reach.
+
 ## Settings rows
 - The rows for profiles, Control-IQ, limits and quick bolus show what the pump said on this visit. They are asked for on opening, on a pull, after a reconnect and every five minutes, not with every reading.
 - Quick bolus reads "On, 1 unit per press".

@@ -80,7 +80,7 @@ fun SensorCard(text: SensorCardText, reading: String?, old: Boolean, modifier: M
                 text.transmitter?.let { append(". Transmitter ").append(it) }
                 reading?.let { append(". Latest reading ").append(it) }
                 text.note?.let { append(". ").append(it) }
-                if (old) append(". Last known, the pump is not connected.")
+                if (old) append(". Last known, the pump is out of reach.")
             }
         },
     ) {

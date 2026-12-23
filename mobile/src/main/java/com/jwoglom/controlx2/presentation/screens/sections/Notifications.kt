@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +32,7 @@ import com.jwoglom.controlx2.presentation.design.CxLoading
 import com.jwoglom.controlx2.presentation.design.CxRefreshBox
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.overtakenContent
@@ -149,12 +152,12 @@ fun Notifications(
             when (mode) {
                 AlertsMode.OFFLINE -> item("offline") {
                     CxBanner(
-                        title = "Alerts cannot be read now",
+                        title = "The pump is out of reach",
                         text = when {
                             // Then the page under it says what is known.
-                            entries.isEmpty() -> "The app is not connected to the pump." + if (knowledge.everythingRead) " It last read alerts $lastRead." else ""
-                            knowledge.everythingRead -> "The app is not connected to the pump. What is below was last read $lastRead and may have changed."
-                            else -> "The app is not connected to the pump. Never read: ${missingWords(knowledge.neverRead)}. What is below was last read $lastRead and may have changed."
+                            entries.isEmpty() -> "Alerts cannot be read until it is back." + if (knowledge.everythingRead) " They were last read $lastRead." else ""
+                            knowledge.everythingRead -> "What is below was last read $lastRead and may have changed."
+                            else -> "Never read: ${missingWords(knowledge.neverRead)}. What is below was last read $lastRead and may have changed."
                         },
                         tone = CxTone.WARNING,
                     )
@@ -162,7 +165,9 @@ fun Notifications(
                 AlertsMode.SLOW -> item("slow") {
                     CxBanner(
                         title = "The pump has not answered everything",
-                        text = "Still waiting for: ${missingWords(knowledge.missing)}. What is listed may be incomplete. Pull down to ask again.",
+                        text = "Still waiting for: ${missingWords(knowledge.missing)}. " +
+                            (if (entries.isEmpty()) "So this page cannot say yet whether there are alerts." else "What is listed may be incomplete.") +
+                            " Pull down to ask again.",
                         tone = CxTone.WARNING,
                     )
                 }
@@ -181,8 +186,15 @@ fun Notifications(
                 }
             }
 
+            if (entries.isEmpty() && mode == AlertsMode.SLOW) item("none-yet") {
+                AlertsUnknown(
+                    "Not known yet", "Look at the pump's own screen if it beeps or vibrates.",
+                    Modifier.fillParentMaxHeight(0.6f), icon = Icons.Rounded.HourglassEmpty,
+                )
+            }
+
             alertsByKind(entries).forEach { (kind, group) ->
-                item("title-${kind.name}") { CxSectionTitle(kind.heading) }
+                item("title-${kind.name}") { CxSectionTitle(kind.heading, place = CxTitlePlace.OWN_ITEM) }
                 items(group, key = { "${it.kind.name}-${it.title}" }) { entry ->
                     AlertCard(
                         entry,

@@ -271,7 +271,7 @@ class SetupFlowTest {
     fun aNewCodeIsTypedForTheSamePumpAndTheOldOneIsNeverSentAgain() {
         aPumpWhoseCodeIsUsedUp()
         pumpSetup(PUMPX2_PUMP_DISCONNECTED)
-        rule.onNodeWithText("Retry").assertDoesNotExist()
+        rule.onNodeWithText("Try again").assertDoesNotExist()
         tap("Enter the new code")
         assertEquals("the service must not find the old code while the new one is typed", "", PumpState.getPairingCode(context))
         assertEquals("", PumpState.getJpakeDerivedSecret(context))
@@ -320,7 +320,7 @@ class SetupFlowTest {
         // It has no screen, so nothing may tell the user to open or keep one.
         rule.onNodeWithText("Pairing Code", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Pair Device", substring = true).assertDoesNotExist()
-        tap("Retry")
+        tap("Try again")
         assertEquals("123456", PumpState.getPairingCode(context))
         assertEquals(listOf(MessagePaths.TO_SERVER_FORCE_RELOAD to ""), sent)
     }
@@ -336,7 +336,7 @@ class SetupFlowTest {
         // The app has stopped, so nothing may look as if it was still on its way.
         rule.onNodeWithText("Connect over Bluetooth").assertDoesNotExist()
         rule.onNodeWithText("Enter a new code").assertExists()
-        tap("Retry")
+        tap("Try again")
         assertEquals(listOf(MessagePaths.TO_SERVER_FORCE_RELOAD to ""), sent)
         assertEquals("the code is still good", "123456", PumpState.getPairingCode(context))
     }

@@ -160,3 +160,6 @@ internal fun Bend.tone(): CxTone = when (this) {
     Bend.TEMP -> CxTone.SLEEP
     Bend.NONE -> CxTone.NEUTRAL
 }
+
+/** Whether Control-IQ is on. Without the pump that is only what it was when it was last heard. */
+internal fun controlIqWords(on: Boolean, live: Boolean): String = "Control-IQ ${if (live) "" else "was "}${if (on) "on" else "off"}"

@@ -35,6 +35,7 @@ import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
@@ -88,12 +89,12 @@ private fun SoundKind.tone(): CxTone = when (this) {
 
 /** How loud a sound is, in words, or that it is not known. A vibrating alert or alarm is flagged: it is easy to miss. */
 @Composable
-private fun VolumePill(volume: Volume?, kind: SoundKind?) {
+private fun VolumePill(volume: Volume?, kind: SoundKind?, connected: Boolean) {
     if (volume == null) {
-        CxPill("Not known", tone = CxTone.NEUTRAL)
+        CxPill("Not known", tone = CxTone.NEUTRAL, dimmed = !connected)
     } else {
-        val easyToMiss = volume == Volume.VIBRATE && (kind == SoundKind.ALARM || kind == SoundKind.ALERT)
-        CxPill(volume.label, tone = if (easyToMiss) CxTone.WARNING else CxTone.NEUTRAL, icon = volume.icon())
+        val easyToMiss = connected && volume == Volume.VIBRATE && (kind == SoundKind.ALARM || kind == SoundKind.ALERT)
+        CxPill(volume.label, tone = if (easyToMiss) CxTone.WARNING else CxTone.NEUTRAL, icon = volume.icon(), dimmed = !connected)
     }
 }
 
@@ -129,7 +130,7 @@ fun SoundSettingsActions(
         pageNotices(connected, deliveryActions = true, changesDose = false, hasValues = now != null)
             .forEach { n -> item { NoticeBanner(n) } }
 
-        item { CxSectionTitle("How loud the pump is") }
+        item { CxSectionTitle("How loud the pump is", place = CxTitlePlace.OWN_ITEM) }
         item {
             CxRowCard {
                 SoundKind.entries.forEachIndexed { i, kind ->
@@ -138,9 +139,9 @@ fun SoundSettingsActions(
                         title = kind.title(mobi),
                         subtitle = kind.explain(mobi),
                         icon = kind.icon(),
-                        tone = kind.tone(),
-                        onClick = if (now != null) ({ editing = SoundEdit.One(kind) }) else null,
-                        trailing = { VolumePill(now?.volume(kind), kind) },
+                        tone = if (connected) kind.tone() else CxTone.NEUTRAL,
+                        onClick = if (now != null && connected) ({ editing = SoundEdit.One(kind) }) else null,
+                        trailing = { VolumePill(now?.volume(kind), kind, connected) },
                     )
                 }
                 CxDivider(inset = CxRowTextInset)
@@ -148,41 +149,41 @@ fun SoundSettingsActions(
                     title = "CGM alerts",
                     subtitle = "Not reported by the pump",
                     icon = Icons.Rounded.Sensors,
-                    onClick = if (now != null) ({ editing = SoundEdit.Cgm }) else null,
-                    trailing = { VolumePill(null, null) },
+                    onClick = if (now != null && connected) ({ editing = SoundEdit.Cgm }) else null,
+                    trailing = { VolumePill(null, null, connected) },
                 )
             }
         }
 
-        item { CxSectionTitle("Set on the pump only") }
+        item { CxSectionTitle("Set on the pump only", place = CxTitlePlace.OWN_ITEM) }
         item {
             CxRowCard {
                 CxRow(
                     title = if (mobi) "Button" else "Keypad",
                     subtitle = "Change it on the pump",
                     icon = Icons.Rounded.TouchApp,
-                    trailing = { VolumePill(now?.let { volumeOf(it.button) }, null) },
+                    trailing = { VolumePill(now?.let { volumeOf(it.button) }, null, connected) },
                 )
                 CxDivider(inset = CxRowTextInset)
                 CxRow(
                     title = "Bolus",
                     subtitle = "Change it on the pump",
                     icon = CxIcons.Drop,
-                    trailing = { VolumePill(now?.let { volumeOf(it.bolus) }, null) },
+                    trailing = { VolumePill(now?.let { volumeOf(it.bolus) }, null, connected) },
                 )
             }
         }
 
         if (mobi) {
-            item { CxSectionTitle("Tandem Mobi") }
+            item { CxSectionTitle("Tandem Mobi", place = CxTitlePlace.OWN_ITEM) }
             item {
                 CxRowCard {
                     CxRow(
                         title = "Alert snooze",
                         subtitle = "Triple-press the button to snooze an alert",
                         icon = Icons.Rounded.NotificationsPaused,
-                        onClick = { editing = SoundEdit.Snooze },
-                        trailing = { VolumePill(null, null) },
+                        onClick = if (connected) ({ editing = SoundEdit.Snooze }) else null,
+                        trailing = { VolumePill(null, null, connected) },
                     )
                 }
             }

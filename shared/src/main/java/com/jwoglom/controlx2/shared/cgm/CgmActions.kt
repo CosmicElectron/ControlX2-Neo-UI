@@ -43,7 +43,7 @@ fun cgmActionState(
     if (action == CgmAction.START_G7 && api != null && api < G7_NEEDS.get()) {
         return ActionState(false, "The software on this pump works with Dexcom G6 only.")
     }
-    if (!connected) return ActionState(false, "The pump is not connected.")
+    if (!connected) return ActionState(false, "The pump is out of reach.")
     return when (action) {
         CgmAction.START_G6, CgmAction.START_G7 -> when (session) {
             CGMSessionState.STOPPED -> ActionState(true)

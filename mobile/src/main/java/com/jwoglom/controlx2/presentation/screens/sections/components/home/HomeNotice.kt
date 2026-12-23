@@ -25,6 +25,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.settings.P
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.SettingsText
 import com.jwoglom.controlx2.shared.alerts.AlertEntry
 import com.jwoglom.controlx2.shared.alerts.AlertKind
+import com.jwoglom.controlx2.shared.alerts.AlertSeverity
 import com.jwoglom.controlx2.shared.alerts.alertEntries
 import com.jwoglom.controlx2.shared.util.PUMP_CLOCK_IS_OFF
 import com.jwoglom.controlx2.shared.util.determinePumpModel
@@ -41,21 +42,35 @@ internal fun pumpAlerts(bundle: NotificationBundle?): List<AlertEntry> = alertEn
 
 internal data class Notice(val title: String, val text: String, val tone: CxTone)
 
-/** An alarm or a malfunction is red and named. It is never one of "3 pump alerts". */
+/** As loud as the loudest card on the Alerts page, and always with a name. What is red there is never one of "3 pump alerts" here. */
 internal fun alertNotice(alerts: List<AlertEntry>): Notice? {
     if (alerts.isEmpty()) return null
-    val serious = alerts.filter { it.kind == AlertKind.MALFUNCTION || it.kind == AlertKind.ALARM }
-    if (serious.isEmpty()) return Notice(if (alerts.size == 1) "1 pump alert" else "${alerts.size} pump alerts", "Tap to read", CxTone.WARNING)
+    val serious = alerts.filter { it.severity == AlertSeverity.DANGER }
     val others = alerts.size - serious.size
+    val named = serious.ifEmpty { alerts }
+    val alarms = serious.count { it.kind == AlertKind.ALARM }
+    val malfunction = serious.firstOrNull { it.kind == AlertKind.MALFUNCTION }
+    val title = when {
+        malfunction != null -> malfunction.title
+        alarms > 1 -> "$alarms pump alarms"
+        alarms == 1 -> "Pump alarm"
+        serious.size > 1 -> "${serious.size} urgent pump alerts"
+        serious.size == 1 -> "Urgent pump alert"
+        alerts.size == 1 -> alerts.single().title
+        alerts.all { it.severity == AlertSeverity.REMINDER } -> "${alerts.size} pump reminders"
+        else -> "${alerts.size} pump alerts"
+    }
+    val names = named.map { it.title }.distinct().minus(title).joinToString(", ")
+    val more = if (serious.isEmpty() || others == 0) "" else if (others == 1) "and 1 more alert" else "and $others more alerts"
+    val said = listOf(names, more).filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar(Char::uppercase)
     return Notice(
-        title = when {
-            serious.any { it.kind == AlertKind.MALFUNCTION } -> "Pump malfunction"
-            serious.size == 1 -> "Pump alarm"
-            else -> "${serious.size} pump alarms"
+        title = title,
+        text = if (said.isEmpty()) "Tap to read." else "$said. Tap to read.",
+        tone = when {
+            serious.isNotEmpty() -> CxTone.DANGER
+            alerts.all { it.severity == AlertSeverity.REMINDER } -> CxTone.ACCENT
+            else -> CxTone.WARNING
         },
-        text = serious.map { it.title }.distinct().joinToString(", ") +
-            (if (others == 0) "" else if (others == 1) ", and 1 more alert" else ", and $others more alerts") + ". Tap to read.",
-        tone = CxTone.DANGER,
     )
 }
 

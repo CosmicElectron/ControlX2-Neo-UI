@@ -221,7 +221,7 @@ fun GlucoseHero(
                     withStyle(SpanStyle(fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Medium)) { append(" u") }
                 },
                 style = CxNumbers.Large,
-                color = if (connected) c.bolus else c.textMuted,
+                color = if (connected && iob != null) c.bolus else c.textMuted,
                 maxLines = 1,
                 softWrap = false,
             )

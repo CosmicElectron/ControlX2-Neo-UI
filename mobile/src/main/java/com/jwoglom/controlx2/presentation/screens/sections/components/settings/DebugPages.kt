@@ -46,6 +46,7 @@ import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxChoiceRow
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxTextField
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.screens.sections.historyLogCacheToJson
 import com.jwoglom.controlx2.presentation.screens.sections.historyLogToJson
@@ -104,7 +105,7 @@ fun MessagePickerPage(
         for (risk in Risk.values()) {
             val group = shown.filter { it.risk == risk }
             if (group.isEmpty()) continue
-            item { CxSectionTitle("${risk.words} (${group.size})") }
+            item { CxSectionTitle("${risk.words} (${group.size})", place = CxTitlePlace.OWN_ITEM) }
             item {
                 CxRowCard {
                     group.forEachIndexed { i, e ->

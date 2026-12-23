@@ -122,11 +122,30 @@ fun CxDivider(modifier: Modifier = Modifier, inset: Dp = 0.dp) {
     Box(modifier.padding(start = inset).fillMaxWidth().height(1.dp).background(Cx.colors.hairline))
 }
 
+/**
+ * What already keeps a title away from its neighbours. The page always ends up with the same: 24 dp above the title, 10 dp under it.
+ */
+enum class CxTitlePlace(internal val top: Dp, internal val bottom: Dp) {
+    /** Between two groups of one column, with nothing around it. */
+    INSIDE(24.dp, 10.dp),
+
+    /** First in an item of a list that spaces its items by [CxSpace.Cards], or first on a page. Its card is in the same item. */
+    FIRST(14.dp, 10.dp),
+
+    /** An item of its own in such a list. */
+    OWN_ITEM(14.dp, 0.dp),
+}
+
 /** Name of a group of cards or rows. */
 @Composable
-fun CxSectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
+fun CxSectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    place: CxTitlePlace = CxTitlePlace.INSIDE,
+    trailing: @Composable (() -> Unit)? = null,
+) {
     Row(
-        modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = place.top, bottom = place.bottom),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -151,21 +170,22 @@ fun CxIconTile(icon: ImageVector, modifier: Modifier = Modifier, tone: CxTone = 
     }
 }
 
-/** A short state in a pill: "Sleep", "In range", "Control-IQ on". */
+/** A short state in a pill: "Sleep", "In range", "Control-IQ on". [dimmed]: it was so when the pump was last heard. */
 @Composable
 fun CxPill(
     text: String,
     modifier: Modifier = Modifier,
     tone: CxTone = CxTone.NEUTRAL,
     icon: ImageVector? = null,
+    dimmed: Boolean = false,
 ) {
     Row(
         modifier.clip(CircleShape).background(tone.soft()).padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        if (icon != null) Icon(icon, null, tint = tone.strong(), modifier = Modifier.size(15.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = tone.onSoft(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) Icon(icon, null, tint = if (dimmed) Cx.colors.textMuted else tone.strong(), modifier = Modifier.size(15.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = if (dimmed) Cx.colors.textMuted else tone.onSoft(), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

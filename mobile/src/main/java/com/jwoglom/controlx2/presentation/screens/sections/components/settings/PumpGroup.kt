@@ -110,13 +110,13 @@ fun PumpGroup(
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), // the name stands in line with the titles of the rows
         ) {
             CxIconTile(CxIcons.Pump, tone = CxTone.ACCENT, size = 44.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 CxPill(pillText, tone = pillTone)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
             }
         }
         CxDivider(inset = CxRowTextInset)
@@ -161,7 +161,7 @@ fun PumpGroup(
         CxDivider(inset = CxRowTextInset)
         CxRow(
             title = "Pair again",
-            subtitle = "Forget this pump on this phone and pair it from the start",
+            subtitle = "Forget this pump and start over",
             icon = Icons.Rounded.LinkOff,
             tone = CxTone.DANGER,
             titleColor = Cx.colors.danger,

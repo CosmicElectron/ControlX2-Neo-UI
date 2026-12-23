@@ -26,6 +26,7 @@ import com.jwoglom.controlx2.presentation.design.CxNumberField
 import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxTextField
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -92,13 +93,13 @@ internal fun NewProfilePage(
         }
         item {
             Column {
-                CxSectionTitle("The whole day")
+                CxSectionTitle("The whole day", place = CxTitlePlace.FIRST)
                 ValueFields(draft, unit, showMissing = tried, enabled = true) { value, text -> draft = draft.type(value, text) }
             }
         }
         item {
             Column {
-                CxSectionTitle("Insulin duration")
+                CxSectionTitle("Insulin duration", place = CxTitlePlace.FIRST)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CxNumberField("Hours", hours, { hours = it }, Modifier.weight(1f), unit = "h", isError = duration !is Typed.Number)
                     CxNumberField("Minutes", minutes, { minutes = it }, Modifier.weight(1f), unit = "min", isError = duration !is Typed.Number)

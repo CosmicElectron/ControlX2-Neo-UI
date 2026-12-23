@@ -149,7 +149,8 @@ internal fun PumpTab(
                 )
             }
             when {
-                model == KnownDeviceModel.TSLIM_X2 -> item { OnThePumpCard(stopped) }
+                // While insulin is stopped, how to start it again is the answer. Otherwise what works comes first.
+                model == KnownDeviceModel.TSLIM_X2 -> if (stopped) item { OnThePumpCard(true) }
                 fromHere -> item {
                     PumpChangeRows(insulin, connected, ask = { question = it }, openTempRate = openTempRateWindow)
                 }
@@ -165,6 +166,7 @@ internal fun PumpTab(
                 else -> {}
             }
             item { PumpSettingsRows(navigateToSection) }
+            if (model == KnownDeviceModel.TSLIM_X2 && !stopped) item { OnThePumpCard(false, Modifier.padding(top = 14.dp)) }
         }
     }
 

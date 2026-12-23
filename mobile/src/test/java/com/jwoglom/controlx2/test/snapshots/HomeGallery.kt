@@ -24,6 +24,8 @@ import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.previewDay
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
+import com.jwoglom.controlx2.presentation.screens.sections.components.BolusEvent
+import com.jwoglom.controlx2.presentation.screens.sections.components.CarbEvent
 import com.jwoglom.controlx2.shared.design.READS_LOW
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -36,6 +38,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusRespon
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
+import java.math.BigInteger
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -125,6 +128,33 @@ class HomeGallery : GalleryTest() {
 
     @Test fun alerted() = home("alert") {
         dataStore.notificationBundle.value = NotificationBundle().add(AlertStatusResponse(AlertStatusResponse.AlertResponseType.LOW_INSULIN_ALERT.withBit()))
+    }
+
+    /** Not an alarm, and still red: the insulin stops soon. */
+    @Test fun urgentAlert() = home("urgent-alert") {
+        dataStore.notificationBundle.value = NotificationBundle().add(AlertStatusResponse(AlertStatusResponse.AlertResponseType.LOW_POWER_ALERT2.withBit()))
+    }
+
+    @Test fun manyAlerts() = home("many-alerts") {
+        val kinds = listOf(AlertStatusResponse.AlertResponseType.LOW_INSULIN_ALERT, AlertStatusResponse.AlertResponseType.LOW_POWER_ALERT, AlertStatusResponse.AlertResponseType.INCOMPLETE_BOLUS_ALERT)
+        dataStore.notificationBundle.value = NotificationBundle().add(AlertStatusResponse(kinds.fold(BigInteger.ZERO) { bits, it -> bits.or(it.withBit()) }))
+    }
+
+    /** Entries and boluses within minutes of each other. Nothing in the chart lies over anything else. */
+    @Test fun crowdedChart() = shoot("home-crowded-chart") {
+        setUpPreviewState(dataStore)
+        val day = previewDay()
+        val now = day.currentTimeSeconds!!
+        fun ago(minutes: Int) = now - minutes * 60L
+        return@shoot {
+            LandingForPreview(chart = day.copy(
+                carbEvents = listOf(CarbEvent(ago(320), 45), CarbEvent(ago(306), 20), CarbEvent(ago(190), 15), CarbEvent(ago(96), 30), CarbEvent(ago(84), 12), CarbEvent(ago(70), 8), CarbEvent(ago(61), 10), CarbEvent(ago(4), 25)),
+                bolusEvents = listOf(
+                    BolusEvent(ago(318), 0.4f, false, "FOOD"), BolusEvent(ago(310), 5.4f, false, "FOOD"), BolusEvent(ago(296), 0.6f, true, "CORRECTION"),
+                    BolusEvent(ago(188), 1.5f, false, "FOOD"), BolusEvent(ago(90), 3.1f, false, "FOOD"), BolusEvent(ago(80), 1.2f, false, "FOOD"), BolusEvent(ago(3), 2.5f, false, "FOOD"),
+                ),
+            ))
+        }
     }
 
     /** The pump is three hours behind. All ages are right. */

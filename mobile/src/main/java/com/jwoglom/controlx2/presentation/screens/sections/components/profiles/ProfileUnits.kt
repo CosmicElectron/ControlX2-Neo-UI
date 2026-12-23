@@ -48,14 +48,14 @@ fun numberText(value: ProfileValue, raw: Long, unit: GlucoseUnit): String = when
     }
 }
 
-/** "0.80 u/h", "1 u : 10 g", "1 u : 2.8 mmol/L", "6.1 mmol/L". The pump keeps zero for a value that was never set. */
+/** "0.80 u/h", "1 u for 10 g", "1 u for 2.8 mmol/L", "6.1 mmol/L". The pump keeps zero for a value that was never set. */
 fun profileText(value: ProfileValue, raw: Long, unit: GlucoseUnit): ProfileText {
     if (raw == 0L && value != ProfileValue.BASAL) return ProfileText(null, "Not set", null)
     val number = numberText(value, raw, unit)
     return when (value) {
         ProfileValue.BASAL -> ProfileText(null, number, "u/h")
-        ProfileValue.CARB_RATIO -> ProfileText("1 u :", number, "g")
-        ProfileValue.CORRECTION -> ProfileText("1 u :", number, unit.abbreviation)
+        ProfileValue.CARB_RATIO -> ProfileText("1 u for", number, "g")
+        ProfileValue.CORRECTION -> ProfileText("1 u for", number, unit.abbreviation)
         ProfileValue.TARGET -> ProfileText(null, number, unit.abbreviation)
     }
 }

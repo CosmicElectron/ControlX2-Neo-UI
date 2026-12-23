@@ -88,10 +88,14 @@ fun CxBanner(
         }
     }
     val m = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+    // The grey one is drawn like a card. A quiet button has the grey of the tone itself and would not be seen on it.
+    val neutral = tone == CxTone.NEUTRAL
+    val color = if (neutral) Cx.colors.surface else tone.soft()
+    val border = if (neutral) BorderStroke(1.dp, Cx.colors.hairline) else null
     if (onClick != null) {
-        Surface(onClick, m, shape = CxSpace.CardShape, color = tone.soft(), contentColor = tone.onSoft(), content = body)
+        Surface(onClick, m, shape = CxSpace.CardShape, color = color, contentColor = tone.onSoft(), border = border, content = body)
     } else {
-        Surface(m, shape = CxSpace.CardShape, color = tone.soft(), contentColor = tone.onSoft(), content = body)
+        Surface(m, shape = CxSpace.CardShape, color = color, contentColor = tone.onSoft(), border = border, content = body)
     }
 }
 

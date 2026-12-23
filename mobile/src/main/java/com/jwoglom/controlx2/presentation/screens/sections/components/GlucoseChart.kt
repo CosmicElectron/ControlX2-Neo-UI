@@ -116,6 +116,27 @@ internal fun readoutAt(data: GlucoseChartData, time: Long): ChartReadout {
     )
 }
 
+/** What stands in the row of carbs: [text] from [left] on, [width] wide. */
+internal data class CarbLabel(val text: String, val left: Float, val width: Float)
+
+/**
+ * The labels of the carbs [entries] (where they are and how many grams, from left to right), so that none lies over another.
+ * Two that have no room next to each other share one: "45+15g". Many share their sum: "80g in 4". The finger reads them one by one.
+ */
+internal fun carbLabels(entries: List<Pair<Float, Int>>, gap: Float, from: Float, to: Float, width: (String) -> Float): List<CarbLabel> {
+    fun label(group: List<Pair<Float, Int>>): CarbLabel {
+        val text = if (group.size > 3) "${group.sumOf { it.second }}g in ${group.size}" else group.joinToString("+") { "${it.second}" } + "g"
+        val w = width(text)
+        return CarbLabel(text, ((group.first().first + group.last().first - w) / 2).coerceIn(from, maxOf(from, to - w)), w)
+    }
+    var groups = entries.map { listOf(it) }
+    while (true) {
+        val labels = groups.map(::label)
+        val i = (1 until labels.size).firstOrNull { labels[it].left < labels[it - 1].left + labels[it - 1].width + gap } ?: return labels
+        groups = groups.take(i - 1) + listOf(groups[i - 1] + groups[i]) + groups.drop(i + 1)
+    }
+}
+
 private fun insulin(units: Float): String = String.format(Locale.US, if (units < 10f) "%.2f" else "%.1f", units).trimEnd('0').trimEnd('.')
 
 internal fun spokenSummary(data: GlucoseChartData, unit: GlucoseUnit, time: (Long) -> String): String {
@@ -278,44 +299,47 @@ private fun DrawScope.drawGlucoseChart(
     val boluses = data.boluses.filter { it.timestamp in data.start..data.end }.sortedBy { it.timestamp }
     val largest = max(4f, boluses.maxOfOrNull { it.units } ?: 0f)
     val barRoom = laneHeight - 13.dp.toPx() - growth // the figure above the bar stays inside the lane
-    var lastLabelEnd = Float.NEGATIVE_INFINITY
     // The highest the basal outline gets under a label, so the figure can stand clear of it.
     fun basalTopBetween(from: Float, to: Float): Float = data.basal
         .filter { x(it.startTimestamp) <= to && x(it.endTimestamp) >= from }
         .minOfOrNull { laneBottom - (it.rate / basalPeak).coerceIn(0f, 1f) * laneHeight } ?: laneBottom
+    fun barHeight(b: BolusEvent) = max(5.dp.toPx(), b.units / largest * barRoom)
+    fun barWidth(b: BolusEvent) = (if (b.isAutomated) 3.5.dp else 6.dp).toPx()
+    fun barsTopBetween(from: Float, to: Float): Float = boluses
+        .filter { x(it.timestamp) - barWidth(it) / 2 <= to && x(it.timestamp) + barWidth(it) / 2 >= from }
+        .maxOfOrNull(::barHeight).let { laneBottom - (it ?: 0f) }
     for (b in boluses) {
-        val bx = x(b.timestamp)
-        val w = (if (b.isAutomated) 3.5.dp else 6.dp).toPx()
-        val h = max(5.dp.toPx(), b.units / largest * barRoom)
+        val w = barWidth(b)
+        val h = barHeight(b)
         val color = if (b.isAutomated) c.bolusAuto else c.bolus
+        val bx = x(b.timestamp)
         drawRoundRect(color, Offset(bx - w / 2, laneBottom - h), Size(w, h), CornerRadius(w / 2.4f))
+    }
+    // The largest get their figure first. One that has no room beside them goes without.
+    val figures = mutableListOf<ClosedFloatingPointRange<Float>>()
+    for (b in boluses.sortedByDescending { it.units }) {
+        val bx = x(b.timestamp)
+        val color = if (b.isAutomated) c.bolusAuto else c.bolus
         if (!b.isAutomated || data.end - data.start <= 6 * 3600) {
             val label = text.of(insulin(b.units), text.strong, color)
             val lx = (bx - label.size.width / 2).coerceIn(2f, size.width - label.size.width - 2f)
-            if (lx > lastLabelEnd + 3.dp.toPx()) {
-                val clear = minOf(laneBottom - h, basalTopBetween(lx, lx + label.size.width))
+            val end = lx + label.size.width
+            if (figures.none { lx <= it.endInclusive + 3.dp.toPx() && end >= it.start - 3.dp.toPx() }) {
+                val clear = minOf(barsTopBetween(lx, end), basalTopBetween(lx, end))
                 drawText(label, topLeft = Offset(lx, clear - label.size.height - 0.5.dp.toPx()))
-                lastLabelEnd = lx + label.size.width
+                figures += lx..end
             }
         }
     }
 
     // --- Carbs, right above the insulin given for them --------------------------------------------------------------
-    var lastCarbEnd = Float.NEGATIVE_INFINITY
-    for (e in data.carbs.filter { it.timestamp in data.start..data.end }.sortedBy { it.timestamp }) {
-        val cx = x(e.timestamp)
-        val label = text.of("${e.grams}g", text.strong, c.carbs)
-        val padX = 5.dp.toPx()
-        val w = label.size.width + padX * 2
-        val px = (cx - w / 2).coerceIn(2f, size.width - w - 2f)
-        val top = laneTop - eventRow - 3.dp.toPx()
-        if (px > lastCarbEnd + 2.dp.toPx()) {
-            drawRoundRect(c.carbs.copy(alpha = if (c.isDark) 0.17f else 0.13f), Offset(px, top), Size(w, eventRow), CornerRadius(eventRow / 2))
-            drawText(label, topLeft = Offset(px + padX, top + (eventRow - label.size.height) / 2))
-            lastCarbEnd = px + w
-        } else {
-            drawCircle(c.carbs, 2.5.dp.toPx(), Offset(cx, top + eventRow / 2))
-        }
+    val padX = 5.dp.toPx()
+    val carbTop = laneTop - eventRow - 3.dp.toPx()
+    val eaten = data.carbs.filter { it.timestamp in data.start..data.end }.sortedBy { it.timestamp }.map { x(it.timestamp) to it.grams }
+    for (l in carbLabels(eaten, gap = 2.dp.toPx(), from = 2f, to = size.width - 2f) { text.of(it, text.strong, c.carbs).size.width + padX * 2 }) {
+        val label = text.of(l.text, text.strong, c.carbs)
+        drawRoundRect(c.carbs.copy(alpha = if (c.isDark) 0.17f else 0.13f), Offset(l.left, carbTop), Size(l.width, eventRow), CornerRadius(eventRow / 2))
+        drawText(label, topLeft = Offset(l.left + padX, carbTop + (eventRow - label.size.height) / 2))
     }
 
     // --- Sleep and exercise -----------------------------------------------------------------------------------------

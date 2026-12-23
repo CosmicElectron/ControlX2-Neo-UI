@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -310,7 +311,7 @@ fun ChangeBanner(change: PumpChange, modifier: Modifier = Modifier) {
 /** Shown on every Mobi page when this app may not touch insulin, so no button seems broken. */
 @Composable
 fun DeliveryOffBanner(modifier: Modifier = Modifier) =
-    CxBanner(DELIVERY_OFF_TITLE, modifier, text = DELIVERY_OFF_TEXT, tone = CxTone.WARNING)
+    CxBanner(DELIVERY_OFF_TITLE, modifier, text = DELIVERY_OFF_TEXT, tone = CxTone.NEUTRAL, icon = Icons.Rounded.Lock)
 
 @Composable
 fun OutOfReachBanner(modifier: Modifier = Modifier) =

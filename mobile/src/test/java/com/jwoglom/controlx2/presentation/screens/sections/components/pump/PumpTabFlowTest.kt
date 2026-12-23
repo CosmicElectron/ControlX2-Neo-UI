@@ -126,6 +126,18 @@ class PumpTabFlowTest {
 
     private fun shows(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
+    /** What works comes first. Only while insulin is stopped is the way through the pump's menus the answer. */
+    @Test
+    fun whatATslimX2DoesNotTakeStandsLast() {
+        dataStore.setupDeviceName.value = "tslim X2 ***789"
+        showTab()
+        fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("On the pump itself") > top("Cartridge"))
+        rule.runOnUiThread { dataStore.basalStatus.value = com.jwoglom.controlx2.shared.enums.BasalStatus.PUMP_SUSPENDED }
+        rule.waitForIdle()
+        assertTrue(top("On the pump itself") < top("Profiles"))
+    }
+
     /** The reading back runs on the phone's clock and not on the one Compose draws by. */
     private fun sixSecondsLater() {
         rule.mainClock.advanceTimeBy(1_000)

@@ -68,6 +68,7 @@ import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTextField
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
@@ -387,7 +388,7 @@ private fun DebugMain(
         item { CxBanner("For experts", text = SettingsText.DEBUG_BANNER, tone = CxTone.WARNING) }
 
         item {
-            CxSectionTitle("Pump messages")
+            CxSectionTitle("Pump messages", place = CxTitlePlace.FIRST)
             CxRowCard {
                 CxRow(
                     title = "Send a pump message", subtitle = "Pick any request of the pump protocol and send it. The answer pops up in a box.",
@@ -402,7 +403,7 @@ private fun DebugMain(
         }
 
         item {
-            CxSectionTitle("History logs")
+            CxSectionTitle("History logs", place = CxTitlePlace.FIRST)
             CxRowCard {
                 if (historyLogViewModel != null) {
                     HistoryLogSyncProgressBar(historyLogViewModel, hideWhenComplete = true, modifier = Modifier.padding(horizontal = 12.dp))
@@ -420,7 +421,7 @@ private fun DebugMain(
         }
 
         item {
-            CxSectionTitle("Logs and data")
+            CxSectionTitle("Logs and data", place = CxTitlePlace.FIRST)
             CxRowCard {
                 CxRow(
                     title = "Pump pairing details", subtitle = "The pump's address and pairing keys. Hidden until you ask.",
@@ -460,7 +461,7 @@ private fun DebugMain(
         }
 
         item {
-            CxSectionTitle("Dangerous")
+            CxSectionTitle("Dangerous", place = CxTitlePlace.FIRST)
             CxRowCard {
                 if (serviceOn) {
                     CxRow(
@@ -487,7 +488,7 @@ private fun DebugMain(
         }
 
         item {
-            CxSectionTitle("Experimental")
+            CxSectionTitle("Experimental", place = CxTitlePlace.FIRST)
             CxRowCard {
                 CxRow(
                     title = "Feature flags", subtitle = "Switch on features that are not finished",

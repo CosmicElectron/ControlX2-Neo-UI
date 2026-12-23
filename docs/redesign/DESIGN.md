@@ -43,16 +43,21 @@ row. In running text they also widen the hyphen, and "Control-IQ" falls apart.
 All in `presentation/design` unless noted. Use them as they are; do not restyle them in a screen.
 
 - **Page**: `CxPage(title, onBack, innerPadding, refreshing, onRefresh, bottomBar) { item { … } }`. Brings the title
-  line, the scrolling list, pull to refresh, room for the keyboard and the "Reconnecting" pill. Tab pages (Alerts,
+  line, the scrolling list, pull to refresh, room for the keyboard and the "Reconnecting" pill. A button that stays in view
+  stands on a bar with an edge while the list goes on under it. Tab pages (Alerts,
   Pump, Settings) get their title from the frame and use `CxRefreshBox` with a `LazyColumn`.
 - **Cards**: `CxCard`, or `CxRowCard` for rows with `CxDivider(inset = CxRowTextInset)` between them. Never a card
-  inside a card. `CxSectionTitle` names a group.
-- **Rows**: `CxRow` (icon, title, subtitle, value, arrow), `CxSwitchRow`, `CxChoiceRow`. The whole row is the target.
+  inside a card. `CxSectionTitle` names a group, 24 dp under the one before and 10 dp above its own. Its `place` says what
+  the list around it already adds.
+- **Rows**: `CxRow` (icon, title, subtitle, value, arrow), `CxSwitchRow`, `CxChoiceRow`. The whole row is the target. A row
+  that is off fades, but not its subtitle and its value: they say why. A subtitle has one line, two at most.
 - **Buttons**: `CxButton` with `PRIMARY`, `TONAL`, `DANGER`, `DANGER_SOFT`, `TEXT`; `CxIconButton`; `CxSegmented` for two
   to four choices.
-- **Input**: `CxNumberField` (shows exactly the value it reports), `CxTextField`.
+- **Input**: `CxNumberField` (shows exactly the value it reports), `CxTextField`. In the light theme they have a thin edge.
 - **States**: `CxBanner` (something to know, with what to do about it), `CxEmptyState`, `CxLoading`, `CxPill`, `CxGauge`,
-  `CxSteps`.
+  `CxSteps`. A grey banner looks like a card, so that a quiet button can be seen on it.
+- **Home chart**: labels in a row never lie over each other. Carbs without room for two labels share one ("45+15g", "80g in 4"),
+  and of boluses the largest get their figure first.
 - **Dialogs**: `CxDialog`: buttons full width and stacked, the main one first. For anything that changes something on
   the pump: `CxChangeDialog`.
 - **Short "it worked"**: `CxNotices.show("Insulin stopped")`. Never for something that went wrong.
@@ -124,14 +129,18 @@ unavailable with the reason and where on the pump it is done. It must never look
   the pump, no "cargo", "segment index" or "stage 5 of 7".
 - Sentence case everywhere: "Stop insulin", not "Stop Insulin".
 - A button says what will happen: "Deliver 4.10 units", "Save profile". Not "OK", "Yes" or "Submit".
-- Units after the number with a space: `4.10 u`, `0.85 u/h`, `45 g`, `7.2 mmol/L`. In a confirmation write "units" out.
+- Units after the number with a space: `4.10 u`, `0.85 u/h`, `45 g`, `7.2 mmol/L`, `1 u for 12 g`. In a confirmation write "units" out.
 - Times as people say them: "2 min ago", "at 3:05 pm", "Mon to Fri".
+- One state has one name. "The pump is out of reach" and "Insulin delivery actions are off" (grey, with a lock) are the titles on
+  every page, and the sentence under them says what it means there. The other app is "the Tandem app". "Try again", not "Retry".
+- What was heard before the link was lost is in the past tense and grey: "Control-IQ was on".
+- An alert has its name wherever it is shown, and the same colour as on the Alerts page.
 - Say what to do next. "No sensor running. Start one on the pump." beats "CGM inactive".
 - No exclamation marks, no jokes, no blame.
 
 ## Every page has all of these
 
-Loading, nothing to show, disconnected (old values stay, greyed or marked), not possible on this pump, delivery actions
+Loading, nothing to show, disconnected (old values stay, greyed or marked, and nothing looks as if it could be changed), not possible on this pump, delivery actions
 off, refused by the pump, no answer, and the longest text at a font size of 200 %. Touch targets are at least 48 dp.
 TalkBack reads a row as one thing.
 

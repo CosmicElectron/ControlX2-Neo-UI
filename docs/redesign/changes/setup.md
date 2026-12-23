@@ -23,7 +23,7 @@ The pairing machine (`PumpSetupStage` and its transitions, every message and eve
 - Location is not asked for from Android 12 on: the manifest says the search is never used for it. Before Android 12 it still is, and the page also says when the phone's location is switched off, because nothing is found then.
 - A "no" to notifications no longer keeps the question for the pump from coming.
 - "Pump isn't ready to pair" leads to a page for the new code. "Retry" sent the old one again. The pump stays picked, the old code and the keys made with it are forgotten first, and "Pair" restarts the link with the new one. "Enter a new code" is also there whenever connecting takes too long.
-- When Android's question was missed, the first time too, the page says that the app has stopped and has "Retry". It used to look as if it was still connecting.
+- When Android's question was missed, the first time too, the page says that the app has stopped and has "Try again". It used to look as if it was still connecting.
 - A 6-digit code given to a pump that waits for it is sent at once. It was only used after a restart.
 - A code that differs from the saved one does away with the old keys. With them pumpX2 never used the new code.
 - The logs, the shared zip and the HTTP debug API no longer hold the pairing code, the pump's keys or the Nightscout secret, and older logs are cleaned when they are shared. Backups to the cloud leave out the logs and the pump's keys.
@@ -45,6 +45,8 @@ The pairing machine (`PumpSetupStage` and its transitions, every message and eve
 - A link that drops while a reconnect checks the saved keys counts as a dropped link. It used to be shown as a refused code until the next connection. Before the first pairing it still counts as a wrong code, because the pump often says no in just that way.
 - The tips for a lost link also tell how to see that the pump was unpaired from this phone.
 - While Android shows no notifications of the app, the home page says so and what that means for a bolus from the watch. Before Android 13 the switch in Android's settings is read, also in the setup.
+
+- While a page has more to show than fits, its button stands on a bar with an edge. What was under it looked cut off by mistake.
 
 ## Not fixed here
 

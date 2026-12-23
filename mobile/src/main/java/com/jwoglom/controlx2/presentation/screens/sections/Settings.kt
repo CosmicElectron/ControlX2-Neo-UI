@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.screens.setup.AppOptions
 import com.jwoglom.controlx2.presentation.screens.setup.GlucoseUnitOption
 import com.jwoglom.controlx2.presentation.screens.setup.InsulinDeliveryOptions
@@ -44,7 +45,7 @@ fun Settings(
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
-            CxSectionTitle("Pump")
+            CxSectionTitle("Pump", place = CxTitlePlace.FIRST)
             PumpGroup(sendMessage, sendPumpCommands)
         }
         item {

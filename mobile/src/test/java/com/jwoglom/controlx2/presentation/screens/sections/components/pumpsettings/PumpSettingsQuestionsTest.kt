@@ -1,8 +1,16 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -102,6 +110,41 @@ class PumpSettingsQuestionsTest {
     }
 
     private fun shows(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** A page that says "nothing can be changed" offers nothing to change. */
+    private fun nothingToTap(vararg texts: String) {
+        for (text in texts) rule.onAllNodes(hasText(text, substring = true) and hasClickAction() and isEnabled()).assertCountEquals(0)
+    }
+
+    @Test
+    fun withoutThePumpNothingLooksAsIfItCouldBeChanged() {
+        var page by mutableStateOf<@Composable () -> Unit>({ SafetyLimitsActions(sendMessage = { _, _ -> }, sendPumpCommands = send) {} })
+        show { page() }
+        assertEquals(2, rule.onAllNodesWithText("Change").fetchSemanticsNodes().size)
+        pumpMovesOn { dataStore.pumpConnected.value = false }
+        assertFalse(shows("Change"))
+        nothingToTap("Max bolus", "Max basal")
+        pumpMovesOn { page = { ControlIQSettingsActions(sendMessage = { _, _ -> }, sendPumpCommands = send) {} } }
+        rule.onNode(isToggleable()).assertIsNotEnabled()
+        nothingToTap("Weight", "Total daily insulin", "Schedule 1")
+        pumpMovesOn { page = { QuickBolusSettingsActions(sendMessage = { _, _ -> }, sendPumpCommands = send) {} } }
+        nothingToTap("1 unit", "2 g")
+        pumpMovesOn { page = { SoundSettingsActions(sendMessage = { _, _ -> }, sendPumpCommands = send) {} } }
+        nothingToTap("Alerts", "Alarms", "Reminders", "CGM alerts")
+    }
+
+    @Test
+    fun withDeliveryActionsOffNothingLooksAsIfItCouldBeChanged() {
+        Prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext()).setInsulinDeliveryActions(false)
+        dataStore.setupDeviceName.value = "Tandem Mobi 789"
+        var page by mutableStateOf<@Composable () -> Unit>({ SafetyLimitsActions(sendMessage = { _, _ -> }, sendPumpCommands = send) {} })
+        show { page() }
+        rule.onNodeWithText("Insulin delivery actions are off").assertExists()
+        nothingToTap("Max bolus", "Max basal")
+        pumpMovesOn { page = { ControlIQSettingsActions(sendMessage = { _, _ -> }, sendPumpCommands = send) {} } }
+        rule.onNode(isToggleable()).assertIsNotEnabled()
+        nothingToTap("Weight", "Total daily insulin", "Schedule 1")
+    }
 
     /** The pump says something else while the question is open: the app reads it, the question cannot be sent. */
     private fun pumpMovesOn(change: () -> Unit) {

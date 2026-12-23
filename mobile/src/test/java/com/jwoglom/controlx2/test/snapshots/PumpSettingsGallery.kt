@@ -178,8 +178,14 @@ class PumpSettingsGallery : GalleryTest() {
         reset(mobi = true); ciq(); return@shoot { CiqPage() }
     }
 
-    @Test fun ciqDisconnectedBlocked() = shoot("ps-ciq-dialog-blocked", act = { tap("Weight"); type("170"); tap("Set weight to 170 lb") }) {
-        reset(connected = false); ciq(); return@shoot { CiqPage() }
+    /** The link is lost while the question is open. */
+    @Test fun ciqDisconnectedBlocked() = shoot("ps-ciq-dialog-blocked", act = {
+        tap("Weight"); type("170")
+        runOnUiThread { dataStore.pumpConnected.value = false }
+        waitForIdle()
+        tap("Set weight to 170 lb")
+    }) {
+        reset(); ciq(); return@shoot { CiqPage() }
     }
 
     @Test fun ciqLargeFont() {

@@ -63,6 +63,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeC
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeTiles
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.LINK_HELP_AFTER_SECONDS
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.controlIqWords
 import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGlucoseChartData
 import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -131,7 +132,7 @@ fun Dashboard(
                 GlucoseHero(now, iob, connected, Modifier.padding(horizontal = CxSpace.Screen + 4.dp))
             }
 
-            item { HomeChart(historyLogViewModel, chartPreview) }
+            item { HomeChart(historyLogViewModel, connected, chartPreview) }
 
             item {
                 HomeTiles(
@@ -212,7 +213,7 @@ private fun HomeNotices(
 
 /** Whether Control-IQ is running, and the sleep or exercise mode that changes how it works. */
 @Composable
-private fun ControlIqPills(modifier: Modifier = Modifier) {
+private fun ControlIqPills(connected: Boolean, modifier: Modifier = Modifier) {
     val ds = LocalDataStore.current
     val mode by ds.controlIQMode.observeAsState()
     val icon by ds.controlIQStatus.observeAsState()
@@ -220,22 +221,22 @@ private fun ControlIqPills(modifier: Modifier = Modifier) {
 
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         when (mode) {
-            UserMode.SLEEP -> CxPill("Sleep", tone = CxTone.SLEEP, icon = Icons.Rounded.Bedtime)
-            UserMode.EXERCISE -> CxPill("Exercise", tone = CxTone.EXERCISE, icon = Icons.AutoMirrored.Rounded.DirectionsRun)
+            UserMode.SLEEP -> CxPill("Sleep", tone = if (connected) CxTone.SLEEP else CxTone.NEUTRAL, icon = Icons.Rounded.Bedtime, dimmed = !connected)
+            UserMode.EXERCISE -> CxPill("Exercise", tone = if (connected) CxTone.EXERCISE else CxTone.NEUTRAL, icon = Icons.AutoMirrored.Rounded.DirectionsRun, dimmed = !connected)
             else -> {}
         }
         when {
             // The pump also hides its icon while insulin is stopped, so "off" is only said when the setting is off.
-            enabled == false -> CxPill("Control-IQ off", icon = Icons.Rounded.AutoMode)
+            enabled == false -> CxPill(controlIqWords(false, connected), icon = Icons.Rounded.AutoMode, dimmed = !connected)
             mode == UserMode.SLEEP || mode == UserMode.EXERCISE -> {}
-            enabled == true || (icon != null && icon != "CIQ Off") -> CxPill("Control-IQ on", icon = Icons.Rounded.AutoMode)
+            enabled == true || (icon != null && icon != "CIQ Off") -> CxPill(controlIqWords(true, connected), icon = Icons.Rounded.AutoMode, dimmed = !connected)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, preview: ChartPreviewData?) {
+private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, connected: Boolean, preview: ChartPreviewData?) {
     val context = LocalContext.current
     val ds = LocalDataStore.current
     val prefs = remember(context) { Prefs(context) }
@@ -254,7 +255,7 @@ private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, preview: ChartP
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ControlIqPills(Modifier.align(Alignment.CenterVertically))
+            ControlIqPills(connected, Modifier.align(Alignment.CenterVertically))
             CxSegmented(
                 modifier = Modifier.align(Alignment.CenterVertically),
                 options = TimeRange.values().toList(),

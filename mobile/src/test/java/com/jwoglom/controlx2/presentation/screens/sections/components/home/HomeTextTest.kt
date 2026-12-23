@@ -20,12 +20,17 @@ import com.jwoglom.controlx2.shared.forecast.forecastInsulin
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
+import com.jwoglom.controlx2.presentation.screens.heardWords
 import com.jwoglom.controlx2.pump.Severity
 import com.jwoglom.controlx2.shared.alerts.alertEntries
+import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.tone
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse.AlarmResponseType
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse.AlertResponseType
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMAlertStatusResponse.CGMAlert
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HighestAamResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ReminderStatusResponse.ReminderType
+import com.jwoglom.pumpx2.pump.messages.models.NotificationEnum
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusV2Response
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -152,14 +157,52 @@ class HomeTextTest {
     fun anAlarmIsNotOneOfThreeAlerts() {
         val low = AlertResponseType.LOW_INSULIN_ALERT
         assertNull(alertNotice(pumpAlerts(null)))
-        assertEquals(Notice("1 pump alert", "Tap to read", CxTone.WARNING), alertNotice(alertEntries(listOf(low))))
         val alarm = alertNotice(alertEntries(listOf(low, AlarmResponseType.OCCLUSION_ALARM)))!!
         assertEquals("Pump alarm", alarm.title)
         assertEquals(CxTone.DANGER, alarm.tone)
         assertTrue(alarm.text, alarm.text.endsWith(", and 1 more alert. Tap to read."))
         val two = alertNotice(alertEntries(listOf(AlarmResponseType.EMPTY_CARTRIDGE_ALARM, AlarmResponseType.OCCLUSION_ALARM)))!!
         assertEquals("2 pump alarms", two.title)
-        assertEquals("Pump malfunction", alertNotice(alertEntries(listOf(low, HighestAamResponse(2, 0x1234, byteArrayOf(1, 1, 0)))))!!.title)
+        val broken = alertNotice(alertEntries(listOf(low, HighestAamResponse(2, 0x1234, byteArrayOf(1, 1, 0)))))!!
+        assertEquals(Notice("Pump malfunction", "And 1 more alert. Tap to read.", CxTone.DANGER), broken)
+    }
+
+    /** What is red on the Alerts page is red here, whatever kind the pump files it under. */
+    @Test
+    fun anUrgentAlertIsAsRedAsOnTheAlertsPage() {
+        val battery = AlertResponseType.LOW_POWER_ALERT2
+        val urgentLow = CGMAlert.values().first { it.id() == 1 }
+        for (raw in listOf<NotificationEnum>(battery, urgentLow)) {
+            val entry = alertEntries(listOf(raw)).single()
+            assertEquals(CxTone.DANGER, entry.tone)
+            assertEquals(Notice("Urgent pump alert", "${entry.title}. Tap to read.", CxTone.DANGER), alertNotice(listOf(entry)))
+        }
+        val two = alertNotice(alertEntries(listOf(battery, urgentLow, AlertResponseType.LOW_INSULIN_ALERT)))!!
+        assertEquals("2 urgent pump alerts", two.title)
+        assertTrue(two.text, two.text.endsWith(", and 1 more alert. Tap to read."))
+        val withAlarm = alertNotice(alertEntries(listOf(battery, AlarmResponseType.OCCLUSION_ALARM)))!!
+        assertEquals("Pump alarm", withAlarm.title)
+        assertTrue(withAlarm.text, withAlarm.text.contains(alertEntries(listOf(battery)).single().title))
+    }
+
+    @Test
+    fun anOrdinaryAlertIsNamedToo() {
+        val low = alertEntries(listOf(AlertResponseType.LOW_INSULIN_ALERT)).single()
+        val battery = alertEntries(listOf(AlertResponseType.LOW_POWER_ALERT)).single()
+        val site = alertEntries(listOf(ReminderType.SITE_CHANGE_REMINDER)).single()
+        assertEquals(Notice(low.title, "Tap to read.", CxTone.WARNING), alertNotice(listOf(low)))
+        assertEquals(Notice("2 pump alerts", "${low.title}, ${battery.title}. Tap to read.", CxTone.WARNING), alertNotice(listOf(low, battery)))
+        assertEquals(Notice(site.title, "Tap to read.", CxTone.ACCENT), alertNotice(listOf(site)))
+        assertEquals(CxTone.WARNING, alertNotice(listOf(low, site))!!.tone)
+    }
+
+    @Test
+    fun theHeaderSaysTimesAsThePageUnderIt() {
+        val now = Instant.now()
+        assertEquals("Updated 8 s ago", heardWords(now.minusSeconds(8), now, connected = true))
+        assertEquals("Updated just now", heardWords(now.minusSeconds(3), now, connected = true))
+        assertEquals("Last heard 14 min ago", heardWords(now.minusSeconds(14 * 60), now, connected = false))
+        assertEquals("Last heard 1 h 15 min ago", heardWords(now.minusSeconds(75 * 60), now, connected = false))
     }
 
     @Test

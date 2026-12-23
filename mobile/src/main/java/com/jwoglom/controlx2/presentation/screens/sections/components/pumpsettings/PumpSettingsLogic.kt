@@ -408,7 +408,7 @@ fun pageNotices(connected: Boolean, deliveryActions: Boolean, changesDose: Boole
     if (!connected) {
         add(
             PageNotice(
-                "Not connected to the pump",
+                "The pump is out of reach",
                 if (hasValues) "The figures below are the last ones the pump reported. Nothing can be changed until it is back."
                 else "There is nothing to show yet. Settings are read from the pump as soon as it is connected.",
                 warning = true,
@@ -418,8 +418,8 @@ fun pageNotices(connected: Boolean, deliveryActions: Boolean, changesDose: Boole
     if (changesDose && !deliveryActions) {
         add(
             PageNotice(
-                "Changes are turned off",
-                "Insulin delivery actions are off in this app, so settings that decide how much insulin is given can be looked at but not changed. You can turn them on in Settings.",
+                "Insulin delivery actions are off",
+                "Settings that decide how much insulin is given can be looked at but not changed. You can turn them on in Settings.",
                 warning = false,
             )
         )

@@ -33,6 +33,7 @@ import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
+import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.NumberDialog
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.WaitCheck
@@ -126,7 +127,7 @@ fun XdripSettings(
         }
 
         item {
-            CxSectionTitle("On this phone")
+            CxSectionTitle("On this phone", place = CxTitlePlace.FIRST)
             CxCard {
                 Text(presenceLine, style = MaterialTheme.typography.titleMedium, color = if (presence == XdripPresence.INSTALLED) Cx.colors.text else Cx.colors.glucoseHigh)
                 if (presenceNext != null) Text(presenceNext, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
@@ -138,7 +139,7 @@ fun XdripSettings(
         }
 
         item {
-            CxSectionTitle("What is sent")
+            CxSectionTitle("What is sent", place = CxTitlePlace.FIRST)
             CxRowCard {
                 xdripPayloads.forEachIndexed { i, info ->
                     if (i > 0) CxDivider(inset = 16.dp)
@@ -161,7 +162,7 @@ fun XdripSettings(
         }
 
         item {
-            CxSectionTitle("At least this long between messages")
+            CxSectionTitle("At least this long between messages", place = CxTitlePlace.FIRST)
             CxRowCard {
                 xdripPayloads.filter { it.group in withWaits }.forEachIndexed { i, info ->
                     if (i > 0) CxDivider(inset = CxRowTextInset)
