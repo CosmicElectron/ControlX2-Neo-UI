@@ -53,7 +53,7 @@ threshold from Settings.
 
 ## Stopping, and what is said about it
 
-- Once the pump has taken a bolus it can be stopped, also when the pump does not list it as running yet. After 15 seconds without being listed, and at once
+- Once the pump has taken a bolus it can be stopped, also when the pump does not list it as running yet. After 45 seconds without being listed, and at once
   when a bolus that was listed is not any more, the app says that it is over and looks for the record. A record of only a part of the dose counts as the
   result when the pump has said that nothing is running, or has confirmed a stop.
 - Cancel is sent at once, and again every five seconds until the pump answers. It waited five seconds first, and was never

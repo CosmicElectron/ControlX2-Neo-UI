@@ -751,8 +751,11 @@ class BolusFlow(
         /** How long an approved bolus may take before it goes out. */
         internal const val HAND_OVER_SECONDS = 20
 
-        /** How long the pump may take to list a bolus as running after it has taken it. Meanwhile it can be stopped. */
-        internal const val LISTED_SECONDS = 15
+        /**
+         * How long the pump may take to list a bolus as running after it has taken it. Meanwhile it can be stopped. A t:slim X2 begins to deliver about
+         * 15 seconds after the request.
+         */
+        internal const val LISTED_SECONDS = 45
 
         /** How long after its end the pump may take to write down a bolus. */
         internal const val RECORD_SECONDS = 5
