@@ -120,7 +120,8 @@ class StatePrefs(val context: Context) : ClientStateStore {
     private fun takeArrow(message: HomeScreenMirrorResponse, now: Instant): Boolean {
         val arrow = message.cgmTrendIcon?.arrow().orEmpty()
         lastArrow = Pair(arrow, now)
-        if (!isArrowOf(now, glucose().at, readingHeard) || arrow == readingArrow) return false
+        // That there is none any more counts at any time. The old one would stand there until the reading is old.
+        if (arrow == readingArrow || (arrow.isNotEmpty() && !isArrowOf(now, glucose().at, readingHeard))) return false
         keepArrow(arrow)
         return true
     }
@@ -212,9 +213,9 @@ class StatePrefs(val context: Context) : ClientStateStore {
         }
 
     /** The last reading this watch has heard of, with its own time: for the watch face, and while nothing newer is there. */
-    fun glucose(): GlucoseNow {
+    fun glucose(): GlucoseNow = synchronized(lock) { // else the number of one reading could stand there with the arrow of another
         val stored = cgmReading
-        return glucoseNow(
+        glucoseNow(
             mgdl = stored?.first?.toIntOrNull(), status = cgmStatus.takeIf { stored != null }, highLowIcon = null, arrow = readingArrow,
             at = stored?.second?.takeIf { it > NO_MOMENT }, unit = knownGlucoseUnit, statusText = null, session = null,
         )

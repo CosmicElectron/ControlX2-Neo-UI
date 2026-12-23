@@ -88,7 +88,8 @@ After eleven minutes it is an old one with its age, after an hour there is no nu
 that sends no age (`neverAge`, "Glucose with arrow") has to go after eleven minutes.
 
 The small image is the trend arrow (`FaceText.trend`, `ic_face_arrow_*`), and only while `GlucoseNow.trendAt()` gives one: the home page
-and the face share that rule. Which reading an arrow is about is decided in `isArrowOf`. Vectors of one colour, never a `<rotate>`: another app
+and the face share that rule. Which reading an arrow is about is decided in `isArrowOf`. `StatePrefs.glucose()` gives the arrow
+of an old reading too, so ask `trendAt()` and never draw `trend` as it is. Vectors of one colour, never a `<rotate>`: another app
 draws them. Services in `complications/` keep their class names for ever, because faces remember them; the label may change. Ask for a redraw
 with `UpdateComplication`, which leaves out what would look the same.
 

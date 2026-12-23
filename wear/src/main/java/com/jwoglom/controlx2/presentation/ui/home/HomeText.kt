@@ -80,10 +80,10 @@ private val NEXT_IS_NEAR: Duration = Duration.ofSeconds(270)
  */
 internal fun isArrowOf(told: Instant, readAt: Instant?, heardAt: Instant?): Boolean {
     if (readAt == null || heardAt == null) return false
-    // The pump may not have said yet that its clock is ahead. Then this time says nothing.
-    val taken = readAt.takeIf { it <= heardAt } ?: Instant.EPOCH
-    if (Duration.between(told, heardAt).abs() <= IN_ONE_GO) return told >= taken
-    return told > heardAt && told < readAt.plus(NEXT_IS_NEAR)
+    // The pump may not have said yet that its clock is ahead. Then this time says no more than that it was before it was heard.
+    val isAhead = readAt > heardAt
+    if (Duration.between(told, heardAt).abs() <= IN_ONE_GO) return isAhead || told >= readAt
+    return told > heardAt && told < (if (isAhead) heardAt else readAt).plus(NEXT_IS_NEAR)
 }
 
 internal fun readingState(at: Instant?, now: Instant): ReadingState = when {

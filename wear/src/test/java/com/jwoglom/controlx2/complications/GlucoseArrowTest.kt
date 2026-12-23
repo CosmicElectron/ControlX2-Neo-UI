@@ -106,6 +106,36 @@ class GlucoseArrowTest {
         assertEquals(GlucoseTrend.FALLING_FAST, trend(seconds(602)))
     }
 
+    /** The next reading does not come, and the pump takes its arrow away. The watch must not go on saying that it falls. */
+    @Test
+    fun whenThePumpShowsNoArrowAnyMoreItGoesAtOnce() {
+        prefs.remember(reading(now), now)
+        prefs.remember(arrow(7), seconds(1))
+        assertTrue("the face has to be drawn again", prefs.remember(arrow(0), seconds(400)))
+        assertNull(trend(seconds(400)))
+        assertFalse(prefs.remember(arrow(2), seconds(401)))
+        assertNull("one that comes now may be about the next reading", trend(seconds(401)))
+    }
+
+    /** The face asks on a thread of its own, also in the middle of a new reading. */
+    @Test
+    fun theFaceNeverGetsTheNumberOfOneReadingWithTheArrowOfAnother() {
+        prefs.remember(arrow(1), now)
+        prefs.remember(reading(now, 100), now)
+        val mixed = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val done = java.util.concurrent.atomic.AtomicBoolean()
+        val face = kotlin.concurrent.thread {
+            while (!done.get()) prefs.glucose().let { if (it.trend != (if (it.text == "100") GlucoseTrend.RISING_FAST else GlucoseTrend.FALLING_FAST)) mixed += "${it.text} ${it.trend}" }
+        }
+        for (i in 1L..150) {
+            prefs.remember(arrow(if (i % 2 == 0L) 1 else 7), seconds(300 * i + 1))
+            prefs.remember(reading(seconds(300 * i), if (i % 2 == 0L) 100 else 200), seconds(300 * i + 2))
+        }
+        done.set(true)
+        face.join()
+        assertEquals(emptyList<String>(), mixed.distinct())
+    }
+
     @Test
     fun anArrowGoesWithItsReading() {
         prefs.remember(reading(now), now)
@@ -149,6 +179,8 @@ class GlucoseArrowTest {
         assertFalse("the next one is near", told(275))
         assertTrue("an old one that was only heard now", told(481, heardAt = 480))
         assertTrue("the pump's clock is ahead", told(3, readAt = 120, heardAt = 5))
+        assertTrue(told(240, readAt = 500, heardAt = 5))
+        assertFalse("and the next one is near all the same", told(305, readAt = 500, heardAt = 5))
         assertFalse(isArrowOf(now, null, now))
         assertFalse(isArrowOf(now, now, null))
     }

@@ -100,7 +100,8 @@
 - **The arrow.** The small image of the glucose is the pump's trend arrow while the reading is of now, a drop when the arrow is not known,
   and a clock when the reading is old. It was a line that rises, whatever glucose did. TalkBack says "rising slowly". The arrow is kept with
   its reading: it goes when that is eleven minutes old, one from before the reading does not stand next to it, and one that comes when the
-  next reading is due waits for that. Another pump forgets it.
+  next reading is due waits for that. When the pump shows none any more, it goes at once. Another pump forgets it. The waiting screens show
+  the last number without it.
 - **Two glucose figures** in the list of the watch: "Glucose with age" is the one that was "Glucose", with the same class, so faces keep it.
   "Glucose with arrow" is new. It has no title, because many faces have one place for either the title or the small image. Without an age next
   to it an old number would look like one of now, so there it is gone after eleven minutes and not after an hour.
