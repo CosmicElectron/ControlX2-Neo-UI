@@ -27,6 +27,8 @@ object MessagePaths {
     const val TO_SERVER_FORCE_RELOAD = "/to-server/force-reload"
     const val TO_SERVER_INITIATE_CONFIRMED_BOLUS = "/to-server/initiate-confirmed-bolus"
     const val TO_SERVER_IS_PUMP_CONNECTED = "/to-server/is-pump-connected"
+    /** Payload of [TO_SERVER_IS_PUMP_CONNECTED] from a page that asks every few seconds. Any other means that the app was just opened, and has the pump tried at once. */
+    const val ASKED_AGAIN = "phone_connection_check"
     const val TO_SERVER_PUMP_FINDER_STARTED = "/to-server/pump-finder-started"
     const val TO_SERVER_REFRESH_HISTORY_LOG_SYNC = "/to-server/refresh-history-log-sync"
     const val TO_SERVER_REQUEST_SERVICE_STATUS = "/to-server/request-service-status"

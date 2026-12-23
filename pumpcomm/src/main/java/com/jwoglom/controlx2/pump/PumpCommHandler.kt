@@ -880,6 +880,7 @@ class PumpCommHandler(
                     }
 
                     if (!ensurePumpUnbondedForFreshInit(filterToBluetoothMac)) {
+                        link.waitForUser()
                         return
                     }
                     Timber.i("pumpCommHandler: init_pump_comm: msg.obj=${msg.obj as String} pairingCodeType=$pairingCodeType filterToBluetoothMac=$filterToBluetoothMac")
@@ -904,7 +905,7 @@ class PumpCommHandler(
                     callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_CONNECTED,
                         pump.lastPeripheral?.name!!.toByteArray()
                     )
-                } else if (this::pump.isInitialized) link.wake() // it is asked when the app comes to the front
+                } else if (this::pump.isInitialized && msg.arg1 == 0) link.wake() // the app was opened
                 if (this::pump.isInitialized) callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_LINK_STATE, link.state.name.toByteArray())
             }
             CommServiceCodes.SEND_PUMP_PAIRING_MESSAGE.ordinal -> {

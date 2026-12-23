@@ -22,6 +22,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiData
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.heardWords
 import com.jwoglom.controlx2.pump.Severity
+import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.alerts.alertEntries
 import com.jwoglom.controlx2.presentation.screens.sections.components.alerts.tone
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
@@ -305,6 +306,22 @@ class HomeTextTest {
     fun theTipsAlsoKnowAPumpThatHasForgottenThePhone() {
         assertTrue(linkTips(mobi = false).last().contains("Unpair Device"))
         assertTrue("a Mobi has no screen", linkTips(mobi = true).none { "Unpair" in it })
+    }
+
+    /** "Looking for the pump" is only said while somebody does. */
+    @Test
+    fun theLineAtTheTopClaimsNoMoreThanIsDone() {
+        val found = PumpSetupStage.PUMPX2_PUMP_DISCOVERED
+        assertEquals("Android only waits for a pump it knows", "Looking for the pump", linkWords(found, link = LinkState.TRYING))
+        assertEquals("Pump found, connecting", linkWords(PumpSetupStage.PUMPX2_INITIAL_PUMP_CONNECTION, link = LinkState.TRYING))
+        assertEquals("Reconnecting to the pump", linkWords(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, link = LinkState.TRYING))
+        for (stage in listOf(found, PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, PumpSetupStage.PUMPX2_SEARCHING_FOR_PUMP)) {
+            assertEquals("Bluetooth is off", linkWords(stage, link = LinkState.BLUETOOTH_OFF))
+            for (rest in listOf(LinkState.WAITS_FOR_USER, LinkState.NOT_ALLOWED, LinkState.STOPPED)) assertEquals("Not connected to the pump", linkWords(stage, link = rest))
+            assertEquals("The pump refused the code", linkWords(stage, link = LinkState.CODE_REFUSED))
+            assertEquals("Pairing code missing", linkWords(stage, link = LinkState.CODE_MISSING))
+            assertEquals(LinkHelp.CODE_REFUSED, linkHelp(stage, Severity.TRANSIENT, 60, link = LinkState.CODE_REFUSED))
+        }
     }
 
     @Test

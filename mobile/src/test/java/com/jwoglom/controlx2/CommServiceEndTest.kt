@@ -45,6 +45,8 @@ class CommServiceEndTest {
     fun aServiceThatSearches() {
         context.getSharedPreferences("WearX2", Context.MODE_PRIVATE).edit().clear().commit()
         Prefs(context).apply { setTosAccepted(true); setServiceEnabled(true); setPumpSetupComplete(true); setAppSetupComplete(true); setPumpFinderServiceEnabled(false) }
+        shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
+        shadowOf((context.getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager).adapter).setEnabled(true)
         MessageBusFactory.setInstanceForTesting(bus)
         mockkStatic(TandemBluetoothHandler::class)
         every { TandemBluetoothHandler.getInstance(any(), any(), any()) } answers { pump = secondArg(); library }
@@ -77,6 +79,8 @@ class CommServiceEndTest {
 
     @Test
     fun aRunningServiceTriesAgain() {
+        controller.get().simulateConnectedPump(peripheral)
+        serviceThread().idleFor(Duration.ofMinutes(1))
         assertTrue(pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS))
         controller.destroy()
     }

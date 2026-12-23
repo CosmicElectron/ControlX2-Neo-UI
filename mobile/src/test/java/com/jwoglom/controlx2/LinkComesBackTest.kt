@@ -1,0 +1,304 @@
+package com.jwoglom.controlx2
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Application
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import com.jwoglom.controlx2.messaging.MessageBusFactory
+import com.jwoglom.controlx2.pump.BleChangeReceiver
+import com.jwoglom.controlx2.shared.LinkState
+import com.jwoglom.controlx2.shared.MessagePaths
+import com.jwoglom.controlx2.testutil.RecordingMessageBus
+import com.jwoglom.pumpx2.pump.PumpState
+import com.jwoglom.pumpx2.pump.TandemError
+import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
+import com.jwoglom.pumpx2.pump.bluetooth.TandemBluetoothHandler
+import com.jwoglom.pumpx2.pump.bluetooth.TandemPump
+import com.welie.blessed.BluetoothPeripheral
+import com.welie.blessed.ConnectionState
+import com.welie.blessed.HciStatus
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkAll
+import io.mockk.verify
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** The service and the one loop in it, with a pretended Bluetooth handler and Robolectric's clock. What the loop decides on its own is in PumpLinkLoopTest. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class LinkComesBackTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val app = shadowOf(context as Application)
+    private val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+    private val nearby = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    private val bus = RecordingMessageBus()
+    private val library: TandemBluetoothHandler = mockk(relaxed = true)
+    private val peripheral: BluetoothPeripheral = mockk(relaxed = true)
+    private lateinit var pump: TandemPump
+    private var starts = 0
+    private val controller by lazy { Robolectric.buildService(CommService::class.java) }
+    private val service get() = controller.get()
+
+    @Before
+    fun aPairedPump() {
+        context.getSharedPreferences("WearX2", Context.MODE_PRIVATE).edit().clear().commit()
+        Prefs(context).apply { setTosAccepted(true); setServiceEnabled(true); setPumpSetupComplete(true); setAppSetupComplete(true); setPumpFinderServiceEnabled(false) }
+        app.grantPermissions(*nearby)
+        shadowOf(adapter).setEnabled(true)
+        MessageBusFactory.setInstanceForTesting(bus)
+        mockkStatic(TandemBluetoothHandler::class)
+        every { TandemBluetoothHandler.getInstance(any(), any(), any()) } answers { pump = secondArg(); library }
+        every { library.startScan() } answers { starts++ }
+        every { peripheral.name } returns "tslim X2 ***789"
+        every { peripheral.state } returns ConnectionState.CONNECTED
+        PumpState.setPairingCode(context, "123456")
+    }
+
+    @After
+    fun tearDown() {
+        controller.destroy()
+        MessageBusFactory.setInstanceForTesting(null)
+        unmockkAll()
+    }
+
+    private fun start() {
+        controller.create().startCommand(0, 1)
+        pass(0)
+    }
+
+    private fun pass(seconds: Long) {
+        shadowOf(CommService::class.java.getDeclaredField("serviceLooper").apply { isAccessible = true }.get(service) as Looper).idleFor(Duration.ofSeconds(seconds))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun says(path: String, data: String = "") {
+        service.handleMessageReceived(path, data.toByteArray(), "test")
+        pass(0)
+    }
+
+    private fun fails() = pump.onPumpCriticalError(peripheral, TandemError.BT_CONNECTION_FAILED)
+    private fun isWanted() = pump.onPumpDiscovered(peripheral, null, PumpReadyState.UNKNOWN)
+    private fun state() = bus.sentMessages.lastOrNull { it.path == MessagePaths.FROM_PUMP_LINK_STATE }?.let { LinkState.of(it.dataString) }
+
+    private fun bluetooth(isOn: Boolean) {
+        shadowOf(adapter).setEnabled(isOn)
+        context.sendBroadcast(Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE, if (isOn) BluetoothAdapter.STATE_ON else BluetoothAdapter.STATE_OFF))
+        shadowOf(Looper.getMainLooper()).idle()
+        pass(0)
+    }
+
+    @Test
+    fun aFailureIsFollowedByANewTry() {
+        start()
+        assertEquals(1, starts)
+        assertTrue(isWanted())
+        fails()
+        assertFalse("the library's own try after 5 s is not a second one beside ours", isWanted())
+        pass(5)
+        assertEquals(1, starts)
+        pass(2)
+        assertEquals(2, starts)
+        assertEquals(LinkState.TRYING, state())
+        assertTrue(isWanted())
+    }
+
+    @Test
+    fun tenFailuresMakeTenTriesAndNoMore() {
+        start()
+        repeat(10) { n ->
+            assertEquals(n + 1, starts)
+            fails()
+            pass(125) // longer than the longest pause
+        }
+        assertEquals(11, starts)
+        assertTrue(isWanted())
+        pass(12 * 3600)
+        assertEquals("now Android waits for the pump", 11, starts)
+    }
+
+    @Test
+    fun aSuccessEndsIt() {
+        start()
+        fails()
+        pass(7)
+        assertEquals(2, starts)
+        service.simulateConnectedPump(peripheral)
+        pass(3600)
+        assertEquals(2, starts)
+        assertEquals(LinkState.CONNECTED, state())
+        assertTrue("a link that stood is taken up at once", pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS))
+        assertEquals("by the library, and by nobody else", 2, starts)
+        assertEquals(LinkState.TRYING, state())
+    }
+
+    /** A timer of the service stands still while the phone sleeps. */
+    @Test
+    fun aSleepingPhoneIsWokenForTheNextTry() {
+        start()
+        fails()
+        shadowOf(Looper.getMainLooper()).idle()
+        val alarms = shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.filter { it.operation != null }
+        assertEquals("one alarm", 1, alarms.count { shadowOf(it.operation).savedIntent.action == "com.jwoglom.controlx2.TRY_THE_PUMP_AGAIN" })
+        alarms.first { shadowOf(it.operation).savedIntent.action == "com.jwoglom.controlx2.TRY_THE_PUMP_AGAIN" }.operation!!.send()
+        shadowOf(Looper.getMainLooper()).idle()
+        pass(0)
+        assertEquals(2, starts)
+        pass(7)
+        assertEquals("the timer beside it does not count twice", 2, starts)
+    }
+
+    // --- A refused pairing ---
+
+    private fun refusedStaysRefused() {
+        assertTrue("the code is given up", PumpState.getPairingCode(context).isNullOrBlank())
+        assertEquals(LinkState.CODE_REFUSED, state())
+        assertTrue(bus.hasMessage(MessagePaths.FROM_PUMP_INVALID_PAIRING_CODE))
+        val before = starts
+        assertFalse(pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS))
+        pass(3600)
+        says(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED)
+        bluetooth(false)
+        bluetooth(true)
+        pass(24 * 3600)
+        assertEquals("nothing is tried", before, starts)
+        assertFalse(isWanted())
+        assertEquals("and the pages know why", LinkState.CODE_REFUSED, state())
+    }
+
+    @Test
+    fun aRefusedCodeIsNeverSentAgain() {
+        start()
+        assertTrue(isWanted())
+        pump.onInvalidPairingCode(peripheral, null)
+        verify { peripheral.cancelConnection() }
+        refusedStaysRefused()
+
+        PumpState.setPairingCode(context, "654321")
+        val before = starts
+        says(MessagePaths.TO_PUMP_PAIR)
+        assertEquals("until the user has typed another one", before + 1, starts)
+        assertTrue(isWanted())
+    }
+
+    /** Often the pump says no to a new code by hanging up. */
+    @Test
+    fun aPumpThatHangsUpOnANewCodeHasRefusedIt() {
+        start()
+        assertTrue(isWanted())
+        pump.onWaitingForPairingCode(peripheral, null)
+        assertFalse(pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS))
+        refusedStaysRefused()
+    }
+
+    // --- Bluetooth, the app, the permission ---
+
+    @Test
+    fun bluetoothOnStartsIt() {
+        start()
+        fails()
+        bluetooth(false)
+        assertEquals(LinkState.BLUETOOTH_OFF, state())
+        pass(3600)
+        assertEquals("nothing is tried without it", 1, starts)
+        bluetooth(true)
+        assertEquals(LinkState.TRYING, state())
+        assertTrue("the library starts by itself, and may", isWanted())
+        pass(3600)
+        assertEquals("so it is not started a second time", 1, starts)
+    }
+
+    @Test
+    fun nobodyListensForBluetoothAfterTheEnd() {
+        fun listeners() = app.registeredReceivers.count { it.broadcastReceiver is BleChangeReceiver }
+        start()
+        assertEquals(1, listeners())
+        controller.destroy()
+        assertEquals(0, listeners())
+    }
+
+    @Test
+    fun theAppInFrontTriesAtOnce() {
+        start()
+        repeat(6) { fails(); pass(125) }
+        fails()
+        pass(20)
+        val before = starts
+        says(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED)
+        assertEquals(before + 1, starts)
+    }
+
+    /** The watch's waiting page asks every ten seconds. That is not somebody who opens the app every ten seconds. */
+    @Test
+    fun aPageThatKeepsAskingDoesNotShortenThePauses() {
+        start()
+        repeat(6) { fails(); pass(125) }
+        fails()
+        val before = starts
+        repeat(10) {
+            pass(10)
+            says(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED, MessagePaths.ASKED_AGAIN)
+        }
+        assertEquals(before, starts)
+        assertEquals("but it is told what goes on", LinkState.TRYING, state())
+    }
+
+    @Test
+    fun withoutThePermissionNothingIsTriedUntilItIsBack() {
+        app.denyPermissions(*nearby)
+        start()
+        pass(3600)
+        assertEquals(0, starts)
+        assertEquals(LinkState.NOT_ALLOWED, state())
+        app.grantPermissions(*nearby)
+        says(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED)
+        assertEquals(1, starts)
+        assertEquals(LinkState.TRYING, state())
+    }
+
+    // --- The end ---
+
+    @Test
+    fun aStopEndsIt() {
+        start()
+        fails()
+        says(MessagePaths.TO_SERVER_STOP_COMM)
+        pass(3600)
+        assertEquals(1, starts)
+        assertFalse("also when the library has a try of its own left", isWanted())
+        assertEquals(LinkState.STOPPED, state())
+        verify { library.stop() }
+    }
+
+    /** Each handler has a loop. The one before must have ended when the next one begins. */
+    @Test
+    fun aNewHandlerEndsTheOneBefore() {
+        start()
+        val first = pump
+        assertTrue(isWanted())
+        fails()
+        says(MessagePaths.TO_SERVER_STOP_PUMP_FINDER, "init_comm")
+        assertFalse(first === pump)
+        assertEquals(2, starts)
+        assertFalse("the old one is done", first.onPumpDiscovered(peripheral, null, PumpReadyState.UNKNOWN))
+        pass(3600)
+        assertEquals("and its next try does not come", 2, starts)
+        assertTrue(isWanted())
+    }
+}

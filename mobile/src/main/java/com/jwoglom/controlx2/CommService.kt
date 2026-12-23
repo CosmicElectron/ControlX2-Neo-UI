@@ -333,6 +333,7 @@ class CommService : Service(), CommServiceCallbacks {
                 sendStopPumpFinderComm()
                 if (String(data) == "init_comm") {
                     pumpFinderCommHandler = null
+                    endPumpComm()
                     pumpCommHandler = PumpCommHandler(serviceLooper!!, this)
                     val filterToMac = Prefs(applicationContext).pumpFinderPumpMac().orEmpty()
                     val pairingCodeType = Prefs(applicationContext).pumpFinderPairingCodeType().orEmpty()
@@ -353,6 +354,7 @@ class CommService : Service(), CommServiceCallbacks {
             MessagePaths.TO_SERVER_RESTART_PUMP_FINDER -> {
                 Timber.i("restart-pump-finder")
                 sendStopPumpFinderComm()
+                endPumpComm()
                 pumpCommHandler = PumpCommHandler(serviceLooper!!, this)
                 Prefs(applicationContext).setPumpFinderServiceEnabled(true)
                 Timber.i("restart-pump-finder")
@@ -415,7 +417,7 @@ class CommService : Service(), CommServiceCallbacks {
                 sendStopPumpComm()
             }
             MessagePaths.TO_SERVER_IS_PUMP_CONNECTED -> {
-                sendCheckPumpConnected()
+                sendCheckPumpConnected(isRepeated = String(data) == MessagePaths.ASKED_AGAIN)
             }
             MessagePaths.TO_PUMP_PAIR -> {
                 sendPumpPairingMessage()
@@ -836,9 +838,17 @@ class CommService : Service(), CommServiceCallbacks {
         }
     }
     
-    private fun sendCheckPumpConnected() {
+    /** Before another handler takes its place. Otherwise there would be two that try to reach the pump. */
+    private fun endPumpComm() {
+        pumpCommHandler?.stopHistoryLogSyncWorker()
+        pumpCommHandler?.release()
+        pumpCommHandler?.removeCallbacksAndMessages(null)
+    }
+
+    private fun sendCheckPumpConnected(isRepeated: Boolean) {
         pumpCommHandler?.obtainMessage()?.also { msg ->
             msg.what = CommServiceCodes.CHECK_PUMP_CONNECTED.ordinal
+            msg.arg1 = if (isRepeated) 1 else 0
             pumpCommHandler?.sendMessage(msg)
         }
     }

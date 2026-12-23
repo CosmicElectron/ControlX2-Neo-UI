@@ -201,6 +201,15 @@ class CommServiceIntegrationTest {
      * (NightscoutSyncWorker, HistoryLogFetcher, etc).
      */
     private fun startServiceAndConnectPump() {
+        startService()
+
+        // Use the @VisibleForTesting method to set up connected state
+        service.simulateConnectedPump(mockPeripheral)
+
+        messageBus.clear()
+    }
+
+    private fun startService() {
         startServiceNormal()
         serviceController.startCommand(0, 0)
         shadowOf(Looper.getMainLooper()).idle()
@@ -210,11 +219,6 @@ class CommServiceIntegrationTest {
         // At this point, INIT_PUMP_COMM has created the Pump and called startScan()
         // Our mock captured the pump reference via getInstance()
         assertNotNull("Pump should have been captured via TandemBluetoothHandler.getInstance()", capturedPump)
-
-        // Use the @VisibleForTesting method to set up connected state
-        service.simulateConnectedPump(mockPeripheral)
-
-        messageBus.clear()
     }
 
     /** What BolusManager keeps about a request while it waits for approval. */
@@ -250,7 +254,10 @@ class CommServiceIntegrationTest {
     @Test
     fun anotherPumpNearbyIsNotTakenForTheOwners() {
         Prefs(context).setPumpFinderPumpMac("AA:BB:CC:DD:EE:01")
-        startServiceAndConnectPump()
+        // Only a service that is looking for a pump takes one.
+        shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
+        shadowOf((context.getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager).adapter).setEnabled(true)
+        startService()
         fun sees(address: String, name: String): Boolean {
             messageBus.clear()
             every { mockPeripheral.address } returns address

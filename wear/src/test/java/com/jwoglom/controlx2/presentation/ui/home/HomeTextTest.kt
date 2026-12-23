@@ -334,6 +334,10 @@ class HomeTextTest {
         val trouble = waitingText(Waiting.PUMP, PumpLink.RECONNECTING, false, heard, null, now, error = "Another app is connected to the pump.")
         assertEquals("Another app is connected to the pump.", trouble.text)
         assertFalse("it is not a matter of time", trouble.trying)
+        for ((link, title) in mapOf(PumpLink.BLUETOOTH_OFF to "Bluetooth is off", PumpLink.AT_REST to "Not connected")) {
+            assertEquals(title, text(Waiting.RECONNECTING, link).title)
+            assertFalse("nothing is being tried", text(Waiting.RECONNECTING, link, own = true).trying)
+        }
         for (w in Waiting.values()) {
             assertTrue("no phone to open when the watch holds the link", text(w, own = true).action != WaitingAction.OPEN_PHONE)
             assertTrue("the watch cannot stop the phone's link", text(w).action != WaitingAction.STOP)

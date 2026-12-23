@@ -1,14 +1,15 @@
 package com.jwoglom.controlx2.presentation.pump
 
 import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
+import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+import com.jwoglom.pumpx2.pump.messages.request.control.PlaySoundRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SuspendPumpingRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.PlaySoundRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusRequest
 import com.jwoglom.pumpx2.pump.messages.response.ErrorResponse
@@ -203,6 +204,12 @@ class PumpChangeTest {
         assertEquals(PumpLink.RECONNECTING, pumpLink(null, null, watchHoldsLink = false, serviceEnabled = true))
         assertEquals("there is no phone in between", PumpLink.RECONNECTING, pumpLink(true, false, watchHoldsLink = true, serviceEnabled = true))
         assertEquals(PumpLink.OFF, pumpLink(true, true, watchHoldsLink = true, serviceEnabled = false))
+        fun away(state: LinkState?, phoneAnswers: Boolean? = true) = pumpLink(false, phoneAnswers, watchHoldsLink = false, serviceEnabled = true, state = state)
+        assertEquals(PumpLink.RECONNECTING, away(LinkState.TRYING))
+        assertEquals("an older phone does not say", PumpLink.RECONNECTING, away(null))
+        assertEquals(PumpLink.BLUETOOTH_OFF, away(LinkState.BLUETOOTH_OFF))
+        assertEquals(PumpLink.AT_REST, away(LinkState.CODE_REFUSED))
+        assertEquals("what a silent phone said last is old", PumpLink.NO_PHONE, away(LinkState.BLUETOOTH_OFF, phoneAnswers = false))
     }
 
     @Test

@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val sendPhoneConnectionCheck: () -> Unit = {
-                this.askWhetherConnected("phone_connection_check")
+                this.askWhetherConnected(MessagePaths.ASKED_AGAIN)
             }
 
             val sendPhoneOpenActivity: () -> Unit = {

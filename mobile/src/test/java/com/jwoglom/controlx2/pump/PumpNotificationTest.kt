@@ -6,14 +6,16 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.testutil.NotificationButtons
+import java.time.Instant
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import java.time.Instant
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -45,6 +47,23 @@ class PumpNotificationTest {
     fun outOfReachItShowsNoOldNumbers() {
         assertEquals(PumpNotice("The pump is out of reach", "Last heard from it at 2:32 pm"), notice(false))
         assertEquals(PumpNotice("Looking for the pump", null), notice(false, PumpNumbers(), lastHeard = null))
+    }
+
+    /** The card and the plain words say the same, and neither looks for a pump that nobody looks for. */
+    @Test
+    fun whenNothingIsTriedItSaysSoAndWhatHelps() {
+        fun content(link: LinkState?, at: Instant? = null) = pumpNotificationContent(app, false, PumpNumbers(), at, link = link)
+        for ((link, words) in mapOf(
+            null to "Looking for the pump", LinkState.TRYING to "Looking for the pump", LinkState.BLUETOOTH_OFF to "Bluetooth is off",
+            LinkState.CODE_REFUSED to "Pair the pump again", LinkState.CODE_MISSING to "Pair the pump again",
+            LinkState.WAITS_FOR_USER to "Pump not connected", LinkState.NOT_ALLOWED to "Pump not connected", LinkState.STOPPED to "Pump not connected",
+        )) {
+            assertEquals("$link", words, content(link).notice.title)
+            assertEquals("$link", words, content(link).card.headline)
+        }
+        assertEquals("Turn it on to reach the pump", content(LinkState.BLUETOOTH_OFF).card.subline)
+        assertTrue(content(LinkState.BLUETOOTH_OFF, heard).notice.text!!.startsWith("Turn it on to reach the pump, last heard from it at "))
+        assertEquals("connected is connected", "Connected to the pump", pumpNotificationContent(app, true, PumpNumbers(), heard, link = LinkState.STOPPED).notice.title)
     }
 
     @Test

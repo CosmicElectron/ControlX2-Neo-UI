@@ -287,6 +287,10 @@ class PumpLinkLoop(
     @Synchronized
     fun refused(isCodeMissing: Boolean = false) = halt(if (isCodeMissing) LinkState.CODE_MISSING else LinkState.CODE_REFUSED)
 
+    /** Nothing can be tried before the user has done something in Android's settings. */
+    @Synchronized
+    fun waitForUser() = halt(LinkState.WAITS_FOR_USER)
+
     // --- How it goes on ---
 
     private fun fresh() {
