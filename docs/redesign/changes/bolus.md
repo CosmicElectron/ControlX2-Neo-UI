@@ -36,6 +36,21 @@ threshold from Settings.
 - 12.5 g of carbs can be typed, and the field says that it counts as 13. In every field for whole numbers a point ends the
   number, so that it can never become ten times as large.
 
+## The two questions, and the page that follows the bolus
+
+- Both questions stand on one card. The dose stays where it is, and only the words and the button under it change. "Approve" fills
+  for four tenths of a second before it can be tapped, so a double tap never answers both.
+- "Go back" leads to the form from either question. Nobody has to be told what they have just said themselves.
+- After the approval the page changes at once. It waited for the service, and said "Waiting for your approval" to someone who had
+  just given it.
+- A drop fills while the pump delivers. The pump only says that it delivers, not how far it is, so the level follows the time such a
+  bolus usually takes on a t:slim X2 (Tandem's user guide), and the page says "About 2 min left". There is no percentage and no count
+  of units, because nobody knows them. A Mobi's pace is not published: there the drop stands half full and no time is given.
+- When it is over, the level is no guess any more. The drop is full, green and has a tick, or amber at the share the pump says it
+  gave. The large number is what was given, not what was asked for.
+- The end can be felt: one short tick when it was delivered, a double one for everything else.
+- The screen stays on while the page follows a bolus.
+
 ## Stopping, and what is said about it
 
 - Cancel is sent at once, and again every five seconds until the pump answers. It waited five seconds first, and was never

@@ -35,6 +35,9 @@ just as finished. Every text colour in the table reads at 4.5:1 or better on eve
 Inter. `MaterialTheme.typography` for words, `CxNumbers` for figures people act on (`Hero`, `Dose`, `Large`, `Medium`,
 `Small`). Nothing smaller than 12 sp. A unit stands smaller and quieter than its number: "4.10 u".
 
+Digits of equal width belong to figures only: `CxNumbers` has them, and `TextStyle.forValue(text)` gives them to a value in a
+row. In running text they also widen the hyphen, and "Control-IQ" falls apart.
+
 ## Parts
 
 All in `presentation/design` unless noted. Use them as they are; do not restyle them in a screen.
@@ -55,6 +58,21 @@ All in `presentation/design` unless noted. Use them as they are; do not restyle 
 - **Short "it worked"**: `CxNotices.show("Insulin stopped")`. Never for something that went wrong.
 
 Icons: `Icons.Rounded.*`, and `CxIcons.Drop`, `.Pump`, `.Basal`. An icon stands next to a word, except in a title line.
+
+## Motion
+
+Motion shows where something went, or that something is done. It never makes anyone wait.
+
+- Between two steps it is over in a quarter of a second (170 to 280 ms), and only one thing moves.
+- What is the same before and after stands still. The dose keeps its place from the first question to the end of the bolus.
+- A new page covers the old one, which does not fade at the same time. Two pages that fade into each other let what lies behind
+  both shine through.
+- What the user has just said counts at once on the screen. The page does not wait for the service to repeat it.
+- The drop of a running bolus (`BolusDrop`) is the only thing that keeps moving. It is blue like insulin, never red.
+- With Android's "Remove animations" everything jumps to its end and nothing is missing.
+
+`BolusFlowFilm` and `BolusMotionGallery` draw these steps frame by frame on a clock that is moved by hand. Look at them after every
+change: what flickers for three frames is not seen in a picture of the end.
 
 ## Talking to the pump
 
