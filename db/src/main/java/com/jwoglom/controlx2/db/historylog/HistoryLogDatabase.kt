@@ -27,6 +27,8 @@ abstract class HistoryLogDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): HistoryLogDatabase {
             return INSTANCE ?: synchronized(this) {
+                // The service and the page ask at the same time. Two would each put a damaged file aside.
+                INSTANCE?.let { return it }
                 val instance = Room.databaseBuilder(
                         context.applicationContext,
                         HistoryLogDatabase::class.java,
