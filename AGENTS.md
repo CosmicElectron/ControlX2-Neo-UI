@@ -138,7 +138,7 @@ same helpers as the phone in `presentation/pump`.
 
 ## Versioning & update checks
 - Build metadata is provided by the Paperwork plugin (`build_time`, `build_version`) and shown in Settings (`AboutGroup`).
-- `AppVersionCheck` asks GitHub for the latest release of this fork and sends nothing about the device. Releases are counted: their tag ends in `-rN`, where N is `fork_release` in `build.gradle`. Respect the `Prefs.checkForUpdates()` toggle before initiating network calls.
+- `AppVersionCheck` asks GitHub for the latest release of this fork and sends nothing about the device. Releases are counted: their tag is the name of the version, such as `1.0.0-20260504-r3`, and the number at its end is `fork_release` in `build.gradle`. Respect the `Prefs.checkForUpdates()` toggle before initiating network calls.
 - Releases must always be signed with the same private key, which is not in the repository (see the README). An app signed with another one cannot be installed over the last, and the pump would have to be paired again.
 
 ## Previews, galleries & tests

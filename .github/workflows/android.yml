@@ -198,9 +198,11 @@ jobs:
           v=$(grep 'controlx2_version =' build.gradle | cut -f2 -d= | tr -d '"' | tr -d '[:space:]')
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+      # Never without the real key: a debug-signed APK of the same name would take the
+      # place of the one that installed apps can be updated with.
       - name: release
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.event.ref, 'refs/tags/v')
+        if: startsWith(github.event.ref, 'refs/tags/v') && steps.keystore.outputs.signed == 'true'
         with:
           prerelease: true
           name: ${{ steps.version.outputs.version }}

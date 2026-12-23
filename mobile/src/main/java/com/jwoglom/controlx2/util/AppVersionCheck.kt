@@ -29,7 +29,7 @@ sealed interface UpdateAnswer {
     data object NoAnswer : UpdateAnswer
 }
 
-/** The releases are counted, and the count ends their name: "v1.0.0-20260504-r3" is the third. */
+/** The releases are counted, and the count ends their name: "1.0.0-20260504-r3" is the third. */
 internal fun releaseNumber(version: String): Int? = Regex("""-r(\d{1,6})$""").find(version.trim())?.groupValues?.get(1)?.toInt()
 
 internal fun readRelease(release: JSONObject, installed: String): UpdateAnswer {
