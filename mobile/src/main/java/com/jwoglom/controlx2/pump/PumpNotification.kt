@@ -45,15 +45,15 @@ internal data class PumpNotificationContent(
 
 internal fun pumpNotificationContent(
     context: Context, connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow? = null, chart: CardChart? = null, now: Instant = Instant.now(),
-    lasts: PumpLasts = PumpLasts(), link: LinkState? = null,
+    lasts: PumpLasts = PumpLasts(), link: LinkState? = null, trouble: Trouble? = null,
 ): PumpNotificationContent {
     val prefs = Prefs(context)
     val clock = phoneClock(context)
     val isPaired = prefs.pumpSetupComplete()
     val readings = chart?.takeIf { it.readings.isNotEmpty() }
     return PumpNotificationContent(
-        notice = pumpNotice(connected, numbers, lastHeard, link, clock),
-        card = pumpCard(connected, numbers, lastHeard, glucose, hasReadings = readings != null, now, lasts, link, clock),
+        notice = pumpNotice(connected, numbers, lastHeard, link, clock).let { if (connected && trouble != null) PumpNotice(trouble.title, trouble.line ?: it.title) else it },
+        card = pumpCard(connected, numbers, lastHeard, glucose, hasReadings = readings != null, now, lasts, link, trouble, clock),
         chart = readings,
         unit = prefs.glucoseUnit() ?: GlucoseUnit.MGDL,
         hasBolus = isPaired && prefs.showBolusNotificationButton(),

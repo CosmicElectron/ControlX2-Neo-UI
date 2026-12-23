@@ -37,6 +37,7 @@ import com.jwoglom.controlx2.pump.PumpCardKeeper
 import com.jwoglom.controlx2.pump.PumpLastsKeeper
 import com.jwoglom.controlx2.pump.PumpNotificationContent
 import com.jwoglom.controlx2.pump.PumpNumbers
+import com.jwoglom.controlx2.pump.PumpTrouble
 import com.jwoglom.controlx2.pump.PumpSession
 import com.jwoglom.controlx2.pump.pumpNotification
 import com.jwoglom.controlx2.pump.pumpNotificationContent
@@ -72,6 +73,8 @@ import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.AlarmStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.AlertStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBasalStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
@@ -201,6 +204,9 @@ class CommService : Service(), CommServiceCallbacks {
                 // For the notification: glucose, and the arrow to it. The home page asks for the same.
                 CurrentEGVGuiDataRequest(),
                 HomeScreenMirrorRequest(),
+                // The pump tells of an alarm by itself. This is for the end of one that was missed.
+                AlarmStatusRequest(),
+                AlertStatusRequest(),
             )))
         }
     }
@@ -417,6 +423,8 @@ class CommService : Service(), CommServiceCallbacks {
                 sendStopPumpComm()
             }
             MessagePaths.TO_SERVER_IS_PUMP_CONNECTED -> {
+                // The first question of everyone who comes later than the choice of the unit and the link to the pump, such as a new watch app.
+                prefGlucoseUnit()?.let { sendWearCommMessage(MessagePaths.TO_CLIENT_GLUCOSE_UNIT, it.name.toByteArray()) }
                 sendCheckPumpConnected(isRepeated = String(data) == MessagePaths.ASKED_AGAIN)
             }
             MessagePaths.TO_PUMP_PAIR -> {
@@ -605,13 +613,18 @@ class CommService : Service(), CommServiceCallbacks {
     }
 
     /** The numbers of the notification at once. The next regular round is up to five minutes away. */
-    override fun onPumpReady() = sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
-        CurrentBatteryRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()),
-        ControlIQIOBRequest(),
-        InsulinStatusRequest(),
-        CurrentEGVGuiDataRequest(),
-        HomeScreenMirrorRequest(),
-    )))
+    override fun onPumpReady() {
+        pumpTrouble.forget()
+        sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
+            CurrentBatteryRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()),
+            ControlIQIOBRequest(),
+            InsulinStatusRequest(),
+            CurrentEGVGuiDataRequest(),
+            HomeScreenMirrorRequest(),
+            AlarmStatusRequest(),
+            AlertStatusRequest(),
+        )))
+    }
 
     override fun showToast(text: String, duration: Int) {
         Toast.makeText(this, text, duration).show()
@@ -718,6 +731,8 @@ class CommService : Service(), CommServiceCallbacks {
             refresh = { onlyTime -> showPumpNotification(if (onlyTime) Because.TIME_WENT_BY else Because.NEWS) },
         )
     }
+    /** An alarm of the pump, for the same notification. */
+    private val pumpTrouble = PumpTrouble()
     /** How long insulin and battery last, for the opened notification. */
     private val pumpLasts by lazy {
         PumpLastsKeeper(
@@ -780,6 +795,7 @@ class CommService : Service(), CommServiceCallbacks {
 
     override fun updateNotificationWithPumpData(message: com.jwoglom.pumpx2.pump.messages.Message) {
         pumpLasts.onMessage(message)
+        if (pumpTrouble.onMessage(message)) pumpCard.refreshSoon()
         var changed = false
         when (message) {
             is CurrentBatteryAbstractResponse -> {
@@ -996,7 +1012,7 @@ class CommService : Service(), CommServiceCallbacks {
             // Next to numbers this is their age, and connecting does not make them any younger.
             lastHeard = if (connected && numbers != PumpNumbers()) currentPumpData.lastMessageTime
             else listOfNotNull(currentPumpData.lastMessageTime, currentPumpData.connectionTime).maxOrNull(),
-            glucose = pumpCard.glucose(), chart = pumpCard.chart(), lasts = pumpLasts.lasts(),
+            glucose = pumpCard.glucose(), chart = pumpCard.chart(), lasts = pumpLasts.lasts(), trouble = pumpTrouble.now(),
         )
     }
 

@@ -5,6 +5,7 @@ import com.jwoglom.controlx2.pump.PumpNotificationContent
 import com.jwoglom.controlx2.pump.fiveDaysOfRecords
 import com.jwoglom.controlx2.shared.forecast.clockOf
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
 import com.jwoglom.controlx2.pump.rememberThatCardsAreDrawn
@@ -35,6 +36,8 @@ import com.jwoglom.controlx2.testutil.RecordingMessageBus
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ApiVersionRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.AlarmStatusRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.AlertStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ControlIQIOBRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
@@ -680,6 +683,16 @@ class CommServiceIntegrationTest {
         )
     }
 
+    /** A watch app that was installed after the unit was chosen. */
+    @Test
+    fun lifecycle_isPumpConnected_tellsTheUnitToo() {
+        startServiceNormal()
+        messageBus.clear()
+        Prefs(context).setGlucoseUnit(com.jwoglom.controlx2.shared.enums.GlucoseUnit.MMOL)
+        sendMessage(MessagePaths.TO_SERVER_IS_PUMP_CONNECTED)
+        assertEquals(listOf("MMOL"), messageBus.sentMessages.filter { it.path == MessagePaths.TO_CLIENT_GLUCOSE_UNIT }.map { String(it.data) })
+    }
+
     @Test
     fun lifecycle_pumpReadyForHistoryFetch_whenNoSession_returnsFalse() {
         startServiceNormal()
@@ -856,10 +869,28 @@ class CommServiceIntegrationTest {
         val sent = java.util.concurrent.CopyOnWriteArrayList<ByteArray>()
         every { mockPeripheral.writeCharacteristic(any<java.util.UUID>(), any<java.util.UUID>(), any<ByteArray>(), any()) } answers { sent.add(thirdArg()) }
         service.onPumpReady()
-        repeat(50) { if (sent.size < 5) Thread.sleep(100) }
+        repeat(50) { if (sent.size < 7) Thread.sleep(100) }
         val asked = sent.map { it[2] } // after the packet's own two bytes comes the number of the request
-        assertEquals(5, asked.size)
-        assertTrue("$asked", asked.containsAll(listOf(ControlIQIOBRequest(), InsulinStatusRequest(), CurrentEGVGuiDataRequest(), HomeScreenMirrorRequest()).map { it.opCode() }))
+        assertEquals(7, asked.size)
+        assertTrue("$asked", asked.containsAll(listOf(ControlIQIOBRequest(), InsulinStatusRequest(), CurrentEGVGuiDataRequest(), HomeScreenMirrorRequest(), AlarmStatusRequest(), AlertStatusRequest()).map { it.opCode() }))
+    }
+
+    /** Insulin has stopped, and nobody has the app open. */
+    @Test
+    fun connectedPump_anAlarmStandsInTheNotification_untilThePumpHasItNoMore() {
+        startServiceAndConnectPump()
+        fun content() = CommService::class.java.getDeclaredField("shownContent").apply { isAccessible = true }.get(service) as PumpNotificationContent
+        fun hear(message: com.jwoglom.pumpx2.pump.messages.Message, until: () -> Boolean) {
+            service.updateNotificationWithPumpData(message)
+            repeat(100) { if (!until()) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)) } }
+        }
+        service.updateNotificationWithPumpData(ControlIQIOBResponse(1850, 3600, 1850, 1850, 0))
+        hear(AlarmStatusResponse(AlarmStatusResponse.AlarmResponseType.OCCLUSION_ALARM)) { content().card.trouble != null }
+        assertEquals("Occlusion", content().card.trouble?.title)
+        assertEquals("Occlusion", content().notice.title)
+        hear(AlarmStatusResponse(java.math.BigInteger.ZERO)) { content().card.trouble == null }
+        assertNull(content().card.trouble)
+        assertEquals("1.85 u of insulin on board", content().notice.title)
     }
 
     // =========================================================================

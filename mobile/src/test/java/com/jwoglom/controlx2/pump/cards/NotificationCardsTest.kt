@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
 import com.jwoglom.controlx2.pump.PumpNumbers
+import com.jwoglom.controlx2.pump.Trouble
 import com.jwoglom.controlx2.pump.cardChart
 import com.jwoglom.controlx2.shared.bolus.BolusOrder
 import com.jwoglom.controlx2.shared.bolus.BolusOutcome
@@ -208,6 +209,35 @@ class NotificationCardsTest {
         assertFalse("urgent low", card(glucose(GlucoseReading.BelowScale)).invitesBolus)
         assertFalse("nobody knows how high it is now", card(glucose(minutesAgo = 20)).invitesBolus)
         assertFalse("out of reach", card(connected = false).invitesBolus)
+        assertFalse("an alarm waits", card().copy(trouble = occlusion).invitesBolus)
+    }
+
+    private val occlusion = Trouble("Occlusion", "Insulin is blocked and has stopped")
+
+    /** At every width and in every size of text, and it takes nothing away that says how old a number is. */
+    @Test
+    fun anAlarmStandsBeforeEverythingElse() {
+        val tap = NotificationButtons(app, Notification())
+        for (width in listOf(411, 360)) for (scale in listOf(1f, 1.3f, 1.6f)) {
+            RuntimeEnvironment.setQualifiers("w${width}dp-h923dp-420dpi")
+            RuntimeEnvironment.setFontScale(scale)
+            val where = "$width dp x$scale"
+            val now = tap.textsOf(pumpClosed(app, card().copy(trouble = occlusion)))
+            assertTrue("$where: $now", "Occlusion" in now && "7.2" in now)
+            val old = tap.textsOf(pumpClosed(app, card(glucose(minutesAgo = 27), numbers = PumpNumbers(1.85, 8, 6)).copy(trouble = occlusion)))
+            assertTrue("$where: $old", "Occlusion" in old && old.any { "27 min ago" in it })
+            val none = tap.textsOf(pumpClosed(app, card(null).copy(trouble = occlusion)))
+            assertTrue("$where: $none", "Occlusion" in none && occlusion.line in none)
+            val open = textsOf(open(card().copy(trouble = occlusion)))
+            assertEquals("$where: $open", listOf("Occlusion", occlusion.line), open.take(2))
+        }
+    }
+
+    @Test
+    fun outOfReachNobodyKnowsWhetherTheAlarmIsStillThere() {
+        fun card(connected: Boolean) = pumpCard(connected, PumpNumbers(1.85, 142, 72), now, glucose(), hasReadings = true, now, trouble = occlusion) { "7:31 am" }
+        assertEquals(occlusion, card(true).trouble)
+        assertNull(card(false).trouble)
     }
 
     /** What is nearly used up is worth more than a caption, at every width and in every size of text. */

@@ -34,6 +34,7 @@ import com.jwoglom.pumpx2.pump.messages.bluetooth.PumpStateSupplier
 import com.jwoglom.pumpx2.pump.messages.bluetooth.ServiceUUID
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+import com.jwoglom.pumpx2.pump.messages.models.SupportedDevices
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.ApiVersionRequest
@@ -77,9 +78,14 @@ const val CacheSeconds = 30
 /**
  * What the pump is asked when it says that something happened. With a new reading that is the reading and the arrow, and the
  * arrow comes after the reading it is about: the library keeps the questions in a set, in an order of chance.
+ *
+ * The library suggests the same questions for every pump. One that this [model] does not know is left out: a t:slim X2 answers the question for
+ * its loading state with an error and ends the link.
  */
-internal fun questionsAfter(events: Set<QualifyingEvent>): List<com.jwoglom.pumpx2.pump.messages.Message> =
-    events.flatMap { it.suggestedHandlers }.mapNotNull { it.get() }.sortedBy { it is HomeScreenMirrorRequest }
+internal fun questionsAfter(events: Set<QualifyingEvent>, model: KnownDeviceModel?): List<com.jwoglom.pumpx2.pump.messages.Message> =
+    events.flatMap { it.suggestedHandlers }.mapNotNull { it.get() }
+        .filter { val devices = it.props().supportedDevices; devices == SupportedDevices.ALL || model != null && devices.supports(model) }
+        .sortedBy { it is HomeScreenMirrorRequest }
 
 /**
  * Handler for pump communication. Manages the TandemPump connection lifecycle,
@@ -454,7 +460,7 @@ class PumpCommHandler(
                 Timber.w("onReceiveQualifyingEvent: PUMP_COMMUNICATIONS_SUSPENDED — pausing sends")
                 currentSession?.pauseSends(currentSession?.rateLimitConfig?.commSuspendedPauseMs ?: 5_000)
             }
-            questionsAfter(events.orEmpty()).forEach {
+            questionsAfter(events.orEmpty(), pumpModel).forEach {
                 Timber.i("onReceiveQualifyingEvent: asking for $it")
                 command(it)
             }
@@ -668,8 +674,11 @@ class PumpCommHandler(
             callbacks.onPumpReady()
         }
 
+        private var pumpModel: KnownDeviceModel? = null
+
         override fun onPumpModel(peripheral: BluetoothPeripheral?, model: KnownDeviceModel?) {
             super.onPumpModel(peripheral, model)
+            pumpModel = model
             Timber.i("service onPumpModel")
             link.linked()
             callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_MODEL,

@@ -12,6 +12,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.Gluco
 import com.jwoglom.controlx2.pump.BOLUS_NOTIFICATION_ID
 import com.jwoglom.controlx2.pump.BolusNotifier
 import com.jwoglom.controlx2.pump.PumpNumbers
+import com.jwoglom.controlx2.pump.Trouble
 import com.jwoglom.controlx2.pump.cards.CardChart
 import com.jwoglom.controlx2.pump.cards.ChartBolus
 import com.jwoglom.controlx2.pump.cards.PumpLasts
@@ -81,11 +82,11 @@ class NotificationStates {
     private fun pump(
         glucose: GlucoseNow? = glucose(GlucoseReading.Value(130), GlucoseTrend.RISING_SLOWLY), chart: CardChart? = day(130),
         connected: Boolean = true, numbers: PumpNumbers = PumpNumbers(1.85, 142, 72), heard: Instant? = now.minusSeconds(60), mobi: Boolean = false, unit: GlucoseUnit = GlucoseUnit.MMOL,
-        lasts: PumpLasts = if (connected) days else PumpLasts(),
+        lasts: PumpLasts = if (connected) days else PumpLasts(), trouble: Trouble? = null,
     ): () -> Notification = {
         Prefs(app).setPumpModelName(if (mobi) "Tandem Mobi" else "t:slim X2")
         Prefs(app).setGlucoseUnit(unit)
-        pumpNotification(app, pumpNotificationContent(app, connected, numbers, heard, glucose?.copy(unit = unit), chart, now, lasts))
+        pumpNotification(app, pumpNotificationContent(app, connected, numbers, heard, glucose?.copy(unit = unit), chart, now, lasts, trouble = trouble))
     }
 
     private val noChart: CardChart? = null
@@ -107,7 +108,12 @@ class NotificationStates {
         "silent for a while" to pump(heard = now.minusSeconds(1500)),
         "a time that is off" to pump(glucose(GlucoseReading.Value(130), GlucoseTrend.STEADY, -40)),
         "an empty cartridge" to pump(glucose(GlucoseReading.Value(268), GlucoseTrend.RISING, 2), day(268), numbers = PumpNumbers(0.0, 0, 55), lasts = PumpLasts(battery = ForecastLine("2+ weeks"))),
+        "an alarm" to pump(trouble = occlusion),
+        "insulin stopped" to pump(trouble = Trouble("Insulin is stopped")),
+        "an alarm, old reading" to pump(glucose(GlucoseReading.Value(140), GlucoseTrend.STEADY, 27), day(140, ago = 27), trouble = occlusion),
+        "an alarm, no sensor" to pump(null, noChart, trouble = Trouble("Pump too hot or too cold +1", "Insulin has stopped")),
     )
+    private val occlusion get() = Trouble("Occlusion", "Insulin is blocked and has stopped")
 
     // --- The bolus -----------------------------------------------------------------------------------------------------------------
 

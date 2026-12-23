@@ -10,6 +10,7 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.pump.Trouble
 import com.jwoglom.controlx2.shared.design.CxColors
 import com.jwoglom.controlx2.shared.design.CxDarkColors
 import com.jwoglom.controlx2.shared.design.CxLightColors
@@ -45,6 +46,17 @@ private fun Stock.spoken(isOld: Boolean): String =
 private fun insulinWords(insulin: Stock) = if (insulin.unit != null) "${insulin.text} left" else "cartridge empty"
 private fun batteryWords(battery: Stock) = "battery ${battery.text}"
 
+/** What stands before the numbers, with its sign. */
+private class Head(val title: String, val line: String?, val tone: CardTone, val icon: Int)
+
+private val PumpCard.head: Head?
+    get() = when {
+        trouble != null -> Head(trouble.title, trouble.line, CardTone.DANGER, R.drawable.nt_alert)
+        headline != null && isConnected -> Head(headline, subline, CardTone.ACCENT, R.drawable.nt_drop)
+        headline != null -> Head(headline, subline, CardTone.WARNING, R.drawable.nt_no_link)
+        else -> null
+    }
+
 // --- Closed ----------------------------------------------------------------------------------------------------------------------
 
 internal fun pumpClosed(context: Context, card: PumpCard): RemoteViews {
@@ -58,12 +70,14 @@ internal fun pumpClosed(context: Context, card: PumpCard): RemoteViews {
     fun note(text: String?, widthDp: Float) = v.text(R.id.note, text, text?.let { space.size(it, 12f, secondMax, widthDp, isBold = false) })
     for (id in listOf(R.id.note, R.id.insulin, R.id.battery)) v.show(id, false)
 
-    if (card.headline != null) {
+    val head = card.head?.takeIf { card.headline != null || card.glucose == null }
+    if (head != null) {
         v.show(R.id.capsule, false)
-        v.emblem(context, if (card.isConnected) CardTone.ACCENT else CardTone.WARNING, if (card.isConnected) R.drawable.nt_drop else R.drawable.nt_no_link)
+        v.emblem(context, head.tone, head.icon)
         val room = space.closedDp - 57f
-        first(card.headline, room)
-        note(card.subline, room)
+        first(head.title, room)
+        if (head.tone == CardTone.DANGER) v.textColor(context, R.id.line1, R.color.nt_danger)
+        note(head.line, room)
         return v
     }
 
@@ -136,9 +150,16 @@ internal fun pumpClosed(context: Context, card: PumpCard): RemoteViews {
         if (low.isEmpty() && card.numbersFrom != null) note("as of ${card.numbersFrom}", room) else stocks()
     }
 
+    /** A long name is cut at its end sooner than it becomes too small to read. */
+    fun trouble(it: Trouble) {
+        v.text(R.id.line1, it.title, space.size(it.title, 15f, firstMax, room).coerceAtLeast(12.5f))
+        v.textColor(context, R.id.line1, R.color.nt_danger)
+    }
+
     if (glucose != null && !glucose.isCurrent) {
         val ages = listOf(listOfNotNull(glucose.state, glucose.age).joinToString(", "), glucose.age ?: glucose.state)
         when {
+            card.trouble != null -> trouble(card.trouble)
             low.isNotEmpty() -> {
                 val both = low.joinToString(", ") { words(it) }.takeIf { low.size > 1 && fitsFirst(it) }
                 first(both ?: words(low.first()), room)
@@ -147,11 +168,15 @@ internal fun pumpClosed(context: Context, card: PumpCard): RemoteViews {
             onBoard != null -> insulinOnBoard(onBoard)
             else -> first(glucose.state, room)
         }
-        note(if (low.isEmpty() && onBoard == null) glucose.age else ages.firstOrNull { fitsSecond(it) } ?: ages.last(), room)
+        note(if (low.isEmpty() && onBoard == null && card.trouble == null) glucose.age else ages.firstOrNull { fitsSecond(it) } ?: ages.last(), room)
         if (glucose.isStale) v.textColor(context, R.id.note, R.color.nt_high)
         return v
     }
     when {
+        card.trouble != null -> {
+            trouble(card.trouble)
+            note(listOfNotNull(card.trouble.line, onBoard?.let { "$it u on board" }).firstOrNull { fitsSecond(it) }, room)
+        }
         glucose != null && onBoard != null -> insulinOnBoard(onBoard)
         glucose != null -> {
             first(glucose.state, room)
@@ -175,12 +200,14 @@ internal fun RemoteViews.emblem(context: Context, tone: CardTone, icon: Int) {
 internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit: GlucoseUnit, actions: PumpCardActions): RemoteViews {
     val space = CardSpace(context)
     val v = RemoteViews(context.packageName, R.layout.notif_pump_open)
-    v.show(R.id.headline_row, card.headline != null)
-    if (card.headline != null) {
-        v.emblem(context, if (card.isConnected) CardTone.ACCENT else CardTone.WARNING, if (card.isConnected) R.drawable.nt_drop else R.drawable.nt_no_link)
+    val head = card.head
+    v.show(R.id.headline_row, head != null)
+    if (head != null) {
+        v.emblem(context, head.tone, head.icon)
         val room = space.openDp - 44f
-        v.text(R.id.headline, card.headline, space.size(card.headline, 15f, 22f, room))
-        v.text(R.id.subline, card.subline, card.subline?.let { space.size(it, 12f, 17f, room, isBold = false) })
+        v.text(R.id.headline, head.title, space.size(head.title, 15f, 22f, room))
+        v.textColor(context, R.id.headline, if (head.tone == CardTone.DANGER) R.color.nt_danger else R.color.nt_text)
+        v.text(R.id.subline, head.line, head.line?.let { space.size(it, 12f, 17f, room, isBold = false) })
     }
     v.hero(context, space, card, chart, unit)
     v.rest(context, space, card, actions)
