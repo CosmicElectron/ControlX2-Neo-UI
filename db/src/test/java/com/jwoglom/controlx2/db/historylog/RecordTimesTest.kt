@@ -8,7 +8,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
-import java.time.ZoneId
 import java.time.ZoneOffset
 
 /** Which moment a record of the pump's history gets. Minutes are counted from [start], and the pump is in Singapore. */
@@ -27,7 +26,7 @@ class RecordTimesTest {
     private fun times(
         spans: List<PumpClockSpan>, changes: List<ClockChange> = emptyList(), holes: List<HistoryLogHole> = emptyList(),
         now: Long, records: List<SeqAndTime> = emptyList(),
-    ) = RecordTimes(spans, changes, holes, Instant.ofEpochSecond(at(now)), ZoneId.of("Asia/Singapore")) { from -> records.filter { it.seqId >= from } }
+    ) = RecordTimes(spans, changes, holes, Instant.ofEpochSecond(at(now))) { from -> records.filter { it.seqId >= from } }
 
     // --- What the pump's own records say. The samples are from the tests of pumpX2. ---
 
@@ -62,8 +61,8 @@ class RecordTimesTest {
     }
 
     @Test
-    fun `without an answer of the pump its clock is taken to be right`() =
-        assertEquals(10.0, times(emptyList(), now = 20).minuteOf(1, 10, singapore)!!, 0.0)
+    fun `nothing is sure before the pump has ever said its time`() =
+        assertNull(times(emptyList(), now = 20).minuteOf(1, 10, singapore))
 
     @Test
     fun `nothing has yet to happen`() =

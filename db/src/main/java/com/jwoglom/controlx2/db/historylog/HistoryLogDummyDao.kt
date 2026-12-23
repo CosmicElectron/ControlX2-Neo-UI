@@ -86,6 +86,8 @@ class HistoryLogDummyDao(val data: MutableList<HistoryLogItem>) : HistoryLogDao 
         return data.size.toLong()
     }
 
+    override suspend fun getFirstSeqId(pumpSid: Int, minSeqId: Long): Long? = data.filter { it.pumpSid == pumpSid && it.seqId >= minSeqId }.minOfOrNull { it.seqId }
+
     override suspend fun getPumpsWith(seqId: Long): List<Int> = data.filter { it.seqId == seqId }.map { it.pumpSid }.distinct()
 
     override suspend fun getIdsAddedUntil(pumpSid: Int, minSeqId: Long, until: LocalDateTime): List<Long> =
