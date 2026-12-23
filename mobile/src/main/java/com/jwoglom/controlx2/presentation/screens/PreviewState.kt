@@ -46,6 +46,7 @@ fun setUpPreviewState(ds: DataStore) {
     val now = Instant.now()
     ds.pumpSetupStage.value = PumpSetupStage.PUMPX2_PUMP_CONNECTED
     ds.pairingCodeMissing.value = false
+    ds.linkState.value = null
     ds.setupDeviceName.value = "tslim X2 ***789"
     ds.setupDeviceModel.value = "X2"
     ds.pumpConnected.value = true

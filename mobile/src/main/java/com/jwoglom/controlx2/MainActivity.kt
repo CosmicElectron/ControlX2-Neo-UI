@@ -56,6 +56,7 @@ import com.jwoglom.controlx2.presentation.theme.ThemeSetting
 import com.jwoglom.controlx2.presentation.screens.sections.messagePairToJson
 import com.jwoglom.controlx2.presentation.screens.sections.verbosePumpMessage
 import com.jwoglom.controlx2.presentation.util.ShouldLogToFile
+import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.pumpx2.shared.Hex
@@ -606,6 +607,8 @@ class MainActivity : ComponentActivity() {
                     dataStore.pumpCriticalError.value = null
                 }
             }
+
+            MessagePaths.FROM_PUMP_LINK_STATE -> dataStore.linkState.value = LinkState.of(String(data))
 
             // on explicit disconnection
             MessagePaths.FROM_PUMP_PUMP_DISCONNECTED -> {

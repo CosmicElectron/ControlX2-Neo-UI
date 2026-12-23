@@ -1,5 +1,7 @@
 package com.jwoglom.controlx2.pump.cards
 
+import com.jwoglom.controlx2.pump.standstill
+import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.shared.bolus.unitsText
@@ -115,18 +117,22 @@ internal fun batteryStock(percent: Int?): Stock? =
  * @param hasReadings the chart has something to show, so there is a sensor, and it is worth a word when it says nothing
  */
 internal fun pumpCard(
-    connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow?, hasReadings: Boolean, now: Instant, lasts: PumpLasts = PumpLasts(), clock: (Instant) -> String,
+    connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow?, hasReadings: Boolean, now: Instant, lasts: PumpLasts = PumpLasts(),
+    link: LinkState? = null, clock: (Instant) -> String,
 ): PumpCard {
     val face = glucoseFace(glucose, connected, now)
     val hasNone = numbers == PumpNumbers()
     val areOld = !connected || ReadingAge.isStale(lastHeard, now)
+    val standstill = standstill(link).takeIf { !connected }
     return PumpCard(
         headline = when {
+            standstill != null -> standstill.title
             !connected -> if (lastHeard == null) "Looking for the pump" else "Pump out of reach"
             face == null && hasNone -> "Connected to the pump"
             else -> null
         },
         subline = when {
+            standstill != null -> standstill.text
             !connected -> if (lastHeard == null) "Keep the phone near it" else "Last heard at ${clock(lastHeard)}"
             face == null && hasNone -> "Asking for its numbers"
             areOld && !hasNone && lastHeard != null -> "Insulin and battery as of ${clock(lastHeard)}"

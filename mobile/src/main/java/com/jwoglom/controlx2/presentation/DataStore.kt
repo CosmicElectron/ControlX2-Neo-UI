@@ -13,6 +13,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetRes
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.pump.ErrorPresentation
+import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.alerts.PumpAlerts
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.enums.BasalStatus
@@ -53,6 +54,8 @@ class DataStore {
     val pumpCriticalError = MutableLiveData<PumpCriticalErrorState?>()
     /** The setup was finished once, but no code for the pump is saved any more. Every attempt to connect stops there. */
     val pairingCodeMissing = MutableLiveData(false)
+    /** What is being done about the link. Null until the service that holds it has said so. */
+    val linkState = MutableLiveData<LinkState?>()
     /** "name=address" of a pump that Android itself still has paired and does not let go of. The user has to remove it there. */
     val pumpStillBonded = MutableLiveData<String?>()
 

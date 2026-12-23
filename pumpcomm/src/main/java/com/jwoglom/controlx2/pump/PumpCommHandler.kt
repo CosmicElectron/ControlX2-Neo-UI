@@ -3,6 +3,7 @@ package com.jwoglom.controlx2.pump
 import androidx.annotation.VisibleForTesting
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanResult
 import android.content.Context
 import java.util.concurrent.CountDownLatch
@@ -14,6 +15,7 @@ import android.os.Message
 import android.widget.Toast
 import com.jwoglom.controlx2.shared.CommServiceCodes
 import com.jwoglom.controlx2.shared.FeatureFlags
+import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
@@ -100,6 +102,77 @@ class PumpCommHandler(
     @Volatile private var pumpTime: PumpTime? = null
     private var historyLogSyncWorker: PumpHistoryLogSyncWorker? = null
 
+    /** Whatever is tried again is tried by it. */
+    private val link = PumpLinkLoop(Radio(), AndroidLinkClock(callbacks.getApplicationContext(), this)) {
+        callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_LINK_STATE, it.name.toByteArray())
+        callbacks.onLinkState(it)
+    }
+
+    /** From the receiver of the service, which hears of it on every phone. */
+    fun onBluetooth(isOn: Boolean) = link.bluetooth(isOn)
+
+    private inner class Radio : LinkRadio {
+        private val context get() = callbacks.getApplicationContext()
+        private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
+
+        override fun isOn() = adapter?.isEnabled == true
+
+        override fun isAllowed() = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            listOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN).all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+        override fun isPairingKnown() = this@PumpCommHandler::pump.isInitialized && pump.isPairingKnown()
+
+        override fun connect() {
+            if (!this@PumpCommHandler::tandemBTHandler.isInitialized || isStopped) openLibrary()
+            Timber.i("pumpCommHandler: Starting scan...")
+            tandemBTHandler.startScan()
+        }
+
+        override fun look() {
+            val address = pump.connectingTo?.address ?: return
+            guarded("look") { tandemBTHandler.central.scanForPeripheralsWithAddresses(arrayOf(address)) }
+        }
+
+        override fun stopScan() = guarded("stopScan") { if (this@PumpCommHandler::tandemBTHandler.isInitialized) tandemBTHandler.central.stopScan() }
+
+        override fun stopWaiting(): Boolean {
+            val waiting = pump.connectingTo?.takeIf { it.state == ConnectionState.CONNECTING } ?: return false
+            guarded("stopWaiting") { tandemBTHandler.central.cancelConnection(waiting) }
+            return true
+        }
+
+        override fun hangUp() = guarded("hangUp") { (pump.lastPeripheral ?: pump.connectingTo)?.cancelConnection() }
+
+        private fun guarded(what: String, action: () -> Unit) {
+            try {
+                action()
+            } catch (e: Exception) {
+                Timber.w(e, "link: $what")
+            }
+        }
+    }
+
+    /** The library was told to stop, and is of no use any more. */
+    @Volatile private var isStopped = false
+
+    private fun openLibrary() {
+        tandemBTHandler = TandemBluetoothHandler.getInstance(callbacks.getApplicationContext(), pump, null)
+        isStopped = false
+    }
+
+    /** Lets go of the pump and of the library, which keeps one link per process. */
+    private fun closeLibrary() {
+        if (!this::tandemBTHandler.isInitialized || isStopped) return
+        isStopped = true
+        try {
+            (pump.lastPeripheral ?: pump.connectingTo)?.cancelConnection()
+            tandemBTHandler.stop()
+        } catch (e: Exception) {
+            Timber.w(e, "closeLibrary: the link could not be closed")
+        }
+        TandemBluetoothHandler.resetInstance()
+    }
+
     fun getPumpSid(): Int? {
         return if (this::pump.isInitialized) pump.pumpSid else null
     }
@@ -126,6 +199,7 @@ class PumpCommHandler(
         if (!this::pump.isInitialized) return false
         val peripheral = pump.lastPeripheral ?: return false
         Timber.i("PumpCommHandler.shutdownAndAwaitDisconnect: cancelling ${peripheral.name}")
+        link.stop()
         val latch = CountDownLatch(1)
         pump.shutdownLatch = latch
         try {
@@ -150,22 +224,16 @@ class PumpCommHandler(
     /** The service is over. The library keeps one link per process, and the next service needs one of its own. */
     fun release() {
         if (!this::tandemBTHandler.isInitialized) return
-        try {
-            pump.isReleased = true
-            val peripheral = pump.lastPeripheral ?: pump.connectingTo
-            if (pump.isConnected) {
-                // The thread that would hear of the disconnection ends with the service, so the pages are told here.
-                pump.isConnected = false
-                currentSession?.close()
-                currentSession = null
-                callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, peripheral?.name.orEmpty().toByteArray())
-            }
-            peripheral?.cancelConnection()
-            tandemBTHandler.stop()
-        } catch (e: Exception) {
-            Timber.w(e, "release: the link could not be closed")
+        pump.isReleased = true
+        link.stop()
+        if (pump.isConnected) {
+            // The thread that would hear of the disconnection ends with the service, so the pages are told here.
+            pump.isConnected = false
+            currentSession?.close()
+            currentSession = null
+            callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, pump.lastPeripheral?.name.orEmpty().toByteArray())
         }
-        TandemBluetoothHandler.resetInstance()
+        closeLibrary()
     }
 
     @VisibleForTesting
@@ -397,6 +465,19 @@ class PumpCommHandler(
 
         /** The pump is connected and only the code is missing. A pairing with six digits has no challenge that says so. */
         var waitsForPairingCode = false
+
+        /** A code is on its way that the pump has never taken. When the pump hangs up now, that is its way to say no. */
+        private var isCodeNew = false
+
+        /** The pump has taken what is saved here before. With six digits the keys made then are the proof, else the address that is only kept after a yes. */
+        fun isPairingKnown(): Boolean {
+            val code = PumpState.getPairingCode(context)
+            if (code.isNullOrBlank()) return false
+            if (code.length == 6 || PumpState.pairingCodeType == PairingCodeType.SHORT_6CHAR) return !PumpState.getJpakeDerivedSecret(context).isNullOrBlank()
+            val address = (lastPeripheral ?: connectingTo)?.address
+            return !address.isNullOrBlank() && address == PumpState.getSavedBluetoothMAC(context)
+        }
+
         override fun onWaitingForPairingCode(
             peripheral: BluetoothPeripheral?,
             centralChallengeResponse: AbstractCentralChallengeResponse?
@@ -411,6 +492,7 @@ class PumpCommHandler(
                     byteArrayOf()
                 }
                 Timber.i("onWaitingForPairingCode: no saved pairing code, waiting for user input")
+                link.waitsForAnswer()
                 callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_MISSING_PAIRING_CODE, challengeBytes)
                 return
             }
@@ -422,8 +504,21 @@ class PumpCommHandler(
             peripheral: BluetoothPeripheral?,
             resp: AbstractPumpChallengeResponse?
         ) {
-            callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_INVALID_PAIRING_CODE, "".toByteArray())
             super.onInvalidPairingCode(peripheral, resp)
+            refused()
+            // Unpaired it is of no use, and keeps the pump from everyone else.
+            peripheral?.cancelConnection()
+        }
+
+        /**
+         * The pump takes neither the code nor the keys. They are not sent a second time: pumps have locked up after several pairings within an hour. The code
+         * is given up here and not only on the page, because there may be no page, and the next start of the service would send it again.
+         */
+        private fun refused() {
+            isCodeNew = false
+            link.refused()
+            PumpState.setPairingCode(context, "")
+            callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_INVALID_PAIRING_CODE, "".toByteArray())
         }
 
         fun performPairing(
@@ -444,6 +539,7 @@ class PumpCommHandler(
             }
             PumpState.getPairingCode(context)?.let {
                 Timber.i("Pairing with the saved code, centralChallenge: $centralChallengeResponse")
+                isCodeNew = !isPairingKnown()
                 pair(peripheral, centralChallengeResponse, it)
                 callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_ENTERED_PAIRING_CODE, challengeBytes)
             } ?: run {
@@ -458,8 +554,13 @@ class PumpCommHandler(
             readyState: PumpReadyState
         ): Boolean {
             // Another pump that is only near is none of the app's business: its name says which model the owner has.
-            if (isReleased || !super.onPumpDiscovered(peripheral, scanResult, readyState)) return false
+            if (isReleased || !super.onPumpDiscovered(peripheral, scanResult, readyState)) {
+                // The first pump that is paired in Android need not be the one. After this no the library searches for ours.
+                if (scanResult == null) link.searchBegins()
+                return false
+            }
             connectingTo = peripheral
+            if (!link.mayConnect(isHeard = scanResult != null)) return false
             callbacks.sendWearCommMessage(
                 MessagePaths.FROM_PUMP_PUMP_DISCOVERED,
                 "${peripheral?.name.orEmpty()};;${readyState.name}".toByteArray()
@@ -468,7 +569,13 @@ class PumpCommHandler(
         }
 
         override fun onInitialPumpConnection(peripheral: BluetoothPeripheral?) {
+            if (!link.linked()) {
+                Timber.w("onInitialPumpConnection: nobody wants this link any more")
+                peripheral?.cancelConnection()
+                return
+            }
             lastPeripheral = peripheral
+            isCodeNew = false
             val wait = (500..1000).random()
             Timber.i("Waiting to pair onInitialPumpConnection to avoid race condition with tconnect app for ${wait}ms")
             Thread.sleep(wait.toLong())
@@ -495,6 +602,8 @@ class PumpCommHandler(
             this@PumpCommHandler.currentSession = session
 
             isConnected = true
+            isCodeNew = false
+            link.ready()
             Timber.i("service initializeConnection: $this")
             callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_CONNECTED,
                 peripheral.name!!.toByteArray()
@@ -562,6 +671,7 @@ class PumpCommHandler(
         override fun onPumpModel(peripheral: BluetoothPeripheral?, model: KnownDeviceModel?) {
             super.onPumpModel(peripheral, model)
             Timber.i("service onPumpModel")
+            link.linked()
             callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_MODEL,
                 model!!.name.toByteArray()
             )
@@ -578,7 +688,39 @@ class PumpCommHandler(
             peripheral: BluetoothPeripheral?,
             status: HciStatus?
         ): Boolean {
-            Timber.i("service onPumpDisconnected: isConnected=false")
+            super.onPumpDisconnected(peripheral, status)
+            val wasRefused = isCodeNew
+            val hadNoCode = waitsForPairingCode && callbacks.isPumpSetUp()
+            forgetLink(peripheral)
+            shutdownLatch?.countDown()
+            when {
+                isReleased -> return false
+                wasRefused -> refused()
+                hadNoCode -> link.refused(isCodeMissing = true)
+            }
+            return link.lost()
+        }
+
+        /** The library has stopped trying, and says no more than this. */
+        override fun onPairingPromptNotAcceptedYet(peripheral: BluetoothPeripheral, retryAttempt: Int) {
+            goesOn = link.state.isTrying
+            // The library asks a few times more after the pump has hung up. By then there may be another link.
+            if (peripheral.state == ConnectionState.DISCONNECTED && peripheral === lastPeripheral) {
+                forgetLink(peripheral)
+                goesOn = link.gaveUp(isPairedInAndroid = peripheral.bondState == com.welie.blessed.BondState.BONDED)
+            }
+            super.onPairingPromptNotAcceptedYet(peripheral, retryAttempt)
+        }
+
+        /** The loop goes on after the error that is told next. */
+        private var goesOn = false
+
+        /** What belonged to the link that is over. */
+        fun forgetLink(peripheral: BluetoothPeripheral?) {
+            // Android also says it when it stops waiting for a pump that was never there. Nothing was heard of the pump then, and nothing has changed.
+            val wasThere = isConnected || lastPeripheral != null
+            Timber.i("service forgetLink: isConnected=false, wasThere=$wasThere")
+            isCodeNew = false
             currentSession?.close()
             currentSession = null
             lastPeripheral = null
@@ -592,18 +734,16 @@ class PumpCommHandler(
             pumpTime = null
             callbacks.pumpCommState.debugPromptResponseCounts.clear()
             isConnected = false
-            callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED,
-                peripheral?.name!!.toByteArray()
-            )
+            if (!wasThere) return
+            callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, peripheral?.name.orEmpty().toByteArray())
             callbacks.markConnectionTime()
             callbacks.updateNotification("Disconnected from pump")
-            shutdownLatch?.countDown()
-            return super.onPumpDisconnected(peripheral, status) && !isReleased
         }
 
         override fun onPumpCriticalError(peripheral: BluetoothPeripheral?, reason: TandemError?) {
             super.onPumpCriticalError(peripheral, reason)
             Timber.w("onPumpCriticalError $reason")
+            if (reason == TandemError.BT_CONNECTION_FAILED) link.failed()
             val source = reason?.initiatingMessage?.let {
                 if (callbacks.pumpCommState.consumeDebugPromptResponse(it.characteristic, it.responseOpCode)) {
                     com.jwoglom.controlx2.shared.util.SendType.DEBUG_PROMPT
@@ -615,7 +755,7 @@ class PumpCommHandler(
             // No toast: pump-critical-errors are surfaced inline by the setup screen, classified
             // into TRANSIENT/ACTIONABLE/FATAL tiers — see PumpCriticalErrorClassifier.
             reason?.let { err ->
-                val presentation = PumpCriticalErrorClassifier.classify(err, linkClosed = peripheral?.state == ConnectionState.DISCONNECTED)
+                val presentation = PumpCriticalErrorClassifier.classify(err, linkClosed = peripheral?.state == ConnectionState.DISCONNECTED, goesOn = goesOn)
                 callbacks.sendWearCommMessage(
                     MessagePaths.FROM_PUMP_PUMP_CRITICAL_ERROR,
                     presentation.toJson().toByteArray()
@@ -748,34 +888,30 @@ class PumpCommHandler(
                         .withPairingCodeType(pairingCodeType)
 
                     pump = Pump(cfg)
-                    tandemBTHandler =
-                        TandemBluetoothHandler.getInstance(callbacks.getApplicationContext(), pump, null)
+                    openLibrary()
                 } catch (e: SecurityException) {
-                    Timber.e("pumpCommHandler: SecurityException starting pump $e")
+                    Timber.e(e, "pumpCommHandler: not allowed to start the pump")
                 }
-                while (true) {
-                    try {
-                        Timber.i("pumpCommHandler: Starting scan...")
-                        tandemBTHandler.startScan()
-                        break
-                    } catch (e: SecurityException) {
-                        Timber.e("pumpCommHandler: Waiting for BT permissions $e")
-                        Thread.sleep(500)
-                    }
-                }
+                link.start()
             }
             CommServiceCodes.STOP_PUMP_COMM.ordinal -> {
-                tandemBTHandler.stop()
+                if (!this::pump.isInitialized) return
+                link.stop()
+                closeLibrary()
             }
             CommServiceCodes.CHECK_PUMP_CONNECTED.ordinal -> {
                 if (pumpConnectedPrecondition()) {
                     callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_CONNECTED,
                         pump.lastPeripheral?.name!!.toByteArray()
                     )
-                }
+                } else if (this::pump.isInitialized) link.wake() // it is asked when the app comes to the front
+                if (this::pump.isInitialized) callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_LINK_STATE, link.state.name.toByteArray())
             }
             CommServiceCodes.SEND_PUMP_PAIRING_MESSAGE.ordinal -> {
-                if (pumpConnectedPrecondition(checkConnected = false)) {
+                if (this::pump.isInitialized && pump.lastPeripheral == null) {
+                    Timber.i("sendPumpPairingMessage: no link, connecting to use the new code")
+                    link.start()
+                } else if (pumpConnectedPrecondition(checkConnected = false)) {
                     if (pump.lastPeripheral != null && (pump.pairingCodeCentralChallenge != null || pump.waitsForPairingCode)) {
                         Timber.i("sendPumpPairingMessage: running performPairing")
                         pump.performPairing(
@@ -924,8 +1060,11 @@ class PumpCommHandler(
                         pump.onPumpConnected(pump.lastPeripheral)
                     } else {
                         Timber.w("writeCharacteristicFailedCallback: triggering disconnection from non-authorization error")
-                        pump.lastPeripheral?.cancelConnection();
-                        pump.lastPeripheral?.let { pump.onPumpDisconnected(it, null) }
+                        // The pages hear of it now. The library says it once more when it is done, and only then it is tried again.
+                        pump.lastPeripheral?.let {
+                            it.cancelConnection()
+                            pump.forgetLink(it)
+                        }
                     }
                 }
             }

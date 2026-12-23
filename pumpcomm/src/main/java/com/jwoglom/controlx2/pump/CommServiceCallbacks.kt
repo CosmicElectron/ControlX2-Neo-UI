@@ -27,6 +27,12 @@ interface CommServiceCallbacks {
 
     /** Connected, and the pump has said which version it speaks. */
     fun onPumpReady() {}
+
+    /** What is being done about the link, for what the service says about it. From any thread. */
+    fun onLinkState(state: com.jwoglom.controlx2.shared.LinkState) {}
+
+    /** The setup is behind the user. Before that a missing code is on its way, and the link is kept up for it. */
+    fun isPumpSetUp(): Boolean = false
     fun showToast(text: String, duration: Int)
     fun getWearPrefs(): SharedPreferences?
     fun sendPumpCommMessages(pumpMsgBytes: ByteArray)

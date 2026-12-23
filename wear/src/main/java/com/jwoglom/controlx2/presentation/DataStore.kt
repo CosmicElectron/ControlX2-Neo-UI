@@ -23,6 +23,8 @@ import java.time.Instant
 
 class DataStore {
     val connectionStatus = MutableLiveData<String>()
+    /** What is being done about the link to the pump. Null until the service that holds it has said so. */
+    val linkState = MutableLiveData<com.jwoglom.controlx2.shared.LinkState?>()
     val pumpConnected = MutableLiveData<Boolean>()
     val pumpLastConnectionTimestamp = MutableLiveData<Instant>()
     val pumpLastMessageTimestamp = MutableLiveData<Instant>()

@@ -561,6 +561,7 @@ class MainActivity : ComponentActivity() {
                 dataStore.pumpConnected.value = true
                 dataStore.pumpLastConnectionTimestamp.value = Instant.now()
             }
+            MessagePaths.FROM_PUMP_LINK_STATE -> dataStore.linkState.value = com.jwoglom.controlx2.shared.LinkState.of(String(data))
             MessagePaths.FROM_PUMP_PUMP_DISCONNECTED -> {
                 if (inWaitingState()) {
                     runOnUiThread {
@@ -776,7 +777,8 @@ class MainActivity : ComponentActivity() {
                     sendMessage = ::sendMessage,
                 )
             }
-            PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE -> {
+            // After a no the service has hung up, and connects again only for the next code.
+            PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE, PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE -> {
                 PairingCodeEntry.applyForRePair(
                     context = applicationContext,
                     code = code,

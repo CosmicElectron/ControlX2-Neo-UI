@@ -25,17 +25,26 @@ import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 
 /** The link to the pump, in the words and the colour the app uses for it everywhere. */
-enum class PumpLink { CONNECTED, RECONNECTING, OFF }
+enum class PumpLink {
+    CONNECTED,
+    RECONNECTING,
+
+    /** Nothing is being tried: Bluetooth is off, or only the user can go on. */
+    AT_REST,
+    OFF,
+}
 
 @Composable
 fun rememberPumpLink(): PumpLink {
     val ds = LocalDataStore.current
     val context = LocalContext.current
     val connected by ds.pumpConnected.observeAsState()
+    val state by ds.linkState.observeAsState()
     return when {
         connected == true -> PumpLink.CONNECTED
-        Prefs(context).serviceEnabled() -> PumpLink.RECONNECTING
-        else -> PumpLink.OFF
+        !Prefs(context).serviceEnabled() -> PumpLink.OFF
+        state?.isTrying == false -> PumpLink.AT_REST
+        else -> PumpLink.RECONNECTING
     }
 }
 
@@ -49,7 +58,7 @@ fun isMobi(): Boolean {
 @Composable
 internal fun PumpLink.color(): Color = when (this) {
     PumpLink.CONNECTED -> Cx.colors.glucoseInRange
-    PumpLink.RECONNECTING -> Cx.colors.glucoseHigh
+    PumpLink.RECONNECTING, PumpLink.AT_REST -> Cx.colors.glucoseHigh
     PumpLink.OFF -> Cx.colors.textMuted
 }
 
@@ -65,7 +74,11 @@ fun PumpLinkPill(modifier: Modifier = Modifier) {
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(link.color()))
         Text(
-            if (link == PumpLink.RECONNECTING) "Reconnecting" else "Link off",
+            when (link) {
+                PumpLink.RECONNECTING -> "Reconnecting"
+                PumpLink.AT_REST -> "Not connected"
+                else -> "Link off"
+            },
             style = MaterialTheme.typography.labelMedium,
             color = link.color(),
         )

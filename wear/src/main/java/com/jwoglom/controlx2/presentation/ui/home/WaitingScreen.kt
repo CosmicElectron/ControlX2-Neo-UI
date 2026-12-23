@@ -92,7 +92,13 @@ internal fun waitingText(waiting: Waiting, link: PumpLink, ownLink: Boolean, las
         link == PumpLink.NO_PHONE -> WaitingText(
             "The phone does not answer", heard ?: "Bring it closer, or open ControlX2 on it.", Icons.Rounded.PhoneAndroid, WxTone.WARNING, phone,
         )
+        link == PumpLink.BLUETOOTH_OFF -> WaitingText(
+            "Bluetooth is off", if (ownLink) "Turn it on to reach the pump." else "Turn on the phone's Bluetooth.", Icons.Rounded.BluetoothDisabled, WxTone.WARNING, phone, trying = false,
+        )
         error != null -> WaitingText("Pump error", error, Icons.Rounded.ErrorOutline, WxTone.DANGER, phone ?: stop, trying = false)
+        link == PumpLink.AT_REST -> WaitingText(
+            "Not connected", if (ownLink) "The watch has stopped trying." else "Open ControlX2 on the phone.", Icons.Rounded.BluetoothDisabled, WxTone.WARNING, phone, trying = false,
+        )
         waiting == Waiting.PHONE -> WaitingText(
             if (ownLink) "Starting the pump link" else "Waiting for the phone", heard, if (ownLink) Icons.Rounded.BluetoothSearching else Icons.Rounded.PhoneAndroid, WxTone.ACCENT, phone,
         )

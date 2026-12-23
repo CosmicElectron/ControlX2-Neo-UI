@@ -27,6 +27,7 @@ object SettingsText {
         return when (link) {
             PumpLink.CONNECTED -> null
             PumpLink.RECONNECTING -> listOfNotNull("Not connected right now, trying again", heard).joinToString(". ")
+            PumpLink.AT_REST -> listOfNotNull("Not connected right now", heard).joinToString(". ")
             PumpLink.OFF -> listOfNotNull("The link is off", heard).joinToString(". ")
         }
     }
@@ -34,6 +35,7 @@ object SettingsText {
     fun linkPill(link: PumpLink): Pair<String, CxTone> = when (link) {
         PumpLink.CONNECTED -> "Connected" to CxTone.OK
         PumpLink.RECONNECTING -> "Reconnecting" to CxTone.WARNING
+        PumpLink.AT_REST -> "Not connected" to CxTone.WARNING
         PumpLink.OFF -> "Off" to CxTone.NEUTRAL
     }
 

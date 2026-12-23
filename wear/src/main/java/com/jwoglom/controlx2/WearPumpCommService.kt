@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
 import android.os.Handler
@@ -36,6 +35,7 @@ import com.jwoglom.controlx2.pump.PumpSession
 import com.jwoglom.controlx2.pump.pumpNotice
 import com.jwoglom.controlx2.shared.CommServiceCodes
 import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
+import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.enums.DeviceRole
@@ -120,7 +120,7 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
     val historyLogDb by lazy { HistoryLogDatabase.getDatabase(this) }
     val historyLogRepo by lazy { HistoryLogRepo(historyLogDb.historyLogDao()) }
 
-    private var bleChangeReceiver = BleChangeReceiver()
+    private val bleChangeReceiver = BleChangeReceiver { isOn -> pumpCommHandler?.onBluetooth(isOn) }
 
     private var serviceStatusAcknowledged = false
     private val serviceStatusTask = object : Runnable {
@@ -174,10 +174,7 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
             return
         }
 
-        val intentFilter = IntentFilter()
-        intentFilter.addAction("android.bluetooth.adapter.action.STATE_CHANGED")
-        intentFilter.addAction("android.bluetooth.device.action.BOND_STATE_CHANGED")
-        registerReceiver(bleChangeReceiver, intentFilter)
+        bleChangeReceiver.listen(this)
 
         if (!WearPrefs(applicationContext).tosAccepted()) {
             Timber.w("WearPumpCommService short-circuiting: TOS not accepted")
@@ -354,6 +351,7 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
     override fun prefInsulinDeliveryActions() = WearPrefs(applicationContext).insulinDeliveryActions()
     override fun prefQualifyingEventToastsEnabled() = WearPrefs(applicationContext).qualifyingEventToastsEnabled()
     override fun prefGlucoseUnit(): GlucoseUnit? = WearPrefs(applicationContext).glucoseUnit()
+    override fun isPumpSetUp() = WearPrefs(applicationContext).pumpSetupComplete()
     override fun prefSetPumpModelName(name: String) { WearPrefs(applicationContext).setPumpModelName(name) }
     override fun prefSetCurrentPumpSid(sid: Int) {
         WearPrefs(applicationContext).setCurrentPumpSid(sid)
@@ -438,6 +436,15 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
 
     override fun createHistoryLogSyncWorker(requestSync: () -> Unit): PumpHistoryLogSyncWorker {
         return HistoryLogSyncWorker(requestSync = requestSync)
+    }
+
+    /** What the notification says while there is no link. */
+    @Volatile private var linkState: LinkState? = null
+    @Volatile private var isOver = false
+
+    override fun onLinkState(state: LinkState) {
+        linkState = state
+        if (!isOver) updateNotification()
     }
 
     override fun markConnectionTime() {
@@ -531,7 +538,7 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
         val numbers = PumpNumbers(currentPumpData.iobUnits, currentPumpData.cartridgeRemainingUnits, currentPumpData.batteryPercent)
         val lastHeard = if (connected && numbers != PumpNumbers()) currentPumpData.lastMessageTime
         else listOfNotNull(currentPumpData.lastMessageTime, currentPumpData.connectionTime).maxOrNull()
-        val notice = pumpNotice(connected, numbers, lastHeard) { DateFormat.getTimeFormat(this).format(Date.from(it)) }
+        val notice = pumpNotice(connected, numbers, lastHeard, linkState) { DateFormat.getTimeFormat(this).format(Date.from(it)) }
 
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(notice.title)
@@ -704,12 +711,14 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
 
     override fun onDestroy() {
         super.onDestroy()
+        isOver = true
+        bleChangeReceiver.stop()
         pumpCommHandler?.stopHistoryLogSyncWorker()
         scope.cancel()
-        messageBus.close()
-        try {
-            unregisterReceiver(bleChangeReceiver)
-        } catch (_: Exception) {}
+        // Otherwise it would go on trying, and hold the pump for nobody.
+        pumpCommHandler?.release()
+        serviceLooper?.quitSafely()
+        if (::messageBus.isInitialized) messageBus.close()
         Toast.makeText(this, "ControlX2 pump host stopped", Toast.LENGTH_SHORT).show()
     }
 

@@ -29,6 +29,8 @@ import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.PairAgainDialog
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.isPairedWithMobi
 import com.jwoglom.controlx2.pump.Severity
+import com.jwoglom.controlx2.shared.LinkState
+import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.determinePumpModel
@@ -38,19 +40,22 @@ import kotlinx.coroutines.delay
 internal const val LINK_HELP_AFTER_SECONDS = 15
 
 /** What the app is doing about the link right now, for the line at the top of the page. */
-internal fun linkWords(stage: PumpSetupStage?, codeMissing: Boolean = false): String = when (stage) {
-    PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE -> "The pump refused the code"
-    PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE -> CODE_MISSING_WORDS
-    else -> if (codeMissing) CODE_MISSING_WORDS else attemptWords(stage)
+internal fun linkWords(stage: PumpSetupStage?, codeMissing: Boolean = false, link: LinkState? = null): String = when {
+    stage == PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE || link == LinkState.CODE_REFUSED -> "The pump refused the code"
+    stage == PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE || codeMissing || link == LinkState.CODE_MISSING -> CODE_MISSING_WORDS
+    link == LinkState.BLUETOOTH_OFF -> "Bluetooth is off"
+    link?.isTrying == false -> "Not connected to the pump"
+    else -> attemptWords(stage)
 }
 
 private const val CODE_MISSING_WORDS = "Pairing code missing"
 
 private fun attemptWords(stage: PumpSetupStage?): String = when (stage) {
-    PumpSetupStage.PUMPX2_PUMP_DISCOVERED,
     PumpSetupStage.PUMPX2_PUMP_MODEL_METADATA,
     PumpSetupStage.PUMPX2_INITIAL_PUMP_CONNECTION,
     PumpSetupStage.PUMPX2_SENDING_PAIRING_CODE -> "Pump found, connecting"
+    // Also said of a pump that Android only knows and waits for. It may be hours away.
+    PumpSetupStage.PUMPX2_PUMP_DISCOVERED,
     PumpSetupStage.PUMPX2_SEARCHING_FOR_PUMP -> "Looking for the pump"
     PumpSetupStage.WAITING_PUMPX2_INIT -> "Starting"
     else -> "Reconnecting to the pump"
@@ -59,11 +64,11 @@ private fun attemptWords(stage: PumpSetupStage?): String = when (stage) {
 internal enum class LinkHelp { NONE, CODE_REFUSED, CODE_MISSING, ERROR, TIPS }
 
 /** Which help fits. A known error says more than general tips, and a code that is refused or missing more than either. */
-internal fun linkHelp(stage: PumpSetupStage?, errorSeverity: Severity?, waitedSeconds: Int, codeMissing: Boolean = false): LinkHelp = when {
+internal fun linkHelp(stage: PumpSetupStage?, errorSeverity: Severity?, waitedSeconds: Int, codeMissing: Boolean = false, link: LinkState? = null): LinkHelp = when {
     stage == PumpSetupStage.PUMPX2_PUMP_CONNECTED -> LinkHelp.NONE
-    stage == PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE -> LinkHelp.CODE_REFUSED
+    stage == PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE || link == LinkState.CODE_REFUSED -> LinkHelp.CODE_REFUSED
     // Between two attempts it is just as missing, so the card does not come and go with the link.
-    codeMissing || stage == PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE -> LinkHelp.CODE_MISSING
+    codeMissing || stage == PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE || link == LinkState.CODE_MISSING -> LinkHelp.CODE_MISSING
     errorSeverity != null && errorSeverity != Severity.TRANSIENT -> LinkHelp.ERROR
     waitedSeconds > LINK_HELP_AFTER_SECONDS -> LinkHelp.TIPS
     errorSeverity != null -> LinkHelp.ERROR
@@ -95,6 +100,8 @@ internal fun HomeConnectionHelp(
     val deviceName by ds.setupDeviceName.observeAsState()
     val error by ds.pumpCriticalError.observeAsState()
     val codeMissing by ds.pairingCodeMissing.observeAsState(false)
+    val link by ds.linkState.observeAsState()
+    val isTrying = link?.isTrying != false
     val mobi = isPairedWithMobi(deviceName, Prefs(context))
     // While the watch talks to the pump the pairing is the watch's, and this phone has none to renew.
     val pairsHere = remember(context) { Prefs(context).deviceRole() == DeviceRole.PUMP_HOST }
@@ -112,7 +119,7 @@ internal fun HomeConnectionHelp(
     intervalOf(5) // an error can become worth showing with time alone
 
     val shown = error?.takeIf { it.isWorthShowing() }
-    when (linkHelp(stage, shown?.presentation?.severity, waited, codeMissing)) {
+    when (linkHelp(stage, shown?.presentation?.severity, waited, codeMissing, link)) {
         LinkHelp.NONE -> {}
         LinkHelp.ERROR -> shown?.let {
             PumpErrorCard(it, deviceName?.let(::determinePumpModel), sendMessage, modifier)
@@ -131,12 +138,18 @@ internal fun HomeConnectionHelp(
         )
         LinkHelp.TIPS -> CxBanner(
             title = "The pump is out of reach",
-            text = "The figures below are the last ones heard. The app keeps trying. If it stays like this:",
+            text = if (isTrying) "The figures below are the last ones heard. The app keeps trying. If it stays like this:"
+            else "The figures below are the last ones heard. The app has stopped trying. Before you try again:",
             tone = CxTone.WARNING,
             icon = Icons.Rounded.BluetoothSearching,
             modifier = modifier,
         ) {
             NumberedSteps(linkTips(mobi), CxTone.WARNING)
+            if (!isTrying && pairsHere) CxButton(
+                "Try again",
+                onClick = { sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, ByteArray(0)) },
+                modifier = Modifier.padding(top = 9.dp).fillMaxWidth(),
+            )
             CxButton(
                 "Open Bluetooth settings",
                 onClick = { openBluetoothSettings(context) },

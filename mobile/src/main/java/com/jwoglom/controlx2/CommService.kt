@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
@@ -52,6 +51,7 @@ import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.controlx2.shared.CommServiceCodes
 import com.jwoglom.controlx2.shared.FeatureFlags
 import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
+import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.messaging.MessageBus
@@ -171,7 +171,7 @@ class CommService : Service(), CommServiceCallbacks {
     }
 
     // BleChangeReceiver and BondState extracted to pump/BleChangeReceiver.kt
-    private var bleChangeReceiver = BleChangeReceiver()
+    private val bleChangeReceiver = BleChangeReceiver { isOn -> pumpCommHandler?.onBluetooth(isOn) }
 
     private val periodicUpdateIntervalMs: Long = 1000 * 60 * 5 // 5 minutes
     private var periodicUpdateTask: Runnable = Runnable {}
@@ -245,11 +245,7 @@ class CommService : Service(), CommServiceCallbacks {
         }
 
         // Listen to BLE state changes
-        val intentFilter = IntentFilter()
-        intentFilter.addAction("android.bluetooth.adapter.action.STATE_CHANGED")
-        intentFilter.addAction("android.bluetooth.device.action.BOND_STATE_CHANGED")
-        registerReceiver(bleChangeReceiver, intentFilter)
-
+        bleChangeReceiver.listen(this)
 
         if (!Prefs(applicationContext).tosAccepted()) {
             Timber.w("commService is short-circuiting because first TOS not accepted")
@@ -499,6 +495,7 @@ class CommService : Service(), CommServiceCallbacks {
     override fun prefInsulinDeliveryActions() = Prefs(applicationContext).insulinDeliveryActions()
     override fun prefQualifyingEventToastsEnabled() = Prefs(applicationContext).qualifyingEventToastsEnabled()
     override fun prefGlucoseUnit(): GlucoseUnit? = Prefs(applicationContext).glucoseUnit()
+    override fun isPumpSetUp() = Prefs(applicationContext).pumpSetupComplete()
     override fun prefSetPumpModelName(name: String) { Prefs(applicationContext).setPumpModelName(name) }
     override fun prefSetCurrentPumpSid(sid: Int) { Prefs(applicationContext).setCurrentPumpSid(sid) }
     override fun prefPumpFinderPumpMac(): String? = Prefs(applicationContext).pumpFinderPumpMac()
@@ -585,6 +582,14 @@ class CommService : Service(), CommServiceCallbacks {
 
     override fun createHistoryLogSyncWorker(requestSync: () -> Unit): PumpHistoryLogSyncWorker {
         return HistoryLogSyncWorker(requestSync = requestSync)
+    }
+
+    /** What the notification says while there is no link. */
+    @Volatile private var linkState: LinkState? = null
+
+    override fun onLinkState(state: LinkState) {
+        linkState = state
+        mainHandler.post { if (!isOver && started) showPumpNotification(Because.NEWS) }
     }
 
     override fun markConnectionTime() {
@@ -956,6 +961,7 @@ class CommService : Service(), CommServiceCallbacks {
     override fun onDestroy() {
         super.onDestroy()
         isOver = true
+        bleChangeReceiver.stop()
         PhoneBolus.stopServing(bolusLine)
         bolusNotifier.stop()
         pumpCard.stop()
@@ -976,7 +982,7 @@ class CommService : Service(), CommServiceCallbacks {
         val connected = bolusLine.isConnected()
         val numbers = PumpNumbers(currentPumpData.iobUnits, currentPumpData.cartridgeRemainingUnits, currentPumpData.batteryPercent)
         return pumpNotificationContent(
-            applicationContext, connected, numbers,
+            applicationContext, connected, numbers, link = linkState,
             // Next to numbers this is their age, and connecting does not make them any younger.
             lastHeard = if (connected && numbers != PumpNumbers()) currentPumpData.lastMessageTime
             else listOfNotNull(currentPumpData.lastMessageTime, currentPumpData.connectionTime).maxOrNull(),

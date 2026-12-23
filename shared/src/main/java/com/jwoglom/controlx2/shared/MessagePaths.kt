@@ -90,6 +90,8 @@ object MessagePaths {
     const val FROM_PUMP_ENTERED_PAIRING_CODE = "/from-pump/entered-pairing-code"
     const val FROM_PUMP_INITIAL_PUMP_CONNECTION = "/from-pump/initial-pump-connection"
     const val FROM_PUMP_INVALID_PAIRING_CODE = "/from-pump/invalid-pairing-code"
+    // Payload: the name of a LinkState
+    const val FROM_PUMP_LINK_STATE = "/from-pump/link-state"
     const val FROM_PUMP_MISSING_PAIRING_CODE = "/from-pump/missing-pairing-code"
     const val FROM_PUMP_PUMP_BONDED_NEEDS_MANUAL_UNBOND = "/from-pump/pump-bonded-needs-manual-unbond"
     const val FROM_PUMP_PUMP_CONNECTED = "/from-pump/pump-connected"

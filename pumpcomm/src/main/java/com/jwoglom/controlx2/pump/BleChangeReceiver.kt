@@ -1,8 +1,11 @@
 package com.jwoglom.controlx2.pump
 
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import timber.log.Timber
 
 enum class BondState(val id: Int) {
@@ -16,24 +19,38 @@ enum class BondState(val id: Int) {
     }
 }
 
-class BleChangeReceiver : BroadcastReceiver() {
+/** Hears when Bluetooth is switched off and on. A service listens from [listen] to [stop], and never longer than it lives. */
+class BleChangeReceiver(private val onBluetooth: (isOn: Boolean) -> Unit) : BroadcastReceiver() {
+    private var listensIn: Context? = null
+
+    fun listen(context: Context) {
+        if (listensIn != null) return
+        context.registerReceiver(this, IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        })
+        listensIn = context
+    }
+
+    fun stop() {
+        listensIn?.unregisterReceiver(this)
+        listensIn = null
+    }
+
     override fun onReceive(context: Context?, intent: Intent?) {
         when (intent?.action) {
-            "android.bluetooth.device.action.BOND_STATE_CHANGED" -> {
-                val bondState = BondState.fromId(intent.getIntExtra(
-                    "android.bluetooth.device.extra.BOND_STATE",
-                    Int.MIN_VALUE
-                ))
+            BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                val bondState = BondState.fromId(intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, Int.MIN_VALUE))
                 Timber.i("BleChangeReceiver BOND_STATE_CHANGED: $bondState")
             }
-            "android.bluetooth.adapter.action.STATE_CHANGED" -> {
-                when (intent.getIntExtra("android.bluetooth.adapter.extra.STATE", Int.MIN_VALUE)) {
-                    10, 13 -> {
-                        Timber.i("BleChangeReceiver STATE_CHANGED: off")
-                    }
-                    12 -> {
-                        Timber.i("BleChangeReceiver STATE_CHANGED: on")
-                    }
+            BluetoothAdapter.ACTION_STATE_CHANGED -> when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, Int.MIN_VALUE)) {
+                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
+                    Timber.i("BleChangeReceiver STATE_CHANGED: off")
+                    onBluetooth(false)
+                }
+                BluetoothAdapter.STATE_ON -> {
+                    Timber.i("BleChangeReceiver STATE_CHANGED: on")
+                    onBluetooth(true)
                 }
             }
         }

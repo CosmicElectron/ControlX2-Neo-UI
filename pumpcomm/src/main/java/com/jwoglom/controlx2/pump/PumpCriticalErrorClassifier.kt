@@ -116,8 +116,9 @@ object PumpCriticalErrorClassifier {
     /**
      * @param linkClosed the pump has hung up. pumpX2 then reports a missed pairing prompt once more and stops trying, so
      * nothing goes on until the user asks for it.
+     * @param goesOn unless the app itself tries again, as it does with a pump that has taken its keys before
      */
-    fun classify(error: TandemError, linkClosed: Boolean = false): ErrorPresentation {
+    fun classify(error: TandemError, linkClosed: Boolean = false, goesOn: Boolean = false): ErrorPresentation {
         val rawMessage = error.message ?: ""
         val extra = error.extra ?: ""
         val initiatingClass = error.initiatingMessage?.javaClass?.simpleName
@@ -179,7 +180,7 @@ object PumpCriticalErrorClassifier {
                         "Failed to authenticate with pump. To connect, you need to re-pair."
                     extra.contains("CONNECTION_TIMEOUT") || extra.contains("CONNECTION_FAILED_ESTABLISHMENT") ->
                         "Connection with pump timed out. Retrying…"
-                    else -> "Try toggling Bluetooth."
+                    else -> "The app tries again by itself. If it stays like this, try toggling Bluetooth."
                 }
                 val actions = if (extra.contains("AUTH_FAILURE"))
                     listOf(ErrorAction.RepairPump, ErrorAction.OpenBluetoothSettings, ErrorAction.Retry)
@@ -257,7 +258,8 @@ object PumpCriticalErrorClassifier {
                         severity = Severity.ACTIONABLE,
                         name = error.name,
                         headline = if (bonded) "The pump has stopped answering" else "Android's question was missed",
-                        body = if (bonded) "The app has stopped trying. Keep the phone next to the pump and tap \"Try again\"."
+                        body = if (goesOn) "The app tries again by itself, with longer and longer pauses. Keep the phone next to the pump. Another phone or the Tandem app may be using it."
+                        else if (bonded) "The app has stopped trying. Keep the phone next to the pump and tap \"Try again\"."
                         else "The phone and the pump are not paired yet, and the app has stopped trying. Tap \"Try again\" and Android asks once more. The question can hide in the notifications.",
                         rawMessage = rawMessage,
                         extra = extra,
