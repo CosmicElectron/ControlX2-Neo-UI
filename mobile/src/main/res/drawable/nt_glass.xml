@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The glass of the drop that fills (DropBitmap.kt draws what is in it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="35.04dp" android:height="48dp" android:viewportWidth="14.6" android:viewportHeight="20">
+    <group android:translateX="-4.7" android:translateY="-2.2">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M11.4,3.1C9.9,4.85 5,10.7 5,14.9C5,18.8 8.1,21.8 12,21.8C15.9,21.8 19,18.8 19,14.9C19,10.7 14.1,4.85 12.6,3.1Q12,2.4 11.4,3.1Z" />
+    </group>
+</vector>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      Text in the notifications. They are drawn by Android's own process, which does not load fonts from an app (it inflates them
+      in a restricted context), so this is the font of Android's other notifications on a Pixel, and the phone's own font elsewhere.
+    -->
+    <style name="Nt" parent="">
+        <item name="android:fontFamily">google-sans-text</item>
+        <item name="android:textColor">@color/nt_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textAlignment">viewStart</item>
+    </style>
+    <style name="Nt.Secondary"><item name="android:textColor">@color/nt_text_secondary</item></style>
+    <style name="Nt.Muted">
+        <item name="android:textColor">@color/nt_text_muted</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <!-- Below Android 9 there is only bold. From there on the weight counts. -->
+    <style name="Nt.Strong">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textFontWeight" tools:targetApi="p">600</item>
+    </style>
+    <style name="Nt.Figure" parent="Nt.Strong">
+        <item name="android:fontFamily">google-sans</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:maxLines">1</item>
+    </style>
+    <style name="Nt.Button" parent="Nt.Strong">
+        <item name="android:gravity">center</item>
+        <item name="android:textAlignment">gravity</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+</resources>

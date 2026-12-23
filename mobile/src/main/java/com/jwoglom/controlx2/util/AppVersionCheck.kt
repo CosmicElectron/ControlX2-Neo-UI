@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.util
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,6 +12,9 @@ import androidx.core.content.ContextCompat
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonObjectRequest
 import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.pump.cards.MessageLook
+import com.jwoglom.controlx2.pump.cards.ShortWords
+import com.jwoglom.controlx2.pump.setMessage
 import org.json.JSONObject
 import timber.log.Timber
 
@@ -72,15 +76,20 @@ private fun notifyForUpdate(context: Context, update: UpdateAnswer.Newer) {
     val open = PendingIntent.getActivity(
         context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(update.page)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-    manager.notify(
-        100,
-        NotificationCompat.Builder(context, channel.id)
-            .setSmallIcon(R.drawable.pump_notif_1d)
-            .setColor(ContextCompat.getColor(context, R.color.accent))
-            .setContentTitle("A newer ControlX2 is out")
-            .setContentText("${update.name}. Tap to see what is new.")
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build(),
-    )
+    manager.notify(100, updateNotification(context, channel.id, update, open))
+}
+
+internal fun updateNotification(context: Context, channel: String, update: UpdateAnswer.Newer, open: PendingIntent): Notification {
+    val title = "A newer ControlX2 is out"
+    val text = "${update.name}. Tap to see what is new."
+    return NotificationCompat.Builder(context, channel)
+        .setSmallIcon(R.drawable.pump_notif_1d)
+        .setColor(ContextCompat.getColor(context, R.color.accent))
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+        .setMessage(context, MessageLook.UPDATE, title, text, ShortWords(title, update.name))
+        .setContentIntent(open)
+        .setAutoCancel(true)
+        .build()
 }

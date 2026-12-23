@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The colours of the notifications. They are drawn by Android, on Android's own card, and follow Android's dark mode, which can differ
+      from the setting of this app. The values are those of CxLightColors (NotificationColorsTest holds them together).
+      "soft" is the same colour laid thinly over the card.
+    -->
+    <color name="nt_text">#FF10141B</color>
+    <color name="nt_text_secondary">#FF454D5B</color>
+    <color name="nt_text_muted">#FF5F6879</color>
+    <color name="nt_tile">#0D101828</color>
+    <color name="nt_press">#29101828</color>
+
+    <color name="nt_accent">#FF1F5FD6</color>
+    <color name="nt_on_accent">#FFFFFFFF</color>
+    <color name="nt_accent_soft">#1F1F5FD6</color>
+
+    <color name="nt_urgent_low">#FFB80F2A</color>
+    <color name="nt_low">#FFC5283F</color>
+    <color name="nt_in_range">#FF0A7655</color>
+    <color name="nt_high">#FF8A5300</color>
+    <color name="nt_very_high">#FFAD4206</color>
+    <color name="nt_drop_amber">#FFD08A14</color>
+    <color name="nt_urgent_low_soft">#1FB80F2A</color>
+    <color name="nt_low_soft">#1FC5283F</color>
+    <color name="nt_in_range_soft">#1F0A7655</color>
+    <color name="nt_high_soft">#1F8A5300</color>
+    <color name="nt_very_high_soft">#1FAD4206</color>
+    <color name="nt_old_soft">#1F5F6879</color>
+
+    <color name="nt_danger">#FFC5283F</color>
+    <color name="nt_on_danger">#FFFFFFFF</color>
+    <color name="nt_danger_soft">#1FC5283F</color>
+    <color name="nt_on_danger_soft">#FF96132A</color>
+</resources>

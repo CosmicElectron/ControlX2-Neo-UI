@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The question over another app: how much and how long it stands, both large, whose bolus and what happens then, and the two answers. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    tools:ignore="UseAppTint">
+
+    <LinearLayout android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView android:id="@+id/source_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="6dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/nt_watch"
+            android:tint="@color/nt_accent" />
+
+        <TextView android:id="@+id/dose"
+            style="@style/Nt.Figure"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="20sp" />
+
+        <FrameLayout android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <Chronometer android:id="@+id/countdown"
+            style="@style/Nt.Figure"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:textSize="20sp" />
+
+        <TextView android:id="@+id/due"
+            style="@style/Nt.Strong"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:maxLines="1"
+            android:textColor="@color/nt_high"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/source"
+        style="@style/Nt.Secondary"
+        android:layout_width="match_parent"
+        android:layout_height="16dp"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:textSize="13sp" />
+
+    <LinearLayout android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="@dimen/nt_heads_up_gap"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/reject"
+            style="@style/Nt.Button"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/nt_pill_danger_soft"
+            android:text="Reject"
+            android:textColor="@color/nt_on_danger_soft" />
+
+        <TextView android:id="@+id/approve"
+            style="@style/Nt.Button"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/nt_pill_accent"
+            android:textColor="@color/nt_on_accent" />
+    </LinearLayout>
+</LinearLayout>

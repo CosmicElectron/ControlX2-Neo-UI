@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The values of CxDarkColors. See values/notification_colors.xml. -->
+    <color name="nt_text">#FFF3F5F8</color>
+    <color name="nt_text_secondary">#FFBCC3CF</color>
+    <color name="nt_text_muted">#FF929BAA</color>
+    <color name="nt_tile">#12FFFFFF</color>
+    <color name="nt_press">#33FFFFFF</color>
+
+    <color name="nt_accent">#FF6AA6FF</color>
+    <color name="nt_on_accent">#FF06152E</color>
+    <color name="nt_accent_soft">#2E6AA6FF</color>
+
+    <color name="nt_urgent_low">#FFFF5A69</color>
+    <color name="nt_low">#FFFF7D88</color>
+    <color name="nt_in_range">#FF3DD6A8</color>
+    <color name="nt_high">#FFFFC24B</color>
+    <color name="nt_very_high">#FFFF9447</color>
+    <color name="nt_drop_amber">#FFFFC24B</color>
+    <color name="nt_urgent_low_soft">#29FF5A69</color>
+    <color name="nt_low_soft">#29FF7D88</color>
+    <color name="nt_in_range_soft">#293DD6A8</color>
+    <color name="nt_high_soft">#29FFC24B</color>
+    <color name="nt_very_high_soft">#29FF9447</color>
+    <color name="nt_old_soft">#29929BAA</color>
+
+    <color name="nt_danger">#FFFF7D88</color>
+    <color name="nt_on_danger">#FF2B060C</color>
+    <color name="nt_danger_soft">#29FF7D88</color>
+    <color name="nt_on_danger_soft">#FFFFB3BA</color>
+</resources>

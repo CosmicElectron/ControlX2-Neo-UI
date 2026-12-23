@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A bolus that could not be stopped, over another app: what is wrong, what to do, and the button to try again. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    tools:ignore="UseAppTint">
+
+    <TextView android:id="@+id/title"
+        style="@style/Nt.Strong"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFeatureSettings="tnum"
+        android:maxLines="1"
+        android:textColor="@color/nt_danger"
+        android:textSize="16sp" />
+
+    <TextView android:id="@+id/text"
+        style="@style/Nt"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="1dp" />
+
+    <LinearLayout android:id="@+id/stop"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="@dimen/nt_heads_up_gap"
+        android:background="@drawable/nt_pill_danger"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <ImageView android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginEnd="6dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/nt_stop"
+            android:tint="@color/nt_on_danger" />
+
+        <TextView android:id="@+id/stop_text"
+            style="@style/Nt.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:textColor="@color/nt_on_danger" />
+    </LinearLayout>
+</LinearLayout>
