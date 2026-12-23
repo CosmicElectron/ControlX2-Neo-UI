@@ -87,7 +87,8 @@ private fun BolusStage.goal(share: Float?): DropGoal = when (this) {
         BolusPhase.DELIVERING -> DropGoal(if (share == null) 0.5f else 0.12f + 0.8f * share, null, drips = true, moves = true)
         BolusPhase.CHECKING -> DropGoal(null, null, drips = false, moves = true)
     }
-    is BolusStage.Stopping -> DropGoal(null, null, drips = false, moves = true)
+    // Until the pump has said that it stopped, it may well go on.
+    is BolusStage.Stopping -> DropGoal(null, null, drips = answered != true, moves = true)
     is BolusStage.Finished -> when (val o = outcome) {
         is BolusOutcome.Delivered -> DropGoal(1f, DropMark.TICK, drips = false, moves = false)
         // Here the level is no guess: it is the share the pump says it gave. That is the message, so no sign stands in front of it.
@@ -97,14 +98,17 @@ private fun BolusStage.goal(share: Float?): DropGoal = when (this) {
     }
 }
 
+/** Insulin is blue. A red drop would be blood, so a bolus that is being stopped does not turn red either. */
+private fun BolusStage.dropTone(): CxTone = if (this is BolusStage.Stopping) (if (answered == true) CxTone.NEUTRAL else CxTone.ACCENT) else tone()
+
 /**
- * Follows [stage]. What happens once is short: it comes up in a third of a second, and when the bolus is over it fills, turns
+ * Follows [stage]. What happens once is short: it grows out of the small drop of the question in a third of a second, and when the bolus is over it fills, turns
  * green and gets its tick in about seven tenths. In between it only drips. Android's "Remove animations" stops all of it.
  */
 @Composable
 internal fun BolusDrop(stage: BolusStage, share: Float?, modifier: Modifier = Modifier, size: Dp = 200.dp, halo: Boolean = true) {
     val c = Cx.colors
-    val tone = stage.tone()
+    val tone = stage.dropTone()
     val goal = stage.goal(share)
     val onColor = if (c.isDark) c.background else Color.White
     // On white the amber is dark enough to be read, which makes a brown liquid. Here it is not text.
@@ -117,7 +121,7 @@ internal fun BolusDrop(stage: BolusStage, share: Float?, modifier: Modifier = Mo
     // A bolus that was over before this came on the screen is shown as it is, without a show.
     val wasOver = remember { stage is BolusStage.Finished }
     val level = remember { Animatable(goal.level ?: 0.5f) }
-    val enter = remember { Animatable(if (wasOver) 1f else 0.55f) }
+    val enter = remember { Animatable(if (wasOver) 1f else 0.3f) }
     val marked = remember { Animatable(if (wasOver) 1f else 0f) }
     val ring = remember { Animatable(1f) }
     var mark by remember { mutableStateOf(goal.mark) }

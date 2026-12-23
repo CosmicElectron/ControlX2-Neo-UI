@@ -184,34 +184,46 @@ fun CxDialog(
             dismissOnClickOutside = dismissible,
             usePlatformDefaultWidth = false,
         ),
+    ) { CxDialogCard(title, modifier, text, icon, tone, content, buttons) }
+}
+
+/** The card of [CxDialog] on its own, for a question that has to stay in the window of the page it belongs to. */
+@Composable
+fun CxDialogCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    icon: ImageVector? = null,
+    tone: CxTone = CxTone.ACCENT,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
+    buttons: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier.padding(horizontal = 24.dp, vertical = 32.dp).widthIn(max = 420.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = Cx.colors.surfaceRaised,
+        contentColor = Cx.colors.text,
+        border = BorderStroke(1.dp, Cx.colors.hairline),
     ) {
-        Surface(
-            modifier.padding(horizontal = 24.dp, vertical = 32.dp).widthIn(max = 420.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = Cx.colors.surfaceRaised,
-            contentColor = Cx.colors.text,
-            border = BorderStroke(1.dp, Cx.colors.hairline),
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (icon != null) {
-                    CxIconTile(icon, tone = tone, size = 52.dp)
-                    Spacer(Modifier.height(14.dp))
-                }
-                Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                if (!text.isNullOrEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(text, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, textAlign = TextAlign.Center)
-                }
-                if (content != null) {
-                    Spacer(Modifier.height(16.dp))
-                    content()
-                }
-                Spacer(Modifier.height(22.dp))
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
+            if (icon != null) {
+                CxIconTile(icon, tone = tone, size = 52.dp)
+                Spacer(Modifier.height(14.dp))
             }
+            Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            if (!text.isNullOrEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, textAlign = TextAlign.Center)
+            }
+            if (content != null) {
+                Spacer(Modifier.height(16.dp))
+                content()
+            }
+            Spacer(Modifier.height(22.dp))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
         }
     }
 }

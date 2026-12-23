@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -12,16 +13,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,12 +45,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +65,7 @@ import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxDialog
+import com.jwoglom.controlx2.presentation.design.CxDialogCard
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.BolusApproval
@@ -67,8 +76,6 @@ import com.jwoglom.controlx2.shared.design.forValue
 import com.jwoglom.controlx2.shared.bolus.BolusGlucose
 import com.jwoglom.controlx2.shared.bolus.BolusOrder
 import com.jwoglom.controlx2.shared.bolus.BolusPermission
-import com.jwoglom.controlx2.shared.bolus.BolusStage
-import com.jwoglom.controlx2.shared.bolus.order
 import com.jwoglom.controlx2.shared.bolus.trouble
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.bolus.unitsWords
@@ -81,7 +88,7 @@ import kotlin.math.abs
 
 /** The dose, as large as it can be. This is the number that is sent. */
 @Composable
-internal fun ColumnScope.DoseFigure(units: Double) {
+internal fun ColumnScope.DoseFigure(units: Double, modifier: Modifier = Modifier) {
     Text(
         buildAnnotatedString {
             append(unitsText(units))
@@ -90,7 +97,7 @@ internal fun ColumnScope.DoseFigure(units: Double) {
         style = CxNumbers.Dose,
         maxLines = 1,
         softWrap = false,
-        modifier = Modifier.align(Alignment.CenterHorizontally),
+        modifier = Modifier.align(Alignment.CenterHorizontally).then(modifier),
     )
 }
 
@@ -102,60 +109,92 @@ private fun Fact(label: String, value: String) {
     }
 }
 
+/** What the card asks at this moment. */
+internal sealed interface BolusQuestion {
+    val order: BolusOrder
+
+    /** Is this the bolus? The button works once the pump has said that it allows one now. */
+    data class First(override val order: BolusOrder, val permission: BolusPermission) : BolusQuestion
+
+    /** The second yes. */
+    data class Second(override val order: BolusOrder, val asked: BolusApproval) : BolusQuestion
+}
+
 /**
- * Both questions about a bolus of this app, on one card: is this the bolus, and then the second yes. The dose stands still
- * between them, and only the words and the button under it change. "Go back" leads back to the form from either.
+ * Both questions about a bolus of this app, on one card. The dose stands still between them, and only the words and the button
+ * under it change. "Go back" leads back to the form from either.
  *
- * @param asked the second question, once it stands
+ * It lies in the window of the page and not in one of its own, so that it can turn into the page that follows the bolus. So it has
+ * to keep fingers and TalkBack away from the form below by itself.
+ *
  * @param calculated what the calculator says, when the user has typed a dose of their own
+ * @param doseModifier for the way of the dose from here to the next page
  */
 @Composable
 internal fun BolusQuestionCard(
-    stage: BolusStage,
-    asked: BolusApproval?,
+    question: BolusQuestion,
     now: Instant,
     unit: GlucoseUnit,
     calculated: Double?,
     onConfirm: () -> Unit,
     onApprove: () -> Unit,
     onBack: () -> Unit,
+    doseModifier: Modifier = Modifier,
 ) {
-    val order = stage.order() ?: return
-    val trouble = (stage as? BolusStage.Confirming)?.permission?.trouble()
-    CxDialog(
-        onDismissRequest = onBack,
-        title = if (asked == null) "Deliver this bolus?" else "Approve this bolus?",
-        icon = CxIcons.Drop,
-        content = {
-            DoseFigure(order.units)
-            Spacer(Modifier.height(14.dp))
-            // As high as what was there before, so that the dose does not move.
-            var room by remember { mutableIntStateOf(0) }
-            Swap(asked) { second ->
-                if (second == null) Box(Modifier.onSizeChanged { room = it.height }) { Facts(stage, order, unit, calculated) }
-                else Box(Modifier.heightIn(min = with(LocalDensity.current) { room.toDp() }), contentAlignment = Alignment.Center) { SecondYes(second, now) }
-            }
-        },
+    val title = if (question is BolusQuestion.First) "Deliver this bolus?" else "Approve this bolus?"
+    val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) { focus.clearFocus() } // and with it the keyboard
+    BackHandler(onBack = { onBack() })
+    Box(
+        Modifier
+            .fillMaxSize()
+            .semantics { paneTitle = title }
+            .background(Cx.colors.scrim)
+            .pointerInput(Unit) { detectTapGestures { onBack() } }
+            .safeDrawingPadding(),
+        contentAlignment = Alignment.Center,
     ) {
-        val wide = Modifier.fillMaxWidth()
-        Swap(asked) { second ->
-            val permission = (stage as? BolusStage.Confirming)?.permission
-            when {
-                second != null -> SlowButton("Approve ${unitsWords(order.units)}", onApprove, wide)
-                permission == BolusPermission.Asking -> CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide)
-                permission is BolusPermission.Granted -> CxButton("Deliver ${unitsWords(order.units)}", onClick = onConfirm, modifier = wide)
+        CxDialogCard(
+            title = title,
+            modifier = Modifier.pointerInput(Unit) { detectTapGestures {} },
+            icon = CxIcons.Drop,
+            content = {
+                DoseFigure(question.order.units, doseModifier)
+                Spacer(Modifier.height(14.dp))
+                // As high as what was there before, so that the dose does not move.
+                var room by remember { mutableIntStateOf(0) }
+                Swap(question) { q ->
+                    when (q) {
+                        is BolusQuestion.First -> Box(Modifier.onSizeChanged { room = it.height }) { Facts(q, unit, calculated) }
+                        is BolusQuestion.Second ->
+                            Box(Modifier.heightIn(min = with(LocalDensity.current) { room.toDp() }), contentAlignment = Alignment.Center) { SecondYes(q.asked, now) }
+                    }
+                }
+            },
+        ) {
+            val wide = Modifier.fillMaxWidth()
+            Swap(question) { q ->
+                when (q) {
+                    is BolusQuestion.First -> when (q.permission) {
+                        BolusPermission.Asking -> CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide)
+                        is BolusPermission.Granted -> CxButton("Deliver ${unitsWords(q.order.units)}", onClick = onConfirm, modifier = wide)
+                        else -> {}
+                    }
+                    is BolusQuestion.Second -> SlowButton("Approve ${unitsWords(q.order.units)}", onApprove, wide)
+                }
             }
+            val trouble = (question as? BolusQuestion.First)?.permission?.trouble()
+            CxButton("Go back", onClick = onBack, style = if (trouble == null) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
         }
-        CxButton("Go back", onClick = onBack, style = if (trouble == null) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
     }
 }
 
-/** One thing gives way to the other in the same place, quickly. */
+/** One question gives way to the other in the same place, quickly. What goes keeps its look until it is gone. */
 @Composable
-private fun Swap(asked: BolusApproval?, content: @Composable (BolusApproval?) -> Unit) {
+private fun Swap(question: BolusQuestion, content: @Composable (BolusQuestion) -> Unit) {
     AnimatedContent(
-        targetState = asked,
-        contentKey = { it != null },
+        targetState = question,
+        contentKey = { it is BolusQuestion.First },
         transitionSpec = { (fadeIn(tween(170, delayMillis = 60)) togetherWith fadeOut(tween(90))) using SizeTransform(clip = false) { _, _ -> tween(170) } },
         contentAlignment = Alignment.Center,
         label = "question",
@@ -164,9 +203,10 @@ private fun Swap(asked: BolusApproval?, content: @Composable (BolusApproval?) ->
 
 /** All figures are the frozen ones that will be sent. If the pump does not allow a bolus now, it says why. */
 @Composable
-private fun Facts(stage: BolusStage, order: BolusOrder, unit: GlucoseUnit, calculated: Double?) {
-    val permission = (stage as? BolusStage.Confirming)?.permission
-    val trouble = permission?.trouble()
+private fun Facts(question: BolusQuestion.First, unit: GlucoseUnit, calculated: Double?) {
+    val order = question.order
+    val permission = question.permission
+    val trouble = permission.trouble()
     val left = order.snapshot.cartridgeRemainingInsulin
     Column(Modifier.fillMaxWidth()) {
         order.parameters.carbsGrams?.takeIf { it > 0 }?.let { Fact("Carbs", "$it g") }

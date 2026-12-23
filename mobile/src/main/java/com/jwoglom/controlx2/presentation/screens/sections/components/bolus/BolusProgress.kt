@@ -137,7 +137,7 @@ private fun BolusStage.usualTimeLeft(now: Instant): String? {
 
 /** Follows a bolus: what the pump is doing, how much, and the way to stop it. */
 @Composable
-internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> Unit, onClose: () -> Unit) {
+internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> Unit, onClose: () -> Unit, doseModifier: Modifier = Modifier) {
     val c = Cx.colors
     val order = stage.order() ?: return
     val words = stage.words(rememberClock()) ?: return
@@ -189,7 +189,7 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
                 Spacer(Modifier.height(above))
                 BolusDrop(stage, stage.usualShare(now))
                 Spacer(Modifier.height(14.dp))
-                if (number != null) DoseFigure(number)
+                if (number != null) DoseFigure(number, doseModifier)
                 AnimatedContent(
                     said, contentKey = { it.title }, contentAlignment = Alignment.TopCenter, label = "said",
                     transitionSpec = { (fadeIn(tween(200, delayMillis = 70)) togetherWith fadeOut(tween(100))) using SizeTransform(clip = false) },

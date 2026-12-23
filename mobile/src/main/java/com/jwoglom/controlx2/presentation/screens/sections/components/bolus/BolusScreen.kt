@@ -2,10 +2,15 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -16,6 +21,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -52,6 +58,7 @@ private fun rememberBolusGate(): BolusGate {
  *
  * Everything it shows lives in [session]. Closing the page while a bolus runs only closes the page.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun BolusScreen(
     session: BolusSession,
@@ -81,50 +88,66 @@ fun BolusScreen(
         if (turnedDown) session.flow.done()
         if (!waits) goesBack = false
     }
-    AnimatedContent(
-        targetState = stage is BolusStage.Editing || stage is BolusStage.Confirming || waits && (asked != null || goesBack) || turnedDown,
-        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
-        label = "bolus",
-    ) { editing ->
-        if (editing) {
-            BolusForm(
-                session = session,
-                gate = gate,
-                glucose = glucose,
-                bottom = WindowInsets.navigationBars.asPaddingValues(),
-                onClose = onClose,
-                openSettings = openSettings,
-            )
-            val question = session.flow.stage
-            if (question is BolusStage.Confirming || waits && asked != null && !goesBack) {
-                val view = LocalView.current
-                BolusQuestionCard(
-                    stage = question,
-                    asked = asked.takeIf { waits },
-                    now = rememberQuestionTime(asked.takeIf { waits }),
-                    unit = glucose.unit,
-                    calculated = session.plan(glucose.unit, gate)?.takeIf { plan -> plan.isTyped }?.calculated?.total,
-                    onConfirm = { session.flow.confirm() },
-                    onApprove = {
-                        view.feel(isGood = true)
-                        PhoneBolus.answerApproval(true)
-                    },
-                    onBack = {
-                        if (session.flow.stage is BolusStage.Confirming) session.flow.backToEditing()
-                        else {
-                            goesBack = true
-                            PhoneBolus.answerApproval(false)
-                        }
-                    },
-                )
-            }
-        } else {
-            BolusProgress(
+    val follows = !(stage is BolusStage.Editing || stage is BolusStage.Confirming || waits && (asked != null || goesBack) || turnedDown)
+    val question = when {
+        stage is BolusStage.Confirming -> BolusQuestion.First(stage.order, stage.permission)
+        stage is BolusStage.Sending && waits && asked != null && !goesBack -> BolusQuestion.Second(stage.order, asked)
+        else -> null
+    }
+    // The card stays until the page that follows the bolus has taken its place. Else the form would show for a moment in between.
+    var last by remember { mutableStateOf(question) }
+    if (question != null) last = question else if (!follows) last = null
+
+    SharedTransitionLayout {
+        AnimatedContent(
+            targetState = follows,
+            transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(240)) },
+            label = "bolus",
+        ) { following ->
+            val dose = Modifier.sharedElement(rememberSharedContentState("dose"), this, boundsTransform = { _, _ -> tween(280, easing = FastOutSlowInEasing) })
+            if (following) BolusProgress(
                 stage = session.flow.stage,
                 connected = gate.connected,
-                onStop = session.flow::stop,
+                onStop = { session.flow.stop() },
                 onClose = onClose,
-            )
+                doseModifier = dose,
+            ) else Box {
+                BolusForm(
+                    session = session,
+                    gate = gate,
+                    glucose = glucose,
+                    bottom = WindowInsets.navigationBars.asPaddingValues(),
+                    onClose = onClose,
+                    openSettings = openSettings,
+                )
+                val time = rememberQuestionTime(asked.takeIf { waits })
+                AnimatedVisibility(question != null || follows, enter = fadeIn(tween(170)), exit = fadeOut(tween(140))) {
+                    var shown by remember { mutableStateOf(last) }
+                    if (last != null) shown = last
+                    val view = LocalView.current
+                    shown?.let {
+                        BolusQuestionCard(
+                            question = it,
+                            now = time,
+                            unit = glucose.unit,
+                            calculated = session.plan(glucose.unit, gate)?.takeIf { plan -> plan.isTyped }?.calculated?.total,
+                            onConfirm = { session.flow.confirm() },
+                            onApprove = {
+                                view.feel(isGood = true)
+                                PhoneBolus.answerApproval(true)
+                            },
+                            onBack = {
+                                if (session.flow.stage is BolusStage.Confirming) session.flow.backToEditing()
+                                else if (waits) {
+                                    goesBack = true
+                                    PhoneBolus.answerApproval(false)
+                                }
+                            },
+                            doseModifier = dose,
+                        )
+                    }
+                }
+            }
         }
     }
 }
