@@ -10,6 +10,8 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncStateDatabase
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.shows
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutClient
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalDeliveryHistoryLog
@@ -134,6 +136,9 @@ class NightscoutPipelineIntegrationTest {
         ).allowMainThreadQueries().build()
 
         historyLogRepo = HistoryLogRepo(historyLogDb.historyLogDao())
+        // The pump says its time at every connection. Here its clock is right.
+        val now = Instant.now()
+        runBlocking { historyLogRepo.clockShows(PUMP_SID, PumpTime(null.shows(now), now)) }
 
         server = TestNightscoutServer()
         server.start()

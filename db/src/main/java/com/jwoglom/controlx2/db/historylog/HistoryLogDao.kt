@@ -169,6 +169,10 @@ interface HistoryLogDao {
     """)
     suspend fun getHolesSince(pumpSid: Int, minSeqId: Long): List<HistoryLogHole>
 
+    /** The lowest number that is here, from [minSeqId] on. */
+    @Query("SELECT MIN(seqId) FROM $HistoryLogTable WHERE pumpSid = :pumpSid AND seqId >= :minSeqId")
+    suspend fun getFirstSeqId(pumpSid: Int, minSeqId: Long): Long?
+
     @Query("SELECT DISTINCT pumpSid FROM $HistoryLogTable WHERE seqId = :seqId")
     suspend fun getPumpsWith(seqId: Long): List<Int>
 

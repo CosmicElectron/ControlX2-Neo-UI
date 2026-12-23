@@ -55,7 +55,9 @@ message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgRe
   since when (`pumpdata_clock`), so what was written before the clock was set keeps its time.
 - A clock that is right by the minute counts as right, so those times are the same as before.
 - Records around a change of the clock wait until the pump has said its time again, at most five minutes while it is connected.
-  Nothing that would lie in the future is sent. As long as the pump has never said its time, its clock is taken to be right.
+  So do the newest records of a long gap: the one that tells of a change of the clock may still be on its way behind them.
+  Nothing that would lie in the future is sent, and nothing before the pump has said its time for the first time, which it does at
+  every connection.
 
 ## Reading the pump's history
 
@@ -66,4 +68,5 @@ message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgRe
 - A record the pump does not give is asked for twice per connection. After that it holds nothing up.
 - A pump that is silent for a moment is not taken for one that does not have the records. After a request without any answer the
   app asks for one record it knows, and when that does not come either it stops and goes on with the next status.
+  The same when it breaks off in the middle of an answer.
 - After "Empty the database" the newest records come back at once. They were thrown away as already seen until the next connection.

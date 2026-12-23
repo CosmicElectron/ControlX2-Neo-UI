@@ -79,14 +79,17 @@ class HistoryLogRepo(private val historyLogDao: HistoryLogDao) {
      * What tells when the records of this pump really happened.
      *
      * @param readTo up to which number nothing is still to come from the pump, see [HistoryReadTo]
-     * @param fromSeqId the lowest record that is of interest
+     * @param fromSeqId the lowest record that is of interest, all below it are done
      */
     suspend fun recordTimes(pumpSid: Int, readTo: Long, fromSeqId: Long): RecordTimes {
         val types = ClockChangeLogs.mapNotNull { HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID[it] }
+        // The gap below the first of them is one too: nothing here shows it when the record before it is gone or was never read.
+        val first = historyLogDao.getFirstSeqId(pumpSid, fromSeqId - 1) ?: fromSeqId
+        val below = listOf(HistoryLogHole(fromSeqId - 1, first)).filter { first > fromSeqId }
         return RecordTimes(
             spans = historyLogDao.getClockSpans(pumpSid),
             changes = historyLogDao.getLatestItemsForTypes(pumpSid, types, 500).first().map { ClockChange(it.seqId, it.parse().clockMovedBy()) }.sortedBy { it.seqId },
-            openHoles = historyLogDao.getHolesSince(pumpSid, fromSeqId).filter { it.beforeSeqId - 1 > readTo },
+            openHoles = (below + historyLogDao.getHolesSince(pumpSid, fromSeqId - 1)).filter { it.beforeSeqId - 1 > readTo },
             records = { historyLogDao.getTimesSince(pumpSid, it) },
         )
     }

@@ -70,6 +70,8 @@ class NightscoutUploadTest {
 
     /** One of its own for each test: what a record says is remembered for the whole process by pump and number. */
     private val thisPump = pumps.also { pumps += 2 }
+    /** Set by a test that is about the clock. In the others it is right, and the pump has just said so, as it does every five minutes. */
+    private var clockIsTold = false
     private var kinds = setOf(ProcessorType.CGM_READING, ProcessorType.BOLUS)
 
     /** verifyauth is 200 for any secret and says "UNAUTHORIZED" in the text (lib/api/verifyauth.js). An upload is then 401. */
@@ -147,6 +149,7 @@ class NightscoutUploadTest {
         runBlocking { logs.forEach { HistoryLogRepo(history.historyLogDao()).insert(it, pump) } }
 
     private fun upload(pump: Int = thisPump, historyReadTo: Long = Long.MAX_VALUE): SyncResult = runBlocking {
+        if (!clockIsTold) clockShows(0, pump = pump).also { clockIsTold = false }
         NightscoutSyncCoordinator(
             HistoryLogRepo(history.historyLogDao()), NightscoutClient(config().nightscoutUrl, config().apiSecret),
             positions.nightscoutSyncStateDao(), positions.nightscoutProcessorStateDao(), positions.nightscoutSentDao(), config(), pump, historyReadTo,
@@ -174,6 +177,7 @@ class NightscoutUploadTest {
     fun `a wrong secret is not shown as sent`() {
         knowsSecret = false
         runBlocking { HistoryLogRepo(HistoryLogDatabase.getDatabase(context).historyLogDao()).insert(bolus(1, 10), 801) }
+        clockShows(0, pump = 801, into = HistoryLogDatabase.getDatabase(context))
         val state = shown(sendNow(801))
         assertEquals("The last attempt failed", state.title)
         assertEquals(CxTone.DANGER, state.tone)
@@ -393,10 +397,11 @@ class NightscoutUploadTest {
     // --- When it happened -----------------------------------------------------------------------------------------------------
 
     /** The pump says its time, [ahead] minutes ahead of the phone's. */
-    private fun clockShows(ahead: Long, minutesAgo: Long = 0) = runBlocking {
+    private fun clockShows(ahead: Long, minutesAgo: Long = 0, pump: Int = thisPump, into: HistoryLogDatabase = history) = runBlocking {
+        if (pump == thisPump) clockIsTold = true
         val at = Instant.now().minus(Duration.ofMinutes(minutesAgo))
         val shown = LocalDateTime.ofInstant(at, ZoneId.systemDefault()).plusMinutes(ahead).toInstant(ZoneOffset.UTC)
-        HistoryLogRepo(history.historyLogDao()).clockShows(thisPump, PumpTime(shown, at))
+        HistoryLogRepo(into.historyLogDao()).clockShows(pump, PumpTime(shown, at))
     }
 
     private fun assertSentAs(minutesAgo: Map<Long, Long>) {
@@ -445,12 +450,42 @@ class NightscoutUploadTest {
         upload(historyReadTo = 12)
         clockShows(ahead = 0, minutesAgo = 20)
         pumpHas(bolus(16, 10), bolus(17, 5))
+        assertTrue("it could have been set once more since", upload(historyReadTo = 12) is SyncResult.NoData)
+        clockShows(ahead = 0, minutesAgo = 4)
         upload(historyReadTo = 12)
         assertEquals("sure for what is newer than the change", listOf("11", "12", "16", "17"), taken.map { it.second })
         pumpHas(bolus(13, 180 + 40), clockSet(14, 25, movedBy = 180), bolus(15, 23))
         clockShows(ahead = 0)
         upload(historyReadTo = 17)
         assertSentAs(mapOf(11L to 90, 12L to 50, 13L to 40, 15L to 23, 16L to 10, 17L to 5))
+    }
+
+    /** Back in reach after hours, and the clock was put back meanwhile. The newest records come first, the one that tells of the change later. */
+    @Test
+    fun `a clock that was put back while the pump was out of reach moves nothing on the site`() {
+        clockShows(ahead = 180, minutesAgo = 600)
+        pumpHas(bolus(11, 620 - 180))
+        clockShows(ahead = 180, minutesAgo = 590)
+        upload(historyReadTo = 11)
+        clockShows(ahead = 0, minutesAgo = 6)
+        pumpHas(bolus(18, 240), bolus(19, 30))
+        clockShows(ahead = 0, minutesAgo = 1)
+        upload(historyReadTo = 11)
+        assertEquals("19 looks like one from before the change too", listOf("11"), taken.map { it.second })
+        pumpHas(bolus(12, 500 - 180), clockSet(13, 300, movedBy = -180), *(14L..17L).map { bolus(it, 299 - it) }.toTypedArray())
+        clockShows(ahead = 0)
+        upload(historyReadTo = 19)
+        assertSentAs(mapOf(11L to 620L, 12L to 500L, 18L to 240L, 19L to 30L) + (14L..17L).associateWith { 299 - it })
+    }
+
+    @Test
+    fun `nothing goes out before the pump has said its time`() {
+        clockIsTold = true
+        pumpHas(bolus(11, 180 + 5))
+        assertTrue(upload() is SyncResult.NoData)
+        clockShows(ahead = -180)
+        upload()
+        assertSentAs(mapOf(11L to 5))
     }
 
     @Test

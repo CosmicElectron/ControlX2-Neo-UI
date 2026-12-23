@@ -747,6 +747,30 @@ class HistoryReadingTest {
     }
 
     /** "The app can copy it again", says the dialog that empties the database. */
+    /** At the edge of its reach the pump gives some of the records and then nothing more, each time it is asked. */
+    @Test
+    fun recordsThatBreakOffAreReadLaterInTheSameConnection() = runBlocking {
+        insertExistingLogs(1L..40L)
+        var gives = 0
+        val fetcher = createAutoRespondingFetcher(
+            responseProvider = { start, count -> (start downTo start - count + 1).take(gives).onEach { gives-- }.map { makeHistoryLog(it) } },
+            fetchGroupTimeoutMs = 60,
+        )
+        suspend fun statusSaysLast(last: Long, records: Int) {
+            gives = records
+            val scope = CoroutineScope(Dispatchers.Default + Job())
+            fetcher.onStatusResponse(makeStatusResponse(numEntries = last, firstSeqNum = 1, lastSeqNum = last), scope)
+            waitForFetchCompletion(scope)
+        }
+        statusSaysLast(48, records = 3)
+        statusSaysLast(51, records = 4)
+        statusSaysLast(54, records = 4)
+        assertTrue("nobody is told that it is complete", readTo.isEmpty())
+        statusSaysLast(57, records = 1000)
+        assertEquals(57L, repo.getCount(TEST_PUMP_SID).firstOrNull())
+        assertEquals(listOf(57L), readTo.toList())
+    }
+
     @Test
     fun afterEmptyingTheDatabaseTheNewestRecordsAreReadAgain() = runBlocking {
         val fetcher = createAutoRespondingFetcher()

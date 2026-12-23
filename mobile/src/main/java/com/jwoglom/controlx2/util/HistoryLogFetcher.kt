@@ -149,7 +149,11 @@ class HistoryLogFetcher(
         ask(chunk) { (historyLogRepo.getCount(pumpSid, chunk.first, chunk.last).firstOrNull() ?: 0) >= count }
         if (!shouldContinue()) return true
         // Out of reach or busy looks the same as "I do not have these". A record it has given before tells the two apart.
-        if (heard.get() == before && !answers()) return false
+        if (heard.get() == before && !answers()) {
+            // Then what was asked for just before may have been lost in the same way.
+            unanswered.values.removeAll { it < Tries }
+            return false
+        }
 
         val missing = getMissingIds(historyLogRepo.getAllIds(pumpSid, chunk.first, chunk.last), chunk.first, chunk.last)
         if (missing.isNotEmpty()) Timber.i("HistoryLogFetcher: no answer for $missing")

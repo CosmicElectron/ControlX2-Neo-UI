@@ -1,12 +1,10 @@
 package com.jwoglom.controlx2.db.historylog
 
-import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TimeChangedHistoryLog
 import java.time.Instant
-import java.time.ZoneId
 import kotlin.math.abs
 
 private const val DAY_SECONDS = 86_400L
@@ -51,13 +49,12 @@ class RecordTimes internal constructor(
     private val changes: List<ClockChange>,
     private val openHoles: List<HistoryLogHole>,
     private val now: Instant = Instant.now(),
-    private val zone: ZoneId = ZoneId.systemDefault(),
     private val records: suspend (fromSeqId: Long) -> List<SeqAndTime>,
 ) {
     /** Null as long as it is not sure. That passes once the missing records are here or the pump has said its time again. */
     suspend fun of(seqId: Long, pumpTimeSec: Long): Instant? {
-        val at = if (spans.isEmpty()) pumpTimeToLocalTz(Dates.fromJan12008EpochSecondsToDate(pumpTimeSec), zone)
-        else Instant.ofEpochSecond(real(pumpTimeSec, ahead(seqId, pumpTimeSec) ?: return null))
+        if (spans.isEmpty()) return null // it says so at every connection
+        val at = Instant.ofEpochSecond(real(pumpTimeSec, ahead(seqId, pumpTimeSec) ?: return null))
         // Nothing the pump tells of has yet to happen. Its clock was set, and it has not been asked for it since.
         return at.takeIf { it <= now.plusSeconds(2 * SAME_CLOCK_SECONDS) }
     }
@@ -68,10 +65,18 @@ class RecordTimes internal constructor(
         val i = spans.indexOfFirst { it.lastSeqId >= seqId }.let { if (it < 0) spans.lastIndex else it }
         val span = spans[i]
         val before = spans.getOrNull(i - 1)
-        if (seqId > span.lastSeqId && changes.any { it.seqId > span.lastSeqId }) return null // set before or after the pump said its time?
+        // Set before or after the pump said its time?
+        val isSetSince = i == spans.lastIndex && changes.any { it.seqId > span.lastSeqId }
+        // The history is read newest first, so the record that tells of it may be among those still to come. The next answer settles it.
+        if (seqId > span.lastSeqId && (isSetSince || openHoles.any { it.beforeSeqId - 1 > span.lastSeqId })) return null
 
         val here = changes.filter { it.seqId > (before?.lastSeqId ?: -1) && it.seqId <= maxOf(span.lastSeqId, seqId) }
         val later = here.filter { it.seqId > seqId }
+        // Written after the pump first said this time. With a clock that was put back, a record from before that looks later than it is.
+        val setBack = maxOf(0L, (before?.ahead ?: span.ahead) - span.ahead)
+        if (later.isEmpty() && real(pumpTimeSec, span.ahead) in span.firstAt + setBack + SAME_CLOCK_SECONDS..now.epochSecond + SAME_CLOCK_SECONDS) return span.ahead
+        if (isSetSince || openHoles.any { it.afterSeqId >= seqId }) return null
+
         if (here.isNotEmpty()) {
             if (later.isEmpty()) return span.ahead
             val back = later.map { it.by }.takeIf { null !in it }?.sumOf { it!! }
@@ -81,12 +86,9 @@ class RecordTimes internal constructor(
             if (before != null && later.size == here.size && (reckoned == null || abs(reckoned - before.ahead) <= 2 * SAME_CLOCK_SECONDS)) return before.ahead
             return reckoned ?: span.ahead
         }
-
-        // Written after the pump first said this time.
-        if (real(pumpTimeSec, span.ahead) in span.firstAt + SAME_CLOCK_SECONDS..now.epochSecond + SAME_CLOCK_SECONDS) return span.ahead
-        // The record that tells when the clock was set may be among those still to come.
-        if (openHoles.any { it.afterSeqId >= seqId }) return null
         if (before == null) return span.ahead
+        // The clock was set, and what is here does not say when. That can still come.
+        if (openHoles.any { it.beforeSeqId - 1 > before.lastSeqId }) return null
         return if (seqId >= changedAt(before, span)) span.ahead else before.ahead
     }
 
