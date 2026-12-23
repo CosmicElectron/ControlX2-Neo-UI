@@ -9,6 +9,7 @@ import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.testutil.NotificationButtons
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -21,6 +22,12 @@ class PumpNotificationTest {
     private val heard: Instant = Instant.parse("2026-12-22T06:32:00Z")
     private fun notice(connected: Boolean, numbers: PumpNumbers = PumpNumbers(1.25, 142, 85), lastHeard: Instant? = heard) =
         pumpNotice(connected, numbers, lastHeard) { "2:32 pm" }
+
+    @Before
+    fun setUp() {
+        rememberThatCardsAreDrawn(app)
+        Prefs(app).setPumpSetupComplete(true)
+    }
 
     @After
     fun cleanUp() {
@@ -51,6 +58,9 @@ class PumpNotificationTest {
         assertEquals(listOf("Temp rate"), buttons())
         Prefs(app).setShowTempRateNotificationButton(false)
         assertEquals(emptyList<String>(), buttons())
+        Prefs(app).setShowBolusNotificationButton(true)
+        Prefs(app).setPumpSetupComplete(false)
+        assertEquals("no pump was paired yet", emptyList<String>(), buttons())
     }
 
     /** The same numbers a little later were a new notification, with both cards and both pictures of the chart. */

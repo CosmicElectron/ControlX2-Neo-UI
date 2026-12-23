@@ -87,6 +87,7 @@ class BolusManagerTest {
     @Before
     fun setUp() {
         prefs.edit().clear().commit()
+        rememberThatCardsAreDrawn(app)
         Prefs(app).setInsulinDeliveryActions(true)
         MessageBusFactory.setInstanceForTesting(bus)
         PumpState.enableActionsAffectingInsulinDelivery()

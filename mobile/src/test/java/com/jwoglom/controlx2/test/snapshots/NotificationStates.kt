@@ -16,6 +16,7 @@ import com.jwoglom.controlx2.pump.cards.CardChart
 import com.jwoglom.controlx2.pump.cards.ChartBolus
 import com.jwoglom.controlx2.pump.pumpNotification
 import com.jwoglom.controlx2.pump.pumpNotificationContent
+import com.jwoglom.controlx2.pump.rememberThatCardsAreDrawn
 import com.jwoglom.controlx2.pump.showBolusProblem
 import com.jwoglom.controlx2.shared.bolus.BolusOrder
 import com.jwoglom.controlx2.shared.bolus.BolusOutcome
@@ -44,6 +45,11 @@ import kotlin.math.exp
 class NotificationStates {
     val now: Instant = Instant.ofEpochSecond(Instant.now().epochSecond / 3600 * 3600 + 31 * 60)
     private val app get() = NotificationShade(true).app
+
+    init {
+        rememberThatCardsAreDrawn(app)
+        Prefs(app).setPumpSetupComplete(true)
+    }
 
     // --- The pump -------------------------------------------------------------------------------------------------------------------
 

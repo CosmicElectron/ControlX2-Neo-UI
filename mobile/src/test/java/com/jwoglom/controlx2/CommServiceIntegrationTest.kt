@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2
 
+import com.jwoglom.controlx2.pump.rememberThatCardsAreDrawn
 import com.welie.blessed.ConnectionState
 import com.jwoglom.controlx2.pump.Severity
 import com.jwoglom.controlx2.pump.ErrorAction
@@ -102,6 +103,7 @@ class CommServiceIntegrationTest {
     @Before
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
+        rememberThatCardsAreDrawn(context)
 
         // Prefs class stores everything in "WearX2" SharedPreferences
         prefs = context.getSharedPreferences("WearX2", Context.MODE_PRIVATE)

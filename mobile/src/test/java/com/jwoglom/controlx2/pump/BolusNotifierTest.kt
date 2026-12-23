@@ -65,7 +65,10 @@ class BolusNotifierTest {
     }
 
     @Before
-    fun setUp() = Prefs(app).setPumpModelName("t:slim X2")
+    fun setUp() {
+        rememberThatCardsAreDrawn(app)
+        Prefs(app).setPumpModelName("t:slim X2")
+    }
 
     @After
     fun cleanUp() {

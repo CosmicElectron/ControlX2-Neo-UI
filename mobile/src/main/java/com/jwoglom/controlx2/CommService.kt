@@ -26,6 +26,7 @@ import com.jwoglom.controlx2.presentation.util.ShouldLogToFile
 import com.jwoglom.controlx2.pump.BleChangeReceiver
 import com.jwoglom.controlx2.pump.BolusManager
 import com.jwoglom.controlx2.pump.BolusNotifier
+import com.jwoglom.controlx2.pump.CardTrial
 import com.jwoglom.controlx2.pump.CommServiceCallbacks
 import com.jwoglom.controlx2.pump.PumpCommHandler
 import com.jwoglom.controlx2.pump.PumpCommState
@@ -624,6 +625,7 @@ class CommService : Service(), CommServiceCallbacks {
 
         started = true
 
+        cardTrial.start()
         updateNotification("Initializing...")
         if (isRefusedByAndroid) {
             // Without its permission the search would throw, and Android would only start this service again to fail again.
@@ -706,6 +708,11 @@ class CommService : Service(), CommServiceCallbacks {
         )
     }
     private var shownContent: PumpNotificationContent? = null
+
+    /** After an installation the notification is a plain one, until Android has shown that it can draw the card. */
+    private val cardTrial by lazy {
+        CardTrial(this, card = { pumpNotification(applicationContext, notificationContent(), asCard = true) }, onPassed = { showPumpNotification(Because.ASKED) })
+    }
 
     private enum class Because { ASKED, NEWS, TIME_WENT_BY }
 
@@ -939,6 +946,7 @@ class CommService : Service(), CommServiceCallbacks {
         PhoneBolus.stopServing(bolusLine)
         bolusNotifier.stop()
         pumpCard.stop()
+        cardTrial.stop()
         unregisterAppReloadShutdownHook(appReloadShutdownHook)
         pumpCommHandler?.stopHistoryLogSyncWorker()
         scope.cancel()

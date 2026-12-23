@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonObjectRequest
 import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.pump.buildCard
 import com.jwoglom.controlx2.pump.cards.MessageLook
 import com.jwoglom.controlx2.pump.cards.ShortWords
 import com.jwoglom.controlx2.pump.setMessage
@@ -91,5 +92,5 @@ internal fun updateNotification(context: Context, channel: String, update: Updat
         .setMessage(context, MessageLook.UPDATE, title, text, ShortWords(title, update.name))
         .setContentIntent(open)
         .setAutoCancel(true)
-        .build()
+        .buildCard(context)
 }

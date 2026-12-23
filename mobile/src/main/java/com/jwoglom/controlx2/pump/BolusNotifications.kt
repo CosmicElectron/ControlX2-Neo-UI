@@ -156,7 +156,7 @@ private fun showBolusQuestion(context: Context, asked: BolusApproval, now: Insta
             .setCustomBigContentView(questionOpen(context, card, yes, no))
             .setTimeoutAfter(left.coerceAtLeast(1) * 1000L)
             .setOnlyAlertOnce(isAgain)
-            .build(),
+            .buildCard(context, "Reject" to no, "Approve ${unitsWords(units)}" to yes),
     )
 }
 
@@ -166,7 +166,7 @@ private fun showBolusQuestion(context: Context, asked: BolusApproval, now: Insta
  */
 internal fun showBolusProblem(context: Context, title: String, text: String, short: String = text) {
     clearBolusNotification(context)
-    show(context, builder(context, title, text, isUrgent = true, isAlarm = true).setMessage(context, MessageLook.LOOK_AT_PUMP, title, text, ShortWords(title, short, text)).setAutoCancel(true).build())
+    show(context, builder(context, title, text, isUrgent = true, isAlarm = true).setMessage(context, MessageLook.LOOK_AT_PUMP, title, text, ShortWords(title, short, text)).setAutoCancel(true).buildCard(context))
 }
 
 /** What the notification says at one moment of a bolus. */
@@ -348,9 +348,9 @@ internal class BolusNotifier(private val context: Context, private val now: () -
             is BolusStage.Running -> stage.bolusId
             else -> null
         }
+        val stop = if (notice.stop == null || units == null || bolusId == null) null
+        else PendingIntent.getBroadcast(context, 2003, BolusNotificationBroadcastReceiver.stop(context, bolusId, units), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         if (card != null) {
-            val stop = if (notice.stop == null || units == null || bolusId == null) null
-            else PendingIntent.getBroadcast(context, 2003, BolusNotificationBroadcastReceiver.stop(context, bolusId, units), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val closed = bolusClosed(context, card, stop)
             builder.setCustomContentView(closed)
                 .setCustomBigContentView(bolusOpen(context, card, stop))
@@ -358,7 +358,7 @@ internal class BolusNotifier(private val context: Context, private val now: () -
                 .setCustomHeadsUpContentView(if (card.isSerious) alarmHeadsUp(context, card, stop) else closed)
         } else if (stage is BolusStage.Finished) builder.setOutcome(stage, notice)
         if (stage is BolusStage.Finished && stage.outcome is BolusOutcome.Delivered) builder.setTimeoutAfter(DELIVERED_STAYS_MS)
-        return builder.build()
+        return builder.buildCard(context, notice.stop.orEmpty() to stop)
     }
 
     private fun NotificationCompat.Builder.setOutcome(stage: BolusStage.Finished, notice: BolusNotice) {

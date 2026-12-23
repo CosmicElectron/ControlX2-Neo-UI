@@ -5,6 +5,11 @@ Drawn by the app itself, inside Android's own card (`DecoratedCustomViewStyle`):
 
 ## What is different
 
+- **After an installation they are plain at first**, with the same words and buttons. `CardTrial` puts up one card beside the notification of the service. If it still stands after six seconds, Android has
+  drawn it, and the cards are used from then on. If not, it is tried again after 30 s, one minute, and so on. The reason: after the app was removed and installed again, the notification shade of Android 16
+  looks for the app's file where it was before, sometimes for minutes. It throws away a card that it cannot draw, and for one of a foreground service Android ends the app. An app that does not outlive its
+  first card by six seconds goes back to plain by itself, whatever the reason was.
+- The buttons "Bolus" and "Temp rate" are there once a pump is paired. They used to be there from the first start on.
 - **The pump.** Closed: glucose with its arrow in a capsule of its colour, insulin on board, insulin left, battery. Open: the same large, "In
   range, rising slowly, 3 min ago", the last three hours with boluses, and a real Bolus button. It was a line about insulin on board.
 - An old reading loses its colour and says how old it is, by the rules of the home page. Out of reach that comes first, old numbers are grey,

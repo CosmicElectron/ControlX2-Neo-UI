@@ -46,18 +46,19 @@ internal fun pumpNotificationContent(
 ): PumpNotificationContent {
     val prefs = Prefs(context)
     val clock = phoneClock(context)
+    val isPaired = prefs.pumpSetupComplete()
     val readings = chart?.takeIf { it.readings.isNotEmpty() }
     return PumpNotificationContent(
         notice = pumpNotice(connected, numbers, lastHeard, clock),
         card = pumpCard(connected, numbers, lastHeard, glucose, hasReadings = readings != null, now, clock),
         chart = readings,
         unit = prefs.glucoseUnit() ?: GlucoseUnit.MGDL,
-        hasBolus = prefs.showBolusNotificationButton(),
-        hasTempRate = prefs.showTempRateNotificationButton() && takesTempRates(prefs),
+        hasBolus = isPaired && prefs.showBolusNotificationButton(),
+        hasTempRate = isPaired && prefs.showTempRateNotificationButton() && takesTempRates(prefs),
     )
 }
 
-internal fun pumpNotification(context: Context, content: PumpNotificationContent): Notification {
+internal fun pumpNotification(context: Context, content: PumpNotificationContent, asCard: Boolean = cardsAreDrawn(context)): Notification {
     val channel = NotificationChannel(PUMP_CHANNEL, "Pump connection", NotificationManager.IMPORTANCE_LOW).apply {
         description = "Shows that the app is looking after your pump, and its latest numbers"
         setShowBadge(false)
@@ -93,5 +94,5 @@ internal fun pumpNotification(context: Context, content: PumpNotificationContent
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         // The card says itself how old its numbers are. Another age in its header would only raise the question which one is meant.
         .setShowWhen(false)
-        .build()
+        .buildCard(context, "Temp rate" to actions.tempRate, "Bolus" to actions.bolus, asCard = asCard)
 }
