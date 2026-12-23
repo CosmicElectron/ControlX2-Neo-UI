@@ -27,11 +27,11 @@ import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.PairAgainDialog
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.isPairedWithMobi
 import com.jwoglom.controlx2.pump.Severity
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.determinePumpModel
-import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import kotlinx.coroutines.delay
 
 /** Dropping out for a few seconds is normal, so help is only offered after this long without the pump. */
@@ -44,7 +44,7 @@ internal fun linkWords(stage: PumpSetupStage?, codeMissing: Boolean = false): St
     else -> if (codeMissing) CODE_MISSING_WORDS else attemptWords(stage)
 }
 
-private const val CODE_MISSING_WORDS = "The pairing code is missing"
+private const val CODE_MISSING_WORDS = "Pairing code missing"
 
 private fun attemptWords(stage: PumpSetupStage?): String = when (stage) {
     PumpSetupStage.PUMPX2_PUMP_DISCOVERED,
@@ -95,7 +95,7 @@ internal fun HomeConnectionHelp(
     val deviceName by ds.setupDeviceName.observeAsState()
     val error by ds.pumpCriticalError.observeAsState()
     val codeMissing by ds.pairingCodeMissing.observeAsState(false)
-    val mobi = determinePumpModel(deviceName ?: "") == KnownDeviceModel.MOBI
+    val mobi = isPairedWithMobi(deviceName, Prefs(context))
     // While the watch talks to the pump the pairing is the watch's, and this phone has none to renew.
     val pairsHere = remember(context) { Prefs(context).deviceRole() == DeviceRole.PUMP_HOST }
     var pairAgain by remember { mutableStateOf(false) }

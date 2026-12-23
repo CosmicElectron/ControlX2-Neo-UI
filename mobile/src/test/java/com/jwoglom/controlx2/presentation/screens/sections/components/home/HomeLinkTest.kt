@@ -81,6 +81,19 @@ class HomeLinkTest {
         rule.onNodeWithText("Notifications are off").assertExists()
     }
 
+    /** The app was just opened and the pump is not near: its name is not known, but the pairing steps of the two models differ. */
+    @Test
+    fun aMobiThatIsNotNearGetsTheStepsOfAMobi() {
+        Prefs(context).setPumpModelName("Tandem Mobi")
+        dataStore.setupDeviceName.value = null
+        dataStore.pumpConnected.value = false
+        dataStore.pumpSetupStage.value = PumpSetupStage.WAITING_PUMP_FINDER_INIT
+        dataStore.pairingCodeMissing.value = true
+        home()
+        rule.onNodeWithText("Pair again").performClick()
+        rule.onNodeWithText(SettingsText.pairAgainText(mobi = true)).assertExists()
+    }
+
     @Test
     fun aMissingCodeLeadsToPairingAgain() {
         PumpState.setPairingCode(context, "")

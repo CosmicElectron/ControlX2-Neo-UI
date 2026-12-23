@@ -125,10 +125,13 @@ class CommService : Service(), CommServiceCallbacks {
         }
     }
 
-    private var serviceStatusAcknowledged = false
+    @Volatile private var serviceStatusAcknowledged = false
+    /** Started by a restart of the phone there may be no page for days, and nobody to answer. A page that opens starts it again. */
+    @Volatile private var serviceStatusReportsLeft = SERVICE_STATUS_REPORTS
     private val serviceStatusTask = object : Runnable {
         override fun run() {
-            if (!serviceStatusAcknowledged) {
+            if (!serviceStatusAcknowledged && serviceStatusReportsLeft > 0) {
+                serviceStatusReportsLeft--
                 Timber.i("Periodically sending service status (not yet acknowledged)")
                 if (Prefs(applicationContext).pumpFinderServiceEnabled()) {
                     sendWearCommMessage(MessagePaths.TO_SERVER_PUMP_FINDER_STARTED, "".toByteArray())
@@ -596,6 +599,10 @@ class CommService : Service(), CommServiceCallbacks {
 
         if (started) {
             Timber.w("CommService onStartCommand when already running, ignoring")
+            if (!serviceStatusAcknowledged && serviceStatusReportsLeft == 0) {
+                serviceStatusReportsLeft = SERVICE_STATUS_REPORTS
+                serviceLooper?.let { Handler(it).post(serviceStatusTask) }
+            }
             return START_STICKY
         }
 
@@ -870,6 +877,9 @@ class CommService : Service(), CommServiceCallbacks {
 
 
     companion object {
+        /** One every two seconds. */
+        private const val SERVICE_STATUS_REPORTS = 30
+
         fun cancelAutoApproveStatic(context: Context?) {
             BolusManager.cancelAutoApproveStatic(context)
         }

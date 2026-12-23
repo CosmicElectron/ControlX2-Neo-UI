@@ -221,13 +221,13 @@ class HomeTextTest {
             PumpSetupStage.PUMPX2_PUMP_DISCOVERED, PumpSetupStage.PUMPX2_PUMP_MODEL_METADATA,
             PumpSetupStage.PUMPX2_INITIAL_PUMP_CONNECTION, PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE,
         )
-        assertEquals("The pairing code is missing", linkWords(waiting))
+        assertEquals("Pairing code missing", linkWords(waiting))
         assertEquals(LinkHelp.CODE_MISSING, linkHelp(waiting, null, 0))
         assertEquals(LinkHelp.CODE_MISSING, linkHelp(waiting, null, 60))
         // The pump lets go and is found again, over and over.
         for (stage in listOf(PumpSetupStage.PUMPX2_PUMP_DISCONNECTED, PumpSetupStage.PUMPX2_PUMP_DISCOVERED, PumpSetupStage.WAITING_PUMP_FINDER_INIT)) {
             assertEquals(LinkHelp.CODE_MISSING, linkHelp(stage, Severity.ACTIONABLE, 60, codeMissing = true))
-            assertEquals("The pairing code is missing", linkWords(stage, codeMissing = true))
+            assertEquals("Pairing code missing", linkWords(stage, codeMissing = true))
         }
         assertEquals(LinkHelp.NONE, linkHelp(PumpSetupStage.PUMPX2_PUMP_CONNECTED, null, 60, codeMissing = true))
         assertEquals(LinkHelp.CODE_REFUSED, linkHelp(PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE, null, 60, codeMissing = true))

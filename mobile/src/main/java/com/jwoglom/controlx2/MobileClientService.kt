@@ -125,7 +125,16 @@ class MobileClientService : Service() {
 
     private fun updateNotification() {
         val notification = createNotification()
-        startForeground(2, notification)
+        try {
+            startForeground(2, notification)
+        } catch (e: SecurityException) {
+            // "Nearby devices" was taken away, and Android has started the service again without it.
+            Timber.e(e, "MobileClientService may not run, giving up until the app is opened")
+            stopSelf()
+        } catch (e: IllegalStateException) {
+            Timber.e(e, "MobileClientService may not run at this moment")
+            stopSelf()
+        }
     }
 
     private fun createNotification(): Notification {

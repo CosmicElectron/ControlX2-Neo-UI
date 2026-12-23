@@ -55,12 +55,14 @@ import com.jwoglom.controlx2.shared.FeatureFlag
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.controlx2.util.rescueResetThisDevice
 import com.jwoglom.controlx2.util.switchDeviceRole
 import com.jwoglom.controlx2.presentation.screens.setup.sendAfterSaving
 import com.jwoglom.controlx2.presentation.screens.setup.restartAfterSaving
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.request.control.PlaySoundRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
 import kotlinx.coroutines.delay
@@ -217,7 +219,7 @@ fun PumpGroup(
         )
     }
 
-    if (askPair) PairAgainDialog(mobi, sendMessage) { askPair = false }
+    if (askPair) PairAgainDialog(isPairedWithMobi(deviceName, Prefs(context)), sendMessage) { askPair = false }
 
     if (askSwitchRole) {
         val newRole = opposite(Prefs(context).deviceRole())
@@ -336,6 +338,10 @@ fun PumpClockDialog(
         }
     }
 }
+
+/** Which steps lead to a new pairing. Out of the pump's reach its name is not known yet, but the model of the last one is. */
+internal fun isPairedWithMobi(deviceName: String?, prefs: Prefs): Boolean =
+    if (deviceName.isNullOrBlank()) prefs.pumpModelName() == "Tandem Mobi" else determinePumpModel(deviceName) == KnownDeviceModel.MOBI
 
 /** Forgets the pump on this phone and restarts the app into the setup. */
 @Composable

@@ -139,7 +139,16 @@ class PumpCommHandler(
     fun release() {
         if (!this::tandemBTHandler.isInitialized) return
         try {
-            if (this::pump.isInitialized) pump.lastPeripheral?.cancelConnection()
+            pump.isReleased = true
+            val peripheral = pump.lastPeripheral ?: pump.connectingTo
+            if (pump.isConnected) {
+                // The thread that would hear of the disconnection ends with the service, so the pages are told here.
+                pump.isConnected = false
+                currentSession?.close()
+                currentSession = null
+                callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED, peripheral?.name.orEmpty().toByteArray())
+            }
+            peripheral?.cancelConnection()
             tandemBTHandler.stop()
         } catch (e: Exception) {
             Timber.w(e, "release: the link could not be closed")
@@ -261,6 +270,10 @@ class PumpCommHandler(
     private inner class Pump(var tandemConfig: TandemConfig) : TandemPump(callbacks.getApplicationContext(), tandemConfig) {
         private val scope = CoroutineScope(SupervisorJob(parent = callbacks.supervisorJob) + Dispatchers.IO)
         var lastPeripheral: BluetoothPeripheral? = null
+        /** The pump Android was told to connect to. It is known before there is a connection, which can take as long as the pump is away. */
+        @Volatile var connectingTo: BluetoothPeripheral? = null
+        /** The service is over. The library tries again by itself a moment later, and would hold the pump for nobody. */
+        @Volatile var isReleased = false
         var isConnected = false
         var pumpSid: Int? = null
         // Set by [shutdownAndAwaitDisconnect] so that the next disconnect
@@ -431,7 +444,8 @@ class PumpCommHandler(
             readyState: PumpReadyState
         ): Boolean {
             // Another pump that is only near is none of the app's business: its name says which model the owner has.
-            if (!super.onPumpDiscovered(peripheral, scanResult, readyState)) return false
+            if (isReleased || !super.onPumpDiscovered(peripheral, scanResult, readyState)) return false
+            connectingTo = peripheral
             callbacks.sendWearCommMessage(
                 MessagePaths.FROM_PUMP_PUMP_DISCOVERED,
                 "${peripheral?.name.orEmpty()};;${readyState.name}".toByteArray()
@@ -562,7 +576,7 @@ class PumpCommHandler(
             callbacks.markConnectionTime()
             callbacks.updateNotification("Disconnected from pump")
             shutdownLatch?.countDown()
-            return super.onPumpDisconnected(peripheral, status)
+            return super.onPumpDisconnected(peripheral, status) && !isReleased
         }
 
         override fun onPumpCriticalError(peripheral: BluetoothPeripheral?, reason: TandemError?) {

@@ -10,6 +10,7 @@ import com.jwoglom.controlx2.shared.enums.DeviceRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,6 +80,16 @@ class StartAfterRestartTest {
         Prefs(context).setDeviceRole(DeviceRole.CLIENT)
         Prefs(context).setPumpSetupComplete(false) // handing over clears it
         assertEquals(".MobileClientService", afterRestart())
+    }
+
+    /** "Nearby devices" was taken away, and Android has started the sticky service again. */
+    @Test
+    fun theListenerOfTheWatchGivesUpWithoutThePermission() {
+        val service = org.robolectric.Robolectric.buildService(MobileClientService::class.java)
+        shadowOf(service.get()).setThrowInStartForeground(SecurityException("requires Nearby devices"))
+        service.create()
+        assertTrue(shadowOf(service.get()).isStoppedBySelf)
+        service.destroy()
     }
 
     @Test
