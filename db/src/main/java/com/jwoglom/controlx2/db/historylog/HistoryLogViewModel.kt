@@ -11,10 +11,13 @@ import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
@@ -43,8 +46,21 @@ internal fun <T> Flow<T>.orNothing(nothing: T, tryAgainMs: Long = TRY_AGAIN_MS):
     })
 }
 
-private fun <T> Flow<T?>.liveOrNull(): LiveData<T?> = orNothing(null).asLiveData()
-private fun <T> Flow<List<T>>.live(): LiveData<List<T>> = orNothing(emptyList()).asLiveData()
+/** For a file that Room does not watch. */
+private fun <T> Flow<T>.askedAgain(everyMs: Long): Flow<T> = flow {
+    while (true) {
+        emit(first())
+        delay(everyMs)
+    }
+}.distinctUntilChanged()
+
+/** What a page shows as long as it is open. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun <T> Flow<T>.forPage(nothing: T, tryAgainMs: Long = TRY_AGAIN_MS): Flow<T> =
+    replacedWhileOpen.flatMapLatest { (if (it == 0) this else askedAgain(tryAgainMs)).orNothing(nothing, tryAgainMs) }
+
+private fun <T> Flow<T?>.liveOrNull(): LiveData<T?> = forPage(null).asLiveData()
+private fun <T> Flow<List<T>>.live(): LiveData<List<T>> = forPage(emptyList()).asLiveData()
 
 class HistoryLogViewModel(private val repo: HistoryLogRepo, private val pumpSid: Int): ViewModel() {
     val count: LiveData<Long?> = repo.getCount(pumpSid).liveOrNull()

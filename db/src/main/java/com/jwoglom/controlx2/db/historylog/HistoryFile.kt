@@ -10,6 +10,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
@@ -53,6 +54,12 @@ class HistoryLossNews private constructor(context: Context) {
             instance ?: synchronized(this) { instance ?: HistoryLossNews(context.applicationContext).also { instance = it } }
     }
 }
+
+/**
+ * How often the file was replaced while pages were reading it. Room goes on, but it watches the tables only of the file it
+ * opened first, and never tells of a change again. So who wants to hear of changes has to ask now and then.
+ */
+internal val replacedWhileOpen = MutableStateFlow(0)
 
 /** What Room says about a file it will never open. */
 private class UnusableHistory(val loss: HistoryLoss, cause: Exception) : RuntimeException(cause)
@@ -135,7 +142,12 @@ internal class HistoryFileFactory(
             useful(HistoryLoss.NOT_UNDERSTOOD) { room.onUpgrade(db, oldVersion, newVersion) }
         override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) =
             useful(HistoryLoss.NEWER) { room.onDowngrade(db, oldVersion, newVersion) }
-        override fun onOpen(db: SupportSQLiteDatabase) = useful(HistoryLoss.NOT_UNDERSTOOD) { room.onOpen(db) }
+        private var wasOpened = false
+
+        override fun onOpen(db: SupportSQLiteDatabase) {
+            useful(HistoryLoss.NOT_UNDERSTOOD) { room.onOpen(db) }
+            wasOpened = true
+        }
 
         private fun useful(loss: HistoryLoss, work: () -> Unit) = try {
             work()
@@ -156,6 +168,7 @@ internal class HistoryFileFactory(
             }
             try {
                 putAside(file, HistoryLoss.DAMAGED)
+                if (wasOpened) replacedWhileOpen.update { it + 1 }
             } catch (e: IOException) {
                 Timber.e(e, "The damaged history stays where it is")
             }
