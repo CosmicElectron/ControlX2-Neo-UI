@@ -747,16 +747,13 @@ class CommService : Service(), CommServiceCallbacks {
         if (started) showPumpNotification(Because.ASKED)
     }
 
+    /**
+     * The app was swiped away. Only its pages are gone: the link to the pump goes on, and with it the notification, the watch and the way to stop
+     * a bolus. The app used to end itself here and start anew, which dropped the pump each time and made the next opening a slow one.
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        Timber.w("CommService onTaskRemoved")
-        // The app was swiped away. A restart would drop the connection, and with it the way to stop a running bolus.
-        if (PhoneBolus.session.flow.stage.isUnderWay) {
-            Timber.w("a bolus is under way: the service goes on without a restart")
-            return
-        }
-        triggerAppReload(applicationContext)
-        stopSelf()
+        Timber.i("CommService onTaskRemoved: the service goes on")
     }
 
     private data class DisplayablePumpData(

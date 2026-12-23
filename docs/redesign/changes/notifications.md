@@ -32,6 +32,8 @@ Drawn by the app itself, inside Android's own card (`DecoratedCustomViewStyle`):
   each of them once.
 - What is nearly used up (insulin, battery) comes before captions and before insulin on board, also on a narrow phone and in large text. The
   Bolus button is only blue when glucose is of now and not low. An old line is grey. The header has no time: the card says its own ages.
+- **Swiping the app away only closes its pages.** The service, the link to the pump, the notification and the watch go on. It used to end the
+  app and start it anew, unless a bolus was running, which dropped the pump each time and made the next opening a slow one.
 - **The app swiped away while a bolus runs**, with the bolus page open: a bad end was then quiet, because the app still took the page for one
   in front of the user. Now the page says when it goes (`BolusSession.pageCame`, `pageWent`).
 - **A bolus under way.** The drop of the bolus page: a glass that fills by the usual time of a t:slim X2, to the same level as there, and that

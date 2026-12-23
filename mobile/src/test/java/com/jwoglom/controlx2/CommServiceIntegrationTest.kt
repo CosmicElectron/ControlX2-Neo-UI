@@ -29,6 +29,7 @@ import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
 import com.jwoglom.controlx2.shared.messaging.MessageBusSender
+import com.jwoglom.controlx2.shared.util.triggerAppReload
 import com.jwoglom.controlx2.testutil.NotificationButtons
 import com.jwoglom.controlx2.testutil.RecordingMessageBus
 import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
@@ -642,6 +643,18 @@ class CommServiceIntegrationTest {
     // =========================================================================
     // Pump Connection Lifecycle
     // =========================================================================
+
+    /** Swiped away from the recent apps, the app used to end itself and drop the pump. */
+    @Test
+    fun lifecycle_swipedAway_theServiceGoesOn() {
+        mockkStatic("com.jwoglom.controlx2.shared.util.AppReloadKt")
+        every { triggerAppReload(any(), any()) } returns Unit
+        startServiceAndConnectPump()
+        service.onTaskRemoved(null)
+        shadowOf(Looper.getMainLooper()).idle()
+        verify(exactly = 0) { triggerAppReload(any(), any()) }
+        assertFalse(shadowOf(service).isStoppedBySelf)
+    }
 
     @Test
     fun lifecycle_isPumpConnected_whenNotConnected_sendsPumpNotConnected() {
