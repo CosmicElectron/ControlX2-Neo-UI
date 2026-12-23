@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The pump, closed: glucose in a capsule of its colour, and beside it what is on board and what is left. 48 dp, Android gives no more. -->
+<!-- The pump, closed: glucose in a capsule of its colour, and beside it what is on board and what is left. Android gives no more than nt_closed. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="48dp"
+    android:layout_height="@dimen/nt_closed"
     android:gravity="center_vertical"
     android:orientation="horizontal">
 
@@ -30,30 +30,45 @@
     </LinearLayout>
 
     <ImageView android:id="@+id/emblem"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
+        android:layout_width="@dimen/nt_closed_button"
+        android:layout_height="@dimen/nt_closed_button"
         android:layout_marginEnd="12dp"
         android:importantForAccessibility="no"
-        android:padding="11dp" />
+        android:padding="10dp" />
 
     <LinearLayout android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:orientation="vertical">
 
-        <TextView android:id="@+id/line1"
-            style="@style/Nt.Strong"
-            android:layout_width="match_parent"
+        <LinearLayout android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:fontFeatureSettings="tnum"
-            android:maxLines="1"
-            android:textSize="15sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- Names the insulin on board where the words have no room -->
+            <ImageView android:id="@+id/line1_icon"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="4dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/nt_drop"
+                android:visibility="gone" />
+
+            <TextView android:id="@+id/line1"
+                style="@style/Nt.Strong"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:textSize="15sp" />
+        </LinearLayout>
 
         <LinearLayout android:id="@+id/line2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="@dimen/nt_closed_gap"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -69,13 +84,21 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFeatureSettings="tnum"
+                android:layout_marginEnd="10dp"
                 android:maxLines="1" />
+
+            <ImageView android:id="@+id/battery_icon"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_marginEnd="2dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/nt_battery"
+                android:visibility="gone" />
 
             <TextView android:id="@+id/battery"
                 style="@style/Nt.Muted"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
                 android:fontFeatureSettings="tnum"
                 android:maxLines="1" />
         </LinearLayout>

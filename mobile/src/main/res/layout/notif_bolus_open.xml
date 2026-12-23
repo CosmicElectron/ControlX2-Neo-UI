@@ -32,9 +32,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
-                android:indeterminate="true"
                 android:indeterminateDrawable="@drawable/nt_ring_turning_danger"
-                android:indeterminateDuration="1700" />
+                android:indeterminateDuration="1700"
+                android:max="1000"
+                android:progressDrawable="@drawable/nt_ring_danger" />
 
             <ImageView android:id="@+id/drop"
                 android:layout_width="33dp"
@@ -42,6 +43,31 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:src="@drawable/nt_drop" />
+
+            <!-- What nobody can see elsewhere: how many minutes are left -->
+            <LinearLayout android:id="@+id/minutes_group"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center_horizontal"
+                android:importantForAccessibility="noHideDescendants"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView android:id="@+id/minutes"
+                    style="@style/Nt.Figure"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/nt_accent"
+                    android:textSize="28dp" />
+
+                <TextView android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    style="@style/Nt.Secondary"
+                    android:layout_marginTop="-2dp"
+                    android:text="min"
+                    android:textSize="12dp" />
+            </LinearLayout>
         </FrameLayout>
 
         <LinearLayout android:layout_width="0dp"

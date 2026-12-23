@@ -28,19 +28,22 @@ private fun Stock.color(isOld: Boolean, quiet: Int): Int = when {
     else -> quiet
 }
 
+/** "142 u left", "battery 72 %": with its name, because beside it stands another number. */
+private fun insulinWords(insulin: Stock) = if (insulin.unit != null) "${insulin.text} left" else "cartridge empty"
+private fun batteryWords(battery: Stock) = "battery ${battery.text}"
+
 // --- Closed ----------------------------------------------------------------------------------------------------------------------
 
 internal fun pumpClosed(context: Context, card: PumpCard): RemoteViews {
     val space = CardSpace(context)
     val v = RemoteViews(context.packageName, R.layout.notif_pump_closed)
 
-    // Two lines always fit into the 48 dp, because neither grows beyond this.
-    fun first(text: String, widthDp: Float) = v.text(R.id.line1, text, space.size(text, 15f, 18.5f, widthDp))
-    fun note(text: String?, widthDp: Float) {
-        v.text(R.id.note, text, text?.let { space.size(it, 12f, 15.5f, widthDp, isBold = false) })
-        v.show(R.id.insulin, false)
-        v.show(R.id.battery, false)
-    }
+    // Two lines always fit, because neither grows beyond this.
+    val firstMax = if (space.isLow) 17f else 18.5f
+    val secondMax = if (space.isLow) 14.5f else 15.5f
+    fun first(text: String, widthDp: Float) = v.text(R.id.line1, text, space.size(text, 15f, firstMax, widthDp))
+    fun note(text: String?, widthDp: Float) = v.text(R.id.note, text, text?.let { space.size(it, 12f, secondMax, widthDp, isBold = false) })
+    for (id in listOf(R.id.note, R.id.insulin, R.id.battery)) v.show(id, false)
 
     if (card.headline != null) {
         v.show(R.id.capsule, false)
@@ -57,7 +60,7 @@ internal fun pumpClosed(context: Context, card: PumpCard): RemoteViews {
     val onBoard = card.onBoard
     val main = glucose?.text ?: onBoard?.let { "$it u" } ?: "--"
     val trend = glucose?.trend
-    val mainSize = space.size(main, if (space.closedDp < 250) 25f else 28f, 33f)
+    val mainSize = space.size(main, if (space.closedDp < 250 || space.isLow) 25f else 28f, if (space.isLow) 28f else 33f)
     v.text(R.id.figure, if (glucose == null && onBoard != null) figure(onBoard, "u") else main, mainSize)
     v.setContentDescription(R.id.figure, glucose?.spoken ?: onBoard?.let { "$it units of insulin on board" })
     v.show(R.id.arrow, trend != null)
@@ -67,55 +70,83 @@ internal fun pumpClosed(context: Context, card: PumpCard): RemoteViews {
     trend?.let { v.icon(context, R.id.arrow, arrowIcon(it), color) }
     val room = space.closedDp - 13f - 29f - space.width(main, mainSize, family = "google-sans") - (if (trend != null) 28f else 0f) - 2f
 
-    /** The first of these that fits at a size that can be read. */
-    fun fitting(vararg texts: String, sp: Float, maxDp: Float) = texts.firstOrNull { space.width(it, (sp * space.fontScale).coerceAtMost(maxDp)) <= room } ?: texts.last()
+    val firstSize = (15f * space.fontScale).coerceAtMost(firstMax)
+    val secondSize = (12f * space.fontScale).coerceAtMost(secondMax)
+    fun fitsFirst(text: String) = space.width(text, firstSize) <= room
+    fun fitsSecond(text: String, more: Float = 0f) = space.width(text, secondSize, isBold = false) + more <= room
 
-    val oldWords = glucose?.takeIf { !it.isCurrent }?.let { fitting(listOfNotNull(it.state, it.age).joinToString(", "), it.age ?: it.state, sp = 12f, maxDp = 15.5f) }
-    val insulin = card.insulin
-    val battery = card.battery
-    when {
-        glucose != null && onBoard != null -> {
-            val words = fitting("$onBoard u on board", "$onBoard u", sp = 15f, maxDp = 18.5f)
-            first(words, room)
-            v.textColor(context, R.id.line1, if (card.areNumbersOld) R.color.nt_text_muted else R.color.nt_accent)
-            // A number never stands there without its name.
-            note(oldWords ?: "on board".takeIf { it !in words }, room)
+    // What is nearly used up comes before everything that is as it should be, and the worse one before the other.
+    val low = listOfNotNull(card.insulin, card.battery).filter { it.level != Stock.Level.FINE }.sortedByDescending { it.level }
+    fun words(stock: Stock) = if (stock === card.insulin) insulinWords(stock) else batteryWords(stock)
+
+    /** Insulin and battery, as many as there is room for. A number never stands there without its name. */
+    fun stocks() {
+        fun show(id: Int, stock: Stock, text: String) {
+            v.text(id, text, space.size(text, 12f, secondMax, room, isBold = false))
+            v.textColor(context, id, stock.color(false, R.color.nt_text_muted))
+            v.setContentDescription(id, "${stock.text}, ${stock.label}")
         }
-        glucose != null -> {
-            first(oldWords ?: glucose.state, room)
-            note(null, room)
-        }
-        else -> {
-            first(if (onBoard == null) "Insulin on board not known" else fitting("insulin on board", "on board", sp = 15f, maxDp = 18.5f), room)
-            note(card.note, room)
+        val insulin = card.insulin
+        val battery = card.battery
+        when {
+            insulin != null && battery != null && fitsSecond(insulinWords(insulin) + batteryWords(battery), 10f) -> {
+                show(R.id.insulin, insulin, insulinWords(insulin))
+                show(R.id.battery, battery, batteryWords(battery))
+            }
+            insulin != null && battery != null && fitsSecond(insulinWords(insulin) + battery.text, 24f) -> {
+                show(R.id.insulin, insulin, insulinWords(insulin))
+                show(R.id.battery, battery, battery.text)
+                v.show(R.id.battery_icon, true)
+                v.color(context, R.id.battery_icon, "setColorFilter", battery.color(false, R.color.nt_text_muted))
+            }
+            else -> (low.firstOrNull() ?: insulin ?: battery)?.let { show(if (it === insulin) R.id.insulin else R.id.battery, it, words(it)) }
         }
     }
-    val isNoteSet = when {
-        glucose != null && onBoard != null -> oldWords != null || space.width("$onBoard u on board", (15f * space.fontScale).coerceAtMost(18.5f)) > room
-        glucose != null -> false
-        else -> card.note != null
+
+    /** Insulin on board, with its whole name when there is room, and otherwise with the drop that stands for it. */
+    fun insulinOnBoard(amount: String) {
+        val whole = "$amount u on board"
+        val hasName = fitsFirst(whole)
+        first(if (hasName) whole else "$amount u", room)
+        val tint = if (card.areNumbersOld) R.color.nt_text_muted else R.color.nt_accent
+        v.textColor(context, R.id.line1, tint)
+        v.setContentDescription(R.id.line1, "$amount units of insulin on board")
+        val isCurrent = glucose?.isCurrent != false
+        // Under it is room for its name, unless something there is more urgent.
+        if (!hasName && low.isEmpty() && isCurrent && !card.areNumbersOld) return note("on board", room)
+        if (!hasName) {
+            v.show(R.id.line1_icon, true)
+            v.color(context, R.id.line1_icon, "setColorFilter", tint)
+        }
+        if (!isCurrent) return
+        if (low.isEmpty() && card.numbersFrom != null) note("as of ${card.numbersFrom}", room) else stocks()
     }
-    if (oldWords != null && glucose?.isStale == true) v.textColor(context, if (onBoard != null) R.id.note else R.id.line1, R.color.nt_high)
-    if (!isNoteSet && card.areNumbersOld && card.subline != null) {
-        note(card.subline, room)
+
+    if (glucose != null && !glucose.isCurrent) {
+        val ages = listOf(listOfNotNull(glucose.state, glucose.age).joinToString(", "), glucose.age ?: glucose.state)
+        when {
+            low.isNotEmpty() -> {
+                val both = low.joinToString(", ") { words(it) }.takeIf { low.size > 1 && fitsFirst(it) }
+                first(both ?: words(low.first()), room)
+                v.textColor(context, R.id.line1, low.first().color(false, R.color.nt_text))
+            }
+            onBoard != null -> insulinOnBoard(onBoard)
+            else -> first(glucose.state, room)
+        }
+        note(if (low.isEmpty() && onBoard == null) glucose.age else ages.firstOrNull { fitsSecond(it) } ?: ages.last(), room)
+        if (glucose.isStale) v.textColor(context, R.id.note, R.color.nt_high)
         return v
     }
-    if (isNoteSet) return v
-
-    val size = (12f * space.fontScale).coerceAtMost(15.5f)
-    // With as many words as fit
-    fun fits(a: String?, b: String?) = listOfNotNull(a, b).sumOf { space.width(it, size, isBold = false).toDouble() } + 10 <= room
-    val inWords = insulin?.let { if (it.unit != null) "${it.text} left" else it.text } to battery?.let { "battery ${it.text}" }
-    val (left, charge) = listOf(inWords, inWords.first to battery?.text).firstOrNull { fits(it.first, it.second) } ?: (insulin?.text to battery?.text)
-    v.text(R.id.insulin, left, size)
-    v.text(R.id.battery, charge, size)
-    insulin?.let {
-        v.textColor(context, R.id.insulin, it.color(false, R.color.nt_text_muted))
-        v.setContentDescription(R.id.insulin, "${it.text}, ${it.label}")
-    }
-    battery?.let {
-        v.textColor(context, R.id.battery, it.color(false, R.color.nt_text_muted))
-        v.setContentDescription(R.id.battery, "${it.text}, ${it.label}")
+    when {
+        glucose != null && onBoard != null -> insulinOnBoard(onBoard)
+        glucose != null -> {
+            first(glucose.state, room)
+            stocks()
+        }
+        else -> {
+            first(if (onBoard == null) "Insulin on board not known" else if (fitsFirst("insulin on board")) "insulin on board" else "on board", room)
+            if (low.isNotEmpty()) stocks() else if (card.note != null) note(card.note, room) else if (card.numbersFrom != null) note("as of ${card.numbersFrom}", room) else stocks()
+        }
     }
     return v
 }
@@ -131,13 +162,17 @@ internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit:
     val space = CardSpace(context)
     val v = RemoteViews(context.packageName, R.layout.notif_pump_open)
     val isLarge = space.fontScale > 1.35f
+    // With a second button, and in large text, what is left stands in one line, and the buttons have the whole width under it.
+    val inLine = actions.tempRate != null || isLarge
     val hasTwoButtons = actions.bolus != null && actions.tempRate != null
 
     v.show(R.id.headline_row, card.headline != null)
     if (card.headline != null) {
         v.emblem(context, if (card.isConnected) CardTone.ACCENT else CardTone.WARNING, if (card.isConnected) R.drawable.nt_drop else R.drawable.nt_no_link)
-        v.text(R.id.headline, card.headline, space.size(card.headline, 16f, 24f))
-        v.text(R.id.subline, card.subline, card.subline?.let { space.size(it, 13f, 19f) })
+        // Where there is less height, in one line each
+        val room = if (space.isLow) space.openDp - 52f else Float.MAX_VALUE
+        v.text(R.id.headline, card.headline, space.size(card.headline, 16f, 24f, room))
+        v.text(R.id.subline, card.subline, card.subline?.let { space.size(it, 13f, 19f, room, isBold = false) })
     }
 
     // The large number
@@ -194,10 +229,13 @@ internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit:
     v.text(R.id.words, rest, wordsSize)
     if (glucose != null) v.textColor(context, R.id.state, if (glucose.isCurrent) glucoseColor(glucose.range) else if (glucose.isStale) R.color.nt_high else R.color.nt_text)
 
-    // The line goes first when the text needs the room.
-    val hasChart = chart != null && chart.readings.size > 1 && !isLarge
-    // Beside a headline or a second row of buttons it is lower, so that the card does not outgrow what Android gives it.
-    val chartHeight = if (card.headline != null || hasTwoButtons) 58f else if (space.fontScale > 1.15f) 88f else 80f
+    // The line gets what the rest leaves of the height that Android gives a card, and it goes first when the text needs the room.
+    val headlineHeight = if (card.headline == null) 0f else 10f + maxOf(40f, lineHeight(minOf(16f * space.fontScale, 24f)) + 2f + lineHeight(minOf(13f * space.fontScale, 19f)))
+    val stockSize = 14f * space.fontScale.coerceAtMost(1.45f)
+    val used = headlineHeight + lineHeight(heroSp * space.fontScale.coerceAtMost(1.25f)) + 2f + lineHeight(wordsWanted) +
+        (if (inLine) 8f + lineHeight(stockSize) + 52f else 60f)
+    val chartHeight = minOf(space.openHeight - used - 8f, if (space.fontScale > 1.15f) 88f else 80f)
+    val hasChart = chart != null && chart.readings.size > 1 && !isLarge && chartHeight >= 44f
     v.show(R.id.chart, hasChart)
     if (hasChart) {
         v.chart(context, chart!!, ChartLook(space.openDp.toFloat(), chartHeight, space.density, space.fontScale, CxLightColors, unit, isCurrent = glucose?.isCurrent == true))
@@ -205,45 +243,64 @@ internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit:
     }
 
     // What is left, and what can be done
-    v.stock(context, space, card.insulin, card.areNumbersOld, R.drawable.nt_drop, R.color.nt_accent, R.id.insulin_tile, R.id.insulin_icon, R.id.insulin, R.id.insulin_label)
-    v.stock(context, space, card.battery, card.areNumbersOld, R.drawable.nt_battery, R.color.nt_in_range, R.id.battery_tile, R.id.battery_icon, R.id.battery, R.id.battery_label)
-    val bolusInRow = actions.bolus != null && !hasTwoButtons
-    v.show(R.id.tiles, card.insulin != null || card.battery != null || bolusInRow)
+    v.stock(context, space, card.insulin.takeIf { !inLine }, card.areNumbersOld, R.drawable.nt_drop, R.color.nt_accent, R.id.insulin_tile, R.id.insulin_icon, R.id.insulin, R.id.insulin_label)
+    v.stock(context, space, card.battery.takeIf { !inLine }, card.areNumbersOld, R.drawable.nt_battery, R.color.nt_in_range, R.id.battery_tile, R.id.battery_icon, R.id.battery, R.id.battery_label)
+    v.stockRow(context, space, card, inLine, stockSize)
+    val bolusInRow = actions.bolus != null && !inLine
+    val hasStocks = !inLine && (card.insulin != null || card.battery != null)
+    v.show(R.id.tiles, hasStocks || bolusInRow)
     v.show(R.id.bolus, bolusInRow)
-    v.show(R.id.tiles_gap1, card.insulin != null && card.battery != null)
-    v.show(R.id.tiles_gap2, bolusInRow && (card.insulin != null || card.battery != null))
-    v.show(R.id.buttons, actions.tempRate != null)
-    v.show(R.id.bolus2, hasTwoButtons)
+    v.show(R.id.tiles_gap1, !inLine && card.insulin != null && card.battery != null)
+    v.show(R.id.tiles_gap2, bolusInRow && hasStocks)
+    v.show(R.id.buttons, inLine && (actions.bolus != null || actions.tempRate != null))
+    v.show(R.id.temp_rate, actions.tempRate != null)
+    v.show(R.id.bolus2, inLine && actions.bolus != null)
     v.show(R.id.button_gap, hasTwoButtons)
     v.setTextViewTextSize(R.id.temp_rate, TypedValue.COMPLEX_UNIT_DIP, space.size("Temp rate", 15f, 21f, space.openDp / 2f - 20f))
     for ((button, icon, text) in listOf(Triple(R.id.bolus, R.id.bolus_icon, R.id.bolus_text), Triple(R.id.bolus2, R.id.bolus2_icon, R.id.bolus2_text))) {
-        val room = if (button == R.id.bolus && (card.insulin != null || card.battery != null)) (space.openDp - 16f) * 1.2f / 3.2f else space.openDp / 2f
+        val room = if (button == R.id.bolus && hasStocks) (space.openDp - 16f) * 1.2f / 3.2f else space.openDp / 2f
         val size = space.size("Bolus", 15f, 21f, room - 16f)
         v.setTextViewTextSize(text, TypedValue.COMPLEX_UNIT_DIP, size)
         v.show(icon, space.width("Bolus", size) + 24f + 24f <= room)
-        // Out of reach nothing can be given, so the button does not call out.
-        v.background(button, if (card.isConnected) R.drawable.nt_pill_accent else R.drawable.nt_pill_quiet)
-        v.textColor(context, text, if (card.isConnected) R.color.nt_on_accent else R.color.nt_text)
-        v.color(context, icon, "setColorFilter", if (card.isConnected) R.color.nt_on_accent else R.color.nt_text)
+        v.background(button, if (card.invitesBolus) R.drawable.nt_pill_accent else R.drawable.nt_pill_quiet)
+        v.textColor(context, text, if (card.invitesBolus) R.color.nt_on_accent else R.color.nt_text)
+        v.color(context, icon, "setColorFilter", if (card.invitesBolus) R.color.nt_on_accent else R.color.nt_text)
         actions.bolus?.let { v.setOnClickPendingIntent(button, it) }
     }
     actions.tempRate?.let { v.setOnClickPendingIntent(R.id.temp_rate, it) }
     return v
 }
 
+/** "142 u left   battery 72 %", in one line. */
+private fun RemoteViews.stockRow(context: Context, space: CardSpace, card: PumpCard, isWanted: Boolean, wanted: Float) {
+    val insulin = card.insulin.takeIf { isWanted }
+    val battery = card.battery.takeIf { isWanted }
+    show(R.id.stock_row, insulin != null || battery != null)
+    if (insulin == null && battery == null) return
+    val icons = 18f * listOfNotNull(insulin, battery).size + 18f
+    val size = space.size(insulin?.let(::insulinWords).orEmpty() + battery?.let(::batteryWords).orEmpty(), wanted, wanted, space.openDp - icons)
+    fun one(stock: Stock?, icon: Int, id: Int, text: String?, tint: Int) {
+        show(icon, stock != null)
+        text(id, text, size)
+        if (stock == null) return
+        textColor(context, id, stock.color(card.areNumbersOld, R.color.nt_text))
+        color(context, icon, "setColorFilter", stock.color(card.areNumbersOld, tint))
+    }
+    one(insulin, R.id.insulin2_icon, R.id.insulin2, insulin?.let(::insulinWords), R.color.nt_accent)
+    one(battery, R.id.battery2_icon, R.id.battery2, battery?.let(::batteryWords), R.color.nt_in_range)
+}
+
 private fun RemoteViews.stock(context: Context, space: CardSpace, stock: Stock?, isOld: Boolean, icon: Int, iconColor: Int, tile: Int, iconId: Int, text: Int, label: Int) {
     show(tile, stock != null)
     if (stock == null) return
-    val room = (space.openDp - 16f) / 3.2f - 15f
+    val room = (space.openDp - 16f) / 3.2f - 4f
     val size = space.size(stock.text, 15f, 22f, room)
     text(text, if (stock.unit != null) figure(stock.number, stock.unit) else stock.number, size)
     textColor(context, text, stock.color(isOld, R.color.nt_text))
     show(iconId, space.width(stock.text, size) + 18f <= room)
     icon(context, iconId, icon, stock.color(isOld, iconColor))
-    // In very large text the icon has to say it, or the number
-    val fits = space.fontScale <= 1.35f
-    text(label, stock.label.takeIf { fits }, space.size(stock.label, 12f, 15f, room + 2f, isBold = false))
-    textColor(context, label, if (!isOld && stock.level != Stock.Level.FINE) stock.color(false, R.color.nt_text_muted) else R.color.nt_text_muted)
+    text(label, stock.label, space.size(stock.label, 12f, 15f, room + 2f, isBold = false))
+    textColor(context, label, if (!isOld && stock.level != Stock.Level.FINE) stock.color(false, R.color.nt_text_secondary) else if (isOld) R.color.nt_text_muted else R.color.nt_text_secondary)
     setContentDescription(text, "${stock.text}, ${stock.label}")
 }
 

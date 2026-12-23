@@ -17,14 +17,16 @@ import androidx.core.content.ContextCompat
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
+import kotlin.math.ceil
 import kotlin.math.min
 
 // The notifications of this app draw their own content, inside of Android's card with its icon and its arrow. What all of them
 // need is here. RemoteViews are a list of instructions for another process: no view of ours, no font of ours, no measuring.
 
 /**
- * The room there is. Closed, the arrow to open the card stands beside the content, and Android gives it no line of its own: no app
- * name and no time. Open, the content has the whole width under Android's header.
+ * The room there is. From Android 12 on the content begins beside the round icon. Closed, the arrow to open the card stands at its other
+ * side, and Android gives it no line of its own: no app name and no time. Before, there is always such a line, and under it the content
+ * has the whole width of the card and less height.
  */
 internal class CardSpace(context: Context) {
     val fontScale: Float = context.resources.configuration.fontScale
@@ -32,16 +34,26 @@ internal class CardSpace(context: Context) {
 
     /** The shade is as wide as the phone held upright, whichever way it is held. */
     private val cardDp: Int = min(context.resources.configuration.smallestScreenWidthDp.takeIf { it > 0 } ?: 360, 420) - 2 * 16
-    val openDp: Int = cardDp - 52 - 16
-    val closedDp: Int = cardDp - 52 - 56
+    private val hasLineAbove = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+    val openDp: Int = if (hasLineAbove) cardDp - 2 * 16 else cardDp - 52 - 16
+    val closedDp: Int = if (hasLineAbove) cardDp - 2 * 16 else cardDp - 52 - 56
+
+    /** How high the content may be: closed, over another app, and open. */
+    val closedHeight: Float = context.resources.getDimension(R.dimen.nt_closed) / density
+    val headsUpHeight: Float = context.resources.getDimension(R.dimen.nt_heads_up) / density
+    val openHeight: Float = if (hasLineAbove) 222f else 236f
+
+    /** The most that is ever shown of it. What is needed may be this high, what is only nice not. */
+    val mostHeight: Float = if (hasLineAbove) 224f else 320f
+    val isLow: Boolean get() = closedHeight < 48f
 
     private val paint = Paint()
 
     /** How wide [text] is at a size of [dp]. */
     fun width(text: String, dp: Float, isBold: Boolean = true, family: String = "google-sans-text"): Float {
         paint.typeface = Typeface.create(family, if (isBold) Typeface.BOLD else Typeface.NORMAL)
-        paint.textSize = dp
-        return paint.measureText(text) * 1.04f // the shade may use a font that runs a little wider
+        paint.textSize = dp * density // at the size it is drawn in, because small letters are rounded to whole pixels
+        return paint.measureText(text) / density * 1.04f // the shade may use a font that runs a little wider
     }
 
     /** [sp] as the user has set their text, but no larger than [maxDp], and small enough for [text] to fit into [widthDp]. */
@@ -50,6 +62,15 @@ internal class CardSpace(context: Context) {
         val width = width(text, wanted, isBold)
         return if (width <= widthDp) wanted else wanted * widthDp / width
     }
+}
+
+/** How high lines of this size are, with nothing added. */
+internal fun lineHeight(dp: Float): Float = dp * 1.18f
+
+/** How high [text] gets when it may take several lines. Lines do not end full, so a few percent are added. */
+internal fun CardSpace.wrappedHeight(text: String, dp: Float, roomDp: Float, isBold: Boolean = false): Float {
+    val width = width(text, dp, isBold)
+    return lineHeight(dp) * (if (width <= roomDp) 1f else ceil(width * 1.1f / roomDp))
 }
 
 /** "1.85 u": the unit stands smaller than its number. */

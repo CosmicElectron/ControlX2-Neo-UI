@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ring of a bolus that was given to its end. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="ring" android:innerRadiusRatio="2.36" android:thicknessRatio="13" android:useLevel="false"><solid android:color="@color/nt_in_range" /></shape>

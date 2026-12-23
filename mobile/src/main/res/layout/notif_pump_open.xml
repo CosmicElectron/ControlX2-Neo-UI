@@ -115,7 +115,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:scaleType="fitXY" />
+        android:adjustViewBounds="true"
+        android:scaleType="fitStart" />
 
     <LinearLayout android:id="@+id/tiles"
         android:layout_width="match_parent"
@@ -129,11 +130,9 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="@drawable/nt_tile"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:paddingEnd="4dp"
-            android:paddingStart="11dp">
+            android:paddingEnd="4dp">
 
             <LinearLayout android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -154,7 +153,7 @@
             </LinearLayout>
 
             <TextView android:id="@+id/insulin_label"
-                style="@style/Nt.Muted"
+                style="@style/Nt.Secondary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -170,11 +169,9 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:background="@drawable/nt_tile"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:paddingEnd="4dp"
-            android:paddingStart="11dp">
+            android:paddingEnd="4dp">
 
             <LinearLayout android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -195,7 +192,7 @@
             </LinearLayout>
 
             <TextView android:id="@+id/battery_label"
-                style="@style/Nt.Muted"
+                style="@style/Nt.Secondary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -232,7 +229,45 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Only for a pump that takes a temp rate from a phone -->
+    <!-- For a pump that takes a temp rate from a phone, and in large text: what is left in one line, and the buttons under it -->
+
+    <LinearLayout android:id="@+id/stock_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView android:id="@+id/insulin2_icon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="4dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/nt_drop" />
+
+        <TextView android:id="@+id/insulin2"
+            style="@style/Nt.Strong"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="18dp"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1" />
+
+        <ImageView android:id="@+id/battery2_icon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="3dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/nt_battery" />
+
+        <TextView android:id="@+id/battery2"
+            style="@style/Nt.Strong"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1" />
+    </LinearLayout>
 
     <LinearLayout android:id="@+id/buttons"
         android:layout_width="match_parent"

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
@@ -55,6 +56,8 @@ internal fun drawChart(chart: CardChart, look: ChartLook, hour: (Long) -> String
         color = c.textMuted.toArgb()
     }
     val labelHeight = label.textSize
+    // What is of the past is grey, so that it does not look more alive than the number above it.
+    val old = c.textMuted.toArgb()
 
     val readings = chart.readings.filter { it.timestamp in chart.start..chart.end }
     val plotTop = dp(2f)
@@ -71,7 +74,7 @@ internal fun drawChart(chart: CardChart, look: ChartLook, hour: (Long) -> String
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val bandTop = y(GlucoseRange.TARGET_HIGH.toFloat())
     val bandBottom = y(GlucoseRange.TARGET_LOW.toFloat())
-    paint.color = alpha(green, if (c.isDark) 0.10f else 0.09f)
+    paint.color = alpha(if (look.isCurrent) green else old, if (c.isDark) 0.10f else 0.09f)
     canvas.drawRoundRect(RectF(0f, bandTop, w.toFloat(), bandBottom), dp(6f), dp(6f), paint)
 
     for (t in hourTicks(chart.start, chart.end)) {
@@ -80,7 +83,7 @@ internal fun drawChart(chart: CardChart, look: ChartLook, hour: (Long) -> String
         val left = x(t) - width / 2
         paint.color = c.outline.toArgb()
         canvas.drawRect(x(t) - dp(0.5f), plotBottom, x(t) + dp(0.5f), plotBottom + dp(3f), paint)
-        if (left >= 0 && left + width <= w) canvas.drawText(text, left, h - dp(1f), label)
+        if (left >= 0 && left + width <= w) canvas.drawText(text, left, h - label.fontMetrics.descent, label)
     }
 
     // The line takes the colour of the range it is in.
@@ -91,7 +94,7 @@ internal fun drawChart(chart: CardChart, look: ChartLook, hour: (Long) -> String
         stop(GlucoseRange.TARGET_LOW) to c.glucoseInRange, stop(GlucoseRange.TARGET_LOW) to c.glucoseLow,
         stop(GlucoseRange.URGENT_LOW_BELOW) to c.glucoseLow, stop(GlucoseRange.URGENT_LOW_BELOW) to c.glucoseUrgentLow, 1f to c.glucoseUrgentLow,
     )
-    val ranges = LinearGradient(0f, plotTop, 0f, plotBottom, stops.map { it.second.toArgb() }.toIntArray(), stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
+    val ranges = LinearGradient(0f, plotTop, 0f, plotBottom, stops.map { if (look.isCurrent) it.second.toArgb() else old }.toIntArray(), stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
     val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = ranges
         style = Paint.Style.STROKE
@@ -100,7 +103,8 @@ internal fun drawChart(chart: CardChart, look: ChartLook, hour: (Long) -> String
         strokeJoin = Paint.Join.ROUND
     }
     val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = ranges; alpha = if (c.isDark) 56 else 44 }
-    for (segment in splitAtGaps(readings)) {
+    val segments = splitAtGaps(readings)
+    for (segment in segments) {
         if (segment.size == 1) {
             canvas.drawCircle(x(segment[0].timestamp), y(segment[0].value), dp(1.6f), Paint(line).apply { style = Paint.Style.FILL })
             continue
@@ -120,30 +124,55 @@ internal fun drawChart(chart: CardChart, look: ChartLook, hour: (Long) -> String
         canvas.drawPath(path, line)
     }
 
-    // Boluses stand at the bottom, as on the home page.
-    val blue = Paint(Paint.ANTI_ALIAS_FLAG)
+    // Text only stands where the line does not run through it, and where no other text is.
+    val points = segments.flatMap { segment ->
+        segment.zipWithNext().flatMap { (a, b) -> (0..7).map { i -> val f = i / 8f; PointF(x(a.timestamp) + (x(b.timestamp) - x(a.timestamp)) * f, y(a.value + (b.value - a.value) * f)) } } +
+            segment.takeLast(1).map { PointF(x(it.timestamp), y(it.value)) }
+    }
+    val taken = mutableListOf<RectF>()
+    readings.maxByOrNull { it.timestamp }?.let { taken += RectF(x(it.timestamp) - dp(9f), y(it.value) - dp(9f), x(it.timestamp) + dp(9f), y(it.value) + dp(9f)) }
     val figure = Paint(label).apply { typeface = Typeface.create("google-sans-text", Typeface.BOLD) }
-    var taken = Float.NEGATIVE_INFINITY
-    for (b in chart.boluses.filter { it.at in chart.start..chart.end }.sortedBy { it.at }) {
-        blue.color = (if (b.isAutomated) c.bolusAuto else c.bolus).toArgb()
-        figure.color = blue.color
-        val bw = dp(if (b.isAutomated) 2.5f else 4f)
-        val bh = dp(if (b.isAutomated) 6f else 12f)
-        canvas.drawRoundRect(RectF(x(b.at) - bw / 2, plotBottom - bh, x(b.at) + bw / 2, plotBottom), bw / 2, bw / 2, blue)
-        val text = shortNumber(b.units)
-        val left = x(b.at) + bw / 2 + dp(3f)
-        if (!b.isAutomated && left > taken && left + figure.measureText(text) < w - dp(18f)) {
-            canvas.drawText(text, left, plotBottom - dp(1.5f), figure)
-            taken = left + figure.measureText(text) + dp(4f)
+
+    /** Writes [text] at the first of these places, each its left end and its baseline, that is free. If none is, it is left out. */
+    fun write(text: String, paint: Paint, places: List<Pair<Float, Float>>) {
+        for ((left, base) in places) {
+            val box = RectF(left, base - paint.textSize * 0.75f, left + paint.measureText(text), base)
+            if (box.left < 0 || box.right > w || box.top < 0 || box.bottom > plotBottom) continue
+            val around = RectF(box).apply { inset(-dp(2.5f), -dp(2.5f)) }
+            if (points.any { around.contains(it.x, it.y) } || taken.any { RectF.intersects(it, box) }) continue
+            canvas.drawText(text, left, base, paint)
+            taken += around
+            return
         }
     }
 
-    // The two limits, where the line is not: at its beginning.
-    // On a low chart there is no room for them, and the band is known.
-    if (bandBottom - bandTop > labelHeight * 2.8f) for ((limit, below) in listOf(GlucoseRange.TARGET_HIGH to true, GlucoseRange.TARGET_LOW to false)) {
-        label.color = alpha(green, 0.95f)
+    // Boluses stand at the bottom, as on the home page.
+    val blue = Paint(Paint.ANTI_ALIAS_FLAG)
+    val boluses = chart.boluses.filter { it.at in chart.start..chart.end }.sortedBy { it.at }
+    for (b in boluses) {
+        blue.color = (if (b.isAutomated) c.bolusAuto else c.bolus).toArgb()
+        val bw = dp(if (b.isAutomated) 2.5f else 4f)
+        val bh = dp(if (b.isAutomated) 6f else 12f)
+        val bar = RectF(x(b.at) - bw / 2, plotBottom - bh, x(b.at) + bw / 2, plotBottom)
+        canvas.drawRoundRect(bar, bw / 2, bw / 2, blue)
+        taken += bar
+    }
+    figure.color = c.bolus.toArgb()
+    for (b in boluses.filter { !it.isAutomated }) {
+        val text = shortNumber(b.units)
+        val base = plotBottom - dp(1.5f)
+        val width = figure.measureText(text)
+        write(text, figure, listOf(x(b.at) + dp(5f) to base, x(b.at) - dp(5f) - width to base, x(b.at) - width / 2 to plotBottom - dp(15f)))
+    }
+
+    // The two limits: at the edges inside the band, or just outside of it. On a low chart there is no room for them, and the band is known.
+    if (bandBottom - bandTop > labelHeight * 2.8f) for ((limit, isUpper) in listOf(GlucoseRange.TARGET_HIGH to true, GlucoseRange.TARGET_LOW to false)) {
+        label.color = if (look.isCurrent) alpha(green, 0.95f) else old
         val text = GlucoseConverter.format(limit, look.unit)
-        canvas.drawText(text, dp(5f), if (below) bandTop + labelHeight + dp(1f) else bandBottom - dp(3f), label)
+        val inside = if (isUpper) bandTop + labelHeight + dp(1f) else bandBottom - dp(3f)
+        val outside = if (isUpper) bandTop - dp(3f) else bandBottom + labelHeight
+        val end = w - dp(5f) - label.measureText(text)
+        write(text, label, listOf(dp(5f) to inside, end to inside, dp(5f) to outside, end to outside))
     }
 
     readings.maxByOrNull { it.timestamp }?.let {

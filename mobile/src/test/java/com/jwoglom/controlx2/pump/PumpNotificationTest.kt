@@ -53,10 +53,13 @@ class PumpNotificationTest {
         assertEquals(emptyList<String>(), buttons())
     }
 
+    /** The same numbers a little later were a new notification, with both cards and both pictures of the chart. */
     @Test
-    fun itSaysHowOldTheNumbersAre() {
-        val n = pumpNotification(app, pumpNotificationContent(app, true, PumpNumbers(1.25), heard))
-        assertEquals(heard.toEpochMilli(), n.`when`)
-        assertEquals(true, n.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
+    fun theSameAnswersAgainAreNothingNew() {
+        val now = heard.plusSeconds(30)
+        fun content(heard: Instant) = pumpNotificationContent(app, true, PumpNumbers(1.25, 142, 85), heard, now = now)
+        assertEquals(content(heard), content(heard.plusSeconds(3)))
+        val n = pumpNotification(app, content(heard))
+        assertEquals("the card says itself how old its numbers are", false, n.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
     }
 }

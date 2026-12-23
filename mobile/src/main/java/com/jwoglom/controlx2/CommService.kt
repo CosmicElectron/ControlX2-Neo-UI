@@ -747,7 +747,7 @@ class CommService : Service(), CommServiceCallbacks {
         }
 
         if (message is CurrentBatteryAbstractResponse || message is ControlIQIOBResponse || message is InsulinStatusResponse) {
-            // The notification says how old its numbers are, so it also moves on when they stay the same.
+            // Once they are old the notification says so, and that ends with an answer that brings the same numbers.
             val now = Instant.now()
             val isOld = currentPumpData.lastMessageTime?.isBefore(now.minusSeconds(60)) ?: true
             currentPumpData.lastMessageTime = now

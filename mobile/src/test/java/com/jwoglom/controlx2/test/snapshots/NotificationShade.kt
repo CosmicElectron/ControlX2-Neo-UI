@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.os.Build
 import android.os.SystemClock
 import android.view.ContextThemeWrapper
 import android.view.View
@@ -31,7 +32,12 @@ class NotificationShade(val dark: Boolean, val widthDp: Int = 411, val fontScale
         override fun getOpPackageName() = "com.android.systemui"
     }
 
-    enum class Form(val maxDp: Int) { CLOSED(88), HEADS_UP(136), OPEN(400) }
+    /** How high Android lets a card be: from Android 12 on, on 9 to 11, and on 8. */
+    enum class Form(private val now: Int, private val nine: Int, private val eight: Int) {
+        CLOSED(88, 106, 93), HEADS_UP(136, 136, 148), OPEN(400, 294, 284);
+
+        val maxDp: Int get() = if (Build.VERSION.SDK_INT >= 31) now else if (Build.VERSION.SDK_INT >= 28) nine else eight
+    }
 
     val app: Application
         get() = ApplicationProvider.getApplicationContext()
@@ -57,7 +63,7 @@ class NotificationShade(val dark: Boolean, val widthDp: Int = 411, val fontScale
         @Suppress("DEPRECATION")
         val views: RemoteViews = when (form) {
             Form.CLOSED -> builder.createContentView()
-            Form.HEADS_UP -> builder.createHeadsUpContentView()
+            Form.HEADS_UP -> builder.createHeadsUpContentView() ?: builder.createContentView()
             Form.OPEN -> builder.createBigContentView() ?: builder.createContentView()
         }
         val parent = FrameLayout(context)

@@ -13,6 +13,7 @@ import com.android.volley.Request
 import com.android.volley.toolbox.JsonObjectRequest
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.pump.cards.MessageLook
+import com.jwoglom.controlx2.pump.cards.ShortWords
 import com.jwoglom.controlx2.pump.setMessage
 import org.json.JSONObject
 import timber.log.Timber
@@ -87,7 +88,7 @@ internal fun updateNotification(context: Context, channel: String, update: Updat
         .setContentTitle(title)
         .setContentText(text)
         .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-        .setMessage(context, MessageLook.UPDATE, title, text)
+        .setMessage(context, MessageLook.UPDATE, title, text, ShortWords(title, update.name))
         .setContentIntent(open)
         .setAutoCancel(true)
         .build()

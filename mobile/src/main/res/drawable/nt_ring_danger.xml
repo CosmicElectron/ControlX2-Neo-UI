@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A ring that fills up from the top, for a ProgressBar. The level of a shape with useLevel is how much of it is drawn. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="ring" android:innerRadiusRatio="2.36" android:thicknessRatio="13" android:useLevel="false"><solid android:color="@color/nt_track" /></shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <rotate android:fromDegrees="-90" android:toDegrees="-90" android:pivotX="50%" android:pivotY="50%">
+            <shape android:shape="ring" android:innerRadiusRatio="2.36" android:thicknessRatio="13" android:useLevel="true"><solid android:color="@color/nt_danger" /></shape>
+        </rotate>
+    </item>
+</layer-list>

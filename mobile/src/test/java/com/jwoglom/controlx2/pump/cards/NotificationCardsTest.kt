@@ -148,6 +148,9 @@ class NotificationCardsTest {
         assertNull("the pace of this pump is not known", card(running(66), knowsPace = false)!!.share)
         assertNull("longer than usual", card(running(200))!!.share)
         assertEquals("Since 7:31 am", card(running(200))!!.short)
+        assertEquals("1", c.minutesLeft)
+        assertEquals("<1", card(running(100))!!.minutesLeft)
+        assertNull(card(running(200))!!.minutesLeft)
         assertNull("nobody knows what the pump does", card(running(66), connected = false)!!.share)
         assertNull(card(running(5, BolusPhase.PREPARING))!!.share)
     }
@@ -158,6 +161,37 @@ class NotificationCardsTest {
         val c = card(BolusStage.Stopping(order, 7, now.minusSeconds(9)))!!
         assertTrue(c.isSerious)
         assertEquals("No answer from the pump", c.advice!!.title)
+        val refused = card(running(20).copy(stopRefused = true))!!
+        assertNull("nobody is to wait for a ring", refused.share)
+        assertNull(refused.minutesLeft)
+    }
+
+    @Test
+    fun theBolusButtonOnlyCallsOutWhenThatIsAGoodIdea() {
+        assertTrue(card().invitesBolus)
+        assertTrue("no sensor", card(null).invitesBolus)
+        assertFalse("low", card(glucose(GlucoseReading.Value(65))).invitesBolus)
+        assertFalse("urgent low", card(glucose(GlucoseReading.BelowScale)).invitesBolus)
+        assertFalse("nobody knows how high it is now", card(glucose(minutesAgo = 20)).invitesBolus)
+        assertFalse("out of reach", card(connected = false).invitesBolus)
+    }
+
+    /** What is nearly used up is worth more than a caption, at every width and in every size of text. */
+    @Test
+    fun aWarningIsNeverPushedOffTheClosedCard() {
+        val tap = NotificationButtons(app, Notification())
+        for (width in listOf(411, 360)) for (scale in listOf(1f, 1.15f, 1.3f, 1.6f)) {
+            RuntimeEnvironment.setQualifiers("w${width}dp-h923dp-420dpi")
+            RuntimeEnvironment.setFontScale(scale)
+            val low = PumpNumbers(12.4, 8, 6)
+            for (c in listOf(card(numbers = low), card(glucose(GlucoseReading.Value(238)), numbers = low), card(glucose(minutesAgo = 27), numbers = low), card(null, numbers = low))) {
+                val drawn = tap.textsOf(pumpClosed(app, c))
+                assertTrue("$width dp x$scale: $drawn", drawn.any { "8 u left" in it })
+            }
+            val battery = tap.textsOf(pumpClosed(app, card(numbers = PumpNumbers(1.85, 142, 6))))
+            assertTrue("$width dp x$scale: $battery", battery.any { "6 %" in it })
+            assertTrue("old numbers still say so: ", tap.textsOf(pumpClosed(app, card(glucose(minutesAgo = 27), numbers = low))).any { "27 min ago" in it })
+        }
     }
 
     // --- The colours -----------------------------------------------------------------------------------------------------------------
@@ -198,7 +232,8 @@ class NotificationCardsTest {
                 assertTrue("${app.resources.getResourceEntryName(text)} on ${soft?.let(app.resources::getResourceEntryName)} night=$isNight: $c", c >= least)
             }
             for (text in listOf(R.color.nt_text, R.color.nt_text_secondary, R.color.nt_text_muted, R.color.nt_accent, R.color.nt_urgent_low, R.color.nt_low, R.color.nt_in_range, R.color.nt_high, R.color.nt_very_high, R.color.nt_danger)) check(text, null)
-            check(R.color.nt_text_muted, R.color.nt_tile, 4.0)
+            check(R.color.nt_text_secondary, R.color.nt_tile)
+            check(R.color.nt_text, R.color.nt_tile)
             check(R.color.nt_text, R.color.nt_danger_soft)
             check(R.color.nt_text, R.color.nt_high_soft)
             check(R.color.nt_on_danger_soft, R.color.nt_danger_soft)
@@ -240,7 +275,7 @@ class NotificationCardsTest {
         assertTrue("${drawn[2]}", drawn[2].containsAll(listOf("The pump is out of reach", "Last reading", ", 3 min ago", "on board at 2:31 pm")))
         assertTrue("without a temp rate there is none", "Temp rate" in drawn[1] && "Temp rate" !in drawn[2])
         assertTrue("${drawn[6]}", drawn[6].containsAll(listOf("4.10", "units", "The pump is out of reach", "Stop the bolus")))
-        assertTrue("${drawn[8]}", drawn[8].containsAll(listOf("4.10 units", "Bolus from your watch", "Reject", "Approve 4.10 u")))
+        assertTrue("${drawn[8]}", drawn[8].containsAll(listOf("4.10 units", "From your watch, expires without an answer", "Reject", "Approve 4.10 u")))
     }
 
     @Test

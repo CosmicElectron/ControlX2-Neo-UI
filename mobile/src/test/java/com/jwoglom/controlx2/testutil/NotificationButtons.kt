@@ -45,6 +45,8 @@ class NotificationButtons(private val context: Context, private val notification
     val inOpen: List<String> get() = open?.let(::buttons).orEmpty().map { it.first }
     val inClosed: List<String> get() = closed?.let(::buttons).orEmpty().map { it.first }
 
+    val inHeadsUp: List<String> get() = headsUp?.let(::buttons).orEmpty().map { it.first }
+
     fun textsOf(views: RemoteViews): List<String> = views.apply(context, FrameLayout(context)).all().filterIsInstance<TextView>().filter { it.isInSight() }.map { it.text.toString() }.toList()
 
     /** What a tap on this button sends. It has to be the same wherever the button is. */

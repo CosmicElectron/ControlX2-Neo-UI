@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 and later. See values/notification_dims.xml. -->
+    <dimen name="nt_closed">48dp</dimen>
+    <dimen name="nt_closed_button">44dp</dimen>
+    <dimen name="nt_closed_ring">46dp</dimen>
+    <dimen name="nt_closed_gap">4dp</dimen>
+    <dimen name="nt_heads_up">88dp</dimen>
+    <dimen name="nt_heads_up_gap">8dp</dimen>
+</resources>

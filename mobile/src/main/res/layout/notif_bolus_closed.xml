@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A bolus under way, closed: how much, what is happening, and the button that stops it. -->
+<!-- A bolus under way, closed: how much, what is happening, and the button that stops it. Also one that was stopped early. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card"
     android:layout_width="match_parent"
-    android:layout_height="48dp"
+    android:layout_height="@dimen/nt_closed"
     android:gravity="center_vertical"
     android:orientation="horizontal">
 
     <FrameLayout android:id="@+id/ring_group"
-        android:layout_width="46dp"
-        android:layout_height="46dp"
+        android:layout_width="@dimen/nt_closed_ring"
+        android:layout_height="@dimen/nt_closed_ring"
         android:layout_marginEnd="12dp">
 
         <ProgressBar android:id="@+id/ring"
@@ -26,9 +27,10 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:importantForAccessibility="no"
-            android:indeterminate="true"
             android:indeterminateDrawable="@drawable/nt_ring_turning_danger"
-            android:indeterminateDuration="1700" />
+            android:indeterminateDuration="1700"
+            android:max="1000"
+            android:progressDrawable="@drawable/nt_ring_danger" />
 
         <ImageView android:id="@+id/drop"
             android:layout_width="20dp"
@@ -36,6 +38,31 @@
             android:layout_gravity="center"
             android:importantForAccessibility="no"
             android:src="@drawable/nt_drop" />
+
+        <!-- What nobody can see elsewhere: how many minutes are left -->
+        <LinearLayout android:id="@+id/minutes_group"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:importantForAccessibility="noHideDescendants"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView android:id="@+id/minutes"
+                style="@style/Nt.Figure"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/nt_accent"
+                android:textSize="16dp" />
+
+            <TextView android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/Nt.Secondary"
+                android:layout_marginTop="-2dp"
+                android:text="min"
+                android:textSize="9dp" />
+        </LinearLayout>
     </FrameLayout>
 
     <LinearLayout android:layout_width="0dp"
@@ -62,7 +89,7 @@
     <TextView android:id="@+id/stop"
         style="@style/Nt.Button"
         android:layout_width="wrap_content"
-        android:layout_height="44dp"
+        android:layout_height="@dimen/nt_closed_button"
         android:layout_marginStart="8dp"
         android:background="@drawable/nt_pill_danger"
         android:minWidth="72dp"

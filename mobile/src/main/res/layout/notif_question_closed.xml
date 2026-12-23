@@ -3,7 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="48dp"
+    android:layout_height="@dimen/nt_closed"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     tools:ignore="UseAppTint">
@@ -13,25 +13,50 @@
         android:layout_weight="1"
         android:orientation="vertical">
 
-        <TextView android:id="@+id/dose"
-            style="@style/Nt.Figure"
-            android:layout_width="wrap_content"
+        <LinearLayout android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="19sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView android:id="@+id/source"
+            <ImageView android:id="@+id/source_icon"
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:layout_marginEnd="5dp"
+                android:contentDescription="Bolus from your watch"
+                android:src="@drawable/nt_watch"
+                android:tint="@color/nt_accent" />
+
+            <TextView android:id="@+id/dose"
+                style="@style/Nt.Figure"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textSize="19sp" />
+        </LinearLayout>
+
+        <!-- "Starts by itself in 00:27": what happens to someone who does nothing -->
+        <Chronometer android:id="@+id/countdown"
             style="@style/Nt.Secondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:ellipsize="end"
+            android:fontFeatureSettings="tnum"
             android:maxLines="1"
             android:textSize="13sp" />
+
+        <TextView android:id="@+id/due"
+            style="@style/Nt.Strong"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:maxLines="1"
+            android:textColor="@color/nt_high"
+            android:textSize="13sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <ImageView android:id="@+id/reject"
-        android:layout_width="56dp"
-        android:layout_height="44dp"
+        android:layout_width="52dp"
+        android:layout_height="@dimen/nt_closed_button"
         android:layout_marginStart="8dp"
         android:background="@drawable/nt_pill_danger_soft"
         android:contentDescription="Reject"
@@ -40,8 +65,8 @@
         android:tint="@color/nt_on_danger_soft" />
 
     <ImageView android:id="@+id/approve"
-        android:layout_width="56dp"
-        android:layout_height="44dp"
+        android:layout_width="52dp"
+        android:layout_height="@dimen/nt_closed_button"
         android:layout_marginStart="8dp"
         android:background="@drawable/nt_pill_accent"
         android:padding="11dp"

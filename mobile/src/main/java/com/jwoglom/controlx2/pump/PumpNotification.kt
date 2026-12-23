@@ -37,8 +37,6 @@ internal data class PumpNotificationContent(
     val card: PumpCard,
     val chart: CardChart?,
     val unit: GlucoseUnit,
-    /** How old the numbers are. Null when they are not of now anyway. */
-    val lastHeard: Instant?,
     val hasBolus: Boolean,
     val hasTempRate: Boolean,
 )
@@ -54,7 +52,6 @@ internal fun pumpNotificationContent(
         card = pumpCard(connected, numbers, lastHeard, glucose, hasReadings = readings != null, now, clock),
         chart = readings,
         unit = prefs.glucoseUnit() ?: GlucoseUnit.MGDL,
-        lastHeard = lastHeard.takeIf { connected },
         hasBolus = prefs.showBolusNotificationButton(),
         hasTempRate = prefs.showTempRateNotificationButton() && takesTempRates(prefs),
     )
@@ -80,7 +77,7 @@ internal fun pumpNotification(context: Context, content: PumpNotificationContent
         bolus = if (content.hasBolus) open(MainActivity.ACTION_OPEN_BOLUS, 2010) else null,
         tempRate = if (content.hasTempRate) open(MainActivity.ACTION_OPEN_TEMP_RATE, 2011) else null,
     )
-    val builder = NotificationCompat.Builder(context, channel.id)
+    return NotificationCompat.Builder(context, channel.id)
         .setSmallIcon(R.drawable.pump_notif_1d)
         .setColor(ContextCompat.getColor(context, R.color.accent))
         // In words, for whatever cannot show the drawing: a watch, a car, a screen reader.
@@ -94,7 +91,7 @@ internal fun pumpNotification(context: Context, content: PumpNotificationContent
         .setSilent(true)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-    // How old the numbers are
-    if (content.lastHeard != null) builder.setShowWhen(true).setWhen(content.lastHeard.toEpochMilli()) else builder.setShowWhen(false)
-    return builder.build()
+        // The card says itself how old its numbers are. Another age in its header would only raise the question which one is meant.
+        .setShowWhen(false)
+        .build()
 }

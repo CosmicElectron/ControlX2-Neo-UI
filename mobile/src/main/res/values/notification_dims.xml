@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The room inside Android's card. Before Android 12 a closed card has a line with the name of the app above the content, so less is left
+      for it: 40 dp, and 70 dp over another app. From Android 12 on (values-v31) it is 48 dp and 88 dp.
+    -->
+    <dimen name="nt_closed">40dp</dimen>
+    <dimen name="nt_closed_button">40dp</dimen>
+    <dimen name="nt_closed_ring">40dp</dimen>
+    <dimen name="nt_closed_gap">2dp</dimen>
+    <dimen name="nt_heads_up">70dp</dimen>
+    <dimen name="nt_heads_up_gap">6dp</dimen>
+</resources>

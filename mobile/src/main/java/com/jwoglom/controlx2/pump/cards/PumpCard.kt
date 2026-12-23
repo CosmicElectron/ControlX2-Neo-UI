@@ -56,7 +56,14 @@ internal data class PumpCard(
     val areNumbersOld: Boolean,
     /** When it last did, if that is not now: "7:51 am" */
     val numbersFrom: String?,
-)
+) {
+    /**
+     * Whether the Bolus button may call out. It is always there, but it does not draw the eye when glucose is low, when nobody knows what it is
+     * now, and when the pump is out of reach.
+     */
+    val invitesBolus: Boolean
+        get() = isConnected && (glucose == null || glucose.isCurrent && glucose.range != GlucoseRange.LOW && glucose.range != GlucoseRange.URGENT_LOW)
+}
 
 internal fun glucoseFace(glucose: GlucoseNow?, connected: Boolean, now: Instant): GlucoseFace? {
     val range = glucose?.reading?.range ?: return null
