@@ -108,6 +108,22 @@ threshold from Settings.
   numbers. "Temp rate" is left out on a t:slim X2, which does not take one from an app.
 - The messages that popped up over other apps when the service started, ended or lost the pump are gone.
 
+## Fingerprint before a bolus
+
+- A switch in Settings, under "Ask again before a bolus". Off from the start. The phone's own sheet asks for the finger, the face or the
+  screen lock (Android 11 and later; on an older one the switch is not there), with the dose on it: "Deliver 3.60 u".
+- It comes after the last yes on the bolus page: after "Deliver", or after "Approve" when "Ask again before a bolus" asks for this dose.
+  Until then nothing has been handed over. No sheet stands between the two questions.
+- The finger counts for the one question it was asked for. When the pump says something that changes it, when it runs out, when the
+  phone is turned or the app leaves the screen, the sheet goes away and nothing goes out. A yes that comes in the same moment counts for
+  nothing (`OwnerQuestion`, and the check in `BolusScreen`). One minute after "Deliver" the dose is worked out again, finger or not.
+- Not for a bolus of the watch. `PhoneBolus.requestBolus` and what lies below know nothing of it.
+- The notification cannot ask for a finger. So with the switch on it never asks about a bolus of this phone; the app does when it is
+  opened again, or the question runs out.
+- Switching it off asks for the finger too. Without a screen lock it cannot be switched on. When the lock was taken away later, a bolus is
+  not sent, the page says why, and the switch can be switched off without asking: taking the lock away needed the lock.
+- `OwnerCheck` is the interface, `LocalOwnerCheck` puts another one in its place in tests and pictures.
+
 ## Left as it was
 
 - What a bolus is for is written into the request as before: 8 always, 1 more with carbs, 2 more with a correction (`BolusKind`).

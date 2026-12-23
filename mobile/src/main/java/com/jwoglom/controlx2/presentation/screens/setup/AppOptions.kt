@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bloodtype
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,7 +52,12 @@ import com.jwoglom.controlx2.presentation.design.CxSegmented
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.OwnerCheck
+import com.jwoglom.controlx2.presentation.pump.OwnerQuestion
+import com.jwoglom.controlx2.presentation.pump.OwnerText
+import com.jwoglom.controlx2.presentation.pump.rememberOwnerCheck
 import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.pump.takesTempRates
 import com.jwoglom.controlx2.shared.FeatureFlags
 import com.jwoglom.controlx2.shared.MessagePaths
@@ -182,6 +189,7 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
                 value = askFromValue(askFrom),
                 onClick = { dialog = DeliveryDialog.ASK_FROM },
             )
+            OwnerCheckOption()
             CxDivider(inset = CxRowTextInset)
             CxRow(
                 title = "Auto-approve watch boluses",
@@ -227,6 +235,36 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
 
         null -> {}
     }
+}
+
+/** The finger or the screen lock before a bolus. Switching it off asks for it too, else anybody could. */
+@Composable
+private fun OwnerCheckOption() {
+    val prefs = Prefs(LocalContext.current)
+    val check = rememberOwnerCheck()
+    val scope = rememberCoroutineScope()
+    val owner = remember { OwnerQuestion(scope) }
+    var on by remember { mutableStateOf(prefs.ownerCheckBeforeBolus()) }
+    // Somebody may come back from the phone's settings with a screen lock.
+    var state by remember(check) { mutableStateOf(check.state) }
+    LifecycleStateObserver(onStop = { owner.close() }) { state = check.state }
+    if (state == OwnerCheck.State.NOT_ON_THIS_PHONE) return
+
+    fun set(to: Boolean) {
+        on = to
+        prefs.setOwnerCheckBeforeBolus(to)
+    }
+    val hasLock = state == OwnerCheck.State.READY
+    CxDivider(inset = CxRowTextInset)
+    CxSwitchRow(
+        title = OwnerText.TITLE,
+        subtitle = if (hasLock) OwnerText.HOW else OwnerText.NO_LOCK,
+        icon = Icons.Rounded.Fingerprint,
+        checked = on,
+        // Whoever has taken the screen lock away has proved to be the owner, and there is nothing left to ask for.
+        enabled = hasLock || on,
+        onCheckedChange = { if (it) set(true) else owner.ask(check.takeIf { hasLock }, OwnerText.SWITCH_OFF) { set(false) } },
+    )
 }
 
 @Composable

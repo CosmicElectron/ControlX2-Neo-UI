@@ -25,25 +25,34 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.pump.BolusApproval
+import com.jwoglom.controlx2.presentation.pump.OwnerCheck
+import com.jwoglom.controlx2.presentation.pump.OwnerQuestion
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
+import com.jwoglom.controlx2.presentation.pump.rememberBolusOwnerCheck
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.bolus.BolusGate
+import com.jwoglom.controlx2.shared.bolus.BolusOrder
 import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.bolus.NotGivenReason
+import com.jwoglom.controlx2.shared.bolus.order
+import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 
 /** What has to be in order outside the calculation before a bolus can be given. */
@@ -63,6 +72,9 @@ private fun rememberBolusGate(): BolusGate {
 /** What stands in front. The form lies below the other two. */
 private enum class Front { FORM, QUESTION, FOLLOWS }
 
+/** On the sheet that asks for the finger. */
+internal fun ownerTitle(units: Double): String = "Deliver ${unitsText(units)} u"
+
 /**
  * A bolus, on the whole screen: the form while it is being worked out, the two questions on a card in front of it, then the page that
  * follows the bolus to its end.
@@ -80,11 +92,17 @@ fun BolusScreen(
     asked: BolusApproval? = PhoneBolus.approval?.takeIf(::isAskedOnPage),
     /** The second question is asked by this phone. So it is sure to come, a moment after the first was answered. */
     asksHere: Boolean = PhoneBolus.asksHere,
+    /** Whether this phone asks the second question about so many units. */
+    asksAgain: (Double) -> Boolean = PhoneBolus::asksAgain,
+    /** Who has to say that it is the owner, after the last yes. Null: nobody. */
+    ownerCheck: OwnerCheck? = rememberBolusOwnerCheck(),
 ) {
     val ds = LocalDataStore.current
     val glucose = rememberGlucoseNow()
 
-    LifecycleStateObserver(onStop = { session.appLeft() }) { session.appBack() }
+    val scope = rememberCoroutineScope()
+    val owner = remember { OwnerQuestion(scope) }
+    LifecycleStateObserver(onStop = { owner.close(); session.appLeft() }) { session.appBack() }
     DisposableEffect(session) {
         val visit = session.pageCame()
         onDispose { session.pageWent(visit) }
@@ -114,6 +132,18 @@ fun BolusScreen(
         stage is BolusStage.Confirming -> BolusQuestion.First(stage.order, stage.permission)
         stage is BolusStage.Sending -> BolusQuestion.Second(stage.order, asked)
         else -> null
+    }
+
+    // The finger is for exactly the question in front of it. A new state, or a turned phone, takes the sheet away.
+    val askedNow by rememberUpdatedState(asked)
+    LaunchedEffect(stage, asked, LocalConfiguration.current.orientation) { owner.close() }
+    /** The last yes about [order] was said. It goes on when it is the owner, and everything about it is still as it was. */
+    fun asOwner(order: BolusOrder, go: () -> Unit) {
+        if (ownerCheck == null) return go()
+        val askedFor = session.flow.stage
+        val question = asked
+        if (askedFor.order() != order) return
+        owner.ask(ownerCheck, ownerTitle(order.units)) { if (session.flow.stage === askedFor && askedNow === question) go() }
     }
 
     val page = updateTransition(front, label = "bolus")
@@ -151,13 +181,20 @@ fun BolusScreen(
                             now = time,
                             unit = glucose.unit,
                             calculated = session.plan(glucose.unit, gate)?.takeIf { plan -> plan.isTyped }?.calculated?.total,
-                            onConfirm = { session.flow.confirm() },
-                            onApprove = {
-                                view.feel(isGood = true)
-                                said = true
-                                PhoneBolus.answerApproval(true)
+                            onConfirm = {
+                                // With a second question to come, the finger comes after that one.
+                                if (asksAgain(it.order.units)) session.flow.confirm() else asOwner(it.order) { session.flow.confirm() }
                             },
+                            onApprove = {
+                                asOwner(it.order) {
+                                    view.feel(isGood = true)
+                                    said = true
+                                    PhoneBolus.answerApproval(true)
+                                }
+                            },
+                            lacksLock = owner.lacksLock,
                             onBack = {
+                                owner.close()
                                 if (session.flow.stage is BolusStage.Confirming) session.flow.backToEditing()
                                 else if (said == null) {
                                     said = false

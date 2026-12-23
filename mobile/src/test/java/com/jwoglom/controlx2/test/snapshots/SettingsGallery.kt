@@ -1,7 +1,11 @@
 package com.jwoglom.controlx2.test.snapshots
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -12,7 +16,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.dataStore
+import com.jwoglom.controlx2.presentation.pump.LocalOwnerCheck
+import com.jwoglom.controlx2.presentation.pump.OwnerCheck
 import com.jwoglom.controlx2.presentation.screens.LandingForPreview
 import com.jwoglom.controlx2.presentation.screens.LandingSection
 import com.jwoglom.controlx2.presentation.screens.sections.FeatureFlags
@@ -20,7 +27,9 @@ import com.jwoglom.controlx2.presentation.screens.sections.NightscoutSettings
 import com.jwoglom.controlx2.presentation.screens.sections.XdripSettings
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.XdripPresence
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
+import com.jwoglom.controlx2.presentation.screens.setup.InsulinDeliveryOptions
 import com.jwoglom.controlx2.shared.FeatureFlag
+import com.jwoglom.controlx2.testutil.FakeOwnerCheck
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
 import com.jwoglom.controlx2.sync.xdrip.XdripSyncConfig
@@ -29,6 +38,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.settings.U
 import com.jwoglom.controlx2.util.UpdateAnswer
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.time.Instant
 
 /** The Settings tab and the pages under it, in the states a person can find them in. */
@@ -75,6 +85,25 @@ class SettingsGallery : GalleryTest() {
         }
 
     @Test fun tabTop() = tab("top")
+
+    /** "Fingerprint before a bolus": switched on, and on a phone without a screen lock. */
+    private fun fingerprint(name: String, state: OwnerCheck.State, on: Boolean) = shoot("settings-fingerprint-$name") {
+        clean()
+        setUpPreviewState(dataStore)
+        Prefs(context).setInsulinDeliveryActions(true)
+        Prefs(context).setOwnerCheckBeforeBolus(on)
+        return@shoot {
+            CompositionLocalProvider(LocalOwnerCheck provides FakeOwnerCheck(state)) {
+                Box(Modifier.padding(top = 60.dp, start = 16.dp, end = 16.dp)) { InsulinDeliveryOptions { _, _ -> } }
+            }
+        }
+    }
+    @Test fun fingerprintOn() = fingerprint("on", OwnerCheck.State.READY, true)
+    @Test fun fingerprintWithoutLock() = fingerprint("without-lock", OwnerCheck.State.NO_SCREEN_LOCK, false)
+    @Test @Config(qualifiers = "w320dp-h700dp-xhdpi") fun fingerprintLargeFont() {
+        RuntimeEnvironment.setFontScale(2f)
+        fingerprint("large-font", OwnerCheck.State.READY, true)
+    }
     @Test fun tabMiddle() = tab("middle", act = { scrollTo("Appearance") })
     @Test fun tabBottom() = tab("bottom", act = { scrollTo("Debug tools") })
 

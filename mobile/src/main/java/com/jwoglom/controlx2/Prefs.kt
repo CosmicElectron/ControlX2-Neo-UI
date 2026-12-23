@@ -141,6 +141,15 @@ class Prefs(val context: Context) {
         prefs().edit().putInt("wear-bolus-auto-approve-timeout-seconds", seconds).commit()
     }
 
+    /** Whether the phone asks for the finger or the screen lock before a bolus that was entered on it goes to the pump. */
+    fun ownerCheckBeforeBolus(): Boolean {
+        return prefs().getBoolean("owner-check-before-bolus", false)
+    }
+
+    fun setOwnerCheckBeforeBolus(b: Boolean) {
+        prefs().edit().putBoolean("owner-check-before-bolus", b).commit()
+    }
+
     /**
      * Whether the ongoing service notification shows a "Bolus" quick-action button
      * that deep-links into the bolus entry screen (issue #152).
