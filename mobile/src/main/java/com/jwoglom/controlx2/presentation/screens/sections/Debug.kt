@@ -50,6 +50,7 @@ import com.google.common.base.Splitter
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
+import com.jwoglom.controlx2.db.historylog.HistoryReadTo
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.components.HistoryLogSyncProgressBar
 import com.jwoglom.controlx2.presentation.design.CxBanner
@@ -308,7 +309,10 @@ fun Debug(
             "Empty the database",
             onClick = {
                 askEmptyDb = false
-                afterSaving.launch { HistoryLogDatabase.getDatabase(context).historyLogDao().deleteAll() }
+                afterSaving.launch {
+                    HistoryLogDatabase.getDatabase(context).historyLogDao().deleteAll()
+                    HistoryReadTo(context).forget()
+                }
                 CxNotices.show("History database emptied")
             },
             style = CxButtonStyle.DANGER, modifier = Modifier.fillMaxWidth(),

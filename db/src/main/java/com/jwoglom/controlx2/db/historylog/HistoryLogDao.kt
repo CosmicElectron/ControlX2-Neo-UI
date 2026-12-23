@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDateTime
 
 data class HistoryLogTypeStats(
     val typeId: Int,
@@ -168,8 +169,37 @@ interface HistoryLogDao {
     """)
     suspend fun getHolesSince(pumpSid: Int, minSeqId: Long): List<HistoryLogHole>
 
+    @Query("SELECT DISTINCT pumpSid FROM $HistoryLogTable WHERE seqId = :seqId")
+    suspend fun getPumpsWith(seqId: Long): List<Int>
+
+    /** The records from [minSeqId] on that were here at [until]. */
+    @Query("""
+        SELECT seqId FROM $HistoryLogTable
+        WHERE pumpSid = :pumpSid
+        AND seqId >= :minSeqId
+        AND addedTime <= :until
+        ORDER BY seqId ASC
+    """)
+    suspend fun getIdsAddedUntil(pumpSid: Int, minSeqId: Long, until: LocalDateTime): List<Long>
+
+    @Query("""
+        SELECT seqId, pumpTimeSec FROM $HistoryLogTable
+        WHERE pumpSid = :pumpSid
+        AND seqId >= :minSeqId
+        ORDER BY seqId ASC
+    """)
+    suspend fun getTimesSince(pumpSid: Int, minSeqId: Long): List<SeqAndTime>
+
+    /** How the pump's clock was off, in the order of time. */
+    @Query("SELECT * FROM $PumpClockTable WHERE pumpSid = :pumpSid ORDER BY firstAt ASC")
+    suspend fun getClockSpans(pumpSid: Int): List<PumpClockSpan>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putClockSpan(span: PumpClockSpan)
+
+    /** @return -1 when a record with this number is here already. It stays as it is. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insert(historyLogItem: HistoryLogItem)
+    suspend fun insert(historyLogItem: HistoryLogItem): Long
 
     @Query("DELETE FROM $HistoryLogTable")
     suspend fun deleteAll()

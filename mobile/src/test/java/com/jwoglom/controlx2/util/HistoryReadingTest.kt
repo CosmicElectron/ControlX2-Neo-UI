@@ -7,6 +7,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
+import com.jwoglom.controlx2.db.historylog.PumpClockSpan
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HistoryLogStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BGHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
@@ -712,12 +714,68 @@ class HistoryReadingTest {
         val scope = CoroutineScope(Dispatchers.Default + Job())
         fetcher.onStatusResponse(status, scope)
         waitForFetchCompletion(scope)
-        assertEquals("the rest is not asked for again", listOf(20L to 20, 7L to 1), sentCommands.toList())
+        assertEquals("the rest is not asked for again, and one that is here shows that the pump answers", listOf(20L to 20, 7L to 1, 20L to 1), sentCommands.toList())
         assertEquals("the history is as complete as it gets", listOf(20L), readTo.toList())
 
         fetcher.onStatusResponse(status, scope)
         waitForFetchCompletion(scope)
-        assertEquals("nor with the next status", 2, sentCommands.size)
+        assertEquals("nor with the next status", 3, sentCommands.size)
+    }
+
+    /** Out of reach for a moment, or busy. It says nothing about the records, and must not count as "the pump does not have them". */
+    @Test
+    fun recordsOfASilentMomentAreReadLaterInTheSameConnection() = runBlocking {
+        var silent = false
+        val fetcher = createAutoRespondingFetcher(
+            fetchGroupTimeoutMs = 60,
+            responseProvider = { start, count -> if (silent) emptyList() else ((start - count + 1)..start).map { makeHistoryLog(it) } },
+        )
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        suspend fun statusSaysLast(last: Long) {
+            fetcher.onStatusResponse(makeStatusResponse(last, 1, last), scope)
+            waitForFetchCompletion(scope)
+        }
+        statusSaysLast(40)
+        silent = true
+        statusSaysLast(48)
+        assertEquals("nobody is told that it is complete", listOf(40L), readTo.toList())
+        assertEquals("it does not go on asking a pump that is silent", listOf(48L to 8, 40L to 1), sentCommands.takeLast(2))
+        silent = false
+        statusSaysLast(56)
+        assertEquals((1L..56L).toList(), repo.getAllIds(TEST_PUMP_SID, 1, 1000))
+        assertEquals(listOf(40L, 56L), readTo.toList())
+    }
+
+    /** "The app can copy it again", says the dialog that empties the database. */
+    @Test
+    fun afterEmptyingTheDatabaseTheNewestRecordsAreReadAgain() = runBlocking {
+        val fetcher = createAutoRespondingFetcher()
+        val scope = CoroutineScope(Dispatchers.Default + Job())
+        fetcher.onStatusResponse(makeStatusResponse(40, 1, 40), scope)
+        waitForFetchCompletion(scope)
+        db.historyLogDao().deleteAll()
+        fetcher.onStatusResponse(makeStatusResponse(41, 1, 41), scope)
+        waitForFetchCompletion(scope)
+        assertEquals((1L..41L).toList(), repo.getAllIds(TEST_PUMP_SID, 1, 1000))
+    }
+
+    /** The clock stays the same row while it only goes a little wrong, and what the history is emptied of can be told again. */
+    @Test
+    fun whatThePumpsClockShowsIsWrittenDown() = runBlocking {
+        val fetcher = createManualFetcher()
+        val at = Instant.parse("2026-01-10T04:00:00Z")
+        fetcher.onPumpTime(PumpTime(at.plusSeconds(5 * 3600), at))
+        fetcher.onStreamResponse(makeHistoryLog(7))
+        fetcher.onPumpTime(PumpTime(at.plusSeconds(6 * 3600 + 20), at.plusSeconds(3600)))
+        db.historyLogDao().deleteAll()
+        fetcher.onPumpTime(PumpTime(at.plusSeconds(10 * 3600), at.plusSeconds(2 * 3600)))
+        assertEquals(
+            listOf(
+                PumpClockSpan(TEST_PUMP_SID, firstAt = at.epochSecond, lastAt = at.epochSecond + 3600, ahead = 5 * 3600, lastSeqId = 7),
+                PumpClockSpan(TEST_PUMP_SID, firstAt = at.epochSecond + 7200, lastAt = at.epochSecond + 7200, ahead = 8 * 3600, lastSeqId = -1),
+            ),
+            db.historyLogDao().getClockSpans(TEST_PUMP_SID),
+        )
     }
 
     @Test

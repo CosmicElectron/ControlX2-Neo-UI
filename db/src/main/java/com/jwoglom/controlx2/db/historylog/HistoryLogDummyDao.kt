@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.db.historylog
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import java.time.LocalDateTime
 
 class HistoryLogDummyDao(val data: MutableList<HistoryLogItem>) : HistoryLogDao {
     override fun getCount(pumpSid: Int): Flow<Long?> = flowOf(
@@ -78,11 +79,28 @@ class HistoryLogDummyDao(val data: MutableList<HistoryLogItem>) : HistoryLogDao 
         data.filter { it.pumpSid == pumpSid }.minByOrNull { it.seqId }
     )
 
-    override suspend fun insert(historyLogItem: HistoryLogItem) {
+    override suspend fun insert(historyLogItem: HistoryLogItem): Long {
         // OnConflictStrategy.IGNORE behavior
-        if (!data.any { it.pumpSid == historyLogItem.pumpSid && it.seqId == historyLogItem.seqId }) {
-            data.add(historyLogItem)
-        }
+        if (data.any { it.pumpSid == historyLogItem.pumpSid && it.seqId == historyLogItem.seqId }) return -1
+        data.add(historyLogItem)
+        return data.size.toLong()
+    }
+
+    override suspend fun getPumpsWith(seqId: Long): List<Int> = data.filter { it.seqId == seqId }.map { it.pumpSid }.distinct()
+
+    override suspend fun getIdsAddedUntil(pumpSid: Int, minSeqId: Long, until: LocalDateTime): List<Long> =
+        data.filter { it.pumpSid == pumpSid && it.seqId >= minSeqId && it.addedTime <= until }.map { it.seqId }.sorted()
+
+    override suspend fun getTimesSince(pumpSid: Int, minSeqId: Long): List<SeqAndTime> =
+        data.filter { it.pumpSid == pumpSid && it.seqId >= minSeqId }.map { SeqAndTime(it.seqId, it.pumpTimeSec) }.sortedBy { it.seqId }
+
+    private val clock = mutableListOf<PumpClockSpan>()
+
+    override suspend fun getClockSpans(pumpSid: Int): List<PumpClockSpan> = clock.filter { it.pumpSid == pumpSid }.sortedBy { it.firstAt }
+
+    override suspend fun putClockSpan(span: PumpClockSpan) {
+        clock.removeAll { it.pumpSid == span.pumpSid && it.firstAt == span.firstAt }
+        clock += span
     }
 
     override suspend fun deleteAll() {
