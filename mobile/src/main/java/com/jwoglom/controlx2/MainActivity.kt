@@ -69,6 +69,8 @@ import com.jwoglom.controlx2.shared.util.setupTimber
 import com.jwoglom.controlx2.shared.util.reloadAppWhen
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.controlx2.shared.util.extractPumpSid
+import com.jwoglom.controlx2.pump.basalStatusOf
+import com.jwoglom.controlx2.pump.chargingOf
 import com.jwoglom.controlx2.pump.pairing.PairingCodeEntry
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
@@ -727,7 +729,7 @@ class MainActivity : ComponentActivity() {
             is CurrentBatteryAbstractResponse -> {
                 dataStore.batteryPercent.value = message.batteryPercent
                 // The old answer does not say whether it is charging, and that is not the same as "no".
-                if (message is CurrentBatteryV2Response) dataStore.batteryCharging.value = message.isCharging
+                chargingOf(message)?.let { dataStore.batteryCharging.value = it }
             }
             is ControlIQIOBResponse -> {
                 dataStore.iobUnits.value = InsulinUnit.from1000To1(message.pumpDisplayedIOB)
@@ -791,17 +793,7 @@ class MainActivity : ComponentActivity() {
                     else -> "IN_RANGE"
                 }
                 dataStore.cgmDeltaArrow.value = message.cgmTrendIcon.arrow()
-                dataStore.basalStatus.value = when (message.basalStatusIcon) {
-                    HomeScreenMirrorResponse.BasalStatusIcon.BASAL -> BasalStatus.ON
-                    HomeScreenMirrorResponse.BasalStatusIcon.ZERO_BASAL -> BasalStatus.ZERO
-                    HomeScreenMirrorResponse.BasalStatusIcon.TEMP_RATE -> BasalStatus.TEMP_RATE
-                    HomeScreenMirrorResponse.BasalStatusIcon.ZERO_TEMP_RATE -> BasalStatus.ZERO_TEMP_RATE
-                    HomeScreenMirrorResponse.BasalStatusIcon.SUSPEND -> BasalStatus.PUMP_SUSPENDED
-                    HomeScreenMirrorResponse.BasalStatusIcon.HYPO_SUSPEND_BASAL_IQ -> BasalStatus.BASALIQ_SUSPENDED
-                    HomeScreenMirrorResponse.BasalStatusIcon.INCREASE_BASAL -> BasalStatus.CONTROLIQ_INCREASED
-                    HomeScreenMirrorResponse.BasalStatusIcon.ATTENUATED_BASAL -> BasalStatus.CONTROLIQ_REDUCED
-                    else -> BasalStatus.UNKNOWN
-                }
+                dataStore.basalStatus.value = basalStatusOf(message.basalStatusIcon)
                 dataStore.cartridgeRemainingEstimate.value = message.remainingInsulinPlusIcon
             }
             is CurrentBasalStatusResponse -> {

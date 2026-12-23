@@ -89,7 +89,7 @@ private fun stepsFrom(start: Instant, zone: ZoneId): List<Step> {
 }
 
 /** Someone who has just taken their dinner bolus will not take it again in the next hours. */
-private const val JUST_TAKEN_SECONDS = 3 * HOUR
+const val JUST_TAKEN_SECONDS = 3 * HOUR
 
 private fun walk(steps: List<Step>, units: Double, alreadyTaken: Double, use: (Step) -> HourRate): LevelPath {
     val start = steps.first().from

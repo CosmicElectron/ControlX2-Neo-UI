@@ -35,6 +35,7 @@ import com.jwoglom.controlx2.pump.PumpFinderCommHandler
 import com.jwoglom.controlx2.pump.PumpHistoryLogFetcher
 import com.jwoglom.controlx2.pump.PumpHistoryLogSyncWorker
 import com.jwoglom.controlx2.pump.PumpCardKeeper
+import com.jwoglom.controlx2.pump.PumpLastsKeeper
 import com.jwoglom.controlx2.pump.PumpNotificationContent
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.PumpSession
@@ -710,6 +711,17 @@ class CommService : Service(), CommServiceCallbacks {
             refresh = { onlyTime -> showPumpNotification(if (onlyTime) Because.TIME_WENT_BY else Because.NEWS) },
         )
     }
+    /** How long insulin and battery last, for the opened notification. */
+    private val pumpLasts by lazy {
+        PumpLastsKeeper(
+            scope, historyLogRepo,
+            pumpSid = { Prefs(applicationContext).currentPumpSid() },
+            isConnected = bolusLine::isConnected,
+            isWatched = PumpLastsKeeper.screenIsOn(this),
+            // Its answer follows the news of the pump, which have shown the notification already. It does not bring back one that was swiped away.
+            refresh = { mainHandler.post { if (!isOver) showPumpNotification(Because.TIME_WENT_BY) } },
+        )
+    }
     private var shownContent: PumpNotificationContent? = null
 
     /** After an installation the notification is a plain one, until Android has shown that it can draw the card. */
@@ -763,6 +775,7 @@ class CommService : Service(), CommServiceCallbacks {
     }
 
     override fun updateNotificationWithPumpData(message: com.jwoglom.pumpx2.pump.messages.Message) {
+        pumpLasts.onMessage(message)
         var changed = false
         when (message) {
             is CurrentBatteryAbstractResponse -> {
@@ -949,6 +962,7 @@ class CommService : Service(), CommServiceCallbacks {
         PhoneBolus.stopServing(bolusLine)
         bolusNotifier.stop()
         pumpCard.stop()
+        pumpLasts.stop()
         cardTrial.stop()
         unregisterAppReloadShutdownHook(appReloadShutdownHook)
         pumpCommHandler?.stopHistoryLogSyncWorker()
@@ -969,7 +983,7 @@ class CommService : Service(), CommServiceCallbacks {
             // Next to numbers this is their age, and connecting does not make them any younger.
             lastHeard = if (connected && numbers != PumpNumbers()) currentPumpData.lastMessageTime
             else listOfNotNull(currentPumpData.lastMessageTime, currentPumpData.connectionTime).maxOrNull(),
-            glucose = pumpCard.glucose(), chart = pumpCard.chart(),
+            glucose = pumpCard.glucose(), chart = pumpCard.chart(), lasts = pumpLasts.lasts(),
         )
     }
 

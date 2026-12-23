@@ -66,6 +66,12 @@ words, which TalkBack, a watch and a car read.
 - The colours are resources (`nt_*`) with the values of `CxColors`, because a notification follows Android's dark mode and not the setting in
   this app. A test holds the two together. Chart and drop are drawn for both.
 
+- How long insulin and battery last (`~14 h`, `~4 days`, `6+ days`, `2+ weeks`, `charging`, `charge now`) comes from the service (`PumpLastsKeeper`) with the same estimates as the home
+  page. Nothing is said while the pump is out of reach, while insulin is stopped, or when the history is too short (basal alone leaves out every bolus). It learns from two weeks of
+  records at most every three hours (every 15 minutes while fewer than five days are known), in the background, and works only when the notification is built with the screen on.
+- While a new estimate is worked out, the last one stands only beside about the same level: not beside a new cartridge, and not once insulin is stopped. Until the pump has said
+  whether it is stopped, nothing is said of the insulin. A new estimate does not bring back a notification that was swiped away.
+
 ## Not done
 
 - When the phone sleeps deeply, the regular round comes late. The card then shows its numbers in grey until the pump has answered. Asking as

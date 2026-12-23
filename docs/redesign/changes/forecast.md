@@ -27,6 +27,7 @@ A new feature, so there are no defect ids.
 
 - With "Read the pump's history" switched off the tiles say "Needs the history", and the page where to switch it on.
 - When the pump's clock is off, habits and the hours ahead are both counted on the pump's clock.
+- The notification says the same in a few letters (`insulinGlance`, `batteryGlance` in `ForecastWords`): never rounded up, and nothing at all where the tile only has basal alone. Its habits may be three hours old; the boluses of the last hours are read anew.
 
 ## What pumpX2 says differently
 
