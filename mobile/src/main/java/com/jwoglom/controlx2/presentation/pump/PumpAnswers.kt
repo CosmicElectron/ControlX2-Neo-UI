@@ -76,13 +76,15 @@ object PumpAnswers {
      * The other way the pump says no: a general error. It usually names the request it is about. A t:slim X2 can answer
      * without a name (the request number is zero), and then only the situation says whose it is: with exactly one change
      * waiting it is that one's, with two it is nobody's. The library says which request a message answers when it knows;
-     * that wins, in both ways. It is never the answer to a bolus or to the stop of one.
+     * that wins, in both ways, also over the number: a change and a question can have the same one (the start of a temp
+     * rate and the question for the last bolus). It is never the answer to a bolus or to the stop of one.
      *
-     * @param bolusUnderWay a bolus of this phone is on its way, so an error without a name may be about that
+     * @param bolusUnderWay a bolus of this phone is on its way or the pump was asked to permit it, so an error without a name may be about that
      */
     fun deliver(error: ErrorPresentation, bolusUnderWay: Boolean = false): Boolean {
         if (error.name != TandemError.ERROR_RESPONSE.name) return false
-        val open = waiters.filter { !it.answer.isCompleted && !it.request.isBolus() }
+        val named = error.initiatingMessageClass
+        val open = waiters.filter { !it.answer.isCompleted && !it.request.isBolus() && (named == null || it.request.javaClass.simpleName == named) }
         val opCode = error.requestCodeId?.toByte()?.takeIf { it != 0.toByte() }
         val waiter = if (opCode != null) open.firstOrNull { it.request.opCode() == opCode } else unnamedOwner(error, open, bolusUnderWay)
         if (waiter == null) return false
@@ -93,7 +95,7 @@ object PumpAnswers {
 
     private fun unnamedOwner(error: ErrorPresentation, open: List<Waiter>, bolusUnderWay: Boolean): Waiter? {
         if (!errorIsARefusal(error.errorCodeId)) return null // "busy" and the like are about the link, not a no to a change
-        error.initiatingMessageClass?.let { named -> return open.firstOrNull { it.request.javaClass.simpleName == named } }
+        if (error.initiatingMessageClass != null) return open.firstOrNull()
         if (bolusUnderWay) return null
         return open.singleOrNull()
     }

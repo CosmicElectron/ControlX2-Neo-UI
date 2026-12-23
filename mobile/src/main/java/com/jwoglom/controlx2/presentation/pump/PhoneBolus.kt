@@ -142,6 +142,9 @@ object PhoneBolus {
      */
     val needsLink: Boolean get() = isConnected && session.flow.stage.isUnderWay
 
+    /** The pump has something to say about a bolus, from the question whether it permits one on. */
+    val mayBeAnswered: Boolean get() = session.flow.stage.let { it is BolusStage.Confirming || it.isUnderWay }
+
     private fun send(type: SendType, vararg messages: Message) {
         val line = line ?: return
         if (line.isConnected()) line.send(type, messages.toList())
