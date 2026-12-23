@@ -209,7 +209,7 @@ internal fun PumpCriticalError_BtConn_Timeout_Preview() {
     BareCardWrapper {
         val ds = LocalDataStore.current
         resetDataStore(ds)
-        seedErrorState(ds, TandemError.BT_CONNECTION_FAILED, extra = "status=CONNECTION_TIMEOUT")
+        seedErrorState(ds, TandemError.BT_CONNECTION_FAILED, occurrences = 4, extra = "status=CONNECTION_TIMEOUT")
         bareCard()
     }
 }
@@ -220,7 +220,7 @@ internal fun PumpCriticalError_BtConn_Other_Preview() {
     BareCardWrapper {
         val ds = LocalDataStore.current
         resetDataStore(ds)
-        seedErrorState(ds, TandemError.BT_CONNECTION_FAILED, extra = "status=GATT_ERROR")
+        seedErrorState(ds, TandemError.BT_CONNECTION_FAILED, occurrences = 4, extra = "status=GATT_ERROR")
         bareCard()
     }
 }
@@ -543,7 +543,7 @@ internal fun Dashboard_Reconnect_BtConn_Timeout_Preview() {
     val ds = LocalDataStore.current
     resetDataStore(ds)
     seedConnectedState(ds)
-    seedErrorState(ds, TandemError.BT_CONNECTION_FAILED, extra = "status=CONNECTION_TIMEOUT")
+    seedErrorState(ds, TandemError.BT_CONNECTION_FAILED, occurrences = 4, extra = "status=CONNECTION_TIMEOUT")
     DashboardSurface()
 }
 

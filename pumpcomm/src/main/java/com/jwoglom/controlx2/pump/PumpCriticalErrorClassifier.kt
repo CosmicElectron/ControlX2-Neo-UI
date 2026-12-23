@@ -179,8 +179,8 @@ object PumpCriticalErrorClassifier {
                     extra.contains("AUTH_FAILURE") ->
                         "Failed to authenticate with pump. To connect, you need to re-pair."
                     extra.contains("CONNECTION_TIMEOUT") || extra.contains("CONNECTION_FAILED_ESTABLISHMENT") ->
-                        "Connection with pump timed out. Retrying…"
-                    else -> "The app tries again by itself. If it stays like this, try toggling Bluetooth."
+                        "The connection timed out. The app keeps trying by itself. Bring the phone close to the pump."
+                    else -> "The app keeps trying by itself. If it stays like this, try toggling Bluetooth."
                 }
                 val actions = if (extra.contains("AUTH_FAILURE"))
                     listOf(ErrorAction.RepairPump, ErrorAction.OpenBluetoothSettings, ErrorAction.Retry)
@@ -194,7 +194,8 @@ object PumpCriticalErrorClassifier {
                     rawMessage = rawMessage,
                     extra = extra,
                     actions = actions,
-                    occurrenceThreshold = 1,
+                    // The app tries again after 6, 12 and 24 seconds, and mostly that is the end of it. The line at the top says so meanwhile.
+                    occurrenceThreshold = if (extra.contains("AUTH_FAILURE")) 1 else 4,
                     timeThresholdMs = 0,
                     initiatingMessageClass = initiatingClass,
                 )
