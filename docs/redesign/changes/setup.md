@@ -34,6 +34,7 @@ The pairing machine (`PumpSetupStage` and its transitions, every message and eve
 - Turning insulin delivery on or off tells the services even if the page is left within a quarter of a second. Before, leaving at once lost the restart that makes "off" certain.
 - The first page no longer checks for updates when its version text is tapped.
 - App setup also has the two notification buttons, with the same effect as in Settings.
+- A link or a shortcut that opens the bolus or temp rate page counts once. Opened from the recent apps, or rebuilt by Android, the app no longer fills in the numbers of back then.
 
 ## Not fixed here
 

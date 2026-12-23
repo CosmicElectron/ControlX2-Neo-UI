@@ -171,7 +171,10 @@ class MainActivity : ComponentActivity() {
         val startDestination = determineStartDestination()
         Timber.d("startDestination=%s", startDestination)
         logIncomingIntent("onCreate", intent)
-        if (startDestination == Screen.Landing.route) {
+        // Android keeps the intent, and hands it over again when it rebuilds the page or the app is opened from the recent apps.
+        // What it asks for was for the first time only: a dose of hours ago must not fill itself in again.
+        val isNewRequest = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        if (startDestination == Screen.Landing.route && isNewRequest) {
             sheetLaunchRequestState.value = parseSheetLaunchRequest(intent, "onCreate")
         }
 
