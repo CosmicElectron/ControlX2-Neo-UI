@@ -235,6 +235,31 @@ class PumpSettingsGallery : GalleryTest() {
         }
     }
 
+    /** What the pump says when it does not take the change from a phone at all: a general error without a name. */
+    private fun generalError() = com.jwoglom.controlx2.pump.ErrorPresentation(
+        severity = com.jwoglom.controlx2.pump.Severity.FATAL, name = "ERROR_RESPONSE", headline = "", body = "", rawMessage = "", extra = "",
+        actions = emptyList(), occurrenceThreshold = 1, timeThresholdMs = 0, errorCodeId = 0, requestCodeId = 0,
+    )
+
+    @Test fun safetyBasalNotTakenFromAPhone() = shoot(
+        "ps-safety-dialog-not-taken",
+        act = { tap("Maximum basal rate"); type("6"); tap("Set to 6.00 units per hour") },
+    ) {
+        reset(); limits()
+        return@shoot {
+            SafetyPage { _, messages -> messages.forEach { if (it is SetMaxBasalLimitRequest) PumpAnswers.deliver(generalError()) } }
+        }
+    }
+
+    @Test fun safetyBasalToldBeforehand() = shoot(
+        "ps-safety-dialog-told-before",
+        act = { tap("Maximum basal rate"); type("6"); tap("Set to 6.00 units per hour") },
+    ) {
+        reset(); limits()
+        Prefs(RuntimeEnvironment.getApplication()).prefs().edit().putStringSet("refused-changes-tslim X2 ***789", setOf("LIMITS@?")).commit()
+        return@shoot { SafetyPage() }
+    }
+
     @Test fun safetyLargeFont() {
         RuntimeEnvironment.setFontScale(1.6f)
         shoot("ps-safety-large") {

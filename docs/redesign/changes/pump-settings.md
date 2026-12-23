@@ -24,6 +24,12 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 - The safety limit hint says "From this app" for the range the app sends, and the max basal text says Control-IQ is not held by the limit.
 - A sleep schedule is set with the same time picker as the profile editor, not typed in fields.
 - Refusals read "The pump did not accept this. Look at the pump's screen to see why." on every page.
+- A general error of the pump without the request's name counts as the refusal of the one change that waits. With two waiting it is nobody's, and a bolus of this phone on its way keeps it for itself.
+- A t:slim X2 that refuses a setting that way is told so: "This pump does not take this change from a phone. Do it on the pump: ...", without "Try again". The kind of change is remembered per pump and software version, and the next send of
+  it says it first ("The pump may not take this") and still goes out with "Send it anyway". The places on the pump are the ones of Tandem's support pages and user guide.
+- A Control-IQ change marks exactly what changed in the request (switch, weight, total daily insulin). Before, only the switch was marked and the pump ignored a new weight or total daily insulin. The dialog lists only what is sent. A change
+  that changes nothing cannot be sent.
+- A sleep schedule marks what differs from the schedule on the pump, as Tandem's app does in the library's captures (it was always 0 before). Nothing is sent when nothing differs.
 
 - While the pump is out of reach, or insulin delivery actions are off, nothing on the pages looks as if it could be changed: no
   "Change" on the limits, the switch and the rows do not answer, and the last known figures are grey. Only the dialog refused before.
@@ -43,5 +49,7 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 - Which sound the pump changes for the "general" byte is not proven. The row is read from the fill tubing byte, so a t:slim X2 calls it "Fill tubing".
 - The pump never reports the CGM alert sound, so the app says it was sent and to check it on the pump.
 - Weight 55 to 400 lb and TDI 10 to 255 are sanity limits, not pump limits.
-- Sleep write flag kept at 0 (library capture shows 3).
+- The marks of a Control-IQ change for weight (2) and total daily insulin (4) are the library's documented bits, built by its own test (00ab00012306), but no capture of Tandem's app has them. The switch (1) is captured. The marks of the sleep
+  schedule are all captured.
+- Whether a t:slim X2 takes any setting from a phone stays unknown until someone tries it on a real pump.
 - The Silence state is not drawn in the gallery; it is covered by the foundation's PumpChangeTest.

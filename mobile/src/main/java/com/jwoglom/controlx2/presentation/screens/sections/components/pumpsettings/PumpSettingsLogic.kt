@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings
 
 import com.jwoglom.pumpx2.pump.messages.request.control.ChangeControlIQSettingsRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.ChangeControlIQSettingsRequest.ChangeBitmask
 import com.jwoglom.pumpx2.pump.messages.request.control.SetMaxBasalLimitRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetMaxBolusLimitRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetPumpAlertSnoozeRequest
@@ -69,6 +70,8 @@ sealed interface CiqPlan {
         val enabled: Boolean,
         val weightLb: Int,
         val tdi: Int,
+        /** What differs from the pump: only this is marked as changed in the request, and the pump ignores the rest. */
+        val changed: Set<ChangeBitmask>,
     ) : CiqPlan
 
     data class Bad(val problem: String) : CiqPlan
@@ -85,7 +88,8 @@ fun ciqNotOffered(unit: WeightUnit?): String? = when (unit) {
 
 /**
  * The one Control-IQ request. It always carries all three values; those the user did not change go back as the pump
- * reports them. The request names pounds in its own unit byte and every capture of it is in pounds, so a pump that
+ * reports them. Its last byte says which of the three the pump is to take: exactly those that differ from [now]. Without
+ * that the pump takes only the switch and ignores a new weight or a new total daily insulin. The request names pounds in its own unit byte and every capture of it is in pounds, so a pump that
  * keeps kilograms is not sent one: it would be told a weight in a unit it does not hold.
  */
 fun ciqPlan(now: CiqNow, enabled: Boolean = now.enabled, weight: Int = now.weight, tdi: Int = now.tdi): CiqPlan {
@@ -93,7 +97,12 @@ fun ciqPlan(now: CiqNow, enabled: Boolean = now.enabled, weight: Int = now.weigh
     val range = weightRange()
     if (weight !in range) return CiqPlan.Bad("Weight must be between ${range.first} and ${range.last} lb.")
     if (tdi !in TDI_MIN..TDI_MAX) return CiqPlan.Bad("Total daily insulin must be between $TDI_MIN and $TDI_MAX units.")
-    return CiqPlan.Ready(ChangeControlIQSettingsRequest(enabled, weight, tdi), enabled, weight, tdi)
+    val changed = buildSet {
+        if (enabled != now.enabled) add(ChangeBitmask.ENABLED)
+        if (weight != now.weight) add(ChangeBitmask.WEIGHT)
+        if (tdi != now.tdi) add(ChangeBitmask.TOTAL_DAILY_INSULIN)
+    }
+    return CiqPlan.Ready(ChangeControlIQSettingsRequest(enabled, weight, tdi, changed), enabled, weight, tdi, changed)
 }
 
 /** A whole number from what the user typed, or null when it is not one. */
@@ -147,18 +156,40 @@ fun sleepSlotOf(schedule: SleepSchedule): SleepSlot {
 }
 
 sealed interface SleepPlan {
-    data class Ready(val request: SetSleepScheduleRequest, val slot: SleepSlot) : SleepPlan
+    data class Ready(val request: SetSleepScheduleRequest, val slot: SleepSlot, val changed: Boolean) : SleepPlan
     data class Bad(val problem: String) : SleepPlan
 }
 
-fun sleepPlan(index: Int, enabled: Boolean, days: Collection<Day>, start: Int?, end: Int?): SleepPlan {
+/** What marks a field of a sleep schedule as changed, the last byte of the request. The base bit is on in every request Tandem's app sends. */
+const val SLEEP_BASE = 1
+const val SLEEP_ENABLED = 2
+const val SLEEP_DAYS = 4
+const val SLEEP_START = 8
+const val SLEEP_END = 16
+
+/** The bits of what differs between the schedule the pump holds and the one to send, with the base bit. */
+fun sleepFlag(previous: SleepSlot, updated: SleepSlot): Int =
+    SLEEP_BASE or
+        (if (previous.enabled != updated.enabled) SLEEP_ENABLED else 0) or
+        (if (previous.daysMask != updated.daysMask) SLEEP_DAYS else 0) or
+        (if (previous.start != updated.start) SLEEP_START else 0) or
+        (if (previous.end != updated.end) SLEEP_END else 0)
+
+/**
+ * The schedule to send for slot [index], with what differs from [previous], the schedule the pump holds, marked as
+ * Tandem's app marks it (the library's captures of its requests). Without the marks the pump may ignore the change.
+ */
+fun sleepPlan(index: Int, previous: SleepSlot, enabled: Boolean, days: Collection<Day>, start: Int?, end: Int?): SleepPlan {
     if (start == null || start !in 0..1439) return SleepPlan.Bad("Choose a start time.")
     if (end == null || end !in 0..1439) return SleepPlan.Bad("Choose an end time.")
     if (enabled && days.isEmpty()) return SleepPlan.Bad("Choose at least one day.")
     val mask = maskOf(days)
+    val updated = SleepSlot(enabled, mask, start, end)
+    val flag = sleepFlag(previous, updated)
     return SleepPlan.Ready(
-        SetSleepScheduleRequest(index, SleepSchedule(if (enabled) 1 else 0, mask, start, end), 0),
-        SleepSlot(enabled, mask, start, end),
+        SetSleepScheduleRequest(index, SleepSchedule(if (enabled) 1 else 0, mask, start, end), flag),
+        updated,
+        changed = flag != SLEEP_BASE,
     )
 }
 

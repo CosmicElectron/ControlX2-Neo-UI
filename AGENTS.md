@@ -74,6 +74,9 @@ that nobody "repairs" it.
 - `presentation/pump` holds what every page needs to talk to the pump:
   - `rememberPumpRefresh` asks for what a page shows, on opening, every minute, on pull, and after a reconnect.
   - `rememberPumpChange` + `CxChangeDialog` send one change and wait for the pump's yes, no or silence. A page never says that something worked before the pump did.
+    A general error of the pump without the request's name is the answer to the one change that waits (`PumpAnswers.deliver(error)`), never with two waiting and never to a bolus. A t:slim X2 that answers a setting
+    that way (`ChangeGroup` in `PumpRefusal.kt`) gets words with the place on the pump and no "Try again", and is remembered per pump and software version (`RefusalMemory`): the next send of that kind says it first (`ChangeState.Doubtful`) and still goes out when asked.
+  - A Control-IQ request marks exactly what differs from the pump (switch, weight, total daily insulin), and a sleep schedule request what differs from the schedule it replaces. Never send an unmarked change: the pump ignores it.
   - `rememberOvertaken` closes the way of a question whose ground has changed while it was open.
   - `toldApiVersion` (in `pumpcomm`) is what the pump has said about its protocol, or null. `PumpState.getPumpAPIVersion()` guesses as long as it does not know: good for choosing a request, wrong for
     telling the user what the pump can do.

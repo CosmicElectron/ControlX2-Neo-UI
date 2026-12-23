@@ -123,6 +123,10 @@ Rules:
 **A t:slim X2 takes only boluses and some settings from a phone.** `isMobi()` tells. What it does not take is shown as
 unavailable with the reason and where on the pump it is done. It must never look as if it worked.
 
+What a t:slim X2 takes of the settings is known only in part: reports of X2 with software 4.1 say it refuses the maximum bolus, a profile segment, a temp rate, modes and a new profile with a general error, and the library does not
+mark these as Mobi only. So those pages are offered, and nothing here claims more than that. After such a refusal the dialog says that this pump does not take this change from a phone and where to do it on the pump, and offers no "Try again";
+the pump is remembered (per pump and software version) and the next send of that kind says it first, with "Send it anyway".
+
 ## Words
 
 - Plain, full words. "Insulin on board" (not IOB), "Temp rate", "Basal", "Bolus". No protocol names, no raw numbers from

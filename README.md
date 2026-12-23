@@ -49,6 +49,9 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 **What the pump allows.** A t:slim X2 takes boluses and some settings from a phone. Stopping insulin, a temp rate, sleep, exercise, changing the active profile and filling a cartridge are only possible
 on the pump itself or on a Tandem Mobi. The app shows such things as what they are and says where to find them on the pump.
 
+Which settings a t:slim X2 takes from a phone is not settled. People with recent software on an X2 report that it refuses the maximum bolus, a profile segment and a new profile, and takes only boluses. The library does not say so and
+one report is not proof for every pump, so those pages stay. When your pump refuses such a change, the app says that this pump does not take it from a phone and where to do it on the pump, and says so beforehand the next time. You can still send it.
+
 ## Setup
 
 ### Installing

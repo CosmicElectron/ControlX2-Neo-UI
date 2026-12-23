@@ -5,6 +5,11 @@ import com.jwoglom.controlx2.shared.pump.REFUSED_WORDS
 import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.StatusMessage
+import com.jwoglom.pumpx2.pump.messages.request.control.AdditionalBolusRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionReleaseRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.SetMaxBasalLimitResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -16,8 +21,11 @@ sealed interface PumpAnswer {
     /** The pump took it. */
     data class Ok(val message: Message) : PumpAnswer
 
-    /** The pump said no. [words] is what to tell the user. */
-    data class Refused(val words: String) : PumpAnswer
+    /**
+     * The pump said no. [words] is what to tell the user. [notTaken] is true when the no was a general error that says
+     * the pump does not take this request at all, which is not the same as a no to its values.
+     */
+    data class Refused(val words: String, val notTaken: Boolean = false) : PumpAnswer
 
     /** Nothing came back in time. The pump may have done it or not. */
     data object Silence : PumpAnswer
@@ -60,14 +68,34 @@ object PumpAnswers {
         return true
     }
 
-    /** The other way the pump says no: a general error that names the request it is about. */
-    fun deliver(error: ErrorPresentation): Boolean {
+    /** Requests with a way of their own to hear the pump's no: a general error is never their answer here. */
+    private fun Message.isBolus() = this is InitiateBolusRequest || this is CancelBolusRequest || this is AdditionalBolusRequest ||
+        this is BolusPermissionRequest || this is BolusPermissionReleaseRequest
+
+    /**
+     * The other way the pump says no: a general error. It usually names the request it is about. A t:slim X2 can answer
+     * without a name (the request number is zero), and then only the situation says whose it is: with exactly one change
+     * waiting it is that one's, with two it is nobody's. The library says which request a message answers when it knows;
+     * that wins, in both ways. It is never the answer to a bolus or to the stop of one.
+     *
+     * @param bolusUnderWay a bolus of this phone is on its way, so an error without a name may be about that
+     */
+    fun deliver(error: ErrorPresentation, bolusUnderWay: Boolean = false): Boolean {
         if (error.name != TandemError.ERROR_RESPONSE.name) return false
-        val opCode = error.requestCodeId?.toByte() ?: return false
-        val waiter = waiters.firstOrNull { !it.answer.isCompleted && it.request.opCode() == opCode } ?: return false
-        Timber.w("The pump said no to opcode %d (error %s)", opCode, error.errorCodeId ?: "unknown")
-        waiter.answer.complete(PumpAnswer.Refused(REFUSED_WORDS))
+        val open = waiters.filter { !it.answer.isCompleted && !it.request.isBolus() }
+        val opCode = error.requestCodeId?.toByte()?.takeIf { it != 0.toByte() }
+        val waiter = if (opCode != null) open.firstOrNull { it.request.opCode() == opCode } else unnamedOwner(error, open, bolusUnderWay)
+        if (waiter == null) return false
+        Timber.w("The pump said no to %s (error %s)", waiter.request.javaClass.simpleName, error.errorCodeId ?: "unknown")
+        waiter.answer.complete(PumpAnswer.Refused(errorWords(error.errorCodeId), notTaken = errorMeansNotTaken(error.errorCodeId)))
         return true
+    }
+
+    private fun unnamedOwner(error: ErrorPresentation, open: List<Waiter>, bolusUnderWay: Boolean): Waiter? {
+        if (!errorIsARefusal(error.errorCodeId)) return null // "busy" and the like are about the link, not a no to a change
+        error.initiatingMessageClass?.let { named -> return open.firstOrNull { it.request.javaClass.simpleName == named } }
+        if (bolusUnderWay) return null
+        return open.singleOrNull()
     }
 
     suspend fun ask(request: Message, timeoutMs: Long, send: () -> Unit): PumpAnswer {
