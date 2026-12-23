@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.OvertakenNotice
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -169,6 +171,9 @@ internal fun SegmentEditorPage(
     review?.let { r ->
         val sends = r.request.values()
         val from = timeText(index?.let { original?.start } ?: sends.start, is24h)
+        // The question is the one that is sent: it is read against the pump as it was when it opened, and not after the
+        // page was put away, however much the page itself still looks right.
+        val overtaken = accepted == null && rememberOvertaken(named, change, key = r)
         CxChangeDialog(
             change,
             title = if (index == null) "Add a segment at $from?" else "Change the $from segment?",
@@ -177,17 +182,17 @@ internal fun SegmentEditorPage(
             // No "it worked" yet: that comes when the pump has sent the profile back with the change in it.
             // Adding twice could leave two of them. Changing twice comes to the same thing.
             mayRepeat = index != null,
-            confirmEnabled = !changedMeanwhile,
+            confirmEnabled = !changedMeanwhile && !overtaken && possible == ChangesPossible.YES,
             onConfirm = { change.send(r.request, onDone = { accepted = sends }) },
             onClose = {
                 review = null
                 accepted?.let(onAccepted)
             },
         ) {
-            if (changedMeanwhile) {
+            if (changedMeanwhile || overtaken) {
                 OvertakenNotice(if (index != null) "The segment" else "The profile")
                 Spacer(Modifier.height(14.dp))
-            }
+            } else ChangesNotYet(possible)
             ChangeList(r.changes)
         }
     }
@@ -284,6 +289,8 @@ internal fun TimeDialog(
         content = {
             TimePicker(
                 state,
+                // The side-by-side layout needs more than the dialog is wide, and puts the face over the minutes.
+                layoutType = TimePickerLayoutType.Vertical,
                 colors = TimePickerDefaults.colors(
                     clockDialColor = c.surfaceInput, selectorColor = c.accent, containerColor = c.surfaceRaised,
                     clockDialSelectedContentColor = c.onAccent, clockDialUnselectedContentColor = c.text,

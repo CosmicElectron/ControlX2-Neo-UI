@@ -270,3 +270,28 @@ class ProfilesGallery : GalleryTest() {
         profiles(name, act = act)
     }
 }
+
+/** The clock for a start time, with the phone upright and on its side. */
+class TimeDialogGallery : GalleryTest() {
+    @Before
+    fun clock() = RuntimeEnvironment.setQualifiers("+en-rAU")
+
+    @Test fun upright() = shoot("time-dialog-upright") {
+        { com.jwoglom.controlx2.presentation.screens.sections.components.profiles.TimeDialog(start = 630, is24h = false, problem = { null }, onPick = {}, onClose = {}) }
+    }
+
+    @Test fun onItsSide() {
+        RuntimeEnvironment.setQualifiers("w923dp-h412dp-land-420dpi")
+        shoot("time-dialog-landscape") {
+            { com.jwoglom.controlx2.presentation.screens.sections.components.profiles.TimeDialog(start = 630, is24h = false, problem = { null }, onPick = {}, onClose = {}) }
+        }
+    }
+
+    @Test fun onItsSideLargeFont() {
+        RuntimeEnvironment.setQualifiers("w923dp-h412dp-land-420dpi")
+        RuntimeEnvironment.setFontScale(1.6f)
+        shoot("time-dialog-landscape-large") {
+            { com.jwoglom.controlx2.presentation.screens.sections.components.profiles.TimeDialog(start = 630, is24h = false, problem = { null }, onPick = {}, onClose = {}) }
+        }
+    }
+}

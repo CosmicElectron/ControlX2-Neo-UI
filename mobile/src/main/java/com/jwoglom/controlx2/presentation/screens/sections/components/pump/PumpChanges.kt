@@ -181,6 +181,8 @@ internal fun PumpQuestionDialog(
     val tempDetails by ds.tempRateDetails.observeAsState()
     val liveTemp = tempRateNow(tempActive, tempDetails, Instant.now())?.copy(left = null)
     val tempOvertaken = rememberOvertaken(liveTemp, change, key = question)
+    // Whatever else it names, a question the phone was put away over is read again before it is sent.
+    val away = rememberOvertaken(Unit, change, key = question)
 
     when (question) {
         PumpQuestion.StopInsulin -> CxChangeDialog(
@@ -192,8 +194,10 @@ internal fun PumpQuestionDialog(
             confirmText = "Stop insulin",
             confirmStyle = CxButtonStyle.DANGER,
             doneText = "Insulin stopped",
+            confirmEnabled = !away,
             onConfirm = { go(SuspendPumpingRequest(), deliveryReads) },
             onClose = onClose,
+            content = overtakenContent(away, "Insulin delivery"),
         )
 
         PumpQuestion.StartInsulin -> StartInsulinDialog(
@@ -232,11 +236,11 @@ internal fun PumpQuestionDialog(
                 tone = m.tone,
                 confirmText = if (question.on) "Turn on" else "Turn off",
                 // The pump may have changed it by itself while this was open.
-                confirmEnabled = stillSo,
+                confirmEnabled = stillSo && !away,
                 doneText = "${m.label} is ${if (question.on) "on" else "off"}",
                 onConfirm = { go(request, listOf(ControlIQInfoRequestBuilder.create(apiVersion()), HomeScreenMirrorRequest())) },
                 onClose = onClose,
-                content = overtakenContent(!stillSo, "The mode"),
+                content = overtakenContent(!stillSo || away, "The mode"),
             )
         }
     }
@@ -258,6 +262,7 @@ private fun StartInsulinDialog(
     onClose: () -> Unit,
 ) {
     val ds = LocalDataStore.current
+    val liveLoad by ds.loadStatusResponse.observeAsState()
     var attempt by remember { mutableStateOf(0) }
     var answer by remember { mutableStateOf<LoadAnswer>(LoadAnswer.Asking) }
     LaunchedEffect(attempt) {
@@ -285,6 +290,8 @@ private fun StartInsulinDialog(
 
         is LoadAnswer.Got -> {
             val check = startCheck(a.load)
+            // The answer is only good while nothing newer says otherwise, and not after the page was put away.
+            val overtaken = rememberOvertaken(Unit, change, key = a) || liveLoad?.let { !startCheck(it).mayStart } == true
             if (check.mayStart) CxChangeDialog(
                 change,
                 title = "Start insulin?",
@@ -292,8 +299,10 @@ private fun StartInsulinDialog(
                 icon = Icons.Rounded.PlayArrow,
                 confirmText = "Start insulin",
                 doneText = "Insulin started",
+                confirmEnabled = !overtaken,
                 onConfirm = onConfirm,
                 onClose = onClose,
+                content = overtakenContent(overtaken, "The state of the cartridge"),
             ) else CxDialog(onClose, title = "Insulin cannot start yet", icon = Icons.Rounded.PlayArrow, tone = CxTone.WARNING, text = check.words) {
                 if (check.cartridge) CxButton("Go to Cartridge", { onClose(); openCartridge() }, wide)
                 CxButton("Close", onClose, wide, style = if (check.cartridge) CxButtonStyle.TEXT else CxButtonStyle.TONAL)

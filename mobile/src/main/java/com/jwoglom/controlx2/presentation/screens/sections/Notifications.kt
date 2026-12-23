@@ -32,6 +32,8 @@ import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.isMobi
+import com.jwoglom.controlx2.presentation.pump.overtakenContent
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
@@ -209,14 +211,20 @@ fun Notifications(
     }
 
     clearing?.let { (entry, requests) ->
+        // Only the alert that was asked about is cleared: if the pump no longer reports it, or the page was put away
+        // meanwhile, what the question holds may be another one by now.
+        val gone = entries.none { it.kind == entry.kind && it.title == entry.title }
+        val overtaken = rememberOvertaken(Unit, change, key = clearing) || (gone && !change.busy)
         CxChangeDialog(
             change,
             title = "Clear ${entry.title.lowercaseFirstLetter()}?",
             text = "The pump is asked to clear it. It leaves this list only when the pump no longer reports it.",
             confirmText = "Clear on pump",
             doneText = "The pump accepted. Checking the list.",
+            confirmEnabled = !overtaken,
             onConfirm = { change.send(requests, thenRead = notificationsCommands()) },
             onClose = { clearing = null },
+            content = overtakenContent(overtaken, "The alert"),
         )
     }
 }

@@ -90,6 +90,14 @@ internal fun ChangesBlockedBanner(possible: ChangesPossible, modifier: Modifier 
     )
 }
 
+/** Above a question that cannot be sent right now because the profiles are not settled: being read again, or the link is gone. */
+@Composable
+internal fun ChangesNotYet(possible: ChangesPossible) {
+    if (possible == ChangesPossible.YES) return
+    CxBanner(possible.title, text = possible.text, tone = CxTone.WARNING)
+    Spacer(Modifier.height(12.dp))
+}
+
 /** The lines of a question before sending: the old value, an arrow, the new one, and what that does. */
 @Composable
 internal fun ChangeList(changes: List<ProfileChange>) {

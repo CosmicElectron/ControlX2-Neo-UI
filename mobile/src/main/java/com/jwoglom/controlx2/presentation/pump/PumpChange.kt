@@ -3,14 +3,17 @@ package com.jwoglom.controlx2.presentation.pump
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.pumpx2.pump.PumpState
@@ -100,6 +103,17 @@ class PumpChange internal constructor(
     val busy: Boolean get() = state == ChangeState.Sending
 
     /**
+     * How many times the page was stopped (phone locked, another app in front) since it opened. A question that was
+     * open at such a stop is out of date when the page comes back: see [rememberOvertaken].
+     */
+    var stops by mutableIntStateOf(0)
+        private set
+
+    internal fun pageStopped() {
+        stops++
+    }
+
+    /**
      * Sends [requests] in order, each one only after the pump has said yes to the one before.
      *
      * @param thenRead asked for afterwards, whatever came of it, so the page shows what the pump really has now
@@ -151,7 +165,7 @@ fun rememberPumpChange(sendPumpCommands: (SendType, List<Message>) -> Unit): Pum
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val send by rememberUpdatedState(sendPumpCommands)
-    return remember(ds) {
+    val change = remember(ds) {
         PumpChange(
             scope = scope,
             sendPumpCommands = { type, messages -> send(type, messages) },
@@ -166,4 +180,6 @@ fun rememberPumpChange(sendPumpCommands: (SendType, List<Message>) -> Unit): Pum
             },
         )
     }
+    LifecycleStateObserver(lifecycleOwner = LocalLifecycleOwner.current, onStop = { change.pageStopped() }, onStart = {})
+    return change
 }

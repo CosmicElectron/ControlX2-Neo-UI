@@ -915,9 +915,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun unsuccessfulAlert(req: String) {
+        val words = com.jwoglom.controlx2.presentation.pump.lateRefusal(req)
         AlertDialog.Builder(this@MainActivity)
-            .setTitle("Failed Pump Request")
-            .setMessage("$req was not successful. The pump returned an error fulfilling the request.")
+            .setTitle(words.title)
+            .setMessage(words.text)
             .setPositiveButton("OK", null)
             .show()
     }

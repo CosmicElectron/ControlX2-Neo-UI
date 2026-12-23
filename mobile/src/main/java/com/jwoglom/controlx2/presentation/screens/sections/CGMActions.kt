@@ -43,11 +43,14 @@ import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSegmented
 import com.jwoglom.controlx2.presentation.design.CxTextField
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.overtakenContent
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.shared.cgm.CgmAction
+import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.cgm.ON_THE_PUMP
 import com.jwoglom.controlx2.shared.cgm.STOP_WARNING
 import com.jwoglom.controlx2.presentation.screens.sections.components.cgm.SensorCard
@@ -80,6 +83,7 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataR
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.HomeScreenMirrorRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.Instant
 
 private enum class CgmSub { MAIN, G6, G7 }
@@ -222,6 +226,8 @@ fun CGMActions(
     }
 
     pending?.let { p ->
+        // The question is about this session, and for a stop this very sensor: if another one starts, it cannot be sent.
+        val overtaken = rememberOvertaken(SessionNamed(session, if (p.stop) started else null), change, key = p)
         CxChangeDialog(
             change,
             title = p.title,
@@ -231,6 +237,7 @@ fun CGMActions(
             confirmText = p.confirmText,
             confirmStyle = if (p.stop) CxButtonStyle.DANGER else CxButtonStyle.PRIMARY,
             doneText = p.doneText,
+            confirmEnabled = !overtaken,
             onConfirm = {
                 change.send(
                     p.requests,
@@ -248,8 +255,19 @@ fun CGMActions(
                 )
             },
             onClose = { pending = null },
+            content = overtakenContent(overtaken, if (p.stop) "The sensor" else "The sensor session"),
         )
     }
+}
+
+/** What a question about the sensor names. A sensor start time counts as the same within a few minutes: the pump's clock is read again and again. */
+private class SessionNamed(val session: CGMSessionState?, val started: Instant?) {
+    override fun equals(other: Any?): Boolean = other is SessionNamed && other.session == session && when {
+        started == null || other.started == null -> started == other.started
+        else -> Duration.between(started, other.started).abs() < Duration.ofMinutes(10)
+    }
+
+    override fun hashCode(): Int = session.hashCode()
 }
 
 @Composable

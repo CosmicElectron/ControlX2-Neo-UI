@@ -126,8 +126,10 @@ fun CxChangeDialog(
             }
             is ChangeState.Blocked -> CxButton("Close", onClick = { close() }, style = CxButtonStyle.TONAL, modifier = wide)
             is ChangeState.Refused, ChangeState.Silence -> {
-                if (mayRepeat) CxButton("Try again", onClick = onConfirm, enabled = confirmEnabled, modifier = wide)
-                CxButton("Close", onClick = { close() }, style = if (mayRepeat) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
+                // A question that was locked (out of date) offers no second go, only the way out.
+                val again = mayRepeat && confirmEnabled
+                if (again) CxButton("Try again", onClick = onConfirm, modifier = wide)
+                CxButton("Close", onClick = { close() }, style = if (again) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
             }
         }
     }

@@ -48,6 +48,9 @@ import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.CxValueLine
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.isMobi
+import com.jwoglom.controlx2.presentation.pump.OvertakenAbove
+import com.jwoglom.controlx2.presentation.pump.overtakenContent
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -210,6 +213,7 @@ fun PumpGroup(
 
     if (askFind) {
         val change = rememberPumpChange(sendPumpCommands)
+        val overtaken = rememberOvertaken(Unit, change)
         CxChangeDialog(
             change,
             title = SettingsText.FIND_TITLE + "?",
@@ -217,8 +221,10 @@ fun PumpGroup(
             icon = Icons.Rounded.NotificationsActive,
             confirmText = "Make the pump beep",
             doneText = "The pump is beeping",
+            confirmEnabled = !overtaken,
             onConfirm = { change.send(PlaySoundRequest()) },
             onClose = { askFind = false },
+            content = overtakenContent(overtaken, "The pump's link"),
         )
     }
 
@@ -292,6 +298,8 @@ fun PumpClockDialog(
     val answer by ds.timeSinceResetResponse.observeAsState()
     var tick by remember { mutableStateOf(now()) }
     val inPicture = LocalInspectionMode.current
+    // What the question shows of the pump's clock is from when it opened, and the phone was put away since.
+    val overtaken = rememberOvertaken(Unit, change)
 
     LaunchedEffect(Unit) {
         // Ask for the pump's clock as it is now. An older answer would show an old time.
@@ -318,12 +326,14 @@ fun PumpClockDialog(
         confirmText = SettingsText.clockConfirmText(PumpClock.face(phoneFace)),
         doneText = "The pump's clock is set",
         mayRepeat = true,
+        confirmEnabled = !overtaken,
         onConfirm = {
             // The clock at the tap, as the phone's wall clock. Never the UTC instant: see PumpClock.
             change.send(PumpClock.request(now(), zone), thenRead = listOf(TimeSinceResetRequest()))
         },
         onClose = onClose,
     ) {
+        OvertakenAbove(overtaken, "The pump's clock")
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             CxValueLine("Pump's clock now", pumpFace?.let { PumpClock.face(it, phoneFace) } ?: "Reading it from the pump")
             CxValueLine("This phone", PumpClock.face(phoneFace))

@@ -42,6 +42,8 @@ import com.jwoglom.controlx2.presentation.design.CxChangeDialog
 import com.jwoglom.controlx2.presentation.design.CxIconButton
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.ChangeState
+import com.jwoglom.controlx2.presentation.pump.OvertakenAbove
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.pumpx2.pump.messages.request.control.FillCannulaRequest
@@ -246,6 +248,9 @@ fun FillCannulaWorkflow(
     if (stopping) StopInsulinDialog(env) { stopping = false }
     if (starting) StartInsulinDialog(env, onStarted = { run.resumed = true; run.waitFor(START_WAIT_SECONDS) }) { starting = false }
     confirming?.let { amount ->
+        // Filling adds up, so it is sent only from the step it was asked at and only on an answer that is not old.
+        val away = rememberOvertaken(Unit, env.dialog, key = amount)
+        val overtaken = away || (env.dialog.state != ChangeState.Done && !env.dialog.busy && step != CannulaStep.AMOUNT)
         CxChangeDialog(
             env.dialog,
             title = "Fill the cannula?",
@@ -255,6 +260,7 @@ fun FillCannulaWorkflow(
             icon = Icons.Rounded.Vaccines,
             doneText = "Cannula fill sent",
             mayRepeat = false,
+            confirmEnabled = !overtaken,
             onConfirm = {
                 pendingFill = amount
                 run.forgetMessage(0, now.fillCannula)
@@ -266,6 +272,7 @@ fun FillCannulaWorkflow(
             },
             onClose = { confirming = null },
             content = {
+                OvertakenAbove(overtaken, "The state of the pump")
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         buildAnnotatedString {

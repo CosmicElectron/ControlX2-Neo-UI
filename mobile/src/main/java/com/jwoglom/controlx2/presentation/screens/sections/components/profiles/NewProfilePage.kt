@@ -20,6 +20,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxChangeDialog
+import com.jwoglom.controlx2.presentation.pump.OvertakenAbove
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.design.CxNumberField
 import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
@@ -117,6 +119,7 @@ internal fun NewProfilePage(
     }
 
     review?.let { r ->
+        val overtaken = rememberOvertaken(Unit, change, key = r)
         CxChangeDialog(
             change,
             title = "Create ${r.name}?",
@@ -124,11 +127,16 @@ internal fun NewProfilePage(
             confirmText = "Create profile", doneText = "${r.name} created",
             // Sent twice, there would be two of them.
             mayRepeat = false,
+            confirmEnabled = !overtaken && possible == ChangesPossible.YES,
             onConfirm = { change.send(r.request, onDone = { accepted = true }) },
             onClose = {
                 review = null
                 if (accepted) onClose()
             },
-        ) { ChangeList(r.changes) }
+        ) {
+            OvertakenAbove(overtaken, "The profiles on the pump")
+            if (!overtaken) ChangesNotYet(possible)
+            ChangeList(r.changes)
+        }
     }
 }

@@ -20,6 +20,7 @@ import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.pumpx2.pump.messages.Message
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelChildren
@@ -33,6 +34,10 @@ import kotlin.coroutines.resume
 
 /** How long a refresh waits for the pump to answer everything before the moving line stops. */
 private const val REFRESH_TIMEOUT_MS = 12_000L
+
+/** How often a page asks again for what is still missing, from what the phone already has, before it leaves it to the refresh of every minute. The watch does the same. */
+internal const val MISSING_TRIES = 6
+private const val MISSING_EVERY_MS = 2500L
 
 /**
  * Suspends until every one of [fields] has been written again, whether or not its value changed. The old values stay
@@ -62,6 +67,26 @@ internal suspend fun awaitRewritten(fields: List<LiveData<*>>, timeoutMs: Long =
         }
         true
     } ?: false
+
+/**
+ * Asks again every 2.5 seconds while something is [missing], and gives up after [MISSING_TRIES]. A pump that never
+ * answers one question, or whose answer cannot be read, must not be asked for ever while the page stays open, and the
+ * moving line must stop so that the page can say that the pump did not report it.
+ */
+internal suspend fun askForMissing(missing: () -> Boolean, ask: () -> Unit) {
+    var tries = 0
+    var waited = 0L
+    while (missing()) {
+        if (waited >= MISSING_EVERY_MS) {
+            if (tries >= MISSING_TRIES) return
+            ask()
+            tries++
+            waited = 0
+        }
+        delay(250)
+        waited += 250
+    }
+}
 
 /** Whether a page is asking the pump right now, and how to ask it to. */
 @Stable
@@ -106,21 +131,17 @@ fun rememberPumpRefresh(
         send(type, currentCommands())
     }
 
-    fun loadMissing() = scope.launch {
-        if (!Prefs(context).serviceEnabled()) {
-            state.refreshing = false
-            return@launch
-        }
-        var sinceAsked = 0
-        while (currentFields.any { it.value == null }) {
-            if (sinceAsked >= 2500) {
-                fetch(SendType.CACHED)
-                sinceAsked = 0
+    var missingJob by remember { mutableStateOf<Job?>(null) }
+    fun loadMissing() {
+        missingJob?.cancel()
+        missingJob = scope.launch {
+            if (!Prefs(context).serviceEnabled()) {
+                state.refreshing = false
+                return@launch
             }
-            delay(250)
-            sinceAsked += 250
+            askForMissing({ currentFields.any { it.value == null } }) { fetch(SendType.CACHED) }
+            state.refreshing = false
         }
-        state.refreshing = false
     }
 
     state.pull = {
@@ -147,8 +168,15 @@ fun rememberPumpRefresh(
 
     LaunchedEffect(intervalOf(everySeconds)) { fetch(SendType.STANDARD) }
 
+    var wasConnected by remember { mutableStateOf(ds.pumpConnected.value) }
     LaunchedEffect(connected) {
         if (connected != true) state.refreshing = false
+        else if (wasConnected != true) {
+            // The link is back. What is still missing is asked for again, for as many tries as at the start.
+            state.refreshing = currentFields.any { it.value == null }
+            loadMissing()
+        }
+        wasConnected = connected
     }
 
     LaunchedEffect(connectedAt) { fetch(SendType.CACHED) }

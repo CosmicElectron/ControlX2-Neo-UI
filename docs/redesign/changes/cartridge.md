@@ -77,6 +77,10 @@ Ids are the ones in the inventory (CRT-D...). Nothing here was tried on a real p
 - CRT-M10: CGMStatusRequest is no longer in the reads of this page (nothing here shows a glucose reading).
   InsulinStatusRequest (insulin left) and ReminderStatusRequest are added. TimeSinceReset is sent when a workflow opens.
 
+## Second round
+- The questions about alerts on the Cartridge page follow the pump's software as it is now. They were worked out once per process, so a page opened before the pump said its version left out the newer malfunction question for good and the buttons of the change stayed shut on a Mobi.
+- Stop insulin, start insulin, the cannula fill, "Is the tubing off your body?" and ending a mode are locked when the page was put away while they were open. The cannula fill is also locked unless the page is still at the step where it is offered.
+
 ## Not fixed
 
 - Tapping the bottom bar while a workflow is open leaves without a question (`Landing.kt`, shared). The workflow stays as it
