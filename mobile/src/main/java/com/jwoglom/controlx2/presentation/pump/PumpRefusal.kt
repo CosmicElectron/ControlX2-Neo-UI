@@ -35,15 +35,15 @@ import com.jwoglom.pumpx2.pump.messages.response.ErrorResponse
  */
 
 /** A kind of change that a t:slim X2 may not take from a phone, and where it is done on the pump. [place] is null where no guide says it. */
-internal enum class ChangeGroup(val what: String, val place: String?) {
-    LIMITS("the maximum bolus or the maximum basal rate", "Options, My Pump, Personal Profiles, Pump Settings"),
-    PROFILES("a change to a profile", "Options, My Pump, Personal Profiles"),
-    TEMP_RATE("a temp rate", "Options, Activity, Temp Rate"),
-    MODES("exercise or sleep", "Options, Activity"),
-    CONTROL_IQ("a change to the Control-IQ settings", null),
-    SLEEP_SCHEDULE("a sleep schedule", "Options, Activity, Sleep Schedules"),
-    QUICK_BOLUS("the quick bolus setting", null),
-    SOUNDS("a change to the sounds", "Options, Device Settings, Sound Volume");
+internal enum class ChangeGroup(val place: String?) {
+    LIMITS("Options, My Pump, Personal Profiles, Pump Settings"),
+    PROFILES("Options, My Pump, Personal Profiles"),
+    TEMP_RATE("Options, Activity, Temp Rate"),
+    MODES("Options, Activity"),
+    CONTROL_IQ(null),
+    SLEEP_SCHEDULE("Options, Activity, Sleep Schedules"),
+    QUICK_BOLUS(null),
+    SOUNDS("Options, Device Settings, Sound Volume");
 
     /** After a refusal. Plain, and it does not say "try again". */
     val refusedWords: String
@@ -51,8 +51,8 @@ internal enum class ChangeGroup(val what: String, val place: String?) {
 
     /** Before the next try, when the pump has refused this kind once. The change stays possible. */
     val earlierWords: String
-        get() = "This pump refused $what from a phone before, so it may refuse it again. " +
-            (place?.let { "You can do it on the pump: $it. " } ?: "It can be done on the pump itself. ") +
+        get() = "This pump refused a change like this from a phone before, so it may refuse it again. " +
+            (place?.let { "On the pump: $it. " } ?: "It can be done on the pump itself. ") +
             "You can still send it from here."
 }
 
