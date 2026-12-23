@@ -52,6 +52,8 @@ class PretendPump(private val seconds: () -> Long) {
     }
 
     private var bolus: Bolus? = null
+    /** The pump's own clock. It counts from its last restart, here a quarter of an hour ago. */
+    private fun clock(at: Long = seconds()) = 1000 + at
     private fun delivered(b: Bolus) = minOf(b.total, ((b.stoppedAt ?: seconds()) - b.since) * 50)
     private fun runs(b: Bolus?) = b != null && b.stoppedAt == null && delivered(b) < b.total
 
@@ -71,13 +73,13 @@ class PretendPump(private val seconds: () -> Long) {
         return when (message) {
             is BolusCalcDataSnapshotRequest -> snapshot
             is LastBGRequest -> LastBGResponse(0, 0, 0)
-            is TimeSinceResetRequest -> TimeSinceResetResponse(1000, 1000)
+            is TimeSinceResetRequest -> TimeSinceResetResponse(clock(), clock())
             is BolusPermissionRequest -> if (refuses) BolusPermissionResponse(1, 0, 1) else BolusPermissionResponse(0, nextId++, 0)
             is CurrentBolusStatusRequest ->
-                if (runs(b)) CurrentBolusStatusResponse(1, b!!.id, 100, b.total, b.source, 0) else CurrentBolusStatusResponse(0, 0, 0, 0, 0, 0)
+                if (runs(b)) CurrentBolusStatusResponse(1, b!!.id, clock(b.since), b.total, b.source, 0) else CurrentBolusStatusResponse(0, 0, 0, 0, 0, 0)
             is LastBolusStatusV2Request -> when {
                 b == null || runs(b) -> LastBolusStatusV2Response(1, 60, 100, 2000, 3, 0, 1, 0, 2000)
-                else -> LastBolusStatusV2Response(1, b.id, 100, delivered(b), if (delivered(b) < b.total) 4 else 3, b.source, 1, 0, b.total)
+                else -> LastBolusStatusV2Response(1, b.id, clock(b.since), delivered(b), if (delivered(b) < b.total) 4 else 3, b.source, 1, 0, b.total)
             }
             is CancelBolusRequest ->
                 if (stopsWhenTold && runs(b) && b!!.id == message.bolusId) { b.stoppedAt = seconds(); CancelBolusResponse(0, message.bolusId, 0) }

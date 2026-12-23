@@ -15,6 +15,7 @@ import com.jwoglom.controlx2.presentation.ui.home.WatchHome
 import com.jwoglom.controlx2.shared.bolus.CorrectionKind
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.test.PretendPhone
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import org.junit.Test
@@ -138,7 +139,8 @@ class WatchBolusGallery : WatchGalleryTest() {
     @Test fun byItself() { ready(); phone.autoSeconds = 30; phone.request(); phone.wait(18); page("by-itself") }
     @Test fun approveNoPhone() { ready(); phone.request(); phone.wait(8); page("approve-no-phone", PumpLink.NO_PHONE) }
     @Test fun sending() { ready(); phone.request(); phone.pumpIsThere = false; phone.approve(); phone.wait(1); page("sending") }
-    @Test fun delivering() { ready(); phone.running(); page("delivering") }
+    @Test fun delivering() { ready(); phone.running(); phone.wait(50); page("delivering") }
+    @Test fun deliveringMobi() { ready(); dataStore.pumpModel.value = KnownDeviceModel.MOBI; phone.running(); phone.wait(50); page("delivering-mobi") }
     @Test fun deliveringNoPhone() { ready(); phone.running(); page("delivering-no-phone", PumpLink.NO_PHONE) }
     @Test fun checking() { ready(); phone.running(units = "0.3", carbs = ""); phone.pumpIsThere = false; page("starting") }
     @Test fun stopping() { ready(); phone.running(); phone.pumpIsThere = false; phone.bridge.stop(); page("stopping") }
@@ -175,7 +177,7 @@ class WatchBolusGallery : WatchGalleryTest() {
     @Test @Config(qualifiers = SMALL_WATCH) fun smallQuestionRefused() { ready(); phone.pump.refuses = true; phone.question(); small("question-refused") }
     @Test @Config(qualifiers = SMALL_WATCH) fun smallApprove() { ready(); phone.request(); phone.wait(8); small("approve") }
     @Test @Config(qualifiers = SMALL_WATCH) fun smallByItself() { ready(); phone.autoSeconds = 30; phone.request(); phone.wait(18); small("by-itself") }
-    @Test @Config(qualifiers = SMALL_WATCH) fun smallDelivering() { ready(); phone.running(); small("delivering") }
+    @Test @Config(qualifiers = SMALL_WATCH) fun smallDelivering() { ready(); phone.running(); phone.wait(50); small("delivering") }
     @Test @Config(qualifiers = SMALL_WATCH) fun smallNoPhone() { ready(); phone.running(); small("delivering-no-phone", PumpLink.NO_PHONE) }
     @Test @Config(qualifiers = SMALL_WATCH) fun smallDelivered() { ready(); phone.running(); phone.wait(130); small("delivered") }
     @Test @Config(qualifiers = SMALL_WATCH) fun smallUnknown() { ready(); phone.request(); phone.pumpIsThere = false; phone.approve(); phone.wait(1); phone.pumpIsThere = true; phone.wait(60); small("unknown") }

@@ -1,6 +1,8 @@
 package com.jwoglom.controlx2.presentation.design
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -21,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +33,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextAlign
@@ -36,6 +41,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Which side of the screen a [WxGaugeArc] runs along. */
 enum class WxSide { LEFT, RIGHT }
@@ -87,6 +94,34 @@ fun WxEdgeWait(color: Color, modifier: Modifier = Modifier, width: Dp = 3.dp) {
         val box = Size(size.width - 2 * inset, size.height - 2 * inset)
         drawArc(color.copy(alpha = 0.16f), 0f, 360f, false, Offset(inset, inset), box, style = stroke)
         drawArc(color, (if (still) 0f else turn) - 60f, 70f, false, Offset(inset, inset), box, style = stroke)
+    }
+}
+
+/**
+ * A ring around the edge of the screen that fills from the top, clockwise.
+ *
+ * @param level 0 to 1
+ * @param alive its end glows softly. For something that goes on by itself, so slowly that the ring seems to stand still
+ */
+@Composable
+fun WxEdgeLevel(level: Float, color: Color, modifier: Modifier = Modifier, width: Dp = 3.dp, alive: Boolean = false) {
+    val still = LocalInspectionMode.current
+    val breath by if (alive && !still) rememberInfiniteTransition(label = "alive").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath",
+    ) else remember { mutableFloatStateOf(0.6f) }
+    Canvas(modifier.fillMaxSize()) {
+        val stroke = Stroke(width.toPx(), cap = StrokeCap.Round)
+        val inset = 1.5.dp.toPx() + width.toPx() / 2
+        val box = Size(size.width - 2 * inset, size.height - 2 * inset)
+        drawArc(color.copy(alpha = 0.16f), 0f, 360f, false, Offset(inset, inset), box, style = stroke)
+        val turn = 360f * level.coerceIn(0f, 1f)
+        if (turn > 0f) drawArc(color, -90f, turn, false, Offset(inset, inset), box, style = stroke)
+        if (alive) {
+            val at = Math.toRadians(turn - 90.0)
+            val end = Offset(center.x + box.width / 2 * cos(at).toFloat(), center.y + box.height / 2 * sin(at).toFloat())
+            drawCircle(color.copy(alpha = 0.10f + 0.28f * breath), width.toPx() * (1.5f + 1.1f * breath), end)
+            drawCircle(lerp(color, Color.White, 0.35f), width.toPx() * 0.75f, end)
+        }
     }
 }
 

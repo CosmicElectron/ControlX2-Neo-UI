@@ -1,8 +1,17 @@
 package com.jwoglom.controlx2.presentation.ui.bolus
 
 import android.content.Context
+import android.os.Build
 import android.text.format.DateFormat
-import androidx.compose.foundation.Canvas
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +20,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,12 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -57,6 +62,7 @@ import com.jwoglom.controlx2.presentation.design.WxBadge
 import com.jwoglom.controlx2.presentation.design.WxButtonStyle
 import com.jwoglom.controlx2.presentation.design.WxEdgeButton
 import com.jwoglom.controlx2.presentation.design.WxEdgeButtonHeight
+import com.jwoglom.controlx2.presentation.design.WxEdgeLevel
 import com.jwoglom.controlx2.presentation.design.WxEdgeWait
 import com.jwoglom.controlx2.presentation.design.WxList
 import com.jwoglom.controlx2.presentation.design.WxStill
@@ -67,12 +73,15 @@ import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.WatchBolusBridge
+import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusPermission
 import com.jwoglom.controlx2.shared.bolus.BolusPhase
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.bolus.advice
+import com.jwoglom.controlx2.shared.bolus.guessedShare
 import com.jwoglom.controlx2.shared.bolus.order
+import com.jwoglom.controlx2.shared.bolus.timeLeftWords
 import com.jwoglom.controlx2.shared.bolus.trouble
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.bolus.unitsWords
@@ -81,6 +90,7 @@ import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.time.Duration
 import java.time.Instant
@@ -179,10 +189,15 @@ internal fun BolusProgress(bridge: WatchBolusBridge, link: PumpLink, onHome: () 
     val phone = bridge.phoneApproval()
     val words = stage.words(clock, phone) ?: return
 
+    // The pump says that it delivers, not how far it is. What is known is how long that usually takes on a t:slim X2.
+    val running = (stage as? BolusStage.Running)?.takeIf { it.phase == BolusPhase.DELIVERING && !isMobi() }
+    val share = running?.let { guessedShare(it.order.units, it.since, bridge.now()) }
+    var reached by remember { mutableStateOf<Float?>(null) }
     if (stage is BolusStage.Finished) {
-        Outcome(stage, words.title, words.text, bridge.finishedAt, bridge.now(), onHome)
+        Outcome(stage, words.title, words.text, bridge.finishedAt, bridge.now(), reached, onHome)
         return
     }
+    reached = share ?: reached ?: 0f
     KeepScreenOn()
 
     val c = Wx.colors
@@ -202,7 +217,12 @@ internal fun BolusProgress(bridge: WatchBolusBridge, link: PumpLink, onHome: () 
         bottomSpace = buttonHeight + 4.dp,
         bottom = {
             Scrim(buttonHeight)
-            if (phone?.heard == true && phone.asksUser) EdgeTime(bridge.approvalLeft(), tone.strong) else WxEdgeWait(tone.strong)
+            when {
+                // The time that is left for a yes: it empties.
+                phone?.heard == true && phone.asksUser -> WxEdgeLevel(bridge.approvalLeft(), tone.strong)
+                share != null -> WxEdgeLevel(glide(share), tone.strong, alive = true)
+                else -> WxEdgeWait(tone.strong)
+            }
             val at = Modifier.align(Alignment.BottomCenter)
             when {
                 phone != null -> WxEdgeButton("Cancel", bridge::stop, at, style = WxButtonStyle.QUIET)
@@ -224,16 +244,29 @@ internal fun BolusProgress(bridge: WatchBolusBridge, link: PumpLink, onHome: () 
             // Not while seconds are counted down: it would be read out again every second.
             modifier = Modifier.semantics { heading(); if (phone == null) liveRegion = LiveRegionMode.Polite },
         )
-        (advice?.text ?: words.text)?.let {
+        (advice?.text ?: running?.let { r -> timeLeftWords(r.order.units, r.since, bridge.now()) }?.replaceFirstChar { it.uppercase() } ?: words.text)?.let {
             Spacer(Modifier.height(3.dp))
             Text(it, style = (if (advice != null || small) WxType.Note else WxType.Body).balanced(), color = c.textSecondary, textAlign = TextAlign.Center)
         }
     }
 }
 
-/** What came of it, in the pump's own figures. It stays until it has been read. */
+/** From one guess to the next, once a second, without a jump. */
 @Composable
-private fun Outcome(stage: BolusStage.Finished, title: String, text: String?, at: Instant?, now: Instant, onHome: () -> Unit) {
+private fun glide(share: Float): Float {
+    if (LocalInspectionMode.current) return share
+    val at by animateFloatAsState(share, tween(1000, easing = LinearEasing), label = "share")
+    return at
+}
+
+/**
+ * What came of it, in the pump's own figures. It stays until it has been read.
+ *
+ * @param reached how far the ring was when the bolus ended here before the user's eyes. It closes from there, turns green, and the tick
+ * comes up, all in half a second. Null when the result is only read: then it stands there as it is.
+ */
+@Composable
+private fun Outcome(stage: BolusStage.Finished, title: String, text: String?, at: Instant?, now: Instant, reached: Float?, onHome: () -> Unit) {
     val c = Wx.colors
     val outcome = stage.outcome
     val small = isSmallScreen()
@@ -243,23 +276,41 @@ private fun Outcome(stage: BolusStage.Finished, title: String, text: String?, at
         is BolusOutcome.NotGiven -> Icons.Rounded.Close to WxTone.NEUTRAL
         is BolusOutcome.Unknown -> Icons.Rounded.PriorityHigh to WxTone.WARNING
     }
+    // What the pump says it gave, as a share of what was asked for. After a stop the ring stands where it really ended.
+    val given = when (outcome) {
+        is BolusOutcome.Delivered -> 1f
+        is BolusOutcome.StoppedEarly -> (outcome.units / stage.order.units).toFloat().coerceIn(0f, 1f)
+        else -> null
+    }
+    val moves = reached != null && given != null && !LocalInspectionMode.current
+    val ring = remember { Animatable(if (moves) reached!! else given ?: 0f) }
+    val badge = remember { Animatable(if (moves) 0.4f else 1f) }
+    val view = LocalView.current
+    LaunchedEffect(Unit) {
+        if (!moves) return@LaunchedEffect
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) HapticFeedbackConstants.VIRTUAL_KEY else if (tone == WxTone.OK) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT)
+        launch { badge.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) }
+        ring.animateTo(given!!, tween(420, easing = FastOutSlowInEasing))
+    }
+    val ringColor by animateColorAsState(if (moves && ring.value < given!! - 0.02f && tone == WxTone.OK) c.accent else tone.strong, tween(200), label = "ring")
     // Read hours later it must not look as if it had just happened.
     val age = at?.takeIf { Duration.between(it, now).seconds >= 60 }?.let { ReadingAge.words(it, now) }
     WxStill(
         Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, clock = false, bottomSpace = WxEdgeButtonHeight + 6.dp,
         bottom = {
             Scrim(WxEdgeButtonHeight)
+            if (given != null) WxEdgeLevel(ring.value, ringColor)
             WxEdgeButton("Done", onHome, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET)
         },
     ) {
         if (outcome is BolusOutcome.Delivered) {
-            WxBadge(icon, tone, size = if (small) 36.dp else 46.dp)
+            WxBadge(icon, tone, Modifier.scale(badge.value), size = if (small) 36.dp else 46.dp)
             Spacer(Modifier.height(if (small) 6.dp else 10.dp))
             DoseFigure(unitsText(outcome.units), screenSize() * 0.21f, c.text)
             Text("Delivered", style = WxType.Title, color = tone.strong, modifier = Modifier.padding(top = 4.dp))
         } else {
             if (!small) {
-                WxBadge(icon, tone, size = 34.dp)
+                WxBadge(icon, tone, Modifier.scale(badge.value), size = 34.dp)
                 Spacer(Modifier.height(6.dp))
             }
             Text(title, style = WxType.Title.balanced(), color = if (tone == WxTone.WARNING) tone.strong else c.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
@@ -276,18 +327,6 @@ private fun Outcome(stage: BolusStage.Finished, title: String, text: String?, at
 @Composable
 private fun BoxScope.Scrim(button: Dp) {
     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(button + 8.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to Wx.colors.background)))
-}
-
-/** The time that is left for a yes, as a ring that empties. */
-@Composable
-private fun EdgeTime(left: Float, color: Color) {
-    Canvas(Modifier.fillMaxSize()) {
-        val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
-        val inset = 1.5.dp.toPx() + stroke.width / 2
-        val box = Size(size.width - 2 * inset, size.height - 2 * inset)
-        drawArc(color.copy(alpha = 0.16f), 0f, 360f, false, Offset(inset, inset), box, style = stroke)
-        if (left > 0f) drawArc(color, -90f, 360f * left.coerceAtMost(1f), false, Offset(inset, inset), box, style = stroke)
-    }
 }
 
 /** A bolus is watched, so the screen stays on for it. */

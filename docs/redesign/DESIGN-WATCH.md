@@ -36,6 +36,7 @@ WxList(title = "Alerts") {                                   // clock, list, scr
 | `WxWheelFrame` | Around a number wheel: name, range, band, and a button with the number in it |
 | `WxGaugeArc` | A level along the side, always with a figure next to it |
 | `WxLoading`, `WxEmpty`, `WxEdgeWait` | The first answer is still to come; the pump has answered and there is nothing |
+| `WxEdgeLevel` | A ring around the edge that fills: a bolus under way, the time that is left for a yes. `alive` lets its end glow, for what goes on by itself |
 
 A page built from these gets no scroll argument in `WearApp`. The Scaffold there draws clock and scroll mark only for the older
 pages that still carry `SCROLL_TYPE_NAV_ARGUMENT`. Use `backToHome()` to go home, never `navigate(Landing)`: that puts a second

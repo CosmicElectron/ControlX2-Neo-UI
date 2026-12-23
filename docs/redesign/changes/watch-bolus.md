@@ -63,6 +63,10 @@ signs and sends back; the watch compares, and only then the phone gives it to th
 - The permission of the pump is given back when the question is left without a yes.
 - The button of the question does not work for 0.7 seconds, because the form's button lies in the same place.
 - The screen stays on while the question or a bolus under way is shown.
+- While the pump delivers, the ring around the edge fills and the page says "About 2 min left". As on the phone this is the time such a
+  bolus usually takes on a t:slim X2, because the pump does not say how far it is. For a Mobi the light runs on as before.
+- When the bolus is over, the ring closes from where it was, turns green, and the tick comes up, in half a second and with a short tick
+  on the wrist. After a stop it stands, amber, at the share the pump says it gave. A result that is only read later does not move.
 - Leaving the correction for a low glucose out is a warning, in the form and in the question.
 - The last bolus is asked for in the form for pumps that take remote boluses (LastBolusStatusV2), as the phone does. The watch does
   not know the pump's version, and the library then took it for an old one.
