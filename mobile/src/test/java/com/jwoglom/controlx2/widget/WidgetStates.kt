@@ -1,0 +1,143 @@
+package com.jwoglom.controlx2.widget
+
+import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import androidx.test.core.app.ApplicationProvider
+import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
+import com.jwoglom.controlx2.pump.PumpNumbers
+import com.jwoglom.controlx2.pump.Trouble
+import com.jwoglom.controlx2.pump.cards.CardChart
+import com.jwoglom.controlx2.pump.cards.ChartBolus
+import com.jwoglom.controlx2.pump.cards.PumpLasts
+import com.jwoglom.controlx2.pump.PumpNotificationContent
+import com.jwoglom.controlx2.pump.pumpNotificationContent
+import com.jwoglom.controlx2.shared.LinkState
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import com.jwoglom.controlx2.shared.design.GlucoseReading
+import com.jwoglom.controlx2.shared.design.GlucoseTrend
+import com.jwoglom.controlx2.shared.design.READS_HIGH
+import com.jwoglom.controlx2.shared.design.READS_LOW
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.test.snapshots.NotificationShade
+import java.time.Instant
+import kotlin.math.exp
+import kotlin.math.roundToInt
+
+/** Every state the widget knows, made from the same content as the notification of the pump. For pictures and for tests. */
+internal class WidgetStates {
+    private val app: Application get() = ApplicationProvider.getApplicationContext()
+    val now: Instant = Instant.ofEpochSecond(Instant.now().epochSecond / 3600 * 3600 + 31 * 60)
+
+    /** Three hours that end at the last reading. */
+    private fun day(last: Int, peak: Int = 214, ago: Long = 3, gap: Boolean = false, start: Int = 118): CardChart {
+        val end = now.epochSecond / 300 * 300
+        val latest = end - ago / 5 * 300
+        val readings = (0..36).map { i ->
+            val t = i / 36.0
+            val hill = (peak - 118) * exp(-((t - 0.36) / 0.17).let { it * it })
+            val tail = (last - 118) * (if (t > 0.62) ((t - 0.62) / 0.38).let { it * it * (3 - 2 * it) } else 0.0)
+            CgmDataPoint(end - (36 - i) * 300L, (118 + hill + tail + (start - 118) * (1 - t * 3).coerceAtLeast(0.0) + (i * 7 % 5) - 2).toFloat().coerceIn(READS_LOW.toFloat(), READS_HIGH.toFloat()))
+        }.filter { it.timestamp <= latest && !(gap && it.timestamp in end - 5400..end - 3300) }
+        return CardChart(end - 3 * 3600, end, readings, listOf(ChartBolus(end - 8700, 4.1, false), ChartBolus(end - 3000, 0.62, true)))
+    }
+
+    private fun glucose(reading: GlucoseReading, trend: GlucoseTrend?, ago: Long = 3, note: String? = null) =
+        GlucoseNow(reading, trend, now.minusSeconds(ago * 60), GlucoseUnit.MMOL, note)
+
+    private fun face(
+        glucose: GlucoseNow? = glucose(GlucoseReading.Value(130), GlucoseTrend.RISING_SLOWLY), chart: CardChart? = day(130), connected: Boolean = true,
+        numbers: PumpNumbers = PumpNumbers(1.85, 142, 72), heard: Instant? = now.minusSeconds(60), unit: GlucoseUnit = GlucoseUnit.MMOL, trouble: Trouble? = null,
+        link: LinkState? = null,
+    ): WidgetFace {
+        Prefs(app).setPumpModelName("t:slim X2")
+        Prefs(app).setGlucoseUnit(unit)
+        Prefs(app).setPumpSetupComplete(true)
+        val content = pumpNotificationContent(app, connected, numbers, heard, glucose?.copy(unit = unit), chart, now, PumpLasts(), link = link, trouble = trouble)
+        last = content
+        return widgetFace(content.card, content.chart, content.unit)
+    }
+
+    /** The content of the notification that the last of them was made from. Null for the states of the widget alone. */
+    var last: PumpNotificationContent? = null
+        private set
+
+    fun forget() { last = null }
+
+    private val none: CardChart? = null
+    private val occlusion get() = Trouble("Occlusion", "Insulin is blocked and has stopped")
+
+    /** The readings. */
+    val readings: List<Pair<String, () -> WidgetFace>> get() = listOf(
+        "in range" to { face() },
+        "high, rising fast" to { face(glucose(GlucoseReading.Value(238), GlucoseTrend.RISING_FAST, 1), day(238, 170), numbers = PumpNumbers(12.4, 34, 21)) },
+        "low, falling" to { face(glucose(GlucoseReading.Value(65), GlucoseTrend.FALLING_SLOWLY, 0), day(64), numbers = PumpNumbers(0.35, 8, 6)) },
+        "LOW, below the scale" to { face(glucose(GlucoseReading.BelowScale, GlucoseTrend.FALLING_FAST), day(38)) },
+        "HIGH, above the scale" to { face(glucose(GlucoseReading.AboveScale, GlucoseTrend.RISING_FAST), day(400, 400)) },
+        "mg/dL" to { face(glucose(GlucoseReading.Value(178), GlucoseTrend.RISING, 1), day(178, start = 178), unit = GlucoseUnit.MGDL) },
+        "old reading" to { face(glucose(GlucoseReading.Value(140), GlucoseTrend.STEADY, 27), day(140, ago = 27, gap = true)) },
+        "a time that is off" to { face(glucose(GlucoseReading.Value(130), GlucoseTrend.STEADY, -40)) },
+        "no steady arrow" to { face(glucose(GlucoseReading.Value(101), null, 4), day(101)) },
+        "pump numbers old" to { face(heard = now.minusSeconds(1500)) },
+        "no sensor" to { face(null, none) },
+        "sensor starts" to { face(glucose(GlucoseReading.None, null, note = "Sensor starting up"), day(130, ago = 95)) },
+        "no insulin on board" to { face(numbers = PumpNumbers(null, 142, 72)) },
+    )
+
+    /** Words in place of numbers, and the alarms. */
+    val notices: List<Pair<String, () -> WidgetFace>> get() = listOf(
+        "an alarm" to { face(trouble = occlusion) },
+        "an alarm, old reading" to { face(glucose(GlucoseReading.Value(140), GlucoseTrend.STEADY, 27), day(140, ago = 27), trouble = occlusion) },
+        "an alarm, no sensor" to { face(null, none, trouble = Trouble("Pump too hot or too cold +1", "Insulin has stopped")) },
+        "insulin stopped" to { face(trouble = Trouble("Insulin is stopped")) },
+        "out of reach" to { face(glucose(GlucoseReading.Value(130), GlucoseTrend.RISING_SLOWLY, 42), day(130, ago = 42), connected = false, heard = now.minusSeconds(2400)) },
+        "looking for the pump" to { face(null, none, connected = false, numbers = PumpNumbers(), heard = null) },
+        "just connected" to { face(null, none, numbers = PumpNumbers(), heard = null) },
+        "Bluetooth is off" to { face(null, none, connected = false, link = LinkState.BLUETOOTH_OFF, heard = now.minusSeconds(2400)) },
+        "pair again" to { face(null, none, connected = false, link = LinkState.CODE_REFUSED, heard = null, numbers = PumpNumbers()) },
+        "no reading yet (after a restart)" to { waitingFace() },
+        "the app has ended" to { stoppedFace() },
+    )
+
+    val all: List<Pair<String, () -> WidgetFace>> get() = readings + notices
+}
+
+/** What a launcher gives a widget: the room of a number of cells (Android's own sums: 73 dp a cell, less 16). */
+internal enum class Room(val cells: String, val widthDp: Int, val heightDp: Int) {
+    TWO_BY_ONE("2 x 1", 130, 57), FOUR_BY_ONE("4 x 1", 276, 57), TWO_BY_TWO("2 x 2", 130, 129), FOUR_BY_TWO("4 x 2", 276, 129), THREE_BY_TWO("3 x 2", 203, 129);
+}
+
+/** The widget as a launcher draws it: in the room it has, on a backdrop. */
+internal class WidgetShade(val dark: Boolean, val fontScale: Float = 1f) {
+    private val shade = NotificationShade(dark, 411, fontScale)
+    val app: Application get() = shade.app
+
+    fun set() = shade.set()
+
+    fun view(views: RemoteViews, widthDp: Float, heightDp: Float): FrameLayout {
+        val density = app.resources.displayMetrics.density
+        val parent = FrameLayout(app)
+        parent.addView(views.apply(app, parent))
+        parent.measure(View.MeasureSpec.makeMeasureSpec((widthDp * density).roundToInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((heightDp * density).roundToInt(), View.MeasureSpec.EXACTLY))
+        parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+        return parent
+    }
+
+    fun picture(face: WidgetFace, room: Room): Bitmap = picture(widgetViews(app, face, sizeFor(room.widthDp.toFloat(), room.heightDp.toFloat())), room.widthDp.toFloat(), room.heightDp.toFloat())
+
+    fun picture(views: RemoteViews, widthDp: Float, heightDp: Float): Bitmap {
+        val view = view(views, widthDp, heightDp)
+        val margin = (6 * app.resources.displayMetrics.density).roundToInt()
+        val bitmap = Bitmap.createBitmap(view.width + 2 * margin, view.height + 2 * margin, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(if (dark) 0xFF1D2B3D.toInt() else 0xFFC9D6EA.toInt())
+        canvas.translate(margin.toFloat(), margin.toFloat())
+        view.draw(canvas)
+        return bitmap
+    }
+}

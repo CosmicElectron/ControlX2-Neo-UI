@@ -113,8 +113,12 @@ private fun readingLook(face: WidgetFace, size: WidgetSize, space: CardSpace): W
     val arrowWidth = if (arrowSize > 0f) arrowSize + ARROW_GAP else 0f
 
     // Beside the figure: insulin on board, or in its place, with no sensor, why there is none.
-    val besideSize = min(20f * min(fs, 1.2f), 24f)
-    val labelSize = 11f * min(fs, 1.3f)
+    // They stand at the right of the same row, so they are no higher than what the row has
+    val besideWanted = min(20f * min(fs, 1.2f), 24f)
+    val labelWanted = 11f * min(fs, 1.3f)
+    val besideScale = min(1f, textHeight / (lineHeight(besideWanted) + lineHeight(labelWanted)))
+    val besideSize = besideWanted * besideScale
+    val labelSize = max(labelWanted * besideScale, MIN_UNDER_FLOOR)
     var onBoardLabel: String? = null
     var note: String? = null
     var besideWidth = 0f
