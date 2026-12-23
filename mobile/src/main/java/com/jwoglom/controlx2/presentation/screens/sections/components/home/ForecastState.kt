@@ -12,8 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalInspectionMode
 import com.jwoglom.controlx2.LocalDataStore
+import com.jwoglom.controlx2.db.historylog.HistoryLogHole
+import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.screens.sections.components.read
+import com.jwoglom.controlx2.pump.basalRateOf
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.forecast.BatteryForecast
 import com.jwoglom.controlx2.shared.forecast.BatteryNow
@@ -33,6 +36,7 @@ import com.jwoglom.controlx2.shared.forecast.readPumpRecords
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.clockZone
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -53,14 +57,27 @@ internal fun learnHabits(records: PumpRecords, now: Instant, zone: ZoneId): Pump
     return PumpHabits(learnInsulinUse(records, clock), learnBatteryUse(records, clock))
 }
 
-/** Reads the last two weeks from the phone's copy of the history and learns from them. Takes a moment, never on the main thread. */
-internal suspend fun readHabits(history: HistoryLogViewModel, now: Instant, zone: ZoneId): PumpHabits = withContext(Dispatchers.Default) {
+/**
+ * Reads the last two weeks from the phone's copy of the history and learns from them. Takes a moment, never on the main thread.
+ *
+ * @param items the records of these kinds from a pump time on (the pump's clock, as in the records)
+ * @param holes where records are missing among those from a record number on
+ */
+internal suspend fun readHabits(
+    items: suspend (List<Class<out HistoryLog>>, Long) -> List<HistoryLogItem>,
+    holes: suspend (Long) -> List<HistoryLogHole>,
+    now: Instant,
+    zone: ZoneId,
+): PumpHabits = withContext(Dispatchers.Default) {
     val since = clockOf(now, zone) - Dates.JANUARY_1_2008_UNIX_EPOCH - HISTORY_DAYS * 24 * 3600
-    val items = history.readItemsForTypesSince(PumpRecords.types, since)
-    val holes = items.firstOrNull()?.let { first -> history.readHolesSince(first.seqId) }.orEmpty()
+    val rows = items(PumpRecords.types, since)
+    val missing = rows.firstOrNull()?.let { first -> holes(first.seqId) }.orEmpty()
     // Not HistoryLogItem.parse: thousands of these would push everything else out of that small cache.
-    learnHabits(readPumpRecords(items.mapNotNull { it.read() }, holes.map { RecordHole(it.afterSeqId, it.beforeSeqId) }), now, zone)
+    learnHabits(readPumpRecords(rows.mapNotNull { it.read() }, missing.map { RecordHole(it.afterSeqId, it.beforeSeqId) }), now, zone)
 }
+
+internal suspend fun readHabits(history: HistoryLogViewModel, now: Instant, zone: ZoneId): PumpHabits =
+    readHabits(history::readItemsForTypesSince, history::readHolesSince, now, zone)
 
 /** New records come in by the thousand while the history is read from the pump. Learning again once a minute is plenty. */
 private const val LEARN_EVERY_MS = 60_000L
@@ -111,7 +128,7 @@ fun rememberPumpForecast(history: HistoryLogViewModel?, connected: Boolean, prev
 
     val today = remember(minute, units, percent, connected) { Instant.now() }
     val at = if (connected) today else heard ?: today
-    val insulin = InsulinNow(units, atLeast == true, at, basal?.let { it.currentBasalRate / 1000.0 }, stopped = status == BasalStatus.PUMP_SUSPENDED)
+    val insulin = InsulinNow(units, atLeast == true, at, basal?.let(::basalRateOf), stopped = status == BasalStatus.PUMP_SUSPENDED)
     val battery = BatteryNow(percent, charging == true, at)
 
     fun work(h: PumpHabits) = PumpForecast(
