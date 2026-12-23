@@ -324,6 +324,7 @@ class BolusSessionTest {
         assertFalse(session.isOpen)
         assertTrue(session.input.isEmpty)
         assertTrue("the bolus goes on", session.flow.stage.isUnderWay)
+        session.flow.onCurrent(CurrentBolusStatusResponse(0, 0, 0, 0, 0, 0))
         session.flow.onLast(LastBolusStatusResponse(1, 11, 100, 500, LastBolusStatusAbstractResponse.BolusStatus.STOPPED_ALARM.id(), 0, 0, 0, byteArrayOf(0, 0)))
         session.open()
         assertTrue("and nobody has read yet what came of it", session.flow.stage is BolusStage.Finished)

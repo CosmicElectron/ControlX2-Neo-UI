@@ -222,6 +222,9 @@ class BolusFlow(
     /** The pump's latest word on what is running: this bolus or not. */
     private var isRunningNow = false
 
+    /** It has said so at least once. */
+    private var wasListed = false
+
     // Answers heard since the last turning point, that do not know this bolus
     private var currentDenies = false
     private var lastDenies = false
@@ -326,6 +329,7 @@ class BolusFlow(
     private fun forgetTheLastOne() {
         started = false
         isRunningNow = false
+        wasListed = false
         requestGoneFor = 0
         expired = false
         lateNo = null
@@ -518,6 +522,7 @@ class BolusFlow(
         isRunningNow = active
         if (active) {
             started = true
+            wasListed = true
             currentDenies = false
             val phase = if (r.status == CurrentBolusStatus.DELIVERING) BolusPhase.DELIVERING else BolusPhase.PREPARING
             when (s) {
@@ -537,9 +542,10 @@ class BolusFlow(
             return
         }
         currentDenies = true
-        if (s is BolusStage.Running && s.phase != BolusPhase.CHECKING && (s.phase == BolusPhase.DELIVERING || ticks >= 2)) {
-            // Right after it was taken, the pump may not list it for a moment. Later it means that it is over.
-            enter(s.copy(phase = BolusPhase.CHECKING))
+        if (s is BolusStage.Running && s.phase != BolusPhase.CHECKING) {
+            // The pump has taken it. As long as it has never listed it, that may still come, and there is something to stop. If it is over already, as
+            // a very small one can be, its record says so. Once it was listed, "nothing is running" means that it is over.
+            if (wasListed || ticks >= LISTED_SECONDS) enter(s.copy(phase = BolusPhase.CHECKING))
             port.askLast()
         }
         settle()
@@ -569,6 +575,7 @@ class BolusFlow(
         forgetTheLastOne()
         started = true
         isRunningNow = true
+        wasListed = true
         val phase = if (r.status == CurrentBolusStatus.DELIVERING) BolusPhase.DELIVERING else BolusPhase.PREPARING
         enter(BolusStage.Running(BolusOrder.found(InsulinUnit.from1000To1(r.requestedVolume)), r.bolusId, phase, since(r, phase)))
     }
@@ -602,6 +609,12 @@ class BolusFlow(
         started = true
         val given = InsulinUnit.from1000To1(r.deliveredVolume)
         val asked = stage.order()?.units ?: return
+        val isOver = currentDenies || s is BolusStage.Running && s.phase == BolusPhase.CHECKING || s is BolusStage.Stopping && s.answered == true
+        if (!isOver && given < asked - 0.0051 && r.bolusStatus != BolusStatus.REJECTED_WIRELESS) {
+            // Only a part, and nobody has said that it is over. It could be the record of one that is still running.
+            port.askCurrent()
+            return
+        }
         finish(
             when {
                 r.bolusStatus == BolusStatus.REJECTED_WIRELESS && given == 0.0 -> BolusOutcome.NotGiven(NotGivenReason.REFUSED_BY_PUMP)
@@ -737,6 +750,9 @@ class BolusFlow(
 
         /** How long an approved bolus may take before it goes out. */
         internal const val HAND_OVER_SECONDS = 20
+
+        /** How long the pump may take to list a bolus as running after it has taken it. Meanwhile it can be stopped. */
+        internal const val LISTED_SECONDS = 15
 
         /** How long after its end the pump may take to write down a bolus. */
         internal const val RECORD_SECONDS = 5
