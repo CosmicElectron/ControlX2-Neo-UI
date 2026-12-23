@@ -404,7 +404,9 @@ class GlucoseArrowTest {
             .also { counted = all.size }
     }
 
-    private val glucose = listOf("CGMReadingComplicationDataSourceService", "GlucoseArrowComplicationDataSourceService", "GlucoseScaleComplicationDataSourceService")
+    private val glucose = listOf(
+        "CGMReadingComplicationDataSourceService", "GlucoseArrowComplicationDataSourceService", "GlucoseScaleComplicationDataSourceService", "GlucoseChangeComplicationDataSourceService",
+    )
 
     /** The way of the phone with the app closed: the reading on the way for services, everything on the way of all. */
     @Test

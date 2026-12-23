@@ -54,9 +54,11 @@ internal fun figureComplication(
         // One thin colour, so the always-on display can have the same arrow.
         .apply { (arrow ?: ambientIcon)?.takeIf { !face.old }?.let { setAmbientImage(Icon.createWithResource(context, it)) } }
         .build()
-    val age = face.since?.takeIf { alwaysAge || (face.old && !neverAge) }?.let {
-        TimeDifferenceComplicationText.Builder(TimeDifferenceStyle.SHORT_DUAL_UNIT, CountUpTimeReference(it)).build()
-    }
+    // A title of its own (the change since the reading before) takes the place of the age, which such a figure never has.
+    val age: ComplicationText? = face.title?.let { PlainComplicationText.Builder(it).build() }
+        ?: face.since?.takeIf { alwaysAge || (face.old && !neverAge) }?.let {
+            TimeDifferenceComplicationText.Builder(TimeDifferenceStyle.SHORT_DUAL_UNIT, CountUpTimeReference(it)).build()
+        }
     // A bar in pieces came with Wear OS 4. Older watches never ask for it.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && type == ComplicationType.WEIGHTED_ELEMENTS) {
         if (face.pieces.isEmpty()) return null
