@@ -4,10 +4,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.jwoglom.controlx2.db.historylog.DbMigration1_2
-import com.jwoglom.controlx2.db.historylog.DbMigration2_3
-import com.jwoglom.controlx2.db.historylog.DbMigration3_4
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
+import com.jwoglom.controlx2.db.historylog.HistoryMigrations
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncStateDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -39,7 +37,7 @@ class DatabaseUpdateTest {
                 "`pumpTimeSec` INTEGER NOT NULL, `pumpTime` INTEGER NOT NULL, `addedTime` INTEGER NOT NULL, PRIMARY KEY(`seqId`, `pumpSid`))",
             "INSERT INTO pumpdata_historylog VALUES (7, 123, 16, x'10', 500, 0, 0)",
         )
-        val db = Room.databaseBuilder(context, HistoryLogDatabase::class.java, "history-old").addMigrations(DbMigration1_2, DbMigration2_3, DbMigration3_4).build()
+        val db = Room.databaseBuilder(context, HistoryLogDatabase::class.java, "history-old").addMigrations(*HistoryMigrations).build()
         assertEquals(500L, db.historyLogDao().getLatest(123).first()!!.pumpTimeSec)
         assertEquals(0, db.historyLogDao().getClockSpans(123).size)
         db.close()

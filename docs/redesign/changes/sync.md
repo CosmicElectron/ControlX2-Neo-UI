@@ -1,7 +1,7 @@
 # What goes to xDrip+ and to Nightscout: what behaves differently
 
-Preference keys are unchanged. What is uploaded to Nightscout has the same fields and values as before, except for the time when
-the pump's clock is off (see below). What xDrip+ does with a
+Preference keys are unchanged. What is uploaded to Nightscout has the same fields as before. Different are the time when the pump's
+clock is off, and what is sent about boluses and carbs (see below). What xDrip+ does with a
 message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgReading`, `ExternalStatusService`).
 
 With pumpX2 1.9.5 a few values in Nightscout changed because the library reads them rightly now. The pump's battery is the
@@ -63,6 +63,36 @@ percentage the pump recorded (75 was sent as 64). The notes name the parts of a 
   So do the newest records of a long gap: the one that tells of a change of the clock may still be on its way behind them.
   Nothing that would lie in the future is sent, and nothing before the pump has said its time for the first time, which it does at
   every connection.
+
+## Nightscout: one bolus, one entry
+
+How a site adds up is taken from its public source (`treatment-fallback-key.js`, `treatments.js`, `profilefunctions.js`, `ddata.js`).
+
+- A normal bolus is one entry, when it has ended, with what was given and the time it ended. Its start was a second entry of 0 units.
+  A bolus that was stopped has what it gave, and one that gave nothing has no entry.
+- An extended bolus is one "Combo Bolus" at the time it began. It was sent at its start and again at its end, each time with insulin.
+  `insulin` is the part given at once, `relative` (units an hour) for `duration` minutes is what was given later. A site adds up
+  just these. `enteredinsulin` is the whole and is only shown. All are what was given and not what was asked for.
+- It is sent while it runs and again when more was given, always with the same time and the same `insulin`, because that is how a site
+  knows that it is the same entry. So the first time is when the part at once is complete.
+- When its start is not on the phone and may still come from the pump, it waits. Else it is sent at its end, and when it began is
+  worked out from what it gave.
+- Carbs that were corrected on the pump before the bolus are not sent (`shared/history/Carbs.kt`). A site is never told to forget an
+  entry, so carbs wait until a bolus was asked for with them, or until the pump's records go on for ten minutes without a new entry.
+- The notes about stopping and starting insulin said "IOB" for the insulin left in the cartridge, and a thousandth of it.
+- What was sent wrongly before stays on the site. Records that got back their right kind (see below) are not sent again: what was
+  sent is remembered by the numbers of the records, whatever kind they are.
+
+## The history on the phone
+
+- Records of the wrong kind: with pumpX2 1.9.0 a bolus from the phone was also stored as "charger plugged in" and "pulled out", and other
+  records as carbs, a basal change or a new cartridge. The update to version 5 of the database reads the kind of each row from the pump's
+  own bytes, in one statement: it happens as a whole or not at all, and takes well under a second for 100,000 rows on a PC.
+- A history that can never be opened (damaged, from a newer version of the app, tables that are not understood) no longer ends the app.
+  The file goes to `no_backup/unusable-history` under another name, a new one is begun, and Home says so until it is read. Room would have
+  deleted a damaged file and thrown at every start for the others.
+- An error that can pass (a full disk, a busy file, an error while reading) leaves the file alone. Pages show what they show for
+  an empty history and ask again after 30 seconds, and reading from the pump goes on with the next status.
 
 ## Reading the pump's history
 

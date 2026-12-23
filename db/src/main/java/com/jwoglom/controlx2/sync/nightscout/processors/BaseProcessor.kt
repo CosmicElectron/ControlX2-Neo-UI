@@ -50,6 +50,16 @@ abstract class BaseProcessor(
     ): Int
 
     /**
+     * What became of the records.
+     *
+     * @param waiting the numbers of those about which nothing can be said yet. They are asked about again next time.
+     */
+    class Outcome(val uploaded: Int, val waiting: Set<Long> = emptySet())
+
+    /** Like [process], for a kind where the next record of the pump can still change what the last one means. */
+    open suspend fun send(logs: List<TimedLog>, config: NightscoutSyncConfig): Outcome = Outcome(process(logs, config))
+
+    /**
      * Helper method to get the processor name for logging
      */
     protected fun processorName(): String = processorType().name

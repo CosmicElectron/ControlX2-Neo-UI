@@ -5,6 +5,7 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.AlarmActivatedHistor
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.AlertActivatedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusCompletedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusRequestedMsg1HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CartridgeFilledHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.PumpingSuspendedHistoryLog
@@ -37,6 +38,23 @@ class HistoryTextTest {
         val early = historyEventOf(BolusCompletedHistoryLog(sec, 2, 3, 5, 1.0f, 2.1f, 4.1f))!!
         assertEquals("Bolus stopped early: 2.10 of 4.10 u", early.words)
         assertEquals(WxTone.WARNING, early.tone)
+    }
+
+    @Test
+    fun aBolusThatHasOnlyBegunIsNoRow() =
+        assertNull(historyEventOf(BolusDeliveryHistoryLog(sec, 1, 5, 1, emptySet(), BolusDeliveryHistoryLog.BolusSource.GUI, 0, 4100, 0, 0, 0, 0)))
+
+    @Test
+    fun correctedCarbsAndThePartsOfAnExtendedBolusAreNoRows() {
+        fun part(seq: Long, minute: Long, given: Int, status: Int) =
+            BolusDeliveryHistoryLog(sec + minute * 60, seq, 248, status, emptySet(), BolusDeliveryHistoryLog.BolusSource.GUI, 248, 1500, 500, 0, 120, given)
+        val rows = historyEventsOf(
+            listOf(
+                CarbEnteredHistoryLog(sec, 1, 45f), CarbEnteredHistoryLog(sec + 20, 2, 15f), BolusRequestedMsg1HistoryLog(sec + 30, 3, 248, 1, false, 15, 0, 0f, 10_000),
+                part(4, 1, 0, 1), part(5, 6, 1520, 1), part(6, 60, 1750, 1), part(7, 122, 2000, 0),
+            )
+        )
+        assertEquals(listOf("Bolus 2.00 u", "Carbs 15 g"), rows.map { it.words })
     }
 
     @Test

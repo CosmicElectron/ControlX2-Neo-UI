@@ -3,6 +3,10 @@ package com.jwoglom.controlx2.presentation.ui.history
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.shared.alerts.alarmText
 import com.jwoglom.controlx2.shared.alerts.alertText
+import com.jwoglom.controlx2.shared.history.CarbLogs
+import com.jwoglom.controlx2.shared.history.correctedCarbs
+import com.jwoglom.controlx2.shared.history.extendedBoluses
+import com.jwoglom.controlx2.shared.history.isExtended
 import com.jwoglom.controlx2.shared.pump.clockWords
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.real
@@ -39,11 +43,20 @@ data class HistoryEvent(val words: String, val topic: HistoryTopic, val at: Inst
 
 private fun units(thousandths: Long) = twoDecimalPlaces1000Unit(thousandths)
 
+/** The rows for what the pump wrote. Carbs that were corrected before the bolus are left out, and an extended bolus is one row. */
+fun historyEventsOf(logs: List<HistoryLog>, clock: PumpTime? = null): List<HistoryEvent> {
+    val corrected = correctedCarbs(logs)
+    val newestOfExtended = extendedBoluses(logs.filterIsInstance<BolusDeliveryHistoryLog>()).map { it.last.sequenceNum }.toSet()
+    return historyEvents(logs.filter { it.sequenceNum !in corrected && !(it is BolusDeliveryHistoryLog && it.isExtended && it.sequenceNum !in newestOfExtended) }
+        .mapNotNull { log -> runCatching { historyEventOf(log, clock) }.getOrNull() })
+}
+
 /** What the pump's log says in plain words, or null for an entry that is not worth a row here (it is dropped, not shown by class name). */
 fun historyEventOf(log: HistoryLog, clock: PumpTime? = null): HistoryEvent? {
     val at = clock.real(Dates.fromJan12008EpochSecondsToDate(log.pumpTimeSec))
     return when (log) {
-        is BolusDeliveryHistoryLog -> HistoryEvent("Bolus ${units(log.deliveredTotal.toLong())} u", HistoryTopic.BOLUS, at)
+        // Its first record is about a bolus that has given nothing yet.
+        is BolusDeliveryHistoryLog -> if (log.deliveredTotal <= 0) null else HistoryEvent("Bolus ${units(log.deliveredTotal.toLong())} u", HistoryTopic.BOLUS, at)
         // The delivery says what was given. This one only matters when the bolus was stopped before it was all given.
         is BolusCompletedHistoryLog ->
             if (log.insulinDelivered + 0.005f < log.insulinRequested) HistoryEvent(
@@ -68,10 +81,9 @@ fun historyEventOf(log: HistoryLog, clock: PumpTime? = null): HistoryEvent? {
 }
 
 /** The classes this page reads. Anything else is not asked for from the database. */
-val HistoryLogClasses: List<Class<out HistoryLog>> = listOf(
+val HistoryLogClasses: List<Class<out HistoryLog>> = CarbLogs + listOf(
     BolusDeliveryHistoryLog::class.java,
     BolusCompletedHistoryLog::class.java,
-    CarbEnteredHistoryLog::class.java,
     TempRateActivatedHistoryLog::class.java,
     TempRateCompletedHistoryLog::class.java,
     PumpingSuspendedHistoryLog::class.java,

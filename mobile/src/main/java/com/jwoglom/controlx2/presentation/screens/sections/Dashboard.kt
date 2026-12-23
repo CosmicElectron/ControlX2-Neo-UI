@@ -59,6 +59,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.PumpC
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.alertNotice
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.pumpAlerts
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseHero
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.HistoryLossBanner
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeConnectionHelp
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeTiles
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.LINK_HELP_AFTER_SECONDS
@@ -206,6 +207,7 @@ private fun HomeNotices(
         }
 
         PumpClockNotice(openSettings)
+        HistoryLossBanner()
         // While the watch talks to the pump the watch asks about its boluses itself.
         if (linkOn && blocked == null && !phone.notificationsAllowed) {
             NotificationsOffBanner(notificationsOffText(asksHere = holdsLink && prefs.insulinDeliveryActions(), prefs.wearBolusAutoApproveTimeoutSeconds()))

@@ -88,3 +88,4 @@ large text size (1.6) and scrolled states.
   visit that it runs; it showed the one of the last visit.
 - Chart: a sensor below or above its scale is drawn at the edge of it and called LOW or HIGH. It was a hole in the line, just when the glucose was
   lowest, and the number above it was the last one before.
+- History: corrected carbs are left out, an extended bolus is one row with what it has given, and a bolus that has given nothing yet is no row.

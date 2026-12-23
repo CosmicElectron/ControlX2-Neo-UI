@@ -24,6 +24,10 @@ import com.jwoglom.controlx2.shared.cgm.CgmReadingHistoryLogs
 import com.jwoglom.controlx2.shared.cgm.recordedGlucose
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
+import com.jwoglom.controlx2.shared.history.CarbLogs
+import com.jwoglom.controlx2.shared.history.correctedCarbs
+import com.jwoglom.controlx2.shared.history.extendedBoluses
+import com.jwoglom.controlx2.shared.history.isExtended
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.real
@@ -46,6 +50,7 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateActivatedHis
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TempRateCompletedHistoryLog
 import java.time.Instant
 import kotlin.math.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
@@ -167,9 +172,8 @@ internal fun String.toTimeRangeOrNull(): TimeRange? {
 // --- Reading ----------------------------------------------------------------------------------------------------------
 
 /** Everything the chart draws from, as the pump writes it. */
-private val ChartLogs: List<Class<out HistoryLog>> = CgmReadingHistoryLogs + listOf(
+private val ChartLogs: List<Class<out HistoryLog>> = CgmReadingHistoryLogs + CarbLogs + listOf(
     BolusDeliveryHistoryLog::class.java,
-    CarbEnteredHistoryLog::class.java,
     BasalDeliveryHistoryLog::class.java,
     BasalRateChangeHistoryLog::class.java,
     TempRateActivatedHistoryLog::class.java,
@@ -263,17 +267,23 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
         val heard = mutableListOf<Long>()
         val inOrder = logs.values.filterNotNull().sortedBy { it.sequenceNum }
         val moved = clockMovedAfter(inOrder)
+        val corrected = correctedCarbs(inOrder)
+        // An extended bolus is one bar where it began, with all it has given. The pump writes that down every few minutes anew.
+        val extended = extendedBoluses(inOrder.filterIsInstance<BolusDeliveryHistoryLog>()).associateBy { it.id }.toMutableMap()
         inOrder.forEachIndexed { i, log ->
             val at = log.toChartTimestampSeconds(pumpTime) + moved[i]
             heard += at
             when (log) {
-                is BolusDeliveryHistoryLog -> if (log.deliveredTotal > 0) boluses += BolusEvent(
-                    timestamp = at,
-                    units = log.deliveredTotal / 1000f,
-                    isAutomated = log.bolusSource == BolusDeliveryHistoryLog.BolusSource.CONTROL_IQ_AUTO_BOLUS,
-                    bolusType = log.bolusTypes.toString(),
-                )
-                is CarbEnteredHistoryLog -> log.carbs.toInt().let { if (it > 0) carbs += CarbEvent(at, it) }
+                is BolusDeliveryHistoryLog -> {
+                    val given = if (log.isExtended) extended.remove(log.bolusID)?.given ?: 0 else log.deliveredTotal
+                    if (given > 0) boluses += BolusEvent(
+                        timestamp = at,
+                        units = given / 1000f,
+                        isAutomated = log.bolusSource == BolusDeliveryHistoryLog.BolusSource.CONTROL_IQ_AUTO_BOLUS,
+                        bolusType = log.bolusTypes.toString(),
+                    )
+                }
+                is CarbEnteredHistoryLog -> log.carbs.toInt().let { if (it > 0 && log.sequenceNum !in corrected) carbs += CarbEvent(at, it) }
                 is BasalDeliveryHistoryLog -> log.toBasalDataPoint()?.let { basal += it.copy(timestamp = at) }
                 is BasalRateChangeHistoryLog -> log.toBasalDataPoint()?.let { basal += it.copy(timestamp = at) }
                 // Changes back to standard are kept: they are what ends a sleep or exercise stretch.
@@ -309,7 +319,15 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
     suspend fun checked(records: ChartRecords, since: Long, holesAfter: suspend (Long) -> List<HistoryLogHole>): ChartRecords {
         val old = records.modes.lastOrNull { it.timestamp < since }?.takeIf { it.mode != TherapyMode.STANDARD } ?: return records
         if (sure == old.seqId) return records
-        if (holesAfter(old.seqId).isNotEmpty()) return records.copy(modes = records.modes - old)
+        val isMissing = try {
+            holesAfter(old.seqId).isNotEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "history: what is missing cannot be told")
+            true
+        }
+        if (isMissing) return records.copy(modes = records.modes - old)
         sure = old.seqId
         return records
     }

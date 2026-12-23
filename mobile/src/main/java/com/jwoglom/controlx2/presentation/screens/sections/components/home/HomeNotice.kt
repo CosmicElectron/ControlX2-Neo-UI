@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.db.historylog.HistoryLoss
+import com.jwoglom.controlx2.db.historylog.HistoryLossNews
 import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxButtonStyle
@@ -35,7 +39,7 @@ import com.jwoglom.pumpx2.pump.messages.request.control.ChangeTimeDateRequest
 import java.time.Duration
 import kotlin.math.abs
 
-// Two of the notices at the top of the home page: the pump's alerts, and a clock that is off.
+// Some of the notices at the top of the home page: the pump's alerts, a clock that is off, a history that starts again.
 
 /** What the pump reports now, as the Alerts page lists it. The banner and the number on the tab count these. */
 internal fun pumpAlerts(bundle: NotificationBundle?): List<AlertEntry> = alertEntries(bundle?.get()?.toList().orEmpty())
@@ -131,5 +135,34 @@ internal fun PumpClockNotice(openSettings: () -> Unit) {
                 style = CxButtonStyle.TEXT,
             )
         }
+    }
+}
+
+/** [isRead]: the app copies the history from the pump, which can be switched off. */
+internal fun historyLossNotice(loss: HistoryLoss, isRead: Boolean): Notice = Notice(
+    title = "The history starts again",
+    text = when (loss) {
+        HistoryLoss.DAMAGED -> "Its file on this phone was damaged."
+        HistoryLoss.NEWER -> "Its file on this phone is from a newer version of this app."
+        HistoryLoss.NOT_UNDERSTOOD -> "This version of the app cannot read its file on this phone."
+    } + (if (isRead) " A new one has begun, and the latest records are read from the pump again." else " A new one has begun.") +
+        " The old file is kept. Your pump is not affected.",
+    tone = CxTone.ACCENT,
+)
+
+/** Said once, after the file of the history had to be put aside. */
+@Composable
+internal fun HistoryLossBanner() {
+    val context = LocalContext.current
+    val news = remember(context) { HistoryLossNews.of(context) }
+    val loss = news.unread.collectAsState().value ?: return
+    HistoryLossBanner(loss, isRead = remember(context) { Prefs(context).autoFetchHistoryLogs() }, onOk = news::wasRead)
+}
+
+@Composable
+internal fun HistoryLossBanner(loss: HistoryLoss, isRead: Boolean, onOk: () -> Unit) {
+    val notice = historyLossNotice(loss, isRead)
+    CxBanner(notice.title, text = notice.text, tone = notice.tone, icon = Icons.Rounded.History) {
+        CxButton("OK", onOk, style = CxButtonStyle.TEXT)
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
+import com.jwoglom.controlx2.db.historylog.HistoryLoss
 import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
 import com.jwoglom.controlx2.presentation.components.HistorySync
 import com.jwoglom.controlx2.presentation.components.HistorySyncBar
@@ -26,6 +27,7 @@ import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.presentation.screens.sections.components.BolusEvent
 import com.jwoglom.controlx2.presentation.screens.sections.components.CarbEvent
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.HistoryLossBanner
 import com.jwoglom.controlx2.shared.design.READS_LOW
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -52,6 +54,14 @@ class HomeGallery : GalleryTest() {
     }
 
     @Test fun inRange() = home("in-range")
+
+    @Test fun historyLoss() = shoot("home-history-loss") {
+        return@shoot {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HistoryLoss.entries.forEach { HistoryLossBanner(it, isRead = it != HistoryLoss.NOT_UNDERSTOOD, onOk = {}) }
+            }
+        }
+    }
 
     /** What scrolls up goes under the top bar, and not through it. */
     @Test fun scrolled() = shoot("home-scrolled", act = {

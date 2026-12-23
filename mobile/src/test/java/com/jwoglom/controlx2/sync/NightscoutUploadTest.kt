@@ -24,11 +24,13 @@ import com.jwoglom.controlx2.sync.nightscout.api.NightscoutClient
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusRequestedMsg1HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.TimeChangedHistoryLog
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +62,7 @@ class NightscoutUploadTest {
     /** Which times each record was given. */
     private val times = Collections.synchronizedMap(mutableMapOf<String, MutableSet<Instant>>())
     private val glucose = Collections.synchronizedList(mutableListOf<Int>())
+    private val received = Collections.synchronizedList(mutableListOf<JSONObject>())
     private val asked = Collections.synchronizedList(mutableListOf<String>())
     @Volatile private var refused: Set<String> = emptySet()
     @Volatile private var knowsSecret = true
@@ -105,6 +108,7 @@ class NightscoutUploadTest {
                             taken += path to number
                             times.getOrPut(number) { mutableSetOf() } += Instant.parse(it.optString("created_at", it.optString("dateString")))
                             if (it.has("sgv")) glucose += it.getInt("sgv")
+                            if ("treatments" in path) received += it
                         }
                     }
                     if (answerIsLost && "treatments" in path) return@use
@@ -243,7 +247,7 @@ class NightscoutUploadTest {
         pumpHas(carbs(13, 15), bolus(14, 10))
         upload()
         kinds = kinds + ProcessorType.CARB
-        pumpHas(carbs(15, 5))
+        pumpHas(carbs(15, 5), request(16, 5, 45))
         upload()
         assertEquals(listOf("12", "14", "15"), taken.map { it.second })
     }
@@ -345,6 +349,193 @@ class NightscoutUploadTest {
         pumpHas(bolus(499, 70), bolus(500, 60), bolus(501, 50), bolus(530, 30))
         upload(historyReadTo = 561)
         assertEquals(listOf("499", "500", "560", "561", "501", "530"), taken.map { it.second })
+    }
+
+    // --- One bolus, one entry ------------------------------------------------------------------------------------------------
+
+    /**
+     * What the site has after all of that, as Nightscout keeps it: what comes with the time and the kind of an entry takes its place.
+     * Its newest version also wants the same insulin and carbs, and else keeps both (lib/server/treatment-fallback-key.js).
+     */
+    private fun onSite(newest: Boolean): List<JSONObject> = received.groupBy { t ->
+        listOf(t.getString("created_at"), t.getString("eventType")) + if (newest) listOf(t.optDouble("insulin", 0.0), t.optDouble("carbs", 0.0)) else emptyList()
+    }.values.map { it.last() }
+
+    /** Both versions of a site have these entries: the insulin given at once, and what it adds as basal (units an hour for some minutes). */
+    private fun assertBoluses(vararg nowAndLater: Pair<Double, Double>) {
+        for (newest in listOf(false, true)) {
+            val entries = onSite(newest).map { t ->
+                fun number(name: String) = t.optDouble(name, 0.0)
+                Math.round(number("insulin") * 1000) / 1000.0 to Math.round(number("relative") * number("duration") / 60 * 1000) / 1000.0
+            }
+            assertEquals(nowAndLater.toList(), entries)
+        }
+    }
+
+    private fun delivery(seq: Long, minutesAgo: Long, isEnd: Boolean, given: Int, now: Int = 1500, later: Int = 500, minutes: Int = 120, id: Int = 248) = BolusDeliveryHistoryLog(
+        pumpSeconds(minutesAgo), seq, id, if (isEnd) 0 else 1, setOf(), BolusDeliveryHistoryLog.BolusSource.GUI, id and 255, now, later, 0, minutes, given,
+    )
+
+    private fun minutesAgo(t: JSONObject) = Duration.between(Instant.parse(t.getString("created_at")), Instant.now()).seconds / 60.0
+
+    @Test
+    fun `the start of a normal bolus is no entry of its own`() {
+        pumpHas(delivery(11, 20, isEnd = false, given = 0, now = 3000, later = 0, minutes = 0))
+        upload()
+        assertEquals("nothing given yet", 0, received.size)
+        pumpHas(delivery(12, 18, isEnd = true, given = 3000, now = 3000, later = 0, minutes = 0))
+        upload()
+        assertBoluses(3.0 to 0.0)
+        assertEquals("Bolus", received.single().getString("eventType"))
+        assertEquals("the time it had before, so that an entry from an older version is replaced", 18.0, minutesAgo(received.single()), 1.0)
+    }
+
+    @Test
+    fun `a bolus that was cut short keeps what it gave`() {
+        pumpHas(delivery(11, 20, isEnd = false, given = 0, now = 760, later = 0, minutes = 0, id = 1), delivery(12, 19, isEnd = true, given = 364, now = 760, later = 0, minutes = 0, id = 1))
+        pumpHas(delivery(13, 15, isEnd = false, given = 0, now = 760, later = 0, minutes = 0, id = 2), delivery(14, 14, isEnd = true, given = 0, now = 760, later = 0, minutes = 0, id = 2))
+        upload()
+        assertBoluses(0.364 to 0.0)
+    }
+
+    /** The pump writes every five minutes how much it has given of it. */
+    @Test
+    fun `an extended bolus is one entry while it runs and after it`() {
+        pumpHas(delivery(11, 122, isEnd = false, given = 0))
+        upload()
+        assertBoluses()
+        pumpHas(delivery(12, 121, isEnd = false, given = 900))
+        upload()
+        assertEquals("its first part is not complete, and a site could not replace it", 0, received.size)
+        pumpHas(delivery(13, 117, isEnd = false, given = 1520))
+        upload()
+        assertBoluses(1.5 to 0.02)
+        pumpHas(delivery(14, 60, isEnd = false, given = 1750))
+        upload()
+        assertBoluses(1.5 to 0.25)
+        pumpHas(delivery(15, 1, isEnd = true, given = 2000))
+        upload()
+        assertBoluses(1.5 to 0.5)
+        val entry = received.last()
+        assertEquals("Combo Bolus", entry.getString("eventType"))
+        assertEquals(listOf(2.0, 75.0, 25.0, 120.0, 0.25), listOf("enteredinsulin", "splitNow", "splitExt", "duration", "relative").map(entry::getDouble))
+        assertEquals("when it began", 122.0, minutesAgo(entry), 1.0)
+        upload()
+        assertEquals("nothing is sent again", 3, received.size)
+    }
+
+    @Test
+    fun `an extended bolus that was stopped keeps what it gave`() {
+        pumpHas(delivery(11, 30, isEnd = false, given = 0), delivery(12, 25, isEnd = false, given = 1510), delivery(13, 21, isEnd = true, given = 1530))
+        upload()
+        assertBoluses(1.5 to 0.03)
+        // Stopped in its first part.
+        pumpHas(delivery(14, 15, isEnd = false, given = 0, id = 249))
+        upload()
+        pumpHas(delivery(15, 14, isEnd = true, given = 400, id = 249))
+        upload()
+        assertBoluses(1.5 to 0.03, 0.4 to 0.0)
+    }
+
+    @Test
+    fun `an extended bolus with nothing at once is one entry`() {
+        pumpHas(delivery(11, 100, isEnd = false, given = 0, now = 0, later = 2000), delivery(12, 40, isEnd = false, given = 1000, now = 0, later = 2000))
+        upload()
+        assertBoluses(0.0 to 1.0)
+        pumpHas(delivery(13, 2, isEnd = true, given = 1700, now = 0, later = 2000))
+        upload()
+        assertBoluses(0.0 to 1.7)
+    }
+
+    /** Back in reach after hours, and the newest records come first. */
+    @Test
+    fun `an extended bolus waits for its start`() {
+        pumpHas(reading(10, 200))
+        upload(historyReadTo = 10)
+        pumpHas(delivery(15, 5, isEnd = true, given = 2000))
+        upload(historyReadTo = 10)
+        assertEquals(0, received.size)
+        pumpHas(delivery(12, 126, isEnd = false, given = 0), delivery(13, 121, isEnd = false, given = 1520), reading(14, 60), reading(11, 130))
+        upload(historyReadTo = 15)
+        assertBoluses(1.5 to 0.5)
+        assertEquals(126.0, minutesAgo(received.single()), 1.0)
+    }
+
+    @Test
+    fun `an extended bolus without its start is sent when it has ended`() {
+        pumpHas(reading(10, 200), delivery(14, 61, isEnd = false, given = 1750))
+        upload(historyReadTo = 14)
+        assertEquals("when it began is not known", 0, received.size)
+        pumpHas(delivery(15, 5, isEnd = true, given = 1900))
+        upload(historyReadTo = 15)
+        assertBoluses(1.5 to 0.4)
+        assertEquals("it gave 0.4 of 0.5 in two hours", 5.0 + 96, minutesAgo(received.single()), 1.0)
+        pumpHas(delivery(12, 126, isEnd = false, given = 0))
+        upload(historyReadTo = 15)
+        assertEquals("a late record says nothing new", 1, received.size)
+    }
+
+    // --- Carbs ---------------------------------------------------------------------------------------------------------------
+
+    private fun entered(seq: Long, minutesAgo: Long, grams: Int) = CarbEnteredHistoryLog(pumpSeconds(minutesAgo), seq, grams.toFloat())
+    private fun request(seq: Long, minutesAgo: Long, grams: Int) = BolusRequestedMsg1HistoryLog(pumpSeconds(minutesAgo), seq, seq.toInt(), 1, false, grams, 0, 0f, 10_000)
+    private fun carbsOnSite() = received.map { it.getInt("carbs") }
+
+    @Test
+    fun `carbs that were corrected on the pump are sent once`() {
+        kinds = setOf(ProcessorType.CARB)
+        pumpHas(entered(11, 30, 45))
+        upload()
+        assertEquals("it can still be corrected", 0, received.size)
+        pumpHas(entered(12, 29, 15))
+        upload()
+        pumpHas(request(13, 29, 15))
+        upload()
+        assertEquals(listOf(15), carbsOnSite())
+        pumpHas(entered(14, 5, 30), request(15, 5, 30))
+        upload()
+        assertEquals("another meal is another entry", listOf(15, 30), carbsOnSite())
+        assertTrue(upload() is SyncResult.NoData)
+    }
+
+    @Test
+    fun `carbs without a bolus are sent when the pump has gone on`() {
+        kinds = setOf(ProcessorType.CARB)
+        pumpHas(entered(11, 30, 20), reading(12, 27))
+        upload()
+        assertEquals(0, received.size)
+        pumpHas(reading(13, 17))
+        upload()
+        assertEquals(listOf(20), carbsOnSite())
+        pumpHas(entered(14, 4, 40), request(15, 4, 40))
+        upload()
+        assertEquals(listOf(20, 40), carbsOnSite())
+    }
+
+    @Test
+    fun `carbs wait for records that are still on their way`() {
+        kinds = setOf(ProcessorType.CARB)
+        pumpHas(entered(11, 60, 45))
+        upload(historyReadTo = 11)
+        pumpHas(reading(20, 5))
+        upload(historyReadTo = 11)
+        assertEquals("the correction may be among them", 0, received.size)
+        pumpHas(entered(12, 59, 15), request(13, 59, 15), *(14L..19L).map { reading(it, 30) }.toTypedArray())
+        upload(historyReadTo = 20)
+        assertEquals(listOf(15), carbsOnSite())
+    }
+
+    /** They were sent as carbs by a version that took them for carbs, or have never been sent as what they are. Nothing follows from that. */
+    @Test
+    fun `records that got their right kind are not sent again`() {
+        kinds = ProcessorType.all()
+        pumpHas(reading(11, 20), bolus(12, 15), entered(13, 14, 20), reading(14, 2))
+        upload()
+        val before = taken.size
+        history.openHelper.writableDatabase.execSQL("UPDATE pumpdata_historylog SET typeId = 48 WHERE seqId = 11")
+        history.openHelper.writableDatabase.execSQL("UPDATE pumpdata_historylog SET typeId = 280 WHERE seqId = 13")
+        assertTrue(upload() is SyncResult.NoData)
+        assertEquals(before, taken.size)
     }
 
     // --- An update of the app -------------------------------------------------------------------------------------------------

@@ -61,3 +61,8 @@
   label of the other. Of boluses that are close together the largest has its figure, and no figure crosses another bar.
 - Insulin on board that is not known is grey and not blue.
 - An error with the link offers "Try again" where it said "Retry".
+- Carbs that were typed, corrected on the pump and then used for a bolus are on the chart once, with the last figure. An entry
+  counts as corrected when another follows within ten minutes and no bolus for carbs was asked for in between. Two meals stay two.
+- An extended bolus is one bar where it began, with all it has given. The pump writes down every few minutes how much that is so far, and each
+  of these records was a bar of its own.
+- New: when the history on the phone had to be begun anew, Home says so once, with the reason and that the pump is not affected.
