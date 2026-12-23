@@ -1,9 +1,9 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutTreatment
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.ControlIQUserModeChangeHistoryLog
@@ -29,7 +29,7 @@ class ProcessUserMode(
     }
 
     override suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int {
         if (logs.isEmpty()) {
@@ -56,7 +56,7 @@ class ProcessUserMode(
         return result.getOrThrow()
     }
 
-    private fun modeChangeToNightscoutTreatment(item: HistoryLogItem): NightscoutTreatment? {
+    private fun modeChangeToNightscoutTreatment(item: TimedLog): NightscoutTreatment? {
         val parsed = item.parse()
 
         return when (parsed) {
@@ -79,7 +79,7 @@ class ProcessUserMode(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = eventType,
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     duration = null,
                     reason = "Control-IQ mode changed to $modeName",

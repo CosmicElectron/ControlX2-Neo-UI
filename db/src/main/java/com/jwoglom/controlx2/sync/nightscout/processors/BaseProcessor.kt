@@ -1,9 +1,9 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 
 /**
@@ -45,7 +45,7 @@ abstract class BaseProcessor(
      * @throws Exception when the upload failed. It must not look like "nothing to upload": the same logs are tried again.
      */
     abstract suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int
 

@@ -1,8 +1,11 @@
 package com.jwoglom.controlx2.db.historylog
 
 import androidx.annotation.WorkerThread
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import timber.log.Timber
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -58,11 +61,42 @@ class HistoryLogRepo(private val historyLogDao: HistoryLogDao) {
         return historyLogDao.getHolesSince(pumpSid, minSeqId)
     }
 
+    suspend fun getPumpsWith(seqId: Long): List<Int> = historyLogDao.getPumpsWith(seqId)
+
+    suspend fun getIdsAddedUntil(pumpSid: Int, minSeqId: Long, until: LocalDateTime): List<Long> =
+        historyLogDao.getIdsAddedUntil(pumpSid, minSeqId, until)
+
+    /** The pump has said what its clock shows. It is written down, so that the times of its records can be told for good. */
+    suspend fun clockShows(pumpSid: Int, time: PumpTime) {
+        // Whatever is here was written before the pump answered.
+        val newest = historyLogDao.getLatest(pumpSid).first()?.seqId ?: -1
+        val last = historyLogDao.getClockSpans(pumpSid).lastOrNull()
+        val span = clockSpan(last, pumpSid, time.shown, time.at, ZoneId.systemDefault().rules.getOffset(time.at), newest)
+        if (span != last) historyLogDao.putClockSpan(span)
+    }
+
+    /**
+     * What tells when the records of this pump really happened.
+     *
+     * @param readTo up to which number nothing is still to come from the pump, see [HistoryReadTo]
+     * @param fromSeqId the lowest record that is of interest
+     */
+    suspend fun recordTimes(pumpSid: Int, readTo: Long, fromSeqId: Long): RecordTimes {
+        val types = ClockChangeLogs.mapNotNull { HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID[it] }
+        return RecordTimes(
+            spans = historyLogDao.getClockSpans(pumpSid),
+            changes = historyLogDao.getLatestItemsForTypes(pumpSid, types, 500).first().map { ClockChange(it.seqId, it.parse().clockMovedBy()) }.sortedBy { it.seqId },
+            openHoles = historyLogDao.getHolesSince(pumpSid, fromSeqId).filter { it.beforeSeqId - 1 > readTo },
+            records = { historyLogDao.getTimesSince(pumpSid, it) },
+        )
+    }
+
+    /** @return whether it is a new one */
     @Suppress("RedundantSuspendModifier")
     @WorkerThread
-    suspend fun insert(historyLogItem: HistoryLogItem) {
+    suspend fun insert(historyLogItem: HistoryLogItem): Boolean {
         Timber.d("HistoryLogRepo.insert(${historyLogItem.seqId}, ${historyLogItem.pumpSid}, ${historyLogItem.typeId})")
-        historyLogDao.insert(historyLogItem)
+        return historyLogDao.insert(historyLogItem) != -1L
     }
 
     @Suppress("DEPRECATION")

@@ -1,6 +1,7 @@
 # What goes to xDrip+ and to Nightscout: what behaves differently
 
-Preference keys are unchanged. What is uploaded to Nightscout has the same fields and values as before. What xDrip+ does with a
+Preference keys are unchanged. What is uploaded to Nightscout has the same fields and values as before, except for the time when
+the pump's clock is off (see below). What xDrip+ does with a
 message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgReading`, `ExternalStatusService`).
 
 ## xDrip+
@@ -31,11 +32,13 @@ message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgRe
 ## Nightscout
 
 - A kind of data that was refused is a failure on the page, and is sent again next time from where it stopped. The other kinds go
-  on. A repeated treatment or reading does not double on the site, which replaces what it already has.
+  on. What is repeated carries exactly the time it had the first time, because that is how a site knows it: it then replaces what
+  it already has, and another time would make a second bolus of it.
 - A wrong API secret is told also when there was nothing to send. Nightscout says so only in the text of its answer.
 - "Last sent" is only about something that was sent. A check with nothing new says so.
 - Failures are in words that say what to do. The error itself is in the debug log.
-- Another pump with lower record numbers is started anew, with the look-back from the settings. Before, nothing of it was sent.
+- Every pump has its own list of what was sent. Another pump starts with the look-back from the settings, whether its record
+  numbers are lower or higher, and a pump that comes back goes on where it was. Before, there was one position for all.
 - One single new record is sent at once instead of waiting for the next. Nothing recent on the first upload means nothing is
   sent, not everything.
 - More than 1000 records go in several requests, so that a long backlog is not refused as too large.
@@ -44,8 +47,15 @@ message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgRe
 - The pump's profile is sent when it has changed, and otherwise once a day. The app reads it more often than before, and a site adds
   an entry for every profile it gets.
 - Records that are still on their way from the pump are not passed over. The history is read newest first, and an upload in the
-  middle of that moved past the older ones for good. Now everything that is here is sent, and the next run begins again before the
-  first gap that is still being filled.
+  middle of that moved past the older ones for good. The app now writes down which records were sent (`nightscout_sent`) and not
+  only how far it was. Each record goes out once, whenever it arrives: after a gap, days later, or after the database was emptied.
+- The positions of the version before are taken over once, at the first upload after the update. Nothing from before is sent again.
+- Every record goes out with the moment it really happened. The pump's clock was taken for the time of the phone's zone, so after a
+  flight, or with a clock that was off, everything stood hours wrong on the site. The app writes down how far the clock was off and
+  since when (`pumpdata_clock`), so what was written before the clock was set keeps its time.
+- A clock that is right by the minute counts as right, so those times are the same as before.
+- Records around a change of the clock wait until the pump has said its time again, at most five minutes while it is connected.
+  Nothing that would lie in the future is sent. As long as the pump has never said its time, its clock is taken to be right.
 
 ## Reading the pump's history
 
@@ -54,3 +64,6 @@ message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgRe
 - What is missing is looked up before every request, so nothing is read twice, and new records come before old ones also while a
   long history is being read.
 - A record the pump does not give is asked for twice per connection. After that it holds nothing up.
+- A pump that is silent for a moment is not taken for one that does not have the records. After a request without any answer the
+  app asks for one record it knows, and when that does not come either it stops and goes on with the next status.
+- After "Empty the database" the newest records come back at once. They were thrown away as already seen until the next connection.

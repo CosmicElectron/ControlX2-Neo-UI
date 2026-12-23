@@ -170,7 +170,7 @@ class NightscoutPipelineIntegrationTest {
             historyLogRepo,
             client,
             syncStateDb.nightscoutSyncStateDao(),
-            syncStateDb.nightscoutProcessorStateDao(),
+            syncStateDb.nightscoutProcessorStateDao(), syncStateDb.nightscoutSentDao(),
             config,
             pumpSid = PUMP_SID
         )

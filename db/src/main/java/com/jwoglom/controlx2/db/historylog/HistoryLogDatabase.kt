@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.jwoglom.controlx2.db.util.Converters
 
 
-@Database(entities = [HistoryLogItem::class], version = 3, exportSchema = false)
+@Database(entities = [HistoryLogItem::class, PumpClockSpan::class], version = 4, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class HistoryLogDatabase : RoomDatabase() {
     abstract fun historyLogDao(): HistoryLogDao
@@ -25,7 +25,7 @@ abstract class HistoryLogDatabase : RoomDatabase() {
                         context.applicationContext,
                         HistoryLogDatabase::class.java,
                         HistoryLogTable
-                    ).addMigrations(DbMigration1_2, DbMigration2_3)
+                    ).addMigrations(DbMigration1_2, DbMigration2_3, DbMigration3_4)
                     .build()
                 INSTANCE = instance
                 return instance
@@ -38,6 +38,16 @@ val DbMigration1_2: Migration = object : Migration(1, 2) {
     override fun migrate(database: SupportSQLiteDatabase) {
         database.execSQL("ALTER TABLE $HistoryLogTable "
                 + " ADD COLUMN pumpTime INTEGER NOT NULL DEFAULT(0)");
+    }
+}
+
+/** What the pump's clock showed and when. */
+val DbMigration3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `$PumpClockTable` (`pumpSid` INTEGER NOT NULL, `firstAt` INTEGER NOT NULL, " +
+                "`lastAt` INTEGER NOT NULL, `ahead` INTEGER NOT NULL, `lastSeqId` INTEGER NOT NULL, PRIMARY KEY(`pumpSid`, `firstAt`))"
+        )
     }
 }
 

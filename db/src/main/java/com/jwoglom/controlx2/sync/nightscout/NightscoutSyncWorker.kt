@@ -138,6 +138,7 @@ class NightscoutSyncWorker(
                 nightscoutClient,
                 nsDb.nightscoutSyncStateDao(),
                 nsDb.nightscoutProcessorStateDao(),
+                nsDb.nightscoutSentDao(),
                 configWithModel,
                 pumpSid
             )
@@ -227,6 +228,7 @@ class NightscoutSyncWorker(
                 nightscoutClient,
                 syncStateDao,
                 processorStateDao,
+                nsDb.nightscoutSentDao(),
                 configWithModel,
                 pumpSid,
                 historyReadTo = HistoryReadTo(context).get(pumpSid),

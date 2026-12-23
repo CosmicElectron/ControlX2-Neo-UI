@@ -1,9 +1,9 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.createDeviceStatus
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DailyBasalHistoryLog
@@ -35,7 +35,7 @@ class ProcessDeviceStatus(
     }
 
     override suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int {
         if (logs.isEmpty()) {
@@ -43,7 +43,7 @@ class ProcessDeviceStatus(
         }
 
         // Sort chronologically and accumulate composite state from all logs
-        val sortedLogs = logs.sortedBy { it.pumpTimeLocal() }
+        val sortedLogs = logs.sortedBy { it.at }
 
         var latestBattery: Int? = null
         var latestIob: Double? = null
@@ -75,7 +75,7 @@ class ProcessDeviceStatus(
             return 0
         }
 
-        val latestTimestamp = sortedLogs.last().pumpTimeLocal()
+        val latestTimestamp = sortedLogs.last().at
         val deviceStatus = createDeviceStatus(
             timestamp = latestTimestamp,
             batteryPercent = latestBattery,

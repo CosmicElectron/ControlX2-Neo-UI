@@ -13,4 +13,7 @@ class HistoryReadTo(context: Context) {
     fun get(pumpSid: Int): Long = prefs.getLong(pumpSid.toString(), -1)
 
     fun set(pumpSid: Int, seqId: Long) = prefs.edit().putLong(pumpSid.toString(), seqId).apply()
+
+    /** The history was emptied, so everything is missing again. */
+    fun forget() = prefs.edit().clear().apply()
 }

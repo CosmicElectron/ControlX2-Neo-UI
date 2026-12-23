@@ -1,9 +1,9 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutTreatment
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
@@ -30,7 +30,7 @@ class ProcessCarb(
     }
 
     override suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int {
         if (logs.isEmpty()) {
@@ -55,7 +55,7 @@ class ProcessCarb(
         return result.getOrThrow()
     }
 
-    private fun carbToNightscoutTreatment(item: HistoryLogItem): NightscoutTreatment? {
+    private fun carbToNightscoutTreatment(item: TimedLog): NightscoutTreatment? {
         val parsed = item.parse()
 
         if (parsed !is CarbEnteredHistoryLog) {
@@ -71,7 +71,7 @@ class ProcessCarb(
 
         return NightscoutTreatment.fromTimestamp(
             eventType = "Carb Correction",
-            timestamp = item.pumpTimeLocal(),
+            timestamp = item.at,
             seqId = item.seqId,
             carbs = carbs.toDouble(),
             notes = "Carb entry: ${carbs}g"

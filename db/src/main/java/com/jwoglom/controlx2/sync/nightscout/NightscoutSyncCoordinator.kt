@@ -1,17 +1,22 @@
 package com.jwoglom.controlx2.sync.nightscout
 
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
-import com.jwoglom.controlx2.db.nightscout.NightscoutProcessorState
 import com.jwoglom.controlx2.db.nightscout.NightscoutProcessorStateDao
+import com.jwoglom.controlx2.db.nightscout.NightscoutSent
+import com.jwoglom.controlx2.db.nightscout.NightscoutSentDao
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncStateDao
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncState
+import com.jwoglom.controlx2.db.nightscout.SentNumbers
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutProfile
 import com.jwoglom.controlx2.sync.nightscout.processors.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * Main coordinator for Nightscout sync operations
@@ -24,6 +29,7 @@ class NightscoutSyncCoordinator(
     private val nightscoutApi: NightscoutApi,
     private val syncStateDao: NightscoutSyncStateDao,
     private val processorStateDao: NightscoutProcessorStateDao,
+    private val sentDao: NightscoutSentDao,
     private val config: NightscoutSyncConfig,
     private val pumpSid: Int,
     /** Up to which number the history has been read to the end, see [com.jwoglom.controlx2.db.historylog.HistoryReadTo]. */
@@ -75,123 +81,60 @@ class NightscoutSyncCoordinator(
             return SyncResult.InvalidConfig
         }
 
-        var syncState = syncStateDao.getState()
+        val syncState = syncStateDao.getState() ?: NightscoutSyncState(
+            firstEnabledTime = LocalDateTime.now(),
+            lookbackHours = config.initialLookbackHours
+        ).also { syncStateDao.upsert(it) }
 
-        // First-time setup
-        if (syncState == null) {
-            syncState = NightscoutSyncState(
-                firstEnabledTime = LocalDateTime.now(),
-                lookbackHours = config.initialLookbackHours
-            )
-            syncStateDao.upsert(syncState)
-            Timber.i("Initialized Nightscout sync state with ${config.initialLookbackHours}h lookback")
-        }
+        val newest = historyLogRepo.getLatest(pumpSid).first() ?: return SyncResult.NoData
+        val (on, off) = whatWasSent(syncState, newest.seqId).entries.partition { processorMap.getValue(it.key).isEnabled(config) }
+        // A kind that is switched off moves along, so that switching it on later does not send everything since then.
+        save(off.associate { (type, it) -> type to it.copy(numbers = it.numbers.upTo(newest.seqId)) })
+        if (on.isEmpty()) return SyncResult.NoData
 
-        val enabled = processorOrder.mapNotNull(processorMap::get).filter { it.isEnabled(config) }
+        val within = syncState.retroactiveRange()
+        val found = findUnsent(on.map { it.value }, within)
+        // What is older than the look-back is settled for every kind.
+        val sent = on.associate { (type, it) -> type to it.copy(numbers = it.numbers.plus(found.tooOld).upTo(found.tooOldUpTo)) }
+        save(sent)
 
-        // Sequence numbers only go up, so positions beyond the newest log are those of another pump. Start anew with this one.
-        val latestLog = historyLogRepo.getLatest(pumpSid).first()
-        var positions = processorStateDao.getAll()
-        if (latestLog != null && maxOf(syncState.lastProcessedSeqId, positions.maxOfOrNull { it.lastProcessedSeqId } ?: 0) > latestLog.seqId) {
-            Timber.i("The positions are beyond seqId ${latestLog.seqId} of pump $pumpSid, starting anew")
-            syncState = syncState.copy(lastProcessedSeqId = 0)
-            syncStateDao.upsert(syncState)
-            positions = positions.map { it.copy(lastProcessedSeqId = 0) }
-            positions.forEach { processorStateDao.upsert(it) }
-        }
-
-        // Determine the sequence ID range to process
-        val (commonStart, endSeqId) = determineSeqIdRange(syncState)
-
-        // Each processor goes on from its own position. One that failed stays behind the others, so the range starts at the
-        // lowest of them. The common position is only for a processor that has none yet.
-        val cursors = enabled.associateWith { processor ->
-            positions.firstOrNull { it.processorType == processor.processorType().name }?.lastProcessedSeqId
-                ?.let { if (syncState.lastProcessedSeqId == 0L) maxOf(it, commonStart - 1) else it }
-                ?: (commonStart - 1)
-        }
-        val startSeqId = minOf(commonStart, (cursors.values.minOrNull() ?: Long.MAX_VALUE - 1) + 1)
-
-        if (startSeqId > endSeqId) {
-            Timber.d("No new data to sync (startSeqId=$startSeqId, endSeqId=$endSeqId)")
+        if (found.logs.isEmpty()) {
+            Timber.d("No new data to sync up to seqId=${newest.seqId}")
             return SyncResult.NoData
         }
-
-        // Fetch all history logs in range
-        val allLogs = historyLogRepo.getRange(pumpSid, startSeqId, endSeqId).first()
-
-        if (allLogs.isEmpty()) {
-            Timber.d("No history logs found in range $startSeqId..$endSeqId")
-            return SyncResult.NoData
-        }
-
-        Timber.i("Syncing ${allLogs.size} history logs (seqId $startSeqId..$endSeqId)")
+        val seqIds = found.logs.map { it.seqId }
+        Timber.i("Syncing ${found.logs.size} history logs (seqId ${seqIds.first()}..${seqIds.last()})")
 
         var totalUploaded = 0
         var failure: Exception? = null
 
-        // The history is read newest first, so older records may still be on their way. What is here is sent, but the
-        // positions wait before the first gap that is still being filled. What comes after it is sent again next time,
-        // which changes nothing on the site.
-        val openGap = historyLogRepo.getHolesSince(pumpSid, startSeqId - 1).firstOrNull { it.beforeSeqId - 1 > historyReadTo }
-        val latestSeqId = minOf(allLogs.maxOf { it.seqId }, openGap?.afterSeqId ?: Long.MAX_VALUE)
-        if (openGap != null) Timber.i("Records after ${openGap.afterSeqId} are still to come, the positions wait there")
-
-        // At the first upload the history may not reach back to the start of the look-back yet. Then no position is kept,
-        // and the next run looks for the start again.
-        val isStartMissing = syncState.lastProcessedSeqId == 0L && historyReadTo < endSeqId && historyLogRepo.getOldest(pumpSid).first()?.seqId == startSeqId
-        suspend fun moveTo(type: ProcessorType, seqId: Long, succeeded: Boolean = true) {
-            if (!isStartMissing) savePosition(type, seqId, succeeded)
-        }
-
-        // SEQUENTIAL processing (not parallel!) with per-processor cursors
-        for (processorType in processorOrder) {
-            val processor = processorMap[processorType] ?: continue
-
-            if (processor !in cursors) {
-                // It moves along, so that switching it on later does not send everything since it was switched off.
-                Timber.d("Processor ${processorType.name} is disabled, skipping")
-                moveTo(processorType, maxOf(latestSeqId, syncState.lastProcessedSeqId))
-                continue
-            }
-
-            // Filter logs for this processor's supported types AND above its cursor
-            val processorLastSeqId = cursors.getValue(processor)
-            val relevantLogs = allLogs.filter { log ->
-                processor.supportedTypeIds().contains(log.typeId) &&
-                    log.seqId > processorLastSeqId
-            }.sortedBy { it.seqId }
-
-            if (relevantLogs.isEmpty()) {
-                Timber.d("No logs for processor ${processorType.name}")
-                // Still advance cursor to latest so it doesn't re-scan
-                moveTo(processorType, maxOf(latestSeqId, processorLastSeqId))
-                continue
+        // SEQUENTIAL processing (not parallel!). Each kind keeps for itself what it has sent, so one that fails is tried again alone.
+        for ((processorType, state) in sent) {
+            val processor = processorMap.getValue(processorType)
+            val relevantLogs = found.logs.filter { log ->
+                processor.supportedTypeIds().contains(log.typeId) && log.seqId !in state.numbers
             }
 
             try {
-                val uploadedCount = processor.process(relevantLogs, config)
-                totalUploaded += uploadedCount
-
-                // Success: advance this processor's cursor
-                moveTo(processorType, latestSeqId)
-
-                Timber.i("${processorType.name}: processed ${relevantLogs.size} logs, uploaded $uploadedCount items")
+                if (relevantLogs.isNotEmpty()) {
+                    val uploadedCount = processor.process(relevantLogs, config)
+                    totalUploaded += uploadedCount
+                    Timber.i("${processorType.name}: processed ${relevantLogs.size} logs, uploaded $uploadedCount items")
+                }
+                var numbers = state.numbers.plus(seqIds)
+                // The pump is never asked for what is so old, so gaps from there need not be kept in mind.
+                if (!found.isAnyUnclear && within == null) numbers = numbers.upTo(newest.seqId - NOT_READ_ANY_MORE)
+                save(mapOf(processorType to state.copy(numbers = numbers)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error processing ${processorType.name}")
+                // Nothing is written down, so the same records are tried again next time.
                 failure = failure ?: e
-                // Written down even if it had none, because the common position moves on below. It is tried again from here.
-                moveTo(processorType, processorLastSeqId, succeeded = false)
             }
         }
 
-        // Update global sync state (used as fallback for new processors)
-        if (!isStartMissing) {
-            syncStateDao.updateLastProcessed(maxOf(latestSeqId, syncState.lastProcessedSeqId), LocalDateTime.now())
-            Timber.i("Updated sync state: lastProcessedSeqId=$latestSeqId")
-        }
+        syncStateDao.updateLastProcessed(seqIds.last(), LocalDateTime.now())
 
         // Clear retroactive range if it was set
         if (syncState.retroactiveStartTime != null) {
@@ -201,15 +144,99 @@ class NightscoutSyncCoordinator(
 
         failure?.let { return SyncResult.Failed(it, uploadedCount = totalUploaded) }
         return SyncResult.Success(
-            processedCount = allLogs.size,
+            processedCount = found.logs.size,
             uploadedCount = totalUploaded,
-            seqIdRange = startSeqId to latestSeqId
+            seqIdRange = seqIds.first() to seqIds.last()
         )
     }
 
-    private suspend fun savePosition(type: ProcessorType, seqId: Long, succeeded: Boolean = true) {
-        val lastSuccess = if (succeeded) LocalDateTime.now() else processorStateDao.getByType(type.name)?.lastSuccessTime
-        processorStateDao.upsert(NightscoutProcessorState(type.name, seqId, lastSuccess))
+    // --- What was sent ----------------------------------------------------------------------------------------------------
+
+    private data class Sent(val numbers: SentNumbers, val sendFrom: Instant?)
+
+    /** What each kind of data has sent of this pump. A pump that is new here starts with the look-back of the settings. */
+    private suspend fun whatWasSent(syncState: NightscoutSyncState, newestSeqId: Long): Map<ProcessorType, Sent> {
+        if (sentDao.count() == 0) takeOverOldPositions(syncState, newestSeqId)
+        val rows = sentDao.getAll(pumpSid).associate { it.processorType to Sent(SentNumbers.of(it.numbers), it.sendFrom.takeIf { t -> t > 0 }?.let(Instant::ofEpochMilli)) }
+        if (rows.isEmpty()) {
+            Timber.i("Pump $pumpSid is new here, starting with a look-back of ${syncState.lookbackHours}h")
+            val start = Sent(SentNumbers(), Instant.now().minus(Duration.ofHours(syncState.lookbackHours.toLong())))
+            return processorOrder.associateWith { start }.also { save(it) }
+        }
+        val furthest = rows.values.maxBy { it.numbers.upTo } // for a kind that a later version of the app has added
+        return processorOrder.associateWith { rows[it.name] ?: furthest }
+    }
+
+    private suspend fun save(sent: Map<ProcessorType, Sent>) =
+        sentDao.upsert(sent.map { (type, it) -> NightscoutSent(pumpSid, type.name, it.numbers.toText(), it.sendFrom?.toEpochMilli() ?: 0) })
+
+    /**
+     * Before, there was one position for each kind of data and it did not say of which pump. Everything up to it is done.
+     *
+     * The version before this one also sent what came after a gap and kept the position in front of it. What was here when that
+     * last went well has been sent, and must not go out again: its time may have been another one.
+     */
+    private suspend fun takeOverOldPositions(syncState: NightscoutSyncState, newestSeqId: Long) {
+        val old = processorStateDao.getAll().associateBy { it.processorType }
+        val newestOld = maxOf(syncState.lastProcessedSeqId, old.values.maxOfOrNull { it.lastProcessedSeqId } ?: 0)
+        if (newestOld <= 0) return
+        // A position was always a record of the pump it belongs to. When that record is gone, numbers only go up.
+        val pumps = historyLogRepo.getPumpsWith(newestOld)
+        val owner = if (pumpSid in pumps || (pumps.isEmpty() && newestOld <= newestSeqId)) pumpSid else pumps.firstOrNull() ?: return
+        Timber.i("Taking over the positions of before (up to $newestOld) for pump $owner")
+        sentDao.upsert(processorOrder.map { type ->
+            val position = old[type.name]?.lastProcessedSeqId ?: syncState.lastProcessedSeqId
+            val after = old[type.name]?.lastSuccessTime?.let { historyLogRepo.getIdsAddedUntil(owner, position + 1, it) }.orEmpty()
+            val behindGap = if (after.firstOrNull() == position + 1) emptyList() else after
+            NightscoutSent(owner, type.name, SentNumbers(position).plus(behindGap).toText())
+        })
+    }
+
+    // --- What is to be sent -----------------------------------------------------------------------------------------------
+
+    /**
+     * @param isAnyUnclear whether the time of a record is not sure yet, so that it has to wait
+     * @param tooOld records from before the look-back
+     * @param tooOldUpTo up to here all are from before it, also those still to come
+     */
+    private class Unsent(val logs: List<TimedLog>, val isAnyUnclear: Boolean, val tooOld: List<Long>, val tooOldUpTo: Long)
+
+    /** What is here and has not been sent, in the order of its numbers. The history is read newest first, so older records can still come after it. */
+    private suspend fun findUnsent(sent: List<Sent>, within: ClosedRange<Instant>?): Unsent {
+        val lowest = sent.minOf { it.numbers.upTo } + 1
+        val seqIds = historyLogRepo.getAllIds(pumpSid, lowest, Long.MAX_VALUE).filter { id -> sent.any { id !in it.numbers } }
+        val times = historyLogRepo.recordTimes(pumpSid, historyReadTo, fromSeqId = lowest)
+        val from = sent.mapNotNull { it.sendFrom }.maxOrNull()
+        val logs = ArrayDeque<TimedLog>()
+        val tooOld = ArrayDeque<Long>()
+        var tooOldUpTo = -1L
+        var isAnyUnclear = false
+        for (part in seqIds.chunked(PART).asReversed()) {
+            val wanted = part.toHashSet()
+            val oldBefore = tooOld.size
+            for (item in historyLogRepo.getRange(pumpSid, part.first(), part.last()).first().asReversed()) {
+                if (item.seqId !in wanted) continue
+                val at = times.of(item.seqId, item.pumpTimeSec)
+                when {
+                    at == null -> isAnyUnclear = true
+                    within != null -> if (at in within) logs.addFirst(TimedLog(item, at))
+                    from != null && at < from -> tooOld.addFirst(item.seqId)
+                    else -> logs.addFirst(TimedLog(item, at))
+                }
+            }
+            // One record with an odd time says nothing about the others. A whole part of them does.
+            if (part.size == PART && tooOld.size - oldBefore == PART) {
+                tooOldUpTo = part.last()
+                break
+            }
+        }
+        if (isAnyUnclear) Timber.i("Some records wait until it is sure when they happened")
+        return Unsent(logs, isAnyUnclear, tooOld, tooOldUpTo)
+    }
+
+    private fun NightscoutSyncState.retroactiveRange(): ClosedRange<Instant>? {
+        val zone = ZoneId.systemDefault()
+        return (retroactiveStartTime ?: return null).atZone(zone).toInstant()..(retroactiveEndTime ?: return null).atZone(zone).toInstant()
     }
 
     /**
@@ -248,54 +275,12 @@ class NightscoutSyncCoordinator(
         return syncAll()
     }
 
-    /**
-     * Determine the sequence ID range to process based on sync state
-     */
-    private suspend fun determineSeqIdRange(syncState: NightscoutSyncState): Pair<Long, Long> {
-        // Case 1: Retroactive sync requested
-        if (syncState.retroactiveStartTime != null && syncState.retroactiveEndTime != null) {
-            return findSeqIdRangeForTimeRange(
-                syncState.retroactiveStartTime!!,
-                syncState.retroactiveEndTime!!
-            )
-        }
+    private companion object {
+        /** Far more than the newest records the app asks the pump for. */
+        const val NOT_READ_ANY_MORE = 20_000L
 
-        // Case 2: Resume from last processed (IGNORES lookbackHours changes!)
-        if (syncState.lastProcessedSeqId > 0) {
-            val startSeqId = syncState.lastProcessedSeqId + 1
-            val latestLog = historyLogRepo.getLatest(pumpSid).first()
-            val endSeqId = latestLog?.seqId ?: Long.MAX_VALUE
-
-            Timber.d("Resuming from lastProcessedSeqId=${syncState.lastProcessedSeqId}")
-            return startSeqId to endSeqId
-        }
-
-        // Case 3: First-time sync - use lookbackHours
-        val lookbackTime = LocalDateTime.now().minusHours(syncState.lookbackHours.toLong())
-        val logs = historyLogRepo.getAll(pumpSid).first()
-        val latestLog = historyLogRepo.getLatest(pumpSid).first()
-        val endSeqId = latestLog?.seqId ?: Long.MAX_VALUE
-        // Nothing that recent means nothing to send, not everything there is.
-        val startSeqId = logs.firstOrNull { it.pumpTimeLocal() >= lookbackTime }?.seqId ?: ((latestLog?.seqId ?: -1L) + 1)
-
-        Timber.d("First-time sync with ${syncState.lookbackHours}h lookback from $lookbackTime")
-        return startSeqId to endSeqId
-    }
-
-    /**
-     * Find sequence ID range for a specific time range
-     */
-    private suspend fun findSeqIdRangeForTimeRange(
-        startTime: LocalDateTime,
-        endTime: LocalDateTime
-    ): Pair<Long, Long> {
-        val logs = historyLogRepo.getAll(pumpSid).first()
-
-        val startSeqId = logs.firstOrNull { it.pumpTimeLocal() >= startTime }?.seqId ?: 0L
-        val endSeqId = logs.lastOrNull { it.pumpTimeLocal() <= endTime }?.seqId ?: Long.MAX_VALUE
-
-        Timber.d("Retroactive sync range: seqId $startSeqId..$endSeqId for time $startTime..$endTime")
-        return startSeqId to endSeqId
+        /** So many records are read at once. */
+        const val PART = 500
     }
 }
 

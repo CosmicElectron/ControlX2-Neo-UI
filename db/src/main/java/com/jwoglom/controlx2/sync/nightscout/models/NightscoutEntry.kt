@@ -1,8 +1,8 @@
 package com.jwoglom.controlx2.sync.nightscout.models
 
 import com.google.gson.annotations.SerializedName
-import com.jwoglom.controlx2.sync.nightscout.NightscoutTimestampPolicy
-import java.time.LocalDateTime
+import com.jwoglom.controlx2.sync.nightscout.toNightscoutTimestamp
+import java.time.Instant
 
 /**
  * Nightscout CGM entry (glucose reading)
@@ -35,13 +35,13 @@ data class NightscoutEntry(
 ) {
     companion object {
         fun fromTimestamp(
-            timestamp: LocalDateTime,
+            timestamp: Instant,
             sgv: Int,
             direction: String? = null,
             seqId: Long
         ): NightscoutEntry {
             // Keep date + dateString from the same instant for Nightscout consistency.
-            val nightscoutTimestamp = NightscoutTimestampPolicy.fromPumpTime(timestamp, "entry")
+            val nightscoutTimestamp = toNightscoutTimestamp(timestamp, sampleContext = "entry")
             return NightscoutEntry(
                 sgv = sgv,
                 direction = direction,

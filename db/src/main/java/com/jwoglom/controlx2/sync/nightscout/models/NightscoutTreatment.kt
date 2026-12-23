@@ -1,8 +1,8 @@
 package com.jwoglom.controlx2.sync.nightscout.models
 
 import com.google.gson.annotations.SerializedName
-import com.jwoglom.controlx2.sync.nightscout.NightscoutTimestampPolicy
-import java.time.LocalDateTime
+import com.jwoglom.controlx2.sync.nightscout.toNightscoutTimestamp
+import java.time.Instant
 
 /**
  * Nightscout treatment (bolus, basal, carbs, etc.)
@@ -73,7 +73,7 @@ data class NightscoutTreatment(
     companion object {
         fun fromTimestamp(
             eventType: String,
-            timestamp: LocalDateTime,
+            timestamp: Instant,
             seqId: Long,
             insulin: Double? = null,
             carbs: Double? = null,
@@ -89,7 +89,7 @@ data class NightscoutTreatment(
             percent: Int? = null
         ): NightscoutTreatment {
             // Nightscout expects timezone-aware timestamps and matching epoch/offset from one instant.
-            val nightscoutTimestamp = NightscoutTimestampPolicy.fromPumpTime(timestamp, "treatment")
+            val nightscoutTimestamp = toNightscoutTimestamp(timestamp, sampleContext = "treatment")
             return NightscoutTreatment(
                 eventType = eventType,
                 createdAt = nightscoutTimestamp.isoInstant,

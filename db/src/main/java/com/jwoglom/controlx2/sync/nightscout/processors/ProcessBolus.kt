@@ -1,9 +1,9 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutTreatment
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
@@ -30,7 +30,7 @@ class ProcessBolus(
     }
 
     override suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int {
         if (logs.isEmpty()) {
@@ -55,7 +55,7 @@ class ProcessBolus(
         return result.getOrThrow()
     }
 
-    private fun bolusToNightscoutTreatment(item: HistoryLogItem): NightscoutTreatment? {
+    private fun bolusToNightscoutTreatment(item: TimedLog): NightscoutTreatment? {
         val parsed = item.parse()
 
         if (parsed !is BolusDeliveryHistoryLog) {
@@ -78,7 +78,7 @@ class ProcessBolus(
     }
 
     private fun buildStandardBolus(
-        item: HistoryLogItem,
+        item: TimedLog,
         bolus: BolusDeliveryHistoryLog,
         totalInsulin: Double
     ): NightscoutTreatment {
@@ -86,7 +86,7 @@ class ProcessBolus(
 
         return NightscoutTreatment.fromTimestamp(
             eventType = "Bolus",
-            timestamp = item.pumpTimeLocal(),
+            timestamp = item.at,
             seqId = item.seqId,
             insulin = totalInsulin,
             notes = notes
@@ -94,7 +94,7 @@ class ProcessBolus(
     }
 
     private fun buildComboBolus(
-        item: HistoryLogItem,
+        item: TimedLog,
         bolus: BolusDeliveryHistoryLog,
         totalInsulin: Double,
         immediateInsulin: Double,
@@ -123,7 +123,7 @@ class ProcessBolus(
 
         return NightscoutTreatment.fromTimestamp(
             eventType = "Combo Bolus",
-            timestamp = item.pumpTimeLocal(),
+            timestamp = item.at,
             seqId = item.seqId,
             insulin = immediateInsulin,
             duration = extendedDurationMinutes,

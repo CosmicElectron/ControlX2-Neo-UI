@@ -17,6 +17,7 @@ import com.jwoglom.controlx2.shared.FeatureFlags
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.InitiateConfirmedBolusSerializer
 import com.jwoglom.controlx2.shared.PumpMessageSerializer
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.extractPumpSid
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.TandemError
@@ -86,6 +87,9 @@ class PumpCommHandler(
         internal set
 
     private var historyLogFetcher: PumpHistoryLogFetcher? = null
+
+    /** What the pump's clock last showed on this connection. It says so before there is anyone who reads the history. */
+    @Volatile private var pumpTime: PumpTime? = null
     private var historyLogSyncWorker: PumpHistoryLogSyncWorker? = null
 
     fun getPumpSid(): Int? {
@@ -325,7 +329,11 @@ class PumpCommHandler(
             }
 
             when (message) {
-                is TimeSinceResetResponse -> onReceiveTimeSinceResetResponse(message)
+                is TimeSinceResetResponse -> {
+                    onReceiveTimeSinceResetResponse(message)
+                    pumpTime = PumpTime(message)
+                    tellPumpTime()
+                }
                 is InitiateBolusResponse -> onReceiveInitiateBolusResponse(message)
                 is CurrentBolusStatusResponse -> onReceiveCurrentBolusStatusResponse(message)
                 is BolusPermissionResponse -> {
@@ -499,10 +507,17 @@ class PumpCommHandler(
                 autoFetchEnabled = { callbacks.prefAutoFetchHistoryLogs() },
             )
             Timber.i("HistoryLogFetcher initialized")
+            tellPumpTime()
 
             historyLogSyncWorker = callbacks.createHistoryLogSyncWorker(requestSync = { requestHistoryLogStatusUpdate() })
             refreshHistoryLogSyncWorker(triggerImmediateSync = true)
             callbacks.onPumpConnectedSync(pumpSid!!)
+        }
+
+        private fun tellPumpTime() {
+            val fetcher = historyLogFetcher ?: return
+            val time = pumpTime ?: return
+            scope.launch { fetcher.onPumpTime(time) }
         }
 
         private fun waitForResponseStabilization() {
@@ -568,6 +583,7 @@ class PumpCommHandler(
             historyLogSyncWorker?.stop()
             historyLogSyncWorker = null
             callbacks.pumpCommState.lastTimeSinceReset = null
+            pumpTime = null
             callbacks.pumpCommState.debugPromptResponseCounts.clear()
             isConnected = false
             callbacks.sendWearCommMessage(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED,

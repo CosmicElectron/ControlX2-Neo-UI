@@ -10,14 +10,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.jwoglom.controlx2.db.util.Converters
 
 @Database(
-    entities = [NightscoutSyncState::class, NightscoutProcessorState::class],
-    version = 2,
+    entities = [NightscoutSyncState::class, NightscoutProcessorState::class, NightscoutSent::class],
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
 abstract class NightscoutSyncStateDatabase : RoomDatabase() {
     abstract fun nightscoutSyncStateDao(): NightscoutSyncStateDao
     abstract fun nightscoutProcessorStateDao(): NightscoutProcessorStateDao
+    abstract fun nightscoutSentDao(): NightscoutSentDao
 
     companion object {
         @Volatile
@@ -35,6 +36,16 @@ abstract class NightscoutSyncStateDatabase : RoomDatabase() {
             }
         }
 
+        /** The positions of before stay where they are. The first upload takes them over, see NightscoutSyncCoordinator. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `$NightscoutSentTable` (`pumpSid` INTEGER NOT NULL, `processorType` TEXT NOT NULL, " +
+                    "`numbers` TEXT NOT NULL, `sendFrom` INTEGER NOT NULL, PRIMARY KEY(`pumpSid`, `processorType`))"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): NightscoutSyncStateDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -42,7 +53,7 @@ abstract class NightscoutSyncStateDatabase : RoomDatabase() {
                     NightscoutSyncStateDatabase::class.java,
                     NightscoutSyncStateTable
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                 INSTANCE = instance
                 return instance
