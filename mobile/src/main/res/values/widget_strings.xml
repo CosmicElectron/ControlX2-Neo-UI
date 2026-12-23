@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Glucose</string>
+    <string name="widget_description">Glucose with its arrow and age, and insulin on board</string>
+    <string name="widget_waiting_title">No reading yet</string>
+    <string name="widget_waiting_line">Open the app</string>
+</resources>

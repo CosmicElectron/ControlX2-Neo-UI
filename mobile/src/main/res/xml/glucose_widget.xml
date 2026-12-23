@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Before Android 12 the launcher only knows these sizes, and the widget works out from its options what it shows. Nothing is asked by the
+  clock: the service draws the widget whenever the pump's notification says something new (updatePeriodMillis 0).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="50dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="50dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_waiting"
+    android:previewImage="@drawable/widget_preview"
+    android:description="@string/widget_description"
+    android:widgetCategory="home_screen" />
