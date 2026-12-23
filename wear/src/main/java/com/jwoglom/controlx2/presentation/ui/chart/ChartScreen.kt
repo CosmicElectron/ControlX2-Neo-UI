@@ -364,7 +364,7 @@ private fun DrawScope.drawChart(
 
     // The newest reading: a dot with a halo, in the colour of its range.
     val latest = data.latest ?: return
-    val color = c.glucose(GlucoseRange.of(latest.value.roundToInt()))
+    val color = c.glucose(GlucoseRange.of(latest.value.roundToInt(), unit))
     val at = Offset(x(latest.timestamp), y(latest.value))
     drawCircle(color.copy(alpha = 0.24f), 9.dp.toPx(), at)
     drawCircle(c.background, 5.5.dp.toPx(), at)

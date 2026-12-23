@@ -184,6 +184,25 @@
                 android:value="301" /> <!-- 5 minutes -->
         </service>
 
+        <!-- Only for faces that draw a bar in pieces. The others do not list it. -->
+        <service
+            android:name=".complications.GlucoseScaleComplicationDataSourceService"
+            android:exported="true"
+            android:icon="@drawable/ic_face_arrow_rising_slowly"
+            android:label="Glucose on a colour scale"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="WEIGHTED_ELEMENTS" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="301" /> <!-- 5 minutes -->
+        </service>
+
         <service
             android:name=".complications.BolusButtonComplicationDataSourceService"
             android:exported="true"

@@ -31,7 +31,10 @@ import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingTimelineComplicationDataSourceService
 import com.jwoglom.controlx2.complications.CGMReadingComplicationDataSourceService
+import com.jwoglom.controlx2.complications.FacePiece
 import com.jwoglom.controlx2.complications.GlucoseArrowComplicationDataSourceService
+import com.jwoglom.controlx2.complications.glucoseFace
+import com.jwoglom.controlx2.complications.glucosePieces
 import com.jwoglom.controlx2.complications.internal.arrowIcon
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -86,6 +89,42 @@ class WatchFaceGallery : WatchGalleryTest() {
         Small(d.monochromaticImage!!.image.resId, 14.dp, Modifier.offset((111 * cos(Math.toRadians(89.0))).dp, (111 * sin(Math.toRadians(89.0))).dp))
         Text("12:58", fontSize = 40.sp, color = FaceColor)
     }
+
+    /** The same arc of a face that paints the colours it is given: the bar up to the reading, or the whole scale in pieces with its mark. */
+    @Composable
+    private fun ColourArc(words: String, image: Int, bar: RangedValueComplicationData?, pieces: List<FacePiece>) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = 9.dp.toPx()
+            val inset = 8.dp.toPx()
+            fun arc(color: Color, from: Float, sweep: Float) = drawArc(color, 100f + from, sweep, false, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), style = Stroke(w, cap = StrokeCap.Butt))
+            if (bar != null) {
+                arc(FaceTrack, 0f, 70f)
+                bar.colorRamp!!.colors.forEachIndexed { i, c -> arc(Color(c), 10f * i, (70f * bar.level() - 10f * i).coerceIn(0f, 10f)) }
+            } else {
+                val all = pieces.sumOf { it.weight.toDouble() }.toFloat()
+                var from = 0f
+                for (p in pieces) (70f * p.weight / all).let { arc(p.color, from, it); from += it }
+            }
+        }
+        val turn = 145.0
+        Text(words, fontSize = 13.sp, color = FaceColor, modifier = Modifier.offset((95 * cos(Math.toRadians(turn))).dp, (95 * sin(Math.toRadians(turn))).dp).rotate((turn - 90).toFloat()))
+        Small(image, 14.dp, Modifier.offset((111 * cos(Math.toRadians(89.0))).dp, (111 * sin(Math.toRadians(89.0))).dp))
+        Text("12:58", fontSize = 40.sp, color = FaceColor)
+    }
+
+    private fun colours(mgdl: Int, arrow: Int) = data<GlucoseArrowComplicationDataSourceService>(mgdl, arrow).let { shoot("face-colours-$mgdl") { ColourArc(it.words(), it.monochromaticImage!!.image.resId, it, emptyList()) } }
+    private fun scale(mgdl: Int, arrow: Int) = data<GlucoseArrowComplicationDataSourceService>(mgdl, arrow).let {
+        val pieces = glucoseFace(prefs.glucose(), now).pieces
+        shoot("face-scale-$mgdl") { ColourArc(it.words(), it.monochromaticImage!!.image.resId, null, pieces) }
+    }
+
+    @Test fun coloursHigh() = colours(184, 3)
+    @Test fun coloursVeryHigh() = colours(268, 2)
+    @Test fun scaleHigh() = scale(184, 3)
+    @Test fun scaleInRange() = scale(130, 4)
+    @Test fun scaleLow() = scale(61, 5)
+    @Test fun scaleVeryHigh() = scale(268, 2)
+    @Test fun scaleOfNothing() = shoot("face-scale-none") { ColourArc("--", com.jwoglom.controlx2.R.drawable.ic_face_old, null, glucosePieces(null, null)) }
 
     /** A ring of 56 dp. A title wins over the image. */
     @Composable

@@ -93,6 +93,11 @@ of an old reading too, so ask `trendAt()` and never draw `trend` as it is. Vecto
 draws them. Services in `complications/` keep their class names for ever, because faces remember them; the label may change. Ask for a redraw
 with `UpdateComplication`, which leaves out what would look the same.
 
+**The bar of glucose is a scale.** `FaceText.scale` has seven colours, because a face takes no more, each on the same length, and from 33 to 290 mg/dL
+two of the borders are 70 and 180. "Glucose with arrow" sends that, "Glucose with age" one colour for the whole bar. `FaceText.pieces` is the same
+with true lengths and a white mark at the reading, for faces that draw a bar in pieces (`WEIGHTED_ELEMENTS`): "Glucose on a colour scale" offers only
+that, so a face lists it only when it can draw it. Whether a face uses the colours it is given is up to the face.
+
 ## Pictures
 
 ```kotlin

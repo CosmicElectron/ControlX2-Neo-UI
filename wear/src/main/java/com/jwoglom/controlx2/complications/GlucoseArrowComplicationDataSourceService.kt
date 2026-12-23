@@ -20,8 +20,9 @@ import java.time.Instant
 /**
  * Glucose on the watch face with the pump's arrow. Many faces have one place for either the title or the small image, so this
  * one never sends a title. Nothing tells the age there, and so the number goes as soon as it is not of now any more.
+ * The bar is a scale: low, in range and high have their colours, on faces that paint them.
  */
-class GlucoseArrowComplicationDataSourceService : SuspendingTimelineComplicationDataSourceService() {
+open class GlucoseArrowComplicationDataSourceService : SuspendingTimelineComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationDataTimeline? {
         val g = StatePrefs(this).glucose()
         return figureTimeline(request.complicationType, g.at.takeIf { g.hasFigure }, ReadingAge.STALE_AFTER, { face(g, it) }) { type, face -> data(type, face, openApp(this)) }
@@ -33,7 +34,7 @@ class GlucoseArrowComplicationDataSourceService : SuspendingTimelineComplication
         return data(type, face(g, now), null)
     }
 
-    private fun face(g: GlucoseNow, now: Instant) = glucoseFace(g, now, goneAfter = ReadingAge.STALE_AFTER)
+    private fun face(g: GlucoseNow, now: Instant) = glucoseFace(g, now, goneAfter = ReadingAge.STALE_AFTER, hasScale = true)
 
     private fun data(type: ComplicationType, face: FaceText, tap: PendingIntent?) =
         figureComplication(this, type, face, R.drawable.ic_face_glucose, tap, neverAge = true)

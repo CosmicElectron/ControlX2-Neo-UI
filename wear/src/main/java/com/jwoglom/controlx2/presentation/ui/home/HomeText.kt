@@ -8,6 +8,7 @@ import com.jwoglom.controlx2.shared.alerts.alertCountWords
 import com.jwoglom.controlx2.shared.alerts.alertEntries
 import com.jwoglom.controlx2.shared.alerts.alertsKnowledge
 import com.jwoglom.controlx2.shared.alerts.requiredAnswers
+import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.design.ReadingAge
@@ -52,6 +53,9 @@ data class GlucoseNow(
 
     /** mg/dL is what the pump sends, so that is what stands there until the user's unit is known. */
     val text: String get() = reading.text(unit ?: GlucoseUnit.MGDL)
+
+    /** That of the number as it is written, for its colour and its word. */
+    val range: GlucoseRange? get() = reading.range(unit ?: GlucoseUnit.MGDL)
 
     fun state(now: Instant): ReadingState = readingState(at, now)
 
@@ -144,7 +148,7 @@ internal fun glucoseLine(g: GlucoseNow, link: PumpLink, now: Instant): Line {
         ReadingState.TIME_UNCLEAR -> Line("Time unclear", "see the pump", WxTone.WARNING)
         ReadingState.OLD -> Line("Old reading", age, WxTone.WARNING)
         // Out of reach but only minutes old is not "old" yet, and still not to be taken for a live one.
-        ReadingState.CURRENT -> if (link == PumpLink.CONNECTED) Line(g.reading.range?.label, age) else Line("Last reading", age, WxTone.WARNING)
+        ReadingState.CURRENT -> if (link == PumpLink.CONNECTED) Line(g.range?.label, age) else Line("Last reading", age, WxTone.WARNING)
     }
 }
 
@@ -163,7 +167,7 @@ internal fun iobAge(heardAt: Instant?, now: Instant): String? {
 /** What TalkBack says for the whole first view. */
 internal fun spokenGlucose(g: GlucoseNow, iob: Double?, link: PumpLink, now: Instant, iobHeardAt: Instant? = null): String = buildString {
     append("Glucose ")
-    append(if (g.reading is GlucoseReading.Value) "${g.text} ${(g.unit ?: GlucoseUnit.MGDL).abbreviation}" else if (g.hasFigure) g.reading.range?.label else "unknown")
+    append(if (g.reading is GlucoseReading.Value) "${g.text} ${(g.unit ?: GlucoseUnit.MGDL).abbreviation}" else if (g.hasFigure) g.range?.label else "unknown")
     val line = glucoseLine(g, link, now)
     append(", ").append(line.text)
     if (link == PumpLink.CONNECTED) g.trendAt(now)?.let { append(", ").append(it.label) }

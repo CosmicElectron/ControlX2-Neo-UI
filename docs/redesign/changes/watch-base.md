@@ -105,6 +105,12 @@
 - **Two glucose figures** in the list of the watch: "Glucose with age" is the one that was "Glucose", with the same class, so faces keep it.
   "Glucose with arrow" is new. It has no title, because many faces have one place for either the title or the small image. Without an age next
   to it an old number would look like one of now, so there it is gone after eleven minutes and not after an hour.
+- **The bar is a scale**, asked for by a user who had a grey one: low, in range, high and very high in their colours, with the borders at 3.9 and
+  10.0 (70 and 180). "Glucose with arrow" gives the face these colours, and the bar reaches as far as the reading. A third figure, "Glucose on a
+  colour scale", shows the whole scale with a white mark at the reading, and the part it is in shines. It stands in the list only where the face can
+  draw a bar in pieces. Not known: which faces of Samsung use the colours of an app at all.
+- 181 mg/dL is "10.0" like 180, and was amber beside a green one. In mmol/L the number that is written decides the colour, on the watch as on the
+  phone.
 - The face is asked to draw the glucose only when it looks different, and waits up to two seconds for the arrow of a new reading. Android wants
   no more than one such request in five minutes on average, and the pump sends the same reading many times over.
 - When the phone connects to another pump, the figures of the last one go from the face at once.

@@ -44,7 +44,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 
 * Home page, bolus, chart, alerts, sensor, profiles and history, made for a round screen
 * A bolus from the watch is approved on the phone
-* Watch face complications
+* On the watch face: glucose with its arrow or its age, on a scale of colours where the face can draw it, insulin on board and the pump's battery
 
 **What the pump allows.** A t:slim X2 takes boluses and some settings from a phone. Stopping insulin, a temp rate, sleep, exercise, changing the active profile and filling a cartridge are only possible
 on the pump itself or on a Tandem Mobi. The app shows such things as what they are and says where to find them on the pump.

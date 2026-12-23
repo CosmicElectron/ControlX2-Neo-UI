@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.toArgb
 import androidx.wear.watchface.complications.data.ColorRamp
@@ -17,6 +18,7 @@ import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.data.TimeDifferenceComplicationText
 import androidx.wear.watchface.complications.data.TimeDifferenceStyle
+import androidx.wear.watchface.complications.data.WeightedElementsComplicationData
 import androidx.wear.watchface.complications.datasource.ComplicationDataTimeline
 import androidx.wear.watchface.complications.datasource.TimelineEntry
 import com.jwoglom.controlx2.MainActivity
@@ -62,13 +64,21 @@ internal fun figureComplication(
             .setTapAction(tap)
             .build()
         ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(face.value, face.min, face.max, spoken)
-            // One colour for the whole bar: that of the state the figure is in now.
-            .setColorRamp(ColorRamp(intArrayOf(face.color.toArgb(), face.color.toArgb()), interpolated = false))
+            // Not blended into each other: a border between two colours is a limit. Whether the colours are used is up to the face.
+            .setColorRamp(ColorRamp(face.scale.let { if (it.size == 1) it + it else it }.map { it.toArgb() }.toIntArray(), interpolated = false))
             .setText(text)
             .setMonochromaticImage(image)
             .setTitle(age)
             .setTapAction(tap)
             .build()
+        // A bar in pieces came with Wear OS 4. Older watches never ask for it.
+        ComplicationType.WEIGHTED_ELEMENTS -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || face.pieces.isEmpty()) null else
+            WeightedElementsComplicationData.Builder(face.pieces.map { WeightedElementsComplicationData.Element(it.weight, it.color.toArgb()) }, spoken)
+                .setText(text)
+                .setMonochromaticImage(image)
+                .setTitle(age)
+                .setTapAction(tap)
+                .build()
         else -> null
     }
 }

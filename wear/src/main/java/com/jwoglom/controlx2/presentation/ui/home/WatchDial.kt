@@ -66,7 +66,7 @@ private fun Dp.fixed(): TextUnit = with(LocalDensity.current) { this@fixed.toSp(
 
 /** The colour of the number: its range's while it is current, grey as soon as it is not. */
 internal fun glucoseColor(g: GlucoseNow, link: PumpLink, now: Instant): Color =
-    if (g.isCurrent(link, now)) Wx.colors.glucose(g.reading.range) else Wx.colors.textMuted
+    if (g.isCurrent(link, now)) Wx.colors.glucose(g.range) else Wx.colors.textMuted
 
 /**
  * The big number with its arrow. [size] is the type size; the row is a little lower, as digits have no descenders.

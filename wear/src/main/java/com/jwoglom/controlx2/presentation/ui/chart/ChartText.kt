@@ -121,7 +121,7 @@ fun chartHeadline(latest: CgmDataPoint?, unit: GlucoseUnit, now: Instant): Chart
         figure = latest.reading.text(unit),
         unit = if (latest.reading is GlucoseReading.Value) unit.abbreviation else "",
         age = if (stale) Line("Old reading", words, WxTone.WARNING) else Line(words, null),
-        range = latest.reading.range,
+        range = latest.reading.range(unit),
     )
 }
 

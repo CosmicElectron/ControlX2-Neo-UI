@@ -10,6 +10,7 @@ import androidx.wear.watchface.complications.datasource.ComplicationDataSourceSe
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import com.jwoglom.controlx2.complications.CGMReadingComplicationDataSourceService
 import com.jwoglom.controlx2.complications.GlucoseArrowComplicationDataSourceService
+import com.jwoglom.controlx2.complications.GlucoseScaleComplicationDataSourceService
 import com.jwoglom.controlx2.complications.PumpBatteryComplicationDataSourceService
 import com.jwoglom.controlx2.complications.PumpIOBComplicationDataSourceService
 import timber.log.Timber
@@ -18,7 +19,9 @@ import java.time.Duration
 enum class WearX2Complication(vararg val classes: Class<out ComplicationDataSourceService>) {
     PUMP_BATTERY(PumpBatteryComplicationDataSourceService::class.java),
     PUMP_IOB(PumpIOBComplicationDataSourceService::class.java),
-    CGM_READING(CGMReadingComplicationDataSourceService::class.java, GlucoseArrowComplicationDataSourceService::class.java),
+    CGM_READING(
+        CGMReadingComplicationDataSourceService::class.java, GlucoseArrowComplicationDataSourceService::class.java, GlucoseScaleComplicationDataSourceService::class.java,
+    ),
 }
 
 fun UpdateComplication(context: Context, complication: WearX2Complication) {

@@ -129,7 +129,7 @@ internal fun BolusForm(bridge: WatchBolusBridge, link: PumpLink, gate: BolusGate
                     plan, problem, doseLine(plan, problem, snapshot, link),
                     carbs = carbsCell(session.input.carbs.toIntOrNull()),
                     glucose = glucoseCell(plan?.glucose, chosenUnit, readingAt?.takeIf { reading == plan?.glucose?.mgdl }, now, asking = plan == null),
-                    glucoseColor = plan?.glucose?.takeIf { gate.connected }?.let { Wx.colors.glucose(GlucoseRange.of(it.mgdl)) },
+                    glucoseColor = plan?.glucose?.takeIf { gate.connected }?.let { Wx.colors.glucose(GlucoseRange.of(it.mgdl, unit)) },
                     onChoose = onChoose,
                 )
                 WxEdgeButton(
