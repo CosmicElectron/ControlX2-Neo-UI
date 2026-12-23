@@ -16,6 +16,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.Gluco
 import com.jwoglom.controlx2.pump.cards.CardChart
 import com.jwoglom.controlx2.pump.cards.PumpCard
 import com.jwoglom.controlx2.pump.cards.PumpCardActions
+import com.jwoglom.controlx2.pump.cards.PumpLasts
 import com.jwoglom.controlx2.pump.cards.pumpCard
 import com.jwoglom.controlx2.pump.cards.pumpClosed
 import com.jwoglom.controlx2.pump.cards.pumpOpen
@@ -43,6 +44,7 @@ internal data class PumpNotificationContent(
 
 internal fun pumpNotificationContent(
     context: Context, connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow? = null, chart: CardChart? = null, now: Instant = Instant.now(),
+    lasts: PumpLasts = PumpLasts(),
 ): PumpNotificationContent {
     val prefs = Prefs(context)
     val clock = phoneClock(context)
@@ -50,7 +52,7 @@ internal fun pumpNotificationContent(
     val readings = chart?.takeIf { it.readings.isNotEmpty() }
     return PumpNotificationContent(
         notice = pumpNotice(connected, numbers, lastHeard, clock),
-        card = pumpCard(connected, numbers, lastHeard, glucose, hasReadings = readings != null, now, clock),
+        card = pumpCard(connected, numbers, lastHeard, glucose, hasReadings = readings != null, now, lasts, clock),
         chart = readings,
         unit = prefs.glucoseUnit() ?: GlucoseUnit.MGDL,
         hasBolus = isPaired && prefs.showBolusNotificationButton(),

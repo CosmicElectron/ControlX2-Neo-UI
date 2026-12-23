@@ -7,6 +7,7 @@ import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.design.ReadingAge
+import com.jwoglom.controlx2.shared.forecast.ForecastLine
 import java.time.Instant
 
 // What the card of the pump says. Plain functions, so that the words can be tested without drawing anything. The rules are those of the
@@ -33,8 +34,11 @@ internal data class GlucoseFace(
     val spoken: String get() = listOfNotNull("Glucose $text $unit".trim(), state.lowercase(), direction, age).joinToString(", ")
 }
 
+/** How long it will last, in a few letters: "~4 days". Null when nothing can be said. The same estimates as on the home page. */
+internal data class PumpLasts(val insulin: ForecastLine? = null, val battery: ForecastLine? = null)
+
 /** Something in the pump that runs out. */
-internal data class Stock(val number: String, val unit: String?, val label: String, val level: Level) {
+internal data class Stock(val number: String, val unit: String?, val label: String, val level: Level, val lasts: ForecastLine? = null) {
     enum class Level { FINE, LOW, VERY_LOW }
 
     val text: String get() = listOfNotNull(number, unit).joinToString(" ")
@@ -104,7 +108,7 @@ internal fun batteryStock(percent: Int?): Stock? =
  * @param hasReadings the chart has something to show, so there is a sensor, and it is worth a word when it says nothing
  */
 internal fun pumpCard(
-    connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow?, hasReadings: Boolean, now: Instant, clock: (Instant) -> String,
+    connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow?, hasReadings: Boolean, now: Instant, lasts: PumpLasts = PumpLasts(), clock: (Instant) -> String,
 ): PumpCard {
     val face = glucoseFace(glucose, connected, now)
     val hasNone = numbers == PumpNumbers()
@@ -125,8 +129,8 @@ internal fun pumpCard(
         glucose = face,
         note = glucose?.note?.takeIf { connected && (it != "No sensor reading" || hasReadings) && it != "No sensor running" },
         onBoard = numbers.insulinOnBoard?.let(::unitsText),
-        insulin = insulinStock(numbers.insulinLeft),
-        battery = batteryStock(numbers.battery),
+        insulin = insulinStock(numbers.insulinLeft)?.copy(lasts = lasts.insulin),
+        battery = batteryStock(numbers.battery)?.copy(lasts = lasts.battery),
         areNumbersOld = areOld,
         numbersFrom = lastHeard?.takeIf { areOld }?.let(clock),
     )
