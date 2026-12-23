@@ -23,6 +23,7 @@ import com.jwoglom.controlx2.presentation.design.CxDivider
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpChange
+import com.jwoglom.controlx2.presentation.pump.OvertakenAbove
 import com.jwoglom.controlx2.presentation.pump.OvertakenNotice
 import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -134,6 +135,7 @@ fun SnoozeDialog(
     onClose: () -> Unit,
 ) {
     var chosen by remember { mutableStateOf<Int?>(null) }
+    val overtaken = rememberOvertaken(Unit, change)
     CxChangeDialog(
         change = change,
         title = "Alert snooze",
@@ -144,11 +146,12 @@ fun SnoozeDialog(
             0 -> "Turn snooze off"
             else -> "Snooze for $chosen minutes"
         },
-        confirmEnabled = chosen != null,
+        confirmEnabled = chosen != null && !overtaken,
         doneText = "Alert snooze saved",
         onConfirm = { chosen?.let { change.send(snoozeRequest(it), thenRead = reads()) } },
         onClose = onClose,
     ) {
+        OvertakenAbove(overtaken, "The pump's settings")
         CxBanner(
             "The pump does not say what it is set to",
             text = "Only what you choose here is sent.",

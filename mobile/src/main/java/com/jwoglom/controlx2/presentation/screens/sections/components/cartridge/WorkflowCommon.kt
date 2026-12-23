@@ -61,6 +61,8 @@ import com.jwoglom.controlx2.presentation.design.CxSteps
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.pump.PumpChange
+import com.jwoglom.controlx2.presentation.pump.overtakenContent
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.presentation.intervalOf
@@ -319,35 +321,45 @@ fun WorkflowFrame(
 // --- Dialogs ------------------------------------------------------------------------------------------------------------
 
 @Composable
-fun StopInsulinDialog(env: WorkflowEnv, onClose: () -> Unit) = CxChangeDialog(
-    env.dialog,
-    title = "Stop insulin?",
-    text = "This will stop all insulin delivery until you start it again.",
-    confirmText = "Stop insulin",
-    confirmStyle = CxButtonStyle.DANGER,
-    icon = Icons.Rounded.PauseCircle,
-    tone = CxTone.DANGER,
-    doneText = "Insulin stopped",
-    onConfirm = { env.dialog.send(SuspendPumpingRequest(), thenRead = listOf(HomeScreenMirrorRequest())) { env.poll() } },
-    onClose = onClose,
-)
+fun StopInsulinDialog(env: WorkflowEnv, onClose: () -> Unit) {
+    val overtaken = rememberOvertaken(Unit, env.dialog)
+    CxChangeDialog(
+        env.dialog,
+        title = "Stop insulin?",
+        text = "This will stop all insulin delivery until you start it again.",
+        confirmText = "Stop insulin",
+        confirmStyle = CxButtonStyle.DANGER,
+        icon = Icons.Rounded.PauseCircle,
+        tone = CxTone.DANGER,
+        doneText = "Insulin stopped",
+        confirmEnabled = !overtaken,
+        onConfirm = { env.dialog.send(SuspendPumpingRequest(), thenRead = listOf(HomeScreenMirrorRequest())) { env.poll() } },
+        onClose = onClose,
+        content = overtakenContent(overtaken, "Insulin delivery"),
+    )
+}
 
 @Composable
-fun StartInsulinDialog(env: WorkflowEnv, onStarted: () -> Unit, onClose: () -> Unit) = CxChangeDialog(
-    env.dialog,
-    title = "Start insulin?",
-    text = "The pump starts your scheduled basal insulin again.",
-    confirmText = "Start insulin",
-    icon = Icons.Rounded.PlayCircle,
-    doneText = "Insulin started",
-    onConfirm = {
-        env.dialog.send(ResumePumpingRequest(), thenRead = listOf(HomeScreenMirrorRequest())) {
-            onStarted()
-            env.poll()
-        }
-    },
-    onClose = onClose,
-)
+fun StartInsulinDialog(env: WorkflowEnv, onStarted: () -> Unit, onClose: () -> Unit) {
+    val overtaken = rememberOvertaken(Unit, env.dialog)
+    CxChangeDialog(
+        env.dialog,
+        title = "Start insulin?",
+        text = "The pump starts your scheduled basal insulin again.",
+        confirmText = "Start insulin",
+        icon = Icons.Rounded.PlayCircle,
+        doneText = "Insulin started",
+        confirmEnabled = !overtaken,
+        onConfirm = {
+            env.dialog.send(ResumePumpingRequest(), thenRead = listOf(HomeScreenMirrorRequest())) {
+                onStarted()
+                env.poll()
+            }
+        },
+        onClose = onClose,
+        content = overtakenContent(overtaken, "The state of the pump"),
+    )
+}
 
 /** Leaving without telling the pump anything. */
 @Composable
@@ -370,18 +382,23 @@ fun EndModeDialog(
     request: Message,
     onEnded: () -> Unit,
     onClose: () -> Unit,
-) = CxChangeDialog(
-    env.dialog,
-    title = words.title,
-    text = words.text,
-    confirmText = words.confirm,
-    confirmStyle = CxButtonStyle.DANGER,
-    cancelText = words.stay,
-    icon = Icons.Rounded.PauseCircle,
-    tone = CxTone.WARNING,
-    onConfirm = { env.dialog.send(request, thenRead = env.readsAfter()) { onEnded() } },
-    onClose = onClose,
-)
+) {
+    val overtaken = rememberOvertaken(Unit, env.dialog)
+    CxChangeDialog(
+        env.dialog,
+        title = words.title,
+        text = words.text,
+        confirmText = words.confirm,
+        confirmStyle = CxButtonStyle.DANGER,
+        cancelText = words.stay,
+        icon = Icons.Rounded.PauseCircle,
+        tone = CxTone.WARNING,
+        confirmEnabled = !overtaken,
+        onConfirm = { env.dialog.send(request, thenRead = env.readsAfter()) { onEnded() } },
+        onClose = onClose,
+        content = overtakenContent(overtaken, "The state of the pump"),
+    )
+}
 
 /** Closes a run whose wait led to nothing, with what the app itself remembers of the pump's modes. */
 fun giveUp(w: Workflow, ds: com.jwoglom.controlx2.presentation.DataStore) {

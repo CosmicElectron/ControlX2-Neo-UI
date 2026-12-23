@@ -27,6 +27,8 @@ import com.jwoglom.controlx2.presentation.design.CxChangeDialog
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.ChangeState
+import com.jwoglom.controlx2.presentation.pump.OvertakenAbove
+import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.pumpx2.pump.messages.request.control.EnterFillTubingModeRequest
@@ -230,13 +232,15 @@ fun FillTubingWorkflow(
     if (starting) StartInsulinDialog(env, onStarted = { run.resumed = true }) { starting = false }
     if (disconnecting) {
         var sure by remember { mutableStateOf(false) }
+        // "Disconnected" was said at the start of the question. It does not carry over a stop of the page.
+        val overtaken = rememberOvertaken(Unit, env.dialog) || (env.dialog.state != ChangeState.Done && !env.dialog.busy && step != TubingStep.START)
         CxChangeDialog(
             env.dialog,
             title = "Is the tubing off your body?",
             text = DISCONNECT_TEXT,
             confirmText = "Start tubing fill",
             confirmStyle = CxButtonStyle.PRIMARY,
-            confirmEnabled = sure,
+            confirmEnabled = sure && !overtaken,
             icon = Icons.Rounded.LinkOff,
             tone = CxTone.DANGER,
             onConfirm = {
@@ -252,6 +256,7 @@ fun FillTubingWorkflow(
             },
             onClose = { disconnecting = false },
             content = {
+                OvertakenAbove(overtaken, "The state of the pump")
                 CxSwitchRow(
                     "The tubing is disconnected from my body",
                     checked = sure,
