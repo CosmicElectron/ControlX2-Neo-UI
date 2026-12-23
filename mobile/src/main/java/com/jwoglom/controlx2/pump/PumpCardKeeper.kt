@@ -178,7 +178,8 @@ internal class PumpCardKeeper(
 
     // --- When it is shown again -----------------------------------------------------------------------------------------------------
 
-    private val shows = Runnable { refresh(false) }
+    @Volatile private var isStopped = false
+    private val shows = Runnable { if (!isStopped) refresh(false) }
 
     /** The pump answers several questions one after the other, and all of that is one change of the notification. */
     fun refreshSoon() {
@@ -195,11 +196,13 @@ internal class PumpCardKeeper(
     fun start() {
         if (isListening) return
         isListening = true
+        isStopped = false
         context.registerReceiver(clock, IntentFilter(Intent.ACTION_TIME_TICK).apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) })
         readHistory()
     }
 
     fun stop() {
+        isStopped = true
         main.removeCallbacks(shows)
         if (isListening) context.unregisterReceiver(clock)
         isListening = false

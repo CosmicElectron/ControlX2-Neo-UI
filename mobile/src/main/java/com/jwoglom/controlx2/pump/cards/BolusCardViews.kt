@@ -97,7 +97,7 @@ private fun RemoteViews.answers(space: CardSpace, card: QuestionCard, yes: Pendi
     // Equal widths, and the longer text decides the size of both. Before it gets small it takes two lines.
     val room = widthDp / 2 - 4f - 18f
     val inOne = space.size("Approve ${card.dose} u", 15f, 20f, room)
-    val hasTwoLines = inOne < 13.5f
+    val hasTwoLines = inOne < 12.4f
     val size = if (hasTwoLines) space.size("Approve", 15f, 15.5f, room) else inOne
     setInt(R.id.approve, "setMaxLines", if (hasTwoLines) 2 else 1)
     text(R.id.approve, if (hasTwoLines) "Approve\n${card.dose} u" else "Approve ${card.dose} u", size)

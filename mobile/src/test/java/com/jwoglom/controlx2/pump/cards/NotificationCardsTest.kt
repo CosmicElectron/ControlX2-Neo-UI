@@ -1,0 +1,254 @@
+package com.jwoglom.controlx2.pump.cards
+
+import android.app.Application
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.res.Configuration
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
+import com.jwoglom.controlx2.pump.PumpNumbers
+import com.jwoglom.controlx2.pump.cardChart
+import com.jwoglom.controlx2.shared.bolus.BolusOrder
+import com.jwoglom.controlx2.shared.bolus.BolusPhase
+import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import com.jwoglom.controlx2.shared.design.CxDarkColors
+import com.jwoglom.controlx2.shared.design.CxLightColors
+import com.jwoglom.controlx2.shared.design.GlucoseRange
+import com.jwoglom.controlx2.shared.design.GlucoseReading
+import com.jwoglom.controlx2.shared.design.GlucoseTrend
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
+import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
+import com.jwoglom.controlx2.testutil.NotificationButtons
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+
+/** What the cards of the notifications say, and when they stop saying it. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // text is measured
+@Config(sdk = [35])
+class NotificationCardsTest {
+    private val now: Instant = Instant.parse("2026-12-22T06:32:00Z")
+    private fun glucose(reading: GlucoseReading = GlucoseReading.Value(130), minutesAgo: Long? = 3, note: String? = null) =
+        GlucoseNow(reading, GlucoseTrend.RISING_SLOWLY, minutesAgo?.let { now.minusSeconds(it * 60) }, GlucoseUnit.MMOL, note)
+
+    private fun card(glucose: GlucoseNow? = glucose(), connected: Boolean = true, numbers: PumpNumbers = PumpNumbers(1.85, 142, 72), heard: Long? = 1, hasReadings: Boolean = true) =
+        pumpCard(connected, numbers, heard?.let { now.minusSeconds(it * 60) }, glucose, hasReadings, now) { "2:31 pm" }
+
+    // --- The pump ---------------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun aReadingOfNowHasItsColourAndItsWords() {
+        val g = card().glucose!!
+        assertEquals("7.2", g.text)
+        assertEquals(GlucoseRange.IN_RANGE, g.range)
+        assertEquals(listOf("In range", "rising slowly", "3 min ago"), listOf(g.state, g.direction, g.age))
+        assertEquals("Glucose 7.2 mmol/L, in range, rising slowly, 3 min ago", g.spoken)
+    }
+
+    @Test
+    fun anOldReadingNeverPassesForOneOfNow() {
+        val g = card(glucose(minutesAgo = 20)).glucose!!
+        assertNull("no colour", g.range)
+        assertFalse(g.isCurrent)
+        assertNull("where it was going is over", g.direction)
+        assertEquals("Old reading", g.state)
+        assertEquals("20 min ago", g.age)
+        assertEquals("a time the pump did not give", "Time unclear", card(glucose(minutesAgo = null)).glucose!!.state)
+        assertEquals("a time that has not come", "Time unclear", card(glucose(minutesAgo = -60)).glucose!!.state)
+    }
+
+    @Test
+    fun outOfReachItSaysSoFirstAndNoNumberIsOfNow() {
+        val c = card(connected = false, heard = 4)
+        assertEquals("The pump is out of reach", c.headline)
+        assertEquals("Last heard from it at 2:31 pm", c.subline)
+        assertTrue(c.areNumbersOld)
+        assertFalse("although it is only three minutes old", c.glucose!!.isCurrent)
+        assertEquals("Last reading", c.glucose!!.state)
+        assertEquals("Looking for the pump", card(null, connected = false, numbers = PumpNumbers(), heard = null).headline)
+    }
+
+    @Test
+    fun aPumpThatIsSilentForLongIsNotTakenAtItsOldWord() {
+        assertFalse(card(heard = 10).areNumbersOld)
+        assertTrue("connected, but it has not said for a while what is on board", card(heard = 12).areNumbersOld)
+    }
+
+    @Test
+    fun withoutASensorItIsAboutInsulin() {
+        assertNull(card(null).glucose)
+        assertEquals("1.85", card(null).onBoard)
+        assertEquals("Sensor failed", card(glucose(GlucoseReading.None, note = "Sensor failed"), hasReadings = false).note)
+        assertNull("someone without a sensor does not miss it", card(glucose(GlucoseReading.None, note = "No sensor reading"), hasReadings = false).note)
+        assertEquals("No sensor reading", card(glucose(GlucoseReading.None, note = "No sensor reading")).note)
+    }
+
+    @Test
+    fun belowTheScaleIsTheMostUrgentAndNotNothing() {
+        val g = card(glucose(GlucoseReading.BelowScale)).glucose!!
+        assertEquals("LOW", g.text)
+        assertEquals(GlucoseRange.URGENT_LOW, g.range)
+    }
+
+    @Test
+    fun whatRunsOutSaysSoInWords() {
+        assertEquals(Stock("142", "u", "insulin left", Stock.Level.FINE), insulinStock(142))
+        assertEquals(Stock("49", "u", "insulin low", Stock.Level.LOW), insulinStock(49))
+        assertEquals(Stock("19", "u", "insulin low", Stock.Level.VERY_LOW), insulinStock(19))
+        assertEquals("Empty", insulinStock(0)!!.text)
+        assertEquals(Stock("24", "%", "battery low", Stock.Level.LOW), batteryStock(24))
+        assertNull(batteryStock(null))
+    }
+
+    // --- The chart --------------------------------------------------------------------------------------------------------------------
+
+    private fun point(minutesAgo: Long, value: Float = 120f) = CgmDataPoint(now.epochSecond - minutesAgo * 60, value)
+
+    @Test
+    fun theChartEndsWithTheReadingTheCardShows() {
+        val history = CardChart(0, 0, listOf(point(500), point(20), point(8)), listOf(ChartBolus(now.epochSecond - 3600, 1.0, false), ChartBolus(now.epochSecond - 5 * 3600, 2.0, false)))
+        val chart = cardChart(history, point(3, 130f), now)!!
+        assertEquals("the history is a little behind", listOf(point(20), point(8), point(3, 130f)), chart.readings)
+        assertEquals(1, chart.boluses.size)
+        assertEquals("known already", 3, cardChart(history.copy(readings = history.readings + point(3)), CgmDataPoint(point(3).timestamp + 20, 120f), now)!!.readings.size)
+        assertTrue(chart.end <= now.epochSecond)
+        assertNull("without readings there is no chart", cardChart(history.copy(readings = listOf(point(500))), null, now))
+    }
+
+    // --- The bolus --------------------------------------------------------------------------------------------------------------------
+
+    private val order = BolusOrder(BolusParameters(4.1, 0, 0), BolusCalcUnits.fromUser(4.1), null, BolusCalcDataSnapshotResponse(), TimeSinceResetResponse())
+    private fun running(secondsAgo: Long, phase: BolusPhase = BolusPhase.DELIVERING) = BolusStage.Running(order, 7, phase, now.minusSeconds(secondsAgo))
+    private fun card(stage: BolusStage, connected: Boolean = true, knowsPace: Boolean = true) = bolusCard(stage, connected, now, knowsPace, "Stop") { "7:31 am" }
+
+    @Test
+    fun theRingFillsOnlyWithAnHonestGuess() {
+        val c = card(running(66))!!
+        assertTrue("${c.share}", c.share!! in 450..550) // 4.1 units take about 133 seconds
+        assertEquals("Delivering since 7:31 am", c.state)
+        assertEquals("About 1 min left", c.detail)
+        assertNull("the pace of this pump is not known", card(running(66), knowsPace = false)!!.share)
+        assertNull("longer than usual", card(running(200))!!.share)
+        assertEquals("Since 7:31 am", card(running(200))!!.short)
+        assertNull("nobody knows what the pump does", card(running(66), connected = false)!!.share)
+        assertNull(card(running(5, BolusPhase.PREPARING))!!.share)
+    }
+
+    @Test
+    fun aStopWithoutAnAnswerIsSerious() {
+        assertFalse(card(BolusStage.Stopping(order, 7, now.minusSeconds(2)))!!.isSerious)
+        val c = card(BolusStage.Stopping(order, 7, now.minusSeconds(9)))!!
+        assertTrue(c.isSerious)
+        assertEquals("No answer from the pump", c.advice!!.title)
+    }
+
+    // --- The colours -----------------------------------------------------------------------------------------------------------------
+
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private fun colors(isNight: Boolean): (Int) -> Color {
+        val c = app.createConfigurationContext(Configuration(app.resources.configuration).apply { uiMode = if (isNight) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO })
+        return { Color(c.getColor(it)) }
+    }
+
+    @Test
+    fun theColoursAreThoseOfTheApp() {
+        for ((isNight, cx) in listOf(true to CxDarkColors, false to CxLightColors)) {
+            val get = colors(isNight)
+            val same = mapOf(
+                R.color.nt_text to cx.text, R.color.nt_text_secondary to cx.textSecondary, R.color.nt_text_muted to cx.textMuted,
+                R.color.nt_accent to cx.accent, R.color.nt_on_accent to cx.onAccent,
+                R.color.nt_urgent_low to cx.glucoseUrgentLow, R.color.nt_low to cx.glucoseLow, R.color.nt_in_range to cx.glucoseInRange,
+                R.color.nt_high to cx.glucoseHigh, R.color.nt_very_high to cx.glucoseVeryHigh,
+                R.color.nt_danger to cx.danger, R.color.nt_on_danger to cx.onDanger, R.color.nt_on_danger_soft to cx.onDangerSoft,
+            )
+            for ((id, color) in same) assertEquals("${app.resources.getResourceEntryName(id)} night=$isNight", color, get(id))
+        }
+    }
+
+    private fun contrast(a: Color, b: Color): Double {
+        val (x, y) = listOf(a.luminance() + 0.05, b.luminance() + 0.05).sortedDescending()
+        return x / y
+    }
+
+    @Test
+    fun everythingReadsOnAndroidsCard() {
+        for ((isNight, cards) in listOf(true to listOf(0xFF2A2B2F, 0xFF1F2023), false to listOf(0xFFFFFFFF, 0xFFF3F3FA))) {
+            val get = colors(isNight)
+            fun check(text: Int, soft: Int?, least: Double = 4.5) = cards.forEach { card ->
+                val back = if (soft == null) Color(card) else get(soft).compositeOver(Color(card))
+                val c = contrast(get(text), back)
+                assertTrue("${app.resources.getResourceEntryName(text)} on ${soft?.let(app.resources::getResourceEntryName)} night=$isNight: $c", c >= least)
+            }
+            for (text in listOf(R.color.nt_text, R.color.nt_text_secondary, R.color.nt_text_muted, R.color.nt_accent, R.color.nt_urgent_low, R.color.nt_low, R.color.nt_in_range, R.color.nt_high, R.color.nt_very_high, R.color.nt_danger)) check(text, null)
+            check(R.color.nt_text_muted, R.color.nt_tile, 4.0)
+            check(R.color.nt_text, R.color.nt_danger_soft)
+            check(R.color.nt_text, R.color.nt_high_soft)
+            check(R.color.nt_on_danger_soft, R.color.nt_danger_soft)
+            check(R.color.nt_on_accent, R.color.nt_accent)
+            check(R.color.nt_on_danger, R.color.nt_danger)
+            // Large figures and headings in a capsule or a panel of their own colour
+            for ((text, soft) in listOf(
+                R.color.nt_accent to R.color.nt_accent_soft, R.color.nt_urgent_low to R.color.nt_urgent_low_soft, R.color.nt_low to R.color.nt_low_soft, R.color.nt_in_range to R.color.nt_in_range_soft,
+                R.color.nt_high to R.color.nt_high_soft, R.color.nt_very_high to R.color.nt_very_high_soft, R.color.nt_text_muted to R.color.nt_old_soft, R.color.nt_danger to R.color.nt_danger_soft,
+            )) check(text, soft, 3.0)
+        }
+    }
+
+    // --- Drawing -------------------------------------------------------------------------------------------------------------------------
+
+    private fun drawAll(): List<List<String>> {
+        val tap = PendingIntent.getActivity(app, 0, Intent("x"), PendingIntent.FLAG_IMMUTABLE)
+        val chart = CardChart(now.epochSecond - 10800, now.epochSecond, (0..36L).map { point(it * 5, 60f + it * 6) }, listOf(ChartBolus(now.epochSecond - 3600, 1.0, false)))
+        val question = QuestionCard(4.1, fromWatch = true, goesAheadByItself = false, endsAt = 60_000)
+        val drawer = NotificationButtons(app, Notification())
+        return listOf(
+            pumpClosed(app, card()), pumpOpen(app, card(), chart, GlucoseUnit.MMOL, PumpCardActions(tap, tap)), pumpOpen(app, card(connected = false), chart, GlucoseUnit.MGDL, PumpCardActions(tap, null)),
+            pumpClosed(app, card(null)), pumpOpen(app, card(null), null, GlucoseUnit.MMOL, PumpCardActions(null, null)),
+            bolusClosed(app, card(running(60))!!, tap), bolusOpen(app, card(running(60), connected = false)!!, tap),
+            questionClosed(app, question, tap, tap), questionHeadsUp(app, question, tap, tap), questionOpen(app, question, tap, tap),
+            messageViews(app, MessageLook.LOOK_AT_PUMP, "Look at the pump", "It has not said what came of it.", MessageForm.HEADS_UP),
+        ).map(drawer::textsOf)
+    }
+
+    /** RemoteViews refuses what the views of another version do not allow, and it does so only when Android draws the card. */
+    @Test
+    @Config(sdk = [28])
+    fun everyCardIsDrawnOnAnOldAndroid() = drawAll().forEach { assertTrue("$it", it.isNotEmpty()) }
+
+    @Test
+    fun theCardsShowTheirWords() {
+        val drawn = drawAll()
+        assertTrue("${drawn[0]}", "7.2" in drawn[0] && "1.85 u on board" in drawn[0])
+        assertTrue("${drawn[2]}", drawn[2].containsAll(listOf("The pump is out of reach", "Last reading", ", 3 min ago", "on board at 2:31 pm")))
+        assertTrue("without a temp rate there is none", "Temp rate" in drawn[1] && "Temp rate" !in drawn[2])
+        assertTrue("${drawn[6]}", drawn[6].containsAll(listOf("4.10", "units", "The pump is out of reach", "Stop the bolus")))
+        assertTrue("${drawn[8]}", drawn[8].containsAll(listOf("4.10 units", "Bolus from your watch", "Reject", "Approve 4.10 u")))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h700dp")
+    fun inVeryLargeTextTheDoseTheStateAndTheButtonAreStillThere() {
+        RuntimeEnvironment.setFontScale(2f)
+        val drawn = drawAll()
+        assertEquals(listOf("4.10 u", "About 1 min left", "Stop"), drawn[5])
+        assertTrue("${drawn[0]}", drawn[0].containsAll(listOf("7.2", "1.85 u", "on board")))
+    }
+}

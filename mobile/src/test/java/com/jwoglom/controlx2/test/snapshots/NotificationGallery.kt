@@ -99,7 +99,7 @@ class NotificationGallery {
         "low" to pump(glucose(GlucoseReading.Value(65), GlucoseTrend.FALLING_SLOWLY, 0), day(64), numbers = PumpNumbers(0.35, 8, 6)),
         "below the scale" to pump(glucose(GlucoseReading.BelowScale, GlucoseTrend.FALLING_FAST), day(38)),
         "old reading, gap" to pump(glucose(GlucoseReading.Value(140), GlucoseTrend.STEADY, 27), day(140, ago = 27, gap = true)),
-        "sensor starts" to pump(glucose(GlucoseReading.None, null, note = "Starting up"), day(130, ago = 95)),
+        "sensor starts" to pump(glucose(GlucoseReading.None, null, note = "Sensor starting up"), day(130, ago = 95)),
         "no sensor" to pump(null, noChart),
         "out of reach" to pump(glucose(GlucoseReading.Value(130), GlucoseTrend.RISING_SLOWLY, 42), day(130, ago = 42), connected = false, heard = now.minusSeconds(2400)),
         "looking" to pump(null, noChart, connected = false, numbers = PumpNumbers(), heard = null),

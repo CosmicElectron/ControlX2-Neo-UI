@@ -53,16 +53,6 @@
             android:letterSpacing="-0.03"
             android:textSize="48sp" />
 
-        <TextView android:id="@+id/figure_unit"
-            style="@style/Nt.Secondary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:layout_marginBottom="8dp"
-            android:layout_marginStart="5dp"
-            android:maxLines="1"
-            android:textSize="15sp" />
-
         <ImageView android:id="@+id/arrow"
             android:layout_width="36dp"
             android:layout_height="36dp"

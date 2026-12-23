@@ -54,9 +54,9 @@ internal data class PumpCard(
     val battery: Stock?,
     /** The pump has not said for a while what is on board and what is left. */
     val areNumbersOld: Boolean,
-) {
-    val hasNumbers: Boolean get() = glucose != null || onBoard != null || insulin != null || battery != null
-}
+    /** When it last did, if that is not now: "7:51 am" */
+    val numbersFrom: String?,
+)
 
 internal fun glucoseFace(glucose: GlucoseNow?, connected: Boolean, now: Instant): GlucoseFace? {
     val range = glucose?.reading?.range ?: return null
@@ -121,5 +121,6 @@ internal fun pumpCard(
         insulin = insulinStock(numbers.insulinLeft),
         battery = batteryStock(numbers.battery),
         areNumbersOld = areOld,
+        numbersFrom = lastHeard?.takeIf { areOld }?.let(clock),
     )
 }

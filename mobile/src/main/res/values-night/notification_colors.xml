@@ -5,14 +5,12 @@
     <color name="nt_text_secondary">#FFBCC3CF</color>
     <color name="nt_text_muted">#FF929BAA</color>
     <color name="nt_tile">#12FFFFFF</color>
-    <color name="nt_hairline">#1FFFFFFF</color>
     <color name="nt_track">#24FFFFFF</color>
     <color name="nt_press">#33FFFFFF</color>
 
     <color name="nt_accent">#FF6AA6FF</color>
     <color name="nt_on_accent">#FF06152E</color>
     <color name="nt_accent_soft">#2E6AA6FF</color>
-    <color name="nt_on_accent_soft">#FFB4D1FF</color>
 
     <color name="nt_urgent_low">#FFFF5A69</color>
     <color name="nt_low">#FFFF7D88</color>

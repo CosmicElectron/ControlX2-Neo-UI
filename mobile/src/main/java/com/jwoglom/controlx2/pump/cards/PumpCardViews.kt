@@ -103,9 +103,12 @@ internal fun pumpClosed(context: Context, card: PumpCard): RemoteViews {
     if (isNoteSet) return v
 
     val size = (12f * space.fontScale).coerceAtMost(15.5f)
-    val left = insulin?.text?.let { text -> "$text left".takeIf { insulin.unit != null && space.width("$it   ${battery?.text.orEmpty()}", size, isBold = false) + 4f <= room } ?: text }
+    // With as many words as fit
+    fun fits(a: String?, b: String?) = listOfNotNull(a, b).sumOf { space.width(it, size, isBold = false).toDouble() } + 10 <= room
+    val inWords = insulin?.let { if (it.unit != null) "${it.text} left" else it.text } to battery?.let { "battery ${it.text}" }
+    val (left, charge) = listOf(inWords, inWords.first to battery?.text).firstOrNull { fits(it.first, it.second) } ?: (insulin?.text to battery?.text)
     v.text(R.id.insulin, left, size)
-    v.text(R.id.battery, battery?.text, size)
+    v.text(R.id.battery, charge, size)
     insulin?.let {
         v.textColor(context, R.id.insulin, it.color(false, R.color.nt_text_muted))
         v.setContentDescription(R.id.insulin, "${it.text}, ${it.label}")
@@ -144,13 +147,14 @@ internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit:
     val numbers = if (card.areNumbersOld) R.color.nt_text_muted else R.color.nt_accent
     // Next to a headline there is less room, and the number is an old one.
     val heroSp = if (card.headline != null) 34f else 48f
+    // Insulin on board does not stand still, so an old number says when it was so.
+    val onBoardLabel = card.numbersFrom?.let { "on board at $it" } ?: "insulin on board"
     if (glucose != null) {
-        val beside = if (onBoard == null) 0f else 8f + maxOf(space.width("$onBoard u", 24f * space.fontScale.coerceAtMost(1.3f)), space.width("insulin on board", 12f * space.fontScale.coerceAtMost(1.3f), isBold = false))
+        val beside = if (onBoard == null) 0f else 8f + maxOf(space.width("$onBoard u", 24f * space.fontScale.coerceAtMost(1.3f)), space.width(onBoardLabel, 12f * space.fontScale.coerceAtMost(1.3f), isBold = false))
         val arrow = if (glucose.trend != null) 46f else 0f
         v.text(R.id.figure, glucose.text, space.size(glucose.text, heroSp, heroSp * 1.25f, space.openDp - beside - arrow - 4f))
         v.textColor(context, R.id.figure, glucoseColor(glucose.range))
         v.setContentDescription(R.id.figure, glucose.spoken)
-        v.show(R.id.figure_unit, false)
         v.show(R.id.arrow, glucose.trend != null)
         glucose.trend?.let {
             v.background(R.id.arrow, glucoseSoft(glucose.range))
@@ -161,15 +165,14 @@ internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit:
             v.text(R.id.on_board, figure(onBoard, "u"), space.size("$onBoard u", 24f, 31f))
             v.textColor(context, R.id.on_board, numbers)
             v.setContentDescription(R.id.on_board, "$onBoard units of")
-            v.setTextViewTextSize(R.id.on_board_label, TypedValue.COMPLEX_UNIT_DIP, space.size("insulin on board", 12f, 15.6f, isBold = false))
+            v.text(R.id.on_board_label, onBoardLabel, space.size(onBoardLabel, 12f, 15.6f, isBold = false))
         }
     } else if (onBoard != null) {
         v.show(R.id.on_board_group, false)
         v.show(R.id.arrow, false)
-        v.text(R.id.figure, onBoard, space.size(onBoard, heroSp, heroSp * 1.25f))
+        v.text(R.id.figure, figure(onBoard, "u", 0.42f), space.size(onBoard, heroSp, heroSp * 1.25f))
         v.textColor(context, R.id.figure, numbers)
-        v.text(R.id.figure_unit, "u", space.size("u", 18f, 25f))
-        v.setContentDescription(R.id.figure_unit, "units")
+        v.setContentDescription(R.id.figure, "$onBoard units")
     }
 
     // "In range, rising slowly · 3 min ago". The first words carry the colour of the number, or that of a warning.
@@ -179,7 +182,7 @@ internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit:
             // The arrow says it as well.
             listOf(glucose.state to glucose.direction?.let { ", $it" }.orEmpty() + age, glucose.state to age)
         }
-        onBoard != null -> listOf(null to listOfNotNull("Insulin on board", (card.note ?: card.subline).takeIf { card.headline == null }).joinToString("  ·  "))
+        onBoard != null -> listOf(null to listOfNotNull(onBoardLabel.replaceFirstChar { it.uppercase() }, card.note).joinToString("  ·  "))
         else -> emptyList()
     }
     val wordsWanted = 14f * space.fontScale.coerceAtMost(1.5f)
@@ -194,7 +197,7 @@ internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit:
     // The line goes first when the text needs the room.
     val hasChart = chart != null && chart.readings.size > 1 && !isLarge
     // Beside a headline or a second row of buttons it is lower, so that the card does not outgrow what Android gives it.
-    val chartHeight = if (card.headline != null || hasTwoButtons) 58f else 80f
+    val chartHeight = if (card.headline != null || hasTwoButtons) 58f else if (space.fontScale > 1.15f) 88f else 80f
     v.show(R.id.chart, hasChart)
     if (hasChart) {
         v.chart(context, chart!!, ChartLook(space.openDp.toFloat(), chartHeight, space.density, space.fontScale, CxLightColors, unit, isCurrent = glucose?.isCurrent == true))

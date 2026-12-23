@@ -53,8 +53,8 @@ internal class CardSpace(context: Context) {
 }
 
 /** "1.85 u": the unit stands smaller than its number. */
-internal fun figure(number: String, unit: String): CharSequence =
-    SpannableString("$number $unit").apply { setSpan(RelativeSizeSpan(0.68f), number.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+internal fun figure(number: String, unit: String, share: Float = 0.68f): CharSequence =
+    SpannableString("$number $unit").apply { setSpan(RelativeSizeSpan(share), number.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
 
 /** A text with its size in dp, worked out before. */
 internal fun RemoteViews.text(@IdRes id: Int, text: CharSequence?, sizeDp: Float? = null) {

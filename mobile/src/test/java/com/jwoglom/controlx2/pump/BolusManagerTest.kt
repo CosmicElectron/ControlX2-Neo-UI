@@ -324,6 +324,31 @@ class BolusManagerTest {
         assertNull("read in the app", shown)
     }
 
+    private fun ring(): android.widget.ProgressBar {
+        val card = NotificationButtons(app, shown!!)
+        return card.draw(card.closed!!).findViewById(com.jwoglom.controlx2.R.id.ring)
+    }
+
+    /** By itself, without a sound, and only for as long as there is something to say. */
+    @Test
+    fun theRingMovesOnWhileItDelivers() {
+        Prefs(app).setPumpModelName("t:slim X2")
+        val order = BolusOrder(BolusParameters(4.1, 0, 0), BolusCalcUnits.fromUser(4.1), null, BolusCalcDataSnapshotResponse(), TimeSinceResetResponse())
+        fun stage() = BolusStage.Running(order, 11, com.jwoglom.controlx2.shared.bolus.BolusPhase.DELIVERING, Instant.now())
+        notifier.onStage(stage())
+        val first = ring().progress
+        assertFalse(ring().isIndeterminate)
+        repeat(6) { later(5) }
+        assertTrue("$first, then ${ring().progress}", ring().progress > first + 100)
+        assertTrue("silently", shown!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        repeat(30) { later(5) }
+        assertTrue("longer than usual, so nobody knows how far it is", ring().isIndeterminate)
+        val still = shown
+        later(60)
+        assertTrue("and there is nothing to show again", still === shown)
+        notifier.onStage(BolusStage.Editing)
+    }
+
     @Test
     fun aBolusTheWatchDoesNotGiveBackWasNeverSent() {
         approved()

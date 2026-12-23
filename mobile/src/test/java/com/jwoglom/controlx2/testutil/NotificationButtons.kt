@@ -33,19 +33,19 @@ class NotificationButtons(private val context: Context, private val notification
         return RemoteViews::class.java.getMethod("apply", Context::class.java, ViewGroup::class.java, handler).invoke(views, context, FrameLayout(context), catcher) as View
     }
 
-    private fun View.isShown(): Boolean = generateSequence(this) { it.parent as? View }.all { it.visibility == View.VISIBLE }
+    private fun View.isInSight(): Boolean = generateSequence(this) { it.parent as? View }.all { it.visibility == View.VISIBLE }
     private fun View.all(): Sequence<View> = sequenceOf(this) + ((this as? ViewGroup)?.let { g -> (0 until g.childCount).asSequence().flatMap { g.getChildAt(it).all() } } ?: emptySequence())
     private fun View.words(): String? =
-        all().filterIsInstance<TextView>().filter { it.isShown() }.joinToString(" ") { it.text }.ifEmpty { null } ?: contentDescription?.toString()
+        all().filterIsInstance<TextView>().filter { it.isInSight() }.joinToString(" ") { it.text }.ifEmpty { null } ?: contentDescription?.toString()
 
     /** What can be seen and pressed, by its words. */
     private fun buttons(views: RemoteViews): List<Pair<String, View>> =
-        draw(views).all().filter { it.hasOnClickListeners() && it.isShown() }.map { (it.words() ?: "a button without words") to it }.toList()
+        draw(views).all().filter { it.hasOnClickListeners() && it.isInSight() }.map { (it.words() ?: "a button without words") to it }.toList()
 
     val inOpen: List<String> get() = open?.let(::buttons).orEmpty().map { it.first }
     val inClosed: List<String> get() = closed?.let(::buttons).orEmpty().map { it.first }
 
-    fun textsOf(views: RemoteViews): List<String> = draw(views).all().filterIsInstance<TextView>().filter { it.isShown() }.map { it.text.toString() }.toList()
+    fun textsOf(views: RemoteViews): List<String> = views.apply(context, FrameLayout(context)).all().filterIsInstance<TextView>().filter { it.isInSight() }.map { it.text.toString() }.toList()
 
     /** What a tap on this button sends. It has to be the same wherever the button is. */
     fun intent(button: String): Intent {

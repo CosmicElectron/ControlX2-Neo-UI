@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.widget.FrameLayout
@@ -41,6 +42,8 @@ class NotificationShade(val dark: Boolean, val widthDp: Int = 411, val fontScale
     fun set() {
         RuntimeEnvironment.setQualifiers("w${widthDp}dp-h923dp-${if (dark) "night" else "notnight"}-420dpi")
         RuntimeEnvironment.setFontScale(fontScale)
+        // Robolectric begins in 1970, and Android writes the age of a notification into its header.
+        if (System.currentTimeMillis() < REAL) SystemClock.setCurrentTimeMillis(REAL)
         // Robolectric leaves out where the app is installed, and Android compares that before it inflates views of another app.
         val info = app.applicationInfo
         for ((field, path) in listOf("scanSourceDir" to info.sourceDir, "scanPublicSourceDir" to info.publicSourceDir)) {
@@ -77,6 +80,8 @@ class NotificationShade(val dark: Boolean, val widthDp: Int = 411, val fontScale
     }
 
     companion object {
+        private val REAL = java.time.Instant.now().toEpochMilli()
+
         /** Columns of pictures with a line of text over each, on one sheet. */
         fun sheet(name: String, columns: List<Pair<Boolean, List<Pair<String, Bitmap>>>>) {
             val gap = 28

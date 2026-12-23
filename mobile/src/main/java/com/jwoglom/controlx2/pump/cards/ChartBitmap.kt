@@ -139,7 +139,8 @@ internal fun drawChart(chart: CardChart, look: ChartLook, hour: (Long) -> String
     }
 
     // The two limits, where the line is not: at its beginning.
-    for ((limit, below) in listOf(GlucoseRange.TARGET_HIGH to true, GlucoseRange.TARGET_LOW to false)) {
+    // On a low chart there is no room for them, and the band is known.
+    if (bandBottom - bandTop > labelHeight * 2.8f) for ((limit, below) in listOf(GlucoseRange.TARGET_HIGH to true, GlucoseRange.TARGET_LOW to false)) {
         label.color = alpha(green, 0.95f)
         val text = GlucoseConverter.format(limit, look.unit)
         canvas.drawText(text, dp(5f), if (below) bandTop + labelHeight + dp(1f) else bandBottom - dp(3f), label)
