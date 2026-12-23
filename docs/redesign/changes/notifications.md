@@ -74,6 +74,22 @@ words, which TalkBack, a watch and a car read.
 - While a new estimate is worked out, the last one stands only beside about the same level: not beside a new cartridge, and not once insulin is stopped. Until the pump has said
   whether it is stopped, nothing is said of the insulin. A new estimate does not bring back a notification that was swiped away.
 
+## Two notices of the phone
+
+Each has a switch in the settings, under those for the app's notification, and a card of the same kind as the others (`messageViews`), closed as low as they are.
+
+- "Warn when data stops" (on). After 30 minutes without the pump, or without a sensor reading while a sensor session runs: "No contact with the pump" ("Keep the phone near it." or "Bluetooth is off.") and
+  "No sensor readings" ("Control-IQ cannot adjust." when Control-IQ is known to be on). Once for one gap, never both (the pump's first), gone by itself with the next data, never repeated. None while the
+  link of the app is off, while the watch holds the pump, before the first pairing, or in the first 30 minutes of a service. A pump whose clock is off or unknown, a reading from the future and a sensor
+  that is starting up or stopped are not a gap; a readings gap needs the link to be up.
+- The channel "Data has stopped" has importance DEFAULT: the phone's normal sound, no pop-up over another app, and Android passes it on to a watch. A tap opens the app.
+- The phone sleeps and the timer of the process with it, so one alarm of Android's own (`setAndAllowWhileIdle`, elapsed real time with wake-up, no permission for exact alarms) is set for the moment a gap
+  would be 30 minutes old, set again when something new came in and at most once a minute, and taken back when the service ends or the switch goes off. No wake lock. When the link is up and the pump is
+  silent, it is asked once and has a minute before it is called silent: the regular round of five minutes runs on the timer that sleeps.
+- "Tell me when Control-IQ gives a bolus" (off): "Control-IQ gave 0.62 u" with the time under it, for a bolus that the pump's last-bolus answer says was Control-IQ's and complete. Each once, also after a restart
+  of the app (the last one told is kept), nothing older than 15 minutes, the next takes the place of the last. Channel "Control-IQ boluses", importance LOW, gone after two hours or with a tap.
+- The five-minute round now also asks for the state of the sensor session and for Control-IQ's switch, which the two notices need.
+
 ## Not done
 
 - When the phone sleeps deeply, the regular round comes late. The card then shows its numbers in grey until the pump has answered. Asking as

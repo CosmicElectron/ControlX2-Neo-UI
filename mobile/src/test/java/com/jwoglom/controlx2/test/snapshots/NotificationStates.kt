@@ -9,10 +9,15 @@ import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.pump.BolusApproval
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
+import com.jwoglom.controlx2.pump.AutoBolus
 import com.jwoglom.controlx2.pump.BOLUS_NOTIFICATION_ID
 import com.jwoglom.controlx2.pump.BolusNotifier
+import com.jwoglom.controlx2.pump.GapKind
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.Trouble
+import com.jwoglom.controlx2.pump.controlIqNotification
+import com.jwoglom.controlx2.pump.dataGapNotification
+import com.jwoglom.controlx2.pump.gapWords
 import com.jwoglom.controlx2.pump.cards.CardChart
 import com.jwoglom.controlx2.pump.cards.ChartBolus
 import com.jwoglom.controlx2.pump.cards.PumpLasts
@@ -176,5 +181,15 @@ class NotificationStates {
             app.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("u", "u", 3))
             updateNotification(app, "u", UpdateAnswer.Newer("ControlX2 1.0.0, release 4", ""), PendingIntent.getActivity(app, 0, Intent("x"), PendingIntent.FLAG_IMMUTABLE))
         },
+    )
+
+    /** The two notices of the phone: that data has stopped, and that Control-IQ gave a bolus. */
+    val notices: List<Pair<String, () -> Notification>> get() = listOf(
+        "no contact" to { dataGapNotification(app, gapWords(GapKind.PUMP, true, null), asCard = true) },
+        "no contact, Bluetooth off" to { dataGapNotification(app, gapWords(GapKind.PUMP, false, null), asCard = true) },
+        "no readings" to { dataGapNotification(app, gapWords(GapKind.READINGS, true, null), asCard = true) },
+        "no readings, Control-IQ on" to { dataGapNotification(app, gapWords(GapKind.READINGS, true, true), asCard = true) },
+        "Control-IQ gave" to { controlIqNotification(app, AutoBolus(0.62, now, "Control-IQ gave 0.62 u"), clock = { "3:05 pm" }, asCard = true) },
+        "Control-IQ gave, a larger one" to { controlIqNotification(app, AutoBolus(1.35, now, "Control-IQ gave 1.35 u"), clock = { "11:40 pm" }, asCard = true) },
     )
 }

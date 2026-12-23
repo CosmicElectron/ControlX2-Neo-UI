@@ -77,6 +77,16 @@ class SettingsGallery : GalleryTest() {
     @Test fun tabTop() = tab("top")
     @Test fun tabMiddle() = tab("middle", act = { scrollTo("Appearance") })
     @Test fun tabBottom() = tab("bottom", act = { scrollTo("Debug tools") })
+    /** The two notices of the phone, under the switches for the app's notification: the first on, the second off, and then both turned the other way. */
+    @Test fun tabNotices() = tab("notices", act = { scrollTo("Look for updates") })
+    @Test fun tabNoticesChanged() = tab("notices-changed", act = { scrollTo("Look for updates") }, change = {
+        Prefs(context).setWarnWhenDataStops(false)
+        Prefs(context).setTellAboutControlIqBoluses(true)
+    })
+    @Test fun tabNoticesLargeFont() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        tab("notices-large-font", act = { scrollTo("Look for updates") })
+    }
 
     @Test fun tabLinkOff() = tab("link-off", change = {
         dataStore.pumpConnected.value = false
