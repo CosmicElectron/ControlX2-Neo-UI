@@ -257,8 +257,8 @@ object PumpCriticalErrorClassifier {
                         severity = Severity.ACTIONABLE,
                         name = error.name,
                         headline = if (bonded) "The pump has stopped answering" else "Android's question was missed",
-                        body = if (bonded) "The app has stopped trying. Keep the phone next to the pump and tap Retry."
-                        else "The phone and the pump are not paired yet, and the app has stopped trying. Tap Retry and the question comes again. It can hide in the notifications.",
+                        body = if (bonded) "The app has stopped trying. Keep the phone next to the pump and tap \"Try again\"."
+                        else "The phone and the pump are not paired yet, and the app has stopped trying. Tap \"Try again\" and Android asks once more. The question can hide in the notifications.",
                         rawMessage = rawMessage,
                         extra = extra,
                         actions = listOf(ErrorAction.Retry, ErrorAction.OpenBluetoothSettings),

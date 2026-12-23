@@ -140,6 +140,18 @@ class HomeGallery : GalleryTest() {
         dataStore.notificationBundle.value = NotificationBundle().add(AlertStatusResponse(kinds.fold(BigInteger.ZERO) { bits, it -> bits.or(it.withBit()) }))
     }
 
+    /** Carbs at the left edge, where the lower limit has its figure. */
+    @Test fun twiceAsLargeCarbs() {
+        RuntimeEnvironment.setFontScale(2f)
+        shoot("home-twice-as-large-carbs", act = {
+            onNode(hasScrollAction() and hasScrollToIndexAction()).performTouchInput { swipeUp(startY = centerY, endY = centerY - 150.dp.toPx(), durationMillis = 900) }
+        }) {
+            setUpPreviewState(dataStore)
+            val day = previewDay()
+            return@shoot { LandingForPreview(chart = day.copy(carbEvents = day.carbEvents + CarbEvent(day.currentTimeSeconds!! - 355 * 60L, 60))) }
+        }
+    }
+
     /** Entries and boluses within minutes of each other. Nothing in the chart lies over anything else. */
     @Test fun crowdedChart() = shoot("home-crowded-chart") {
         setUpPreviewState(dataStore)

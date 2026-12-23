@@ -64,6 +64,9 @@ import com.jwoglom.controlx2.shared.alerts.AlertEntry
 import com.jwoglom.controlx2.shared.alerts.AlertKind
 import com.jwoglom.controlx2.shared.alerts.AlertTopic
 
+/** A card from before the link was lost steps back, and its words still have 4.5:1. */
+internal const val OLD_ALPHA = 0.8f
+
 /** The one name of this action, wherever an alert is shown. */
 const val CLEAR_BUTTON = "Clear on pump"
 
@@ -116,7 +119,7 @@ fun AlertCard(
     val titleColor = if (loud) tone.onSoft() else Cx.colors.text
     val lineColor = if (loud) tone.onSoft() else Cx.colors.textSecondary
     CxCard(
-        modifier.alpha(if (old) 0.72f else 1f),
+        modifier.alpha(if (old) OLD_ALPHA else 1f),
         color = if (loud) tone.soft() else Cx.colors.surface,
     ) {
         // Read as one thing. The clear button stays outside it so that it can still be found and tapped.
