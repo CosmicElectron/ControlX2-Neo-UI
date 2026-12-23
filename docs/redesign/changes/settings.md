@@ -27,7 +27,7 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
   its own list. Turning the host switch on still adds the two rows in Settings; "Reset and start over" is red and asks first.
 - SET-D32: the support bundle dialog counted log lines on the UI thread. The count is made off the UI thread.
 - SET-D33: the support dialog called the app "PumpX2" and said "to the developers". It says what the files contain (the
-  pump's serial number and readings) and that "Send email" writes to the developer of the original ControlX2 app.
+  pump's serial number and readings). The button that wrote to the developer of the original app is gone, "Share" remains.
 - New: a "Look" group chooses Phone, Dark or Light (the preference already existed in the base; this page only draws it).
 - The tab title keeps a solid background so scrolled rows no longer show through it (`LandingBars.kt`, one line).
 
@@ -56,13 +56,15 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
 - SET-D19: pump safety-limit, profile and clock writes went out from one tap. Every message that changes the pump or
   delivers insulin now goes through a "Send to the pump?" step that shows the values, the risk (read, changes the pump,
   affects insulin delivery) is shown on the pick list, and nothing is sent when the pump is not connected.
-  The gate "Insulin delivery actions" is NOT applied here (see uncertain, below).
+- "Give a bolus" is gone from the list of pump messages. The service has always dropped a bolus that does not come from the bolus page, yet the page said that it was sent.
+- Messages that the pump library refuses while "Insulin delivery actions" is off, such as a temp rate, say so and cannot be sent. Sending one closed the app. If one gets to the service another way it is dropped and the link goes on.
+- "Fill the cannula" warned to send it with the cannula out of the body. It is filled once it is in, and the text says that the insulin goes into the body.
+- The HTTP debug API says that it does not start without a password.
 - Switches that restart the app do so even if the page is left at once: "Talk to the pump", xDrip+, and the same in the debug tools and on the "The pump link is off" banner. The restart used to be lost, and the app went on as before.
 - In large text the value of a row stands under its title, and in summaries under its label. Beside it, the label was squeezed to a few letters.
 - SET-D20: "Clear debug logs" deleted one file while the support bundle zipped them all. It deletes every `debugLog-*.txt`
   and says how many.
-- A blank or wrong value in a message form no longer crashes or sends a default; the field names what is wrong. A bolus
-  below the library's smallest (0.05 unit) or without an id is refused in the form, with the library's own limits.
+- A blank or wrong value in a message form no longer crashes or sends a default; the field names what is wrong.
 - A history log range of up to 256 entries is one request. Larger ranges are sent 7 seconds apart as before (same
   requests as the old loop, checked by a test). The chunk count in the dialog was off by one; it is right now. Leaving the
   page no longer cancels the series.
@@ -79,7 +81,6 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
 - SET-D03, SET-D06 (glucose unit and bolus threshold in setup): not in this area's pages. The glucose unit is a
   two-choice control in Settings; a threshold is not shown here.
 - SET-D07, D08, D12 to D14, D16, D24 to D29: pump setup flow; belongs to the setup page's owner.
-- The support email address is a constant in `util` (the original developer's). The dialog says so; the constant is not changed.
 - "Pump software talks version 2.1" is all the pump line can say; no firmware version is known to the phone.
 - The result of a debug message is still drawn by `MainActivity`'s native dialog.
 - CxDialog (shared) scrolls its buttons with its content, so at 1.6x font a tall dialog needs a scroll to reach the buttons.

@@ -84,6 +84,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.settings.P
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.Risk
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.SettingsText
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.cannotSendWhy
+import com.jwoglom.controlx2.presentation.screens.sections.components.settings.deliveryOffWhy
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.humanName
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.messageEntries
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.sendXdripTest
@@ -246,13 +247,14 @@ fun Debug(
             runCatching { Class.forName(MessageHelpers.REQUEST_PACKAGE + "." + e.path) }.getOrNull()
                 ?.takeIf { Message::class.java.isAssignableFrom(it) }?.asSubclass(Message::class.java)
         }
+        val why = cannotSend ?: deliveryOffWhy(cls, Prefs(context).insulinDeliveryActions())
         when {
-            spec != null -> MessageFormDialog(spec, cannotSend, ::send, close)
+            spec != null -> MessageFormDialog(spec, why, ::send, close)
             cls != null && FormCatalog.isBolusIdMessage(e.path) -> {
                 val s = FormCatalog.bolusIdSpec(cls, e.risk)
-                if (s != null) MessageFormDialog(s, cannotSend, ::send, close) else GenericMessageFlow(cls, e.risk, cannotSend, ::send, close)
+                if (s != null) MessageFormDialog(s, why, ::send, close) else GenericMessageFlow(cls, e.risk, why, ::send, close)
             }
-            cls != null -> GenericMessageFlow(cls, e.risk, cannotSend, ::send, close)
+            cls != null -> GenericMessageFlow(cls, e.risk, why, ::send, close)
             else -> CxDialog(close, "Not a message", text = "${e.name} could not be found in the pump library.") {
                 CxButton("Close", close, modifier = Modifier.fillMaxWidth())
             }
@@ -436,7 +438,14 @@ private fun DebugMain(
                     onCheckedChange = {
                         httpApi = it
                         Prefs(context).setHttpDebugApiEnabled(it)
-                        CxNotices.show(if (it) "On after the app restarts" else "Off after the app restarts", CxTone.WARNING)
+                        CxNotices.show(
+                            when {
+                                !it -> "Off after the app restarts"
+                                Prefs(context).httpDebugApiPassword().isEmpty() -> "Set a password below. Without one the API does not start."
+                                else -> "On after the app restarts"
+                            },
+                            CxTone.WARNING,
+                        )
                     },
                 )
                 if (httpApi) {
@@ -485,6 +494,10 @@ private fun DebugMain(
     }
 }
 
+internal fun httpPasswordHint(password: String): String =
+    if (password.isEmpty()) "Set a password. Without one the API does not start."
+    else "Anyone who can reach this phone on port 18282 and knows these can use the API. Restart the app after a change."
+
 /** The name and password of the HTTP debug API. They are kept as they are typed, as before. */
 @Composable
 private fun HttpApiLogin() {
@@ -502,7 +515,8 @@ private fun HttpApiLogin() {
             onValueChange = { password = it; Prefs(context).setHttpDebugApiPassword(it) },
             visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            hint = "Anyone who can reach this phone on port 18282 and knows these can use the API.",
+            hint = httpPasswordHint(password),
+            isError = password.isEmpty(),
             trailingIcon = {
                 CxIconButton(
                     if (shown) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,

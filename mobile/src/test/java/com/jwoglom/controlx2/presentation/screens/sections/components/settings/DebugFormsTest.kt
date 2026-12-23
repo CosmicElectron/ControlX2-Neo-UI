@@ -6,7 +6,6 @@ import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.ChangeControlIQSettingsRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.CreateIDPRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.DismissNotificationRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetPumpSoundsRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest
@@ -15,7 +14,6 @@ import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.StartDexcomG6SensorSessionRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.IDPSegmentRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,10 +41,6 @@ class DebugFormsTest {
     @Test
     fun theFormsBuildWhatTheOldFormsBuilt() {
         sameBytes(ready(spec("IDPSegmentRequest"), mapOf("idp" to "1", "segment" to "2")), IDPSegmentRequest(1, 2))
-        sameBytes(
-            ready(spec("InitiateBolusRequest"), mapOf("units" to "1000", "bolusId" to "77")),
-            InitiateBolusRequest(1000L, 77, BolusDeliveryHistoryLog.BolusType.toBitmask(BolusDeliveryHistoryLog.BolusType.FOOD2), 0L, 0L, 0, 0, 0),
-        )
         sameBytes(ready(spec("CancelBolusRequest"), mapOf("bolusId" to "5")), CancelBolusRequest(5))
         sameBytes(
             ready(spec("RemoteBgEntryRequest"), mapOf("bg" to "123", "calibration" to "yes", "pumpTime" to "99", "bolusId" to "4")),
@@ -111,16 +105,6 @@ class DebugFormsTest {
     }
 
     @Test
-    fun aBolusBelowTheLibrarysSmallestIsNamedBeforeSending() {
-        val b = spec("InitiateBolusRequest")
-        val r = b.check(b.initial() + mapOf("units" to "12", "bolusId" to "5")) as FormCheck.Problems
-        assertTrue(r.byField.containsKey("units"))
-        val zero = b.check(b.initial() + mapOf("units" to "100", "bolusId" to "0")) as FormCheck.Problems
-        assertTrue(zero.byField.containsKey("bolusId"))
-        assertTrue(b.check(b.initial() + mapOf("units" to "50", "bolusId" to "1")) is FormCheck.Ready)
-    }
-
-    @Test
     fun numbersOutsideTheirRangeAreNamedNotCut() {
         val t = spec("SetTempRateRequest")
         for (bad in listOf(mapOf("minutes" to "14", "percent" to "50"), mapOf("minutes" to "30", "percent" to "251"), mapOf("minutes" to "-5", "percent" to "50"))) {
@@ -148,9 +132,22 @@ class DebugFormsTest {
         assertTrue(bg.hint!!.contains("mg/dL"))
     }
 
+    /** It is the tubing that is filled away from the body. The cannula is filled once it is in. */
+    @Test
+    fun fillingTheCannulaGoesIntoTheBody() {
+        val warning = spec("FillCannulaRequest").warning!!
+        assertTrue(warning, "into your body" in warning)
+        assertTrue(warning, "not in the body" !in warning)
+    }
+
+    @Test
+    fun theHttpApiSaysThatItNeedsAPassword() {
+        assertTrue("does not start" in com.jwoglom.controlx2.presentation.screens.sections.httpPasswordHint(""))
+        assertTrue("does not start" !in com.jwoglom.controlx2.presentation.screens.sections.httpPasswordHint("made up"))
+    }
+
     @Test
     fun riskIsSaidForTheMessagesThatChangeThings() {
-        assertEquals(Risk.DELIVER, spec("InitiateBolusRequest").risk)
         assertEquals(Risk.DELIVER, spec("SetTempRateRequest").risk)
         assertEquals(Risk.DELIVER, spec("FillCannulaRequest").risk)
         assertEquals(Risk.READ, spec("IDPSettingsRequest").risk)
@@ -170,7 +167,7 @@ class DebugFormsTest {
         )
         val entries = messageEntries(all)
         assertEquals(
-            listOf("InitiateBolusRequest", "SetTempRateRequest", "ActivateShelfModeRequest", "TimeSinceResetRequest").toSet(),
+            listOf("SetTempRateRequest", "ActivateShelfModeRequest", "TimeSinceResetRequest").toSet(),
             entries.map { it.name }.toSet(),
         )
         // Reading messages first, so the common ones are near the top, then those that change things.

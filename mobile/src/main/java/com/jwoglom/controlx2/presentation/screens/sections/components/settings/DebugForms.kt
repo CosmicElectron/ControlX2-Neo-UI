@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.settings
 
 import com.jwoglom.pumpx2.pump.messages.Message
+import com.jwoglom.pumpx2.pump.messages.annotations.MessageProps
 import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionReleaseRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.ChangeControlIQSettingsRequest
@@ -9,7 +10,6 @@ import com.jwoglom.pumpx2.pump.messages.request.control.CreateIDPRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.DeleteIDPRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.DismissNotificationRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.FillCannulaRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.RemoteCarbEntryRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.RenameIDPRequest
@@ -29,7 +29,6 @@ import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.StartDexcomG6SensorSessionRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.IDPSegmentRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.IDPSettingsRequest
-import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import java.lang.reflect.Constructor
 import java.time.Instant
 
@@ -165,14 +164,18 @@ data class MessageEntry(val path: String, val name: String, val group: String, v
 }
 
 private val DELIVERY_MESSAGES = setOf(
-    "InitiateBolusRequest", "AdditionalBolusRequest", "CancelBolusRequest", "SetTempRateRequest", "StopTempRateRequest",
+    "AdditionalBolusRequest", "CancelBolusRequest", "SetTempRateRequest", "StopTempRateRequest",
     "FillCannulaRequest", "EnterFillTubingModeRequest", "ExitFillTubingModeRequest", "PrimeTubingSuspendRequest",
     "SuspendPumpingRequest", "ResumePumpingRequest", "EnterChangeCartridgeModeRequest", "ExitChangeCartridgeModeRequest",
 )
 
-/** What each message in the list is, and which ones the sender leaves out (as before). */
+/** The service sends a bolus only after it was approved, and drops one that comes from here. So it is not on the list. */
+private const val NEEDS_APPROVAL = "InitiateBolusRequest"
+
+/** What each message in the list is, and which ones the sender leaves out. */
 fun messageEntries(all: List<String>): List<MessageEntry> = all
     .filter {
+        it.substringAfterLast('.') != NEEDS_APPROVAL &&
         !it.startsWith("authentication.") && !it.startsWith("historyLog.") &&
             !it.contains("FactoryResetRequest") && !it.contains("FactoryResetBRequest") && !it.contains("Nonexistent", ignoreCase = true)
     }
@@ -197,6 +200,11 @@ fun searchEntries(entries: List<MessageEntry>, query: String): List<MessageEntry
         words.all { hay.contains(it) }
     }
 }
+
+/** Why the pump library would refuse to send this message, or null. It sends nothing that affects insulin while that is switched off. */
+fun deliveryOffWhy(messageClass: Class<out Message>?, deliveryActionsOn: Boolean): String? =
+    if (deliveryActionsOn || messageClass?.getAnnotation(MessageProps::class.java)?.modifiesInsulinDelivery != true) null
+    else "Insulin delivery actions are off in this app, and this message needs them. You can turn them on in Settings."
 
 /** Extra words for messages that call for them. Only what is known of the message is said. */
 fun specialWarning(name: String): String? = when (name) {
@@ -231,21 +239,6 @@ object FormCatalog {
             "IDPSettingsRequest", "Read a profile's settings", "Asks for the settings of an insulin delivery profile.", Risk.READ,
             listOf(whole("idp", "Profile id")),
         ) { IDPSettingsRequest(it.int("idp")) },
-        FormSpec(
-            "InitiateBolusRequest", "Give a bolus", "Starts a bolus of the given size. The pump only accepts it after a bolus permission request, whose id goes in the second field.", Risk.DELIVER,
-            listOf(
-                whole("units", "Insulin", "In thousandths of a unit: 1000 is 1 unit and 50 is 0.05 unit, the smallest.", min = 50, unit = "milli-units"),
-                whole("bolusId", "Bolus id", "From the bolus permission request. 1 or more.", min = 1),
-            ),
-            warning = "This can give insulin. Check the size before you send it.",
-        ) {
-            InitiateBolusRequest(
-                it.long("units"),
-                it.int("bolusId"),
-                BolusDeliveryHistoryLog.BolusType.toBitmask(BolusDeliveryHistoryLog.BolusType.FOOD2),
-                0L, 0L, 0, 0, 0,
-            )
-        },
         FormSpec(
             "CancelBolusRequest", "Stop a bolus", "Asks the pump to stop the bolus with this id.", Risk.DELIVER,
             listOf(whole("bolusId", "Bolus id", "From the last bolus status.")),
@@ -332,7 +325,7 @@ object FormCatalog {
         FormSpec(
             "FillCannulaRequest", "Fill the cannula", "Delivers a small amount of insulin to fill the cannula.", Risk.DELIVER,
             listOf(whole("size", "Amount", "In thousandths of a unit: 300 is 0.3 unit.", min = 1, unit = "milli-units")),
-            warning = "This gives insulin. Only send it with the cannula not in the body.",
+            warning = "This gives insulin into your body when the cannula is in place. For a set change use the cartridge page.",
         ) { FillCannulaRequest(it.int("size")) },
         FormSpec(
             "ChangeTimeDateRequest", "Set the pump's clock from a number", "Sends a time as seconds since 1 January 2008. The Settings page sets the clock from the phone's time and is the safer way.", Risk.CHANGE,

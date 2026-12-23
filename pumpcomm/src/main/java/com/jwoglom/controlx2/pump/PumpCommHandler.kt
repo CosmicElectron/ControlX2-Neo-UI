@@ -671,6 +671,15 @@ class PumpCommHandler(
         return (message is InitiateBolusRequest) || (message.opCode() == InitiateBolusRequest().opCode() && message.characteristic == Characteristic.CONTROL)
     }
 
+    /** The library throws at a message that affects insulin while that is switched off. Nothing was sent then, and the link has to go on. */
+    private fun sendOrDrop(message: com.jwoglom.pumpx2.pump.messages.Message) {
+        try {
+            pump.command(message)
+        } catch (e: Packetize.ActionsAffectingInsulinDeliveryNotEnabledInPumpX2Exception) {
+            Timber.e(e, "Not sent, because insulin delivery actions are off: $message")
+        }
+    }
+
     override fun handleMessage(msg: Message) {
         when (msg.what) {
             CommServiceCodes.INIT_PUMP_COMM.ordinal -> {
@@ -745,7 +754,7 @@ class PumpCommHandler(
                     Timber.e("SEND_PUMP_COMMAND blocked bolus command")
                 } else if (pumpConnectedPrecondition()) {
                     Timber.i("pumpCommHandler send command: $pumpMsg")
-                    pump.command(pumpMsg)
+                    sendOrDrop(pumpMsg)
                 }
             }
             CommServiceCodes.SEND_PUMP_COMMANDS_BULK.ordinal -> {
@@ -755,7 +764,7 @@ class PumpCommHandler(
                         Timber.e("SEND_PUMP_COMMAND blocked bolus command")
                     } else if (pumpConnectedPrecondition()) {
                         Timber.i("pumpCommHandler send command: $it")
-                        pump.command(it)
+                        sendOrDrop(it)
                     }
                 }
             }
@@ -770,7 +779,7 @@ class PumpCommHandler(
                         Timber.e("SEND_PUMP_COMMAND blocked bolus command")
                     } else if (pumpConnectedPrecondition()) {
                         Timber.i("pumpCommHandler send command bust cache: $it")
-                        pump.command(it)
+                        sendOrDrop(it)
                     }
                 }
             }
@@ -789,14 +798,14 @@ class PumpCommHandler(
                         } else {
                             Timber.i("pumpCommHandler expired cache hit $ageSeconds sec: $response")
                             if (!isBolusCommand(it) && pumpConnectedPrecondition()) {
-                                pump.command(it)
+                                sendOrDrop(it)
                             }
                         }
                     } else if (isBolusCommand(it)) {
                         Timber.e("CACHED_PUMP_COMMANDS_BULK blocked bolus command")
                     } else if (pumpConnectedPrecondition()) {
                         Timber.i("pumpCommHandler cached miss: $it")
-                        pump.command(it)
+                        sendOrDrop(it)
                     }
                 }
             }
