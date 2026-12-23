@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.sync.nightscout.models
 
+import com.jwoglom.controlx2.sync.nightscout.here
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,12 +25,12 @@ class NightscoutTimestampModelsTest {
 
             val preTreatment = NightscoutTreatment.fromTimestamp(
                 eventType = "Temp Basal",
-                timestamp = preDst,
+                timestamp = preDst.here(),
                 seqId = 10L
             )
             val postTreatment = NightscoutTreatment.fromTimestamp(
                 eventType = "Temp Basal",
-                timestamp = postDst,
+                timestamp = postDst.here(),
                 seqId = 11L
             )
 
@@ -61,7 +62,7 @@ class NightscoutTimestampModelsTest {
 
             val treatment = NightscoutTreatment.fromTimestamp(
                 eventType = "Bolus",
-                timestamp = timestamp,
+                timestamp = timestamp.here(),
                 seqId = 99L,
                 insulin = 1.0
             )
@@ -78,18 +79,18 @@ class NightscoutTimestampModelsTest {
 
             val treatment = NightscoutTreatment.fromTimestamp(
                 eventType = "Bolus",
-                timestamp = timestamp,
+                timestamp = timestamp.here(),
                 seqId = 1L,
                 insulin = 1.25
             )
             val entry = NightscoutEntry.fromTimestamp(
-                timestamp = timestamp,
+                timestamp = timestamp.here(),
                 sgv = 123,
                 direction = "Flat",
                 seqId = 2L
             )
             val status = createDeviceStatus(
-                timestamp = timestamp,
+                timestamp = timestamp.here(),
                 batteryPercent = 80,
                 iob = 0.55
             )

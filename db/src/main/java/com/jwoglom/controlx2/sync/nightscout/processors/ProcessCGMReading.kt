@@ -1,10 +1,10 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.shared.cgm.recordedGlucose
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.TrendArrowCalculator
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutEntry
@@ -12,6 +12,8 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLo
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG7CGMHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
 import timber.log.Timber
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 /**
  * Process CGM readings (glucose values) for Nightscout upload
@@ -35,7 +37,7 @@ class ProcessCGMReading(
     }
 
     override suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int {
         if (logs.isEmpty()) {
@@ -46,7 +48,7 @@ class ProcessCGMReading(
         val parsedReadings = logs.mapNotNull { item ->
             try {
                 val sgv = item.parse().recordedGlucose() ?: return@mapNotNull null
-                Triple(item, item.pumpTimeLocal(), sgv)
+                Triple(item, item.at, sgv)
             } catch (e: Exception) {
                 Timber.e(e, "Failed to parse CGM reading seqId=${item.seqId}")
                 null
@@ -63,7 +65,7 @@ class ProcessCGMReading(
             // Use up to the last 3 readings ending at this one for trend calculation
             val windowStart = maxOf(0, index - 2)
             val window = parsedReadings.subList(windowStart, index + 1)
-                .map { it.second to it.third }
+                .map { LocalDateTime.ofInstant(it.second, ZoneOffset.UTC) to it.third }
 
             val direction = TrendArrowCalculator.calculateDirection(window)
 

@@ -68,7 +68,7 @@ class NightscoutSyncCoordinatorTest {
             historyLogRepo,
             mockApi,
             syncStateDb.nightscoutSyncStateDao(),
-            syncStateDb.nightscoutProcessorStateDao(),
+            syncStateDb.nightscoutProcessorStateDao(), syncStateDb.nightscoutSentDao(),
             config,
             pumpSid = 123
         )
@@ -89,7 +89,7 @@ class NightscoutSyncCoordinatorTest {
             historyLogRepo,
             mockApi,
             syncStateDb.nightscoutSyncStateDao(),
-            syncStateDb.nightscoutProcessorStateDao(),
+            syncStateDb.nightscoutProcessorStateDao(), syncStateDb.nightscoutSentDao(),
             config,
             pumpSid = 123
         )
@@ -110,7 +110,7 @@ class NightscoutSyncCoordinatorTest {
             historyLogRepo,
             mockApi,
             syncStateDb.nightscoutSyncStateDao(),
-            syncStateDb.nightscoutProcessorStateDao(),
+            syncStateDb.nightscoutProcessorStateDao(), syncStateDb.nightscoutSentDao(),
             config,
             pumpSid = 123
         )
@@ -143,7 +143,7 @@ class NightscoutSyncCoordinatorTest {
             historyLogRepo,
             mockApi,
             syncStateDb.nightscoutSyncStateDao(),
-            syncStateDb.nightscoutProcessorStateDao(),
+            syncStateDb.nightscoutProcessorStateDao(), syncStateDb.nightscoutSentDao(),
             config,
             pumpSid = 123
         )
@@ -179,7 +179,7 @@ class NightscoutSyncCoordinatorTest {
             historyLogRepo,
             mockApi,
             syncStateDb.nightscoutSyncStateDao(),
-            syncStateDb.nightscoutProcessorStateDao(),
+            syncStateDb.nightscoutProcessorStateDao(), syncStateDb.nightscoutSentDao(),
             config,
             pumpSid = 123
         )
@@ -223,7 +223,7 @@ class NightscoutSyncCoordinatorTest {
             historyLogRepo,
             mockApi,
             syncStateDb.nightscoutSyncStateDao(),
-            syncStateDb.nightscoutProcessorStateDao(),
+            syncStateDb.nightscoutProcessorStateDao(), syncStateDb.nightscoutSentDao(),
             config,
             pumpSid = 123
         )

@@ -1,8 +1,8 @@
 package com.jwoglom.controlx2.sync.nightscout.models
 
 import com.google.gson.annotations.SerializedName
-import com.jwoglom.controlx2.sync.nightscout.NightscoutTimestampPolicy
-import java.time.LocalDateTime
+import com.jwoglom.controlx2.sync.nightscout.toNightscoutTimestamp
+import java.time.Instant
 
 /**
  * Nightscout device status
@@ -76,7 +76,7 @@ data class PumpStatusInfo(
 )
 
 fun createDeviceStatus(
-    timestamp: LocalDateTime,
+    timestamp: Instant,
     batteryPercent: Int? = null,
     reservoirUnits: Double? = null,
     iob: Double? = null,
@@ -87,7 +87,7 @@ fun createDeviceStatus(
     bolusing: Boolean? = null
 ): NightscoutDeviceStatus {
     // Nightscout expects timezone-aware timestamps and matching offset from the same instant.
-    val nightscoutTimestamp = NightscoutTimestampPolicy.fromPumpTime(timestamp, "devicestatus")
+    val nightscoutTimestamp = toNightscoutTimestamp(timestamp, sampleContext = "devicestatus")
 
     // Build pump status info if we have any status data
     val statusInfo = if (pumpStatus != null || suspended != null || bolusing != null) {

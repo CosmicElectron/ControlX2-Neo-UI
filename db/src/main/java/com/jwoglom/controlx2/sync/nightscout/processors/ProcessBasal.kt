@@ -1,9 +1,9 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutTreatment
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalDeliveryHistoryLog
@@ -36,7 +36,7 @@ class ProcessBasal(
     }
 
     override suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int {
         if (logs.isEmpty()) {
@@ -46,9 +46,9 @@ class ProcessBasal(
         val treatments = mutableListOf<NightscoutTreatment>()
 
         // Separate logs by type for temp basal correlation
-        val completionsByTempRateId = mutableMapOf<Int, Pair<HistoryLogItem, TempRateCompletedHistoryLog>>()
-        val activations = mutableListOf<Pair<HistoryLogItem, TempRateActivatedHistoryLog>>()
-        val otherLogs = mutableListOf<HistoryLogItem>()
+        val completionsByTempRateId = mutableMapOf<Int, Pair<TimedLog, TempRateCompletedHistoryLog>>()
+        val activations = mutableListOf<Pair<TimedLog, TempRateActivatedHistoryLog>>()
+        val otherLogs = mutableListOf<TimedLog>()
 
         for (item in logs) {
             try {
@@ -92,7 +92,7 @@ class ProcessBasal(
 
             treatments.add(NightscoutTreatment.fromTimestamp(
                 eventType = "Temp Basal",
-                timestamp = item.pumpTimeLocal(),
+                timestamp = item.at,
                 seqId = item.seqId,
                 rate = null,
                 absolute = null,
@@ -103,11 +103,11 @@ class ProcessBasal(
         }
 
         // Process BasalDelivery and BasalRateChange logs with calculated durations
-        val sortedOther = otherLogs.sortedBy { it.pumpTimeLocal() }
+        val sortedOther = otherLogs.sortedBy { it.at }
         for (i in sortedOther.indices) {
             val item = sortedOther[i]
             val durationMinutes = if (i < sortedOther.lastIndex) {
-                java.time.Duration.between(item.pumpTimeLocal(), sortedOther[i + 1].pumpTimeLocal())
+                java.time.Duration.between(item.at, sortedOther[i + 1].at)
                     .toMinutes().toInt().coerceIn(1, 120)
             } else {
                 5 // default for last/only event
@@ -128,7 +128,7 @@ class ProcessBasal(
         return result.getOrThrow()
     }
 
-    private fun basalToNightscoutTreatment(item: HistoryLogItem, durationMinutes: Int): NightscoutTreatment? {
+    private fun basalToNightscoutTreatment(item: TimedLog, durationMinutes: Int): NightscoutTreatment? {
         val parsed = item.parse()
 
         return when (parsed) {
@@ -150,7 +150,7 @@ class ProcessBasal(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Temp Basal",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     rate = commandedRate,
                     absolute = commandedRate,
@@ -167,7 +167,7 @@ class ProcessBasal(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Temp Basal",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     rate = parsed.commandBasalRate.toDouble(),
                     absolute = parsed.commandBasalRate.toDouble(),

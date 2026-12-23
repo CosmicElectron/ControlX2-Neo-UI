@@ -1,9 +1,9 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutTreatment
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmAlertActivatedDexHistoryLog
@@ -39,7 +39,7 @@ class ProcessCGMAlert(
     }
 
     override suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int {
         if (logs.isEmpty()) {
@@ -66,7 +66,7 @@ class ProcessCGMAlert(
         return result.getOrThrow()
     }
 
-    private fun cgmAlertToNightscoutTreatment(item: HistoryLogItem): NightscoutTreatment? {
+    private fun cgmAlertToNightscoutTreatment(item: TimedLog): NightscoutTreatment? {
         val parsed = item.parse()
 
         return when (parsed) {
@@ -80,7 +80,7 @@ class ProcessCGMAlert(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "CGM alert activated, ID: ${parsed.alertId}"
@@ -96,7 +96,7 @@ class ProcessCGMAlert(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "CGM alert cleared, ID: ${parsed.alertId}"
@@ -112,7 +112,7 @@ class ProcessCGMAlert(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "Dexcom alert activated, ID: ${parsed.alertId}"
@@ -128,7 +128,7 @@ class ProcessCGMAlert(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "Dexcom alert cleared, ID: ${parsed.alertId}"
@@ -144,7 +144,7 @@ class ProcessCGMAlert(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "FreeStyle Libre alert activated, ID: ${parsed.alertId}"
@@ -160,7 +160,7 @@ class ProcessCGMAlert(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "FreeStyle Libre alert cleared, ID: ${parsed.alertId}"

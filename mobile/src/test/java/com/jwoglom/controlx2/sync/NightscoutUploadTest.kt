@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
+import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
+import com.jwoglom.controlx2.db.nightscout.NightscoutProcessorState
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncState
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncStateDatabase
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.screens.sections.components.profiles.FakeProfilePump
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.nightscoutState
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncCoordinator
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncStatus
@@ -23,6 +26,7 @@ import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.TimeChangedHistoryLog
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.junit.After
@@ -36,10 +40,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Collections
+import java.util.TimeZone
 import kotlin.concurrent.thread
 
 /** The upload to Nightscout against a site that answers as Nightscout does, also when it refuses. */
@@ -50,10 +57,13 @@ class NightscoutUploadTest {
 
     /** What was sent and taken: path and record number, in order. */
     private val taken = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+    /** Which times each record was given. */
+    private val times = Collections.synchronizedMap(mutableMapOf<String, MutableSet<Instant>>())
     private val glucose = Collections.synchronizedList(mutableListOf<Int>())
     private val asked = Collections.synchronizedList(mutableListOf<String>())
     @Volatile private var refused: Set<String> = emptySet()
     @Volatile private var knowsSecret = true
+    @Volatile private var answerIsLost = false
     private lateinit var server: ServerSocket
     private lateinit var history: HistoryLogDatabase
     private lateinit var positions: NightscoutSyncStateDatabase
@@ -89,10 +99,13 @@ class NightscoutUploadTest {
                     }
                     if (status == 200 && length > 0) JSONArray(text).let { a ->
                         for (i in 0 until a.length()) a.getJSONObject(i).let {
-                            taken += path to it.optString("pumpId", it.optString("identifier"))
+                            val number = it.optString("pumpId", it.optString("identifier"))
+                            taken += path to number
+                            times.getOrPut(number) { mutableSetOf() } += Instant.parse(it.optString("created_at", it.optString("dateString")))
                             if (it.has("sgv")) glucose += it.getInt("sgv")
                         }
                     }
+                    if (answerIsLost && "treatments" in path) return@use
                     val body = """{"status":200,"message":{"canRead":$knowsSecret,"message":"${if (knowsSecret) "OK" else "UNAUTHORIZED"}"}}"""
                     s.getOutputStream().write("HTTP/1.1 $status X\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
                     s.getOutputStream().flush()
@@ -121,6 +134,13 @@ class NightscoutUploadTest {
     )
 
     private fun reading(seq: Long, minutesAgo: Long) = pumpSeconds(minutesAgo).let { DexcomG6CGMHistoryLog(it, seq, 0, 1, -2, 6, -89, 112, it, 481, 0) }
+    private fun clockSet(seq: Long, minutesAgo: Long, movedBy: Long): TimeChangedHistoryLog {
+        val after = pumpSeconds(minutesAgo)
+        fun ofDay(seconds: Long) = Math.floorMod(seconds, 86_400L) * 1000
+        // Written as the pump does: the milliseconds of the day before and after. A set across midnight comes with a change of the date.
+        return TimeChangedHistoryLog(after, seq, ofDay(after) - movedBy * 60_000, ofDay(after), 0)
+    }
+
     private fun carbs(seq: Long, minutesAgo: Long) = CarbEnteredHistoryLog(pumpSeconds(minutesAgo), seq, 45f)
 
     private fun pumpHas(vararg logs: com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog, pump: Int = thisPump) =
@@ -129,7 +149,7 @@ class NightscoutUploadTest {
     private fun upload(pump: Int = thisPump, historyReadTo: Long = Long.MAX_VALUE): SyncResult = runBlocking {
         NightscoutSyncCoordinator(
             HistoryLogRepo(history.historyLogDao()), NightscoutClient(config().nightscoutUrl, config().apiSecret),
-            positions.nightscoutSyncStateDao(), positions.nightscoutProcessorStateDao(), config(), pump, historyReadTo,
+            positions.nightscoutSyncStateDao(), positions.nightscoutProcessorStateDao(), positions.nightscoutSentDao(), config(), pump, historyReadTo,
         ).syncAll()
     }
 
@@ -269,8 +289,178 @@ class NightscoutUploadTest {
         assertEquals("what is here does not wait", listOf("11", "15", "16"), taken.map { it.second })
         pumpHas(bolus(12, 200), bolus(13, 100), bolus(14, 50))
         upload(historyReadTo = 16)
-        assertEquals("sent twice changes nothing on the site, not sent does", listOf("12", "13", "14", "15", "16"), taken.drop(3).map { it.second })
+        assertEquals("each once", listOf("12", "13", "14"), taken.drop(3).map { it.second })
         assertTrue(upload(historyReadTo = 16) is SyncResult.NoData)
+    }
+
+    /** The pump was silent when they were asked for, so they count as not to be had, and the next connection brings them. */
+    @Test
+    fun `records that the pump gives in the end are sent`() {
+        pumpHas(bolus(40, 60), bolus(49, 10))
+        upload(historyReadTo = 49)
+        pumpHas(bolus(41, 50), bolus(45, 30))
+        upload(historyReadTo = 49)
+        assertEquals(listOf("40", "49", "41", "45"), taken.map { it.second })
+    }
+
+    /** The pump is out of reach for the night, or reading its history was switched off in the middle. */
+    @Test
+    fun `an open gap does not send the same again and again`() {
+        pumpHas(bolus(10, 600))
+        upload(historyReadTo = 10)
+        pumpHas(*(1001L..1100L).map { reading(it, 300 - it / 10) }.toTypedArray())
+        assertTrue(upload(historyReadTo = 10) is SyncResult.Success)
+        repeat(3) { assertTrue("so the page does not say that something was sent", upload(historyReadTo = 10) is SyncResult.NoData) }
+        assertEquals(101, taken.size)
+    }
+
+    @Test
+    fun `the history of another pump with higher numbers is not passed over`() {
+        pumpHas(bolus(500, 60))
+        upload(historyReadTo = 500)
+        val other = thisPump + 1
+        pumpHas(bolus(90_020, 20), bolus(90_021, 10), pump = other)
+        upload(pump = other, historyReadTo = -1)
+        pumpHas(bolus(90_018, 40), bolus(90_019, 30), pump = other)
+        upload(pump = other, historyReadTo = 90_021)
+        assertEquals(listOf("500", "90020", "90021", "90018", "90019"), taken.map { it.second })
+        // And back to the first one.
+        pumpHas(bolus(501, 5))
+        upload(historyReadTo = 501)
+        assertEquals("501", taken.last().second)
+        assertEquals(6, taken.size)
+    }
+
+    @Test
+    fun `after emptying the database nothing is passed over and nothing is sent twice`() {
+        pumpHas(bolus(499, 70), bolus(500, 60))
+        upload(historyReadTo = 500)
+        runBlocking { history.historyLogDao().deleteAll() }
+        pumpHas(bolus(560, 5), bolus(561, 4))
+        upload(historyReadTo = -1)
+        pumpHas(bolus(499, 70), bolus(500, 60), bolus(501, 50), bolus(530, 30))
+        upload(historyReadTo = 561)
+        assertEquals(listOf("499", "500", "560", "561", "501", "530"), taken.map { it.second })
+    }
+
+    // --- An update of the app -------------------------------------------------------------------------------------------------
+
+    private fun positionsWere(common: Long, lastSuccess: LocalDateTime, vararg of: Pair<ProcessorType, Long>) = runBlocking {
+        positions.nightscoutSyncStateDao().upsert(NightscoutSyncState(lastProcessedSeqId = common, lastSyncTime = lastSuccess))
+        of.forEach { (type, seqId) -> positions.nightscoutProcessorStateDao().upsert(NightscoutProcessorState(type.name, seqId, lastSuccess)) }
+    }
+
+    @Test
+    fun `each kind goes on from its own old position`() {
+        pumpHas(bolus(11, 40), reading(12, 30), bolus(13, 20), reading(14, 10))
+        positionsWere(13, LocalDateTime.now().minusMinutes(1), ProcessorType.CGM_READING to 13, ProcessorType.BOLUS to 11)
+        upload()
+        assertEquals(listOf("14", "13"), taken.map { it.second })
+        assertTrue(upload() is SyncResult.NoData)
+    }
+
+    /** The version before waited in front of a gap with its position, and had sent what came after it. */
+    @Test
+    fun `what the version before sent behind a gap does not come again`() {
+        fun wasRead(seq: Long, minutesAgo: Long, readMinutesAgo: Long) = runBlocking {
+            history.historyLogDao().insert(HistoryLogItem(bolus(seq, minutesAgo), LocalDateTime.now().minusMinutes(readMinutesAgo)).let {
+                HistoryLogItem(it.seqId, thisPump, it.typeId, it.cargo, it.pumpTimeSec, it.pumpTimeLocal(), it.addedTime)
+            })
+        }
+        wasRead(10, 600, 500)
+        wasRead(50, 30, 20)
+        wasRead(51, 25, 20)
+        positionsWere(10, LocalDateTime.now().minusMinutes(15), ProcessorType.BOLUS to 10)
+        wasRead(49, 35, 2)
+        wasRead(52, 5, 2)
+        upload(historyReadTo = 10)
+        assertEquals(listOf("49", "52"), taken.map { it.second })
+    }
+
+    @Test
+    fun `old positions are not taken for those of another pump`() {
+        pumpHas(bolus(500, 60))
+        positionsWere(500, LocalDateTime.now().minusMinutes(1), ProcessorType.BOLUS to 500)
+        val other = thisPump + 1
+        pumpHas(bolus(90_019, 60 * 40), bolus(90_020, 20), pump = other)
+        upload(pump = other)
+        assertEquals("with the look-back, as every new pump", listOf("90020"), taken.map { it.second })
+        pumpHas(bolus(501, 5))
+        upload()
+        assertEquals("they stay with the pump they are of", listOf("90020", "501"), taken.map { it.second })
+    }
+
+    // --- When it happened -----------------------------------------------------------------------------------------------------
+
+    /** The pump says its time, [ahead] minutes ahead of the phone's. */
+    private fun clockShows(ahead: Long, minutesAgo: Long = 0) = runBlocking {
+        val at = Instant.now().minus(Duration.ofMinutes(minutesAgo))
+        val shown = LocalDateTime.ofInstant(at, ZoneId.systemDefault()).plusMinutes(ahead).toInstant(ZoneOffset.UTC)
+        HistoryLogRepo(history.historyLogDao()).clockShows(thisPump, PumpTime(shown, at))
+    }
+
+    private fun assertSentAs(minutesAgo: Map<Long, Long>) {
+        for ((seq, ago) in minutesAgo) {
+            val time = times.getValue("$seq").single()
+            assertEquals("$seq", ago.toDouble(), Duration.between(time, Instant.now()).seconds / 60.0, 1.0)
+        }
+        assertEquals("each once", minutesAgo.keys.map { "$it" }.sorted(), taken.map { it.second }.sorted())
+    }
+
+    /** Singapore to Sydney: the phone takes the new time by itself, the pump's clock is still that of Singapore. */
+    @Test
+    fun `after a flight everything keeps the time it happened`() {
+        clockShows(ahead = -180, minutesAgo = 1)
+        pumpHas(reading(11, 180 + 2), bolus(12, 180 + 1))
+        upload(historyReadTo = 12)
+        assertSentAs(mapOf(11L to 2, 12L to 1))
+    }
+
+    /** Nightscout tells a repeated treatment by its time alone, and the same bolus with another time counts twice there. */
+    @Test
+    fun `a repeated bolus has the time it had before, although the phone is in another zone now`() {
+        val home = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Singapore"))
+            clockShows(ahead = 0, minutesAgo = 35)
+            pumpHas(bolus(50, 30))
+            answerIsLost = true
+            assertTrue(upload() is SyncResult.Failed)
+            answerIsLost = false
+            TimeZone.setDefault(TimeZone.getTimeZone("Australia/Sydney"))
+            assertTrue(upload() is SyncResult.Success)
+        } finally {
+            TimeZone.setDefault(home)
+        }
+        assertTrue("sent more than once", taken.size > 1)
+        assertEquals("one bolus on the site", 1, times.getValue("50").size)
+    }
+
+    /** Three hours behind, then somebody puts it right. What was not sent before that keeps its place too. */
+    @Test
+    fun `setting the pump's clock moves nothing on the site`() {
+        clockShows(ahead = -180, minutesAgo = 60)
+        pumpHas(bolus(11, 180 + 90), bolus(12, 180 + 50))
+        clockShows(ahead = -180, minutesAgo = 45)
+        upload(historyReadTo = 12)
+        clockShows(ahead = 0, minutesAgo = 20)
+        pumpHas(bolus(16, 10), bolus(17, 5))
+        upload(historyReadTo = 12)
+        assertEquals("sure for what is newer than the change", listOf("11", "12", "16", "17"), taken.map { it.second })
+        pumpHas(bolus(13, 180 + 40), clockSet(14, 25, movedBy = 180), bolus(15, 23))
+        clockShows(ahead = 0)
+        upload(historyReadTo = 17)
+        assertSentAs(mapOf(11L to 90, 12L to 50, 13L to 40, 15L to 23, 16L to 10, 17L to 5))
+    }
+
+    @Test
+    fun `what was written around a change of the clock waits until the pump has said its time again`() {
+        clockShows(ahead = -180, minutesAgo = 30)
+        pumpHas(bolus(11, 180 + 20), clockSet(12, 10, movedBy = 180), bolus(13, 8))
+        assertTrue(upload(historyReadTo = 13) is SyncResult.NoData)
+        clockShows(ahead = 0)
+        upload(historyReadTo = 13)
+        assertSentAs(mapOf(11L to 20, 13L to 8))
     }
 
     @Test

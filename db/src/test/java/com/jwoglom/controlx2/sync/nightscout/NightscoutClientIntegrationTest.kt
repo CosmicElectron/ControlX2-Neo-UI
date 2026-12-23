@@ -99,7 +99,7 @@ class NightscoutClientIntegrationTest {
     fun uploadEntries_postsToCorrectEndpoint() = runBlocking {
         val entries = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
                 sgv = 120, direction = "Flat", seqId = 1001L
             )
         )
@@ -116,7 +116,7 @@ class NightscoutClientIntegrationTest {
     @Test
     fun uploadEntries_sendsAVeryLongListInPieces() = runBlocking {
         val entries = (1L..2500L).map {
-            NightscoutEntry.fromTimestamp(LocalDateTime.of(2024, 3, 15, 10, 30).plusMinutes(5 * it), sgv = 120, direction = "Flat", seqId = it)
+            NightscoutEntry.fromTimestamp(LocalDateTime.of(2024, 3, 15, 10, 30).plusMinutes(5 * it).here(), sgv = 120, direction = "Flat", seqId = it)
         }
 
         assertEquals(2500, client.uploadEntries(entries).getOrThrow())
@@ -131,7 +131,7 @@ class NightscoutClientIntegrationTest {
     fun uploadEntries_sendsApiSecretAsSha1Hash() = runBlocking {
         val entries = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
                 sgv = 120, direction = null, seqId = 1L
             )
         )
@@ -145,7 +145,7 @@ class NightscoutClientIntegrationTest {
     fun uploadEntries_sendsJsonContentType() = runBlocking {
         val entries = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
                 sgv = 100, direction = null, seqId = 1L
             )
         )
@@ -159,11 +159,11 @@ class NightscoutClientIntegrationTest {
     fun uploadEntries_serializesBodyCorrectly() = runBlocking {
         val entries = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
                 sgv = 120, direction = "Flat", seqId = 1001L
             ),
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 35, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 35, 0).here(),
                 sgv = 145, direction = "FortyFiveUp", seqId = 1002L
             )
         )
@@ -189,7 +189,7 @@ class NightscoutClientIntegrationTest {
     fun uploadEntries_returnsUploadedCount() = runBlocking {
         val entries = (1..3).map { i ->
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, i * 5, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, i * 5, 0).here(),
                 sgv = 100 + i * 10, direction = null, seqId = i.toLong()
             )
         }
@@ -204,7 +204,7 @@ class NightscoutClientIntegrationTest {
     fun uploadEntries_includesDateFields() = runBlocking {
         val timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0)
         val entries = listOf(
-            NightscoutEntry.fromTimestamp(timestamp = timestamp, sgv = 120, direction = null, seqId = 1L)
+            NightscoutEntry.fromTimestamp(timestamp = timestamp.here(), sgv = 120, direction = null, seqId = 1L)
         )
 
         client.uploadEntries(entries)
@@ -225,7 +225,7 @@ class NightscoutClientIntegrationTest {
         val treatments = listOf(
             NightscoutTreatment.fromTimestamp(
                 eventType = "Bolus",
-                timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0).here(),
                 seqId = 2001L, insulin = 2.5
             )
         )
@@ -243,7 +243,7 @@ class NightscoutClientIntegrationTest {
         val treatments = listOf(
             NightscoutTreatment.fromTimestamp(
                 eventType = "Bolus",
-                timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0).here(),
                 seqId = 2001L, insulin = 2.5, notes = "Test bolus"
             )
         )
@@ -269,7 +269,7 @@ class NightscoutClientIntegrationTest {
         val treatments = listOf(
             NightscoutTreatment.fromTimestamp(
                 eventType = "Temp Basal",
-                timestamp = LocalDateTime.of(2024, 3, 15, 14, 0, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 14, 0, 0).here(),
                 seqId = 2002L, rate = 0.8, absolute = 0.8, duration = 30
             )
         )
@@ -290,7 +290,7 @@ class NightscoutClientIntegrationTest {
         val treatments = listOf(
             NightscoutTreatment.fromTimestamp(
                 eventType = "Temp Basal",
-                timestamp = LocalDateTime.of(2024, 3, 15, 15, 0, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 15, 0, 0).here(),
                 seqId = 2003L, rate = 0.0, absolute = 0.0, reason = "Pumping suspended"
             )
         )
@@ -310,7 +310,7 @@ class NightscoutClientIntegrationTest {
         val treatments = (1..5).map { i ->
             NightscoutTreatment.fromTimestamp(
                 eventType = "Bolus",
-                timestamp = LocalDateTime.of(2024, 3, 15, 12, i * 5, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 12, i * 5, 0).here(),
                 seqId = 2000L + i, insulin = i * 0.5
             )
         }
@@ -330,7 +330,7 @@ class NightscoutClientIntegrationTest {
     @Test
     fun uploadDeviceStatus_postsToCorrectEndpoint() = runBlocking {
         val status = createDeviceStatus(
-            timestamp = LocalDateTime.of(2024, 3, 15, 10, 0, 0),
+            timestamp = LocalDateTime.of(2024, 3, 15, 10, 0, 0).here(),
             batteryPercent = 85, reservoirUnits = 150.0,
             iob = 3.5, pumpStatus = "normal", uploaderBattery = 72
         )
@@ -346,7 +346,7 @@ class NightscoutClientIntegrationTest {
     @Test
     fun uploadDeviceStatus_serializesCorrectly() = runBlocking {
         val status = createDeviceStatus(
-            timestamp = LocalDateTime.of(2024, 3, 15, 10, 0, 0),
+            timestamp = LocalDateTime.of(2024, 3, 15, 10, 0, 0).here(),
             batteryPercent = 85, reservoirUnits = 150.0,
             iob = 3.5, pumpStatus = "normal", uploaderBattery = 72
         )
@@ -491,7 +491,7 @@ class NightscoutClientIntegrationTest {
 
         val entries = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
                 sgv = 120, direction = null, seqId = 1L
             )
         )
@@ -509,7 +509,7 @@ class NightscoutClientIntegrationTest {
 
         val entries = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
                 sgv = 120, direction = null, seqId = 1L
             )
         )
@@ -527,7 +527,7 @@ class NightscoutClientIntegrationTest {
         val treatments = listOf(
             NightscoutTreatment.fromTimestamp(
                 eventType = "Bolus",
-                timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0).here(),
                 seqId = 1L, insulin = 1.0
             )
         )
@@ -546,7 +546,7 @@ class NightscoutClientIntegrationTest {
 
         val entries = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
                 sgv = 120, direction = null, seqId = 1L
             )
         )
@@ -573,7 +573,7 @@ class NightscoutClientIntegrationTest {
 
             val entries = listOf(
                 NightscoutEntry.fromTimestamp(
-                    timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+                    timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
                     sgv = 120, direction = null, seqId = 1L
                 )
             )
@@ -600,16 +600,16 @@ class NightscoutClientIntegrationTest {
     @Test
     fun apiSecretHeader_isConsistentAcrossRequestTypes() = runBlocking {
         val entry = NightscoutEntry.fromTimestamp(
-            timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+            timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
             sgv = 120, direction = null, seqId = 1L
         )
         val treatment = NightscoutTreatment.fromTimestamp(
             eventType = "Bolus",
-            timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0),
+            timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0).here(),
             seqId = 2L, insulin = 1.0
         )
         val deviceStatus = createDeviceStatus(
-            timestamp = LocalDateTime.of(2024, 3, 15, 14, 0, 0),
+            timestamp = LocalDateTime.of(2024, 3, 15, 14, 0, 0).here(),
             batteryPercent = 80
         )
 
@@ -627,13 +627,13 @@ class NightscoutClientIntegrationTest {
     fun multipleUploads_eachHitsServer() = runBlocking {
         val batch1 = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 0, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 0, 0).here(),
                 sgv = 100, direction = null, seqId = 1L
             )
         )
         val batch2 = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 5, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 5, 0).here(),
                 sgv = 110, direction = null, seqId = 2L
             )
         )
@@ -657,7 +657,7 @@ class NightscoutClientIntegrationTest {
     fun entryIdentifier_matchesSeqId() = runBlocking {
         val entries = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 0, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 0, 0).here(),
                 sgv = 100, direction = null, seqId = 98765L
             )
         )
@@ -674,7 +674,7 @@ class NightscoutClientIntegrationTest {
         val treatments = listOf(
             NightscoutTreatment.fromTimestamp(
                 eventType = "Bolus",
-                timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 12, 0, 0).here(),
                 seqId = 54321L, insulin = 1.0
             )
         )
@@ -697,7 +697,7 @@ class NightscoutClientIntegrationTest {
 
         val entries = listOf(
             NightscoutEntry.fromTimestamp(
-                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0),
+                timestamp = LocalDateTime.of(2024, 3, 15, 10, 30, 0).here(),
                 sgv = 120, direction = null, seqId = 1L
             )
         )

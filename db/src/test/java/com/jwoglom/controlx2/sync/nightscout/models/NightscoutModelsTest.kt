@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.sync.nightscout.models
 
+import com.jwoglom.controlx2.sync.nightscout.here
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Instant
@@ -15,7 +16,7 @@ class NightscoutModelsTest {
     fun testNightscoutEntryFromTimestamp() {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val entry = NightscoutEntry.fromTimestamp(
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             sgv = 120,
             direction = "Flat",
             seqId = 12345L
@@ -37,7 +38,7 @@ class NightscoutModelsTest {
     fun testNightscoutEntryWithoutDirection() {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val entry = NightscoutEntry.fromTimestamp(
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             sgv = 150,
             direction = null,
             seqId = 99999L
@@ -53,7 +54,7 @@ class NightscoutModelsTest {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val treatment = NightscoutTreatment.fromTimestamp(
             eventType = "Bolus",
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             seqId = 54321L,
             insulin = 5.5,
             carbs = 45.0,
@@ -89,7 +90,7 @@ class NightscoutModelsTest {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val treatment = NightscoutTreatment.fromTimestamp(
             eventType = "Temp Basal",
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             seqId = 11111L,
             insulin = null,
             carbs = null,
@@ -116,7 +117,7 @@ class NightscoutModelsTest {
     fun testCreateDeviceStatus() {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val status = createDeviceStatus(
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             batteryPercent = 75,
             reservoirUnits = 150.5,
             iob = 3.2,
@@ -145,7 +146,7 @@ class NightscoutModelsTest {
     fun testCreateDeviceStatusPartial() {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val status = createDeviceStatus(
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             batteryPercent = 50,
             reservoirUnits = null,
             iob = null,
@@ -165,7 +166,7 @@ class NightscoutModelsTest {
     fun testCreateDeviceStatusWithBooleanPumpStatus() {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val status = createDeviceStatus(
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             batteryPercent = 80,
             iob = 2.0,
             suspended = true,
@@ -186,7 +187,7 @@ class NightscoutModelsTest {
     fun testCreateDeviceStatusNormalStatus() {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val status = createDeviceStatus(
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             batteryPercent = 80,
             suspended = false
         )
@@ -200,7 +201,7 @@ class NightscoutModelsTest {
     fun testCreateDeviceStatusNoStatusFlags() {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val status = createDeviceStatus(
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             batteryPercent = 80
         )
 
@@ -213,7 +214,7 @@ class NightscoutModelsTest {
         val timestamp = LocalDateTime.of(2024, 12, 12, 10, 30, 0)
         val treatment = NightscoutTreatment.fromTimestamp(
             eventType = "Carb Correction",
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             seqId = 77777L,
             carbs = 30.0
         )
@@ -232,7 +233,7 @@ class NightscoutModelsTest {
         // relative rate = 5U / 120min * 60 = 2.5 U/hr
         val treatment = NightscoutTreatment.fromTimestamp(
             eventType = "Combo Bolus",
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             seqId = 88888L,
             insulin = 5.0,           // immediate portion only
             duration = 120,           // extended duration
@@ -258,7 +259,7 @@ class NightscoutModelsTest {
         // 70/30 split: 7U now, 3U extended
         val treatment = NightscoutTreatment.fromTimestamp(
             eventType = "Combo Bolus",
-            timestamp = timestamp,
+            timestamp = timestamp.here(),
             seqId = 99999L,
             insulin = 7.0,
             duration = 60,

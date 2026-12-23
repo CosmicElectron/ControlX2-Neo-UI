@@ -1,9 +1,9 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutTreatment
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.AlarmActivatedHistoryLog
@@ -35,7 +35,7 @@ class ProcessAlarm(
     }
 
     override suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int {
         if (logs.isEmpty()) {
@@ -62,7 +62,7 @@ class ProcessAlarm(
         return result.getOrThrow()
     }
 
-    private fun alarmToNightscoutTreatment(item: HistoryLogItem): NightscoutTreatment? {
+    private fun alarmToNightscoutTreatment(item: TimedLog): NightscoutTreatment? {
         val parsed = item.parse()
 
         return when (parsed) {
@@ -76,7 +76,7 @@ class ProcessAlarm(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "Pump alarm activated, ID: ${parsed.alarmId}"
@@ -92,7 +92,7 @@ class ProcessAlarm(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "Pump alarm cleared, ID: ${parsed.alarmId}"
@@ -108,7 +108,7 @@ class ProcessAlarm(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "Pump alert activated, ID: ${parsed.alertId}"
@@ -124,7 +124,7 @@ class ProcessAlarm(
 
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Announcement",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     reason = reason,
                     notes = "Pump alert cleared, ID: ${parsed.alertId}"

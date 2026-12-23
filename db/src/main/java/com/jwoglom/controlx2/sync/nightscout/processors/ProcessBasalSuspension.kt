@@ -1,9 +1,9 @@
 package com.jwoglom.controlx2.sync.nightscout.processors
 
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.sync.nightscout.NightscoutSyncConfig
 import com.jwoglom.controlx2.sync.nightscout.ProcessorType
+import com.jwoglom.controlx2.sync.nightscout.TimedLog
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutTreatment
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
@@ -31,7 +31,7 @@ class ProcessBasalSuspension(
     }
 
     override suspend fun process(
-        logs: List<HistoryLogItem>,
+        logs: List<TimedLog>,
         config: NightscoutSyncConfig
     ): Int {
         if (logs.isEmpty()) {
@@ -58,7 +58,7 @@ class ProcessBasalSuspension(
         return result.getOrThrow()
     }
 
-    private fun suspensionToNightscoutTreatment(item: HistoryLogItem): NightscoutTreatment? {
+    private fun suspensionToNightscoutTreatment(item: TimedLog): NightscoutTreatment? {
         val parsed = item.parse()
 
         return when (parsed) {
@@ -66,7 +66,7 @@ class ProcessBasalSuspension(
                 val insulinAmount = parsed.insulinAmount / 1000.0
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Temp Basal",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     rate = 0.0,
                     absolute = 0.0,
@@ -78,7 +78,7 @@ class ProcessBasalSuspension(
             is HypoMinimizerSuspendHistoryLog -> {
                 NightscoutTreatment.fromTimestamp(
                     eventType = "Temp Basal",
-                    timestamp = item.pumpTimeLocal(),
+                    timestamp = item.at,
                     seqId = item.seqId,
                     rate = 0.0,
                     absolute = 0.0,
