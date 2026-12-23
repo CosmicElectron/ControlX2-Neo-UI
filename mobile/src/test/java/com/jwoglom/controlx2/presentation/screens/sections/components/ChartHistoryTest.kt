@@ -5,6 +5,8 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.itemLruCache
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BasalRateChangeHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusRequestedMsg1HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CgmDataFsl3HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DateChangeHistoryLog
@@ -188,20 +190,46 @@ class ChartHistoryTest {
 
     private fun row(log: HistoryLog) = HistoryLogItem(log.sequenceNum, 789, log.typeId(), log.cargo, log.pumpTimeSec, LocalDateTime.MIN)
 
+    private fun bolus(at: Long, seq: Long, given: Int) =
+        BolusDeliveryHistoryLog(at, seq, seq.toInt(), 0, setOf(), BolusDeliveryHistoryLog.BolusSource.GUI, 0, given, 0, 0, 0, given)
+
+    @Test
+    fun carbsThatWereCorrectedAreNotDrawn() {
+        val logs = listOf(
+            CarbEnteredHistoryLog(100_000, 1, 45f), CarbEnteredHistoryLog(100_020, 2, 15f), BolusRequestedMsg1HistoryLog(100_040, 3, 9, 1, false, 15, 0, 0f, 10_000),
+            CarbEnteredHistoryLog(100_300, 4, 20f), BolusRequestedMsg1HistoryLog(100_320, 5, 10, 1, false, 20, 0, 0f, 10_000),
+        )
+        assertEquals(listOf(15, 20), ChartReader().read(logs.map(::row), null).carbs.map { it.grams })
+    }
+
+    /** The pump writes every five minutes how much it has given so far, and at the end once more. */
+    @Test
+    fun anExtendedBolusIsDrawnOnce() {
+        fun part(seq: Long, minute: Long, given: Int, status: Int = 1) =
+            BolusDeliveryHistoryLog(100_000 + minute * 60, seq, 248, status, setOf(), BolusDeliveryHistoryLog.BolusSource.GUI, 248, 1500, 500, 0, 120, given)
+        val logs = listOf(part(1, 0, 0), part(2, 5, 1520), part(3, 60, 1750), part(4, 121, 2000, status = 0), bolus(110_000, 5, 1000))
+        fun drawn(n: Int) = ChartReader().read(logs.take(n).map(::row), null).boluses
+        assertEquals(emptyList<BolusEvent>(), drawn(1))
+        assertEquals(listOf(1.75f), drawn(3).map { it.units })
+        assertEquals(listOf(2f, 1f), drawn(5).map { it.units })
+        assertEquals("where it began", drawn(3).single().timestamp, drawn(5).first().timestamp)
+        assertEquals(10_000L, drawn(5).let { it[1].timestamp - it[0].timestamp })
+    }
+
     /** A day is about a thousand records, and a new one comes every five minutes. */
     @Test
     fun aNewRecordCostsOneRecord() {
         var read = 0
         val reader = ChartReader { read++; it.read() }
-        val day = (0L until 1000L).map { row(CarbEnteredHistoryLog(1_000 + it * 90, it, 20f)) }
-        assertEquals(1000, reader.read(day, null).carbs.size)
+        val day = (0L until 1000L).map { row(bolus(1_000 + it * 90, it, 2000)) }
+        assertEquals(1000, reader.read(day, null).boluses.size)
         assertEquals(1000, read)
-        val next = day.drop(1) + row(CarbEnteredHistoryLog(200_000, 1000, 35f))
-        assertEquals(35, reader.read(next, null).carbs.last().grams)
+        val next = day.drop(1) + row(bolus(200_000, 1000, 3500))
+        assertEquals(3.5f, reader.read(next, null).boluses.last().units)
         assertEquals(1001, read)
         // A clock that was found to be off moves everything, and reads nothing.
         val pump = PumpTime(Instant.parse("2026-01-10T09:00:00Z"), Instant.parse("2026-01-10T04:00:00Z"))
-        val moved = reader.read(next, pump).carbs.last().timestamp
+        val moved = reader.read(next, pump).boluses.last().timestamp
         assertEquals(Instant.parse("2008-01-01T00:00:00Z").epochSecond + 200_000 - 5 * 3600, moved)
         assertEquals(1001, read)
     }
@@ -210,11 +238,11 @@ class ChartHistoryTest {
     @Test
     fun settingThePumpsClockDoesNotMoveThePast() {
         fun history(jump: Long, dateToo: Boolean = false): List<Long> {
-            val before = (0L..6L).map { CarbEnteredHistoryLog(100_000 + it * 300, it, 20f) }
+            val before = (0L..6L).map { bolus(100_000 + it * 300, it, 2000) }
             val change = listOf<HistoryLog>(TimeChangedHistoryLog(101_900 + jump, 7, 0, 0, 0)) +
                 if (dateToo) listOf(DateChangeHistoryLog(101_900 + jump, 8, 0, 0, 0)) else emptyList()
-            val after = (0L..5L).map { CarbEnteredHistoryLog(102_100 + jump + it * 300, 10 + it, 20f) }
-            return ChartReader().read((before + change + after).map(::row), null).carbs.map { it.timestamp }.let { t -> t.map { it - t.last() } }
+            val after = (0L..5L).map { bolus(102_100 + jump + it * 300, 10 + it, 2000) }
+            return ChartReader().read((before + change + after).map(::row), null).boluses.map { it.timestamp }.let { t -> t.map { it - t.last() } }
         }
         val real = (0L..6L).map { -3600 + it * 300 } + (0L..5L).map { -1500 + it * 300 }
         for (jump in listOf(3 * 3600L, -3600L, 2 * 86_400L)) history(jump, dateToo = jump > 86_400).zip(real).forEach { (drawn, happened) ->

@@ -80,7 +80,7 @@ fun HistoryScreen() {
         return
     }
     val clock by ds.pumpTime.observeAsState()
-    val events = remember(rows, clock) { historyEvents(rows.mapNotNull { item -> runCatching { historyEventOf(item.parse(), clock) }.getOrNull() }) }
+    val events = remember(rows, clock) { historyEventsOf(rows.mapNotNull { item -> runCatching { item.parse() }.getOrNull() }, clock) }
     HistoryContent(events.takeIf { it.isNotEmpty() }, HistoryEmpty.NOTHING_YET, Instant.now())
 }
 
