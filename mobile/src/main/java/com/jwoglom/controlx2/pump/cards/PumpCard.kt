@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.pump.cards
 
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
 import com.jwoglom.controlx2.pump.PumpNumbers
+import com.jwoglom.controlx2.pump.Trouble
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseReading
@@ -66,13 +67,15 @@ internal data class PumpCard(
     val areNumbersOld: Boolean,
     /** When it last did, if that is not now: "7:51 am" */
     val numbersFrom: String?,
+    /** An alarm of the pump, or insulin that is stopped. It stands in red before the numbers. */
+    val trouble: Trouble? = null,
 ) {
     /**
      * Whether the Bolus button may call out. It is always there, but it does not draw the eye when glucose is low, when nobody knows what it is
-     * now, and when the pump is out of reach.
+     * now, when the pump is out of reach, and while an alarm waits.
      */
     val invitesBolus: Boolean
-        get() = isConnected && (glucose == null || glucose.isCurrent && glucose.range != GlucoseRange.LOW && glucose.range != GlucoseRange.URGENT_LOW)
+        get() = isConnected && trouble == null && (glucose == null || glucose.isCurrent && glucose.range != GlucoseRange.LOW && glucose.range != GlucoseRange.URGENT_LOW)
 }
 
 internal fun glucoseFace(glucose: GlucoseNow?, connected: Boolean, now: Instant): GlucoseFace? {
@@ -115,7 +118,8 @@ internal fun batteryStock(percent: Int?): Stock? =
  * @param hasReadings the chart has something to show, so there is a sensor, and it is worth a word when it says nothing
  */
 internal fun pumpCard(
-    connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow?, hasReadings: Boolean, now: Instant, lasts: PumpLasts = PumpLasts(), clock: (Instant) -> String,
+    connected: Boolean, numbers: PumpNumbers, lastHeard: Instant?, glucose: GlucoseNow?, hasReadings: Boolean, now: Instant, lasts: PumpLasts = PumpLasts(),
+    trouble: Trouble? = null, clock: (Instant) -> String,
 ): PumpCard {
     val face = glucoseFace(glucose, connected, now)
     val hasNone = numbers == PumpNumbers()
@@ -140,5 +144,7 @@ internal fun pumpCard(
         battery = batteryStock(numbers.battery)?.copy(lasts = lasts.battery),
         areNumbersOld = areOld,
         numbersFrom = lastHeard?.takeIf { areOld }?.let(clock),
+        // Out of reach nobody knows whether it is still so, and the pump itself is loud about it.
+        trouble = trouble.takeIf { connected },
     )
 }
