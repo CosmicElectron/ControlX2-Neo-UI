@@ -138,8 +138,8 @@ internal fun BolusForm(
     ) {
         if (problem == BolusProblem.DELIVERY_ACTIONS_OFF) item {
             CxBanner(
-                title = "Boluses are switched off",
-                text = "This app may not give insulin until you allow it in Settings. You can still work a dose out here.",
+                title = "Insulin delivery actions are off",
+                text = "No bolus can be sent from here until you turn them on in Settings. You can still work a dose out.",
                 tone = CxTone.WARNING,
                 icon = Icons.Rounded.Lock,
             ) { CxButton("Open Settings", onClick = openSettings, modifier = Modifier.fillMaxWidth()) }

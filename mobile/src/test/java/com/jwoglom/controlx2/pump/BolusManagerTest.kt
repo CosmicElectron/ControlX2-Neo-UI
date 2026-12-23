@@ -830,6 +830,6 @@ class BolusManagerTest {
         } finally {
             PumpState.enableActionsAffectingInsulinDelivery()
         }
-        assertFalse("the setting is on. Said: $title: $text", text!!.contains("switched off"))
+        assertFalse("the setting is on. Said: $title: $text", text!!.contains("delivery actions are off"))
     }
 }

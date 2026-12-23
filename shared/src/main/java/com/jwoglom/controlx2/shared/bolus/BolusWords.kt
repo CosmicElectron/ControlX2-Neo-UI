@@ -32,7 +32,7 @@ fun signedUnits(units: Double): String = when {
 /** @param plan the dose in question. With it, "no insulin" can say why. */
 fun BolusProblem.words(snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUnit, plan: BolusPlan? = null): String = when (this) {
     BolusProblem.PUMP_TOO_OLD -> "The software on this pump does not take a bolus from an app. That needs version 7.6 or later."
-    BolusProblem.DELIVERY_ACTIONS_OFF -> "Boluses from this app are switched off. You can switch them on in Settings."
+    BolusProblem.DELIVERY_ACTIONS_OFF -> "Insulin delivery actions are off in this app. You can turn them on in Settings."
     BolusProblem.NOT_CONNECTED -> "The pump is out of reach, so nothing can be sent."
     BolusProblem.WAITING_FOR_PUMP -> "Asking the pump"
     BolusProblem.CARBS_UNREADABLE -> "Check the carbs. They can be up to 999 g."
@@ -222,7 +222,7 @@ fun BolusOutcome.title(): String = when (this) {
         NotGivenReason.OUT_OF_REACH -> "Nothing was sent"
         NotGivenReason.WATCH_SILENT -> "The watch did not answer"
         NotGivenReason.PHONE_SILENT -> "The phone did not answer"
-        NotGivenReason.SWITCHED_OFF -> "Boluses are switched off"
+        NotGivenReason.SWITCHED_OFF -> "Delivery actions are off"
         NotGivenReason.BLOCKED -> "The phone blocked it"
         NotGivenReason.DIFFERENT -> "Not what you asked for"
         NotGivenReason.CANCELLED -> "Cancelled"

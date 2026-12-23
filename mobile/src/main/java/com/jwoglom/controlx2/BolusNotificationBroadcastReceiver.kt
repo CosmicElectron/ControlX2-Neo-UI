@@ -68,7 +68,7 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
             // The setting, and not what the library was told: an answer in the notification can be what starts this process.
             !Prefs(context).insulinDeliveryActions() ->
                 refuse(
-                    context, request, source, "Nothing was sent", "Boluses from this app are switched off. You can switch them on in Settings.",
+                    context, request, source, "Nothing was sent", "Insulin delivery actions are off in this app. You can turn them on in Settings.",
                     "Boluses are off in Settings.", MessagePaths.TO_CLIENT_BOLUS_NOT_ENABLED, NotGivenReason.SWITCHED_OFF,
                 )
             !PhoneBolus.isConnected ->
