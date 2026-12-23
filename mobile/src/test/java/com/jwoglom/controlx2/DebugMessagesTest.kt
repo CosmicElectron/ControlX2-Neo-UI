@@ -56,6 +56,9 @@ class DebugMessagesTest {
         mockkStatic(TandemBluetoothHandler::class)
         every { TandemBluetoothHandler.getInstance(any(), any(), any()) } returns mockk(relaxed = true)
         every { peripheral.name } returns "tslim X2 ***789"
+        // Both are the library's own memory, which another test of the same run may have left.
+        PumpStateSupplier.actionsAffectingInsulinDeliveryEnabled = java.util.function.Supplier { false }
+        PumpState.setPumpTimeSinceReset(1000L)
         PumpState.setPairingCode(context, "123456")
         PumpState.setJpakeDerivedSecret(context, "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
         PumpState.setJpakeServerNonce(context, "0011223344556677")
@@ -68,6 +71,7 @@ class DebugMessagesTest {
     @After
     fun tearDown() {
         runCatching { controller.destroy() }
+        PumpStateSupplier.actionsAffectingInsulinDeliveryEnabled = java.util.function.Supplier { PumpState.actionsAffectingInsulinDeliveryEnabled() }
         Thread.setDefaultUncaughtExceptionHandler(before)
         MessageBusFactory.setInstanceForTesting(null)
         unmockkAll()
@@ -96,14 +100,10 @@ class DebugMessagesTest {
         assertTrue(messageEntries(MessageHelpers.getAllPumpRequestMessages().toList()).none { it.name == "InitiateBolusRequest" })
         assertNull(FormCatalog.specFor("InitiateBolusRequest"))
 
-        PumpState.enableActionsAffectingInsulinDelivery()
-        try {
-            send(InitiateBolusRequest(50, 7, 1, 0, 0, 0, 0, 0))
-            assertNull(died.get())
-            verify(exactly = 0) { peripheral.writeCharacteristic(any(), any(), any(), any()) }
-        } finally {
-            PumpStateSupplier.actionsAffectingInsulinDeliveryEnabled = java.util.function.Supplier { false }
-        }
+        PumpStateSupplier.actionsAffectingInsulinDeliveryEnabled = java.util.function.Supplier { true }
+        send(InitiateBolusRequest(50, 7, 1, 0, 0, 0, 0, 0))
+        assertNull(died.get())
+        verify(exactly = 0) { peripheral.writeCharacteristic(any(), any(), any(), any()) }
     }
 
     @Test
@@ -111,6 +111,20 @@ class DebugMessagesTest {
         assertNotNull(deliveryOffWhy(SetTempRateRequest::class.java, deliveryActionsOn = false))
         assertNull(deliveryOffWhy(SetTempRateRequest::class.java, deliveryActionsOn = true))
         assertNull(deliveryOffWhy(TimeSinceResetRequest::class.java, deliveryActionsOn = false))
+    }
+
+    /** The pump is connected for a second and has not told its time yet, which every signed message needs. */
+    @Test
+    fun aSignedMessageInTheFirstMomentsDoesNotCloseTheApp() {
+        PumpState.pumpTimeSinceReset = null
+        PumpStateSupplier.actionsAffectingInsulinDeliveryEnabled = java.util.function.Supplier { true }
+        send(SetTempRateRequest(30, 50))
+        assertNull("${died.get()}", died.get())
+        verify(exactly = 0) { peripheral.writeCharacteristic(any(), any(), any(), any()) }
+        PumpState.setPumpTimeSinceReset(1000L)
+        send(SetTempRateRequest(30, 50))
+        assertNull("${died.get()}", died.get())
+        verify(atLeast = 1) { peripheral.writeCharacteristic(any(), any(), any(), any()) }
     }
 
     /** Insulin delivery actions are off, as they are from the start. */

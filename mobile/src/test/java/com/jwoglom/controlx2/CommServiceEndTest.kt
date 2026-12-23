@@ -101,8 +101,8 @@ class CommServiceEndTest {
         assertEquals(0, saidIn(3))
         controller.startCommand(0, 2) // the app is opened
         assertEquals(30, saidIn(3))
-        controller.startCommand(0, 3)
         controller.get().handleMessageReceived(MessagePaths.TO_SERVER_SERVICE_STATUS_ACKNOWLEDGED, ByteArray(0), "test")
+        controller.startCommand(0, 3)
         assertEquals(0, saidIn(3))
         controller.destroy()
     }

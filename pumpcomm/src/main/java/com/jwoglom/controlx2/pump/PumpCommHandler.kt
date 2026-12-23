@@ -687,6 +687,11 @@ class PumpCommHandler(
 
     /** The library throws at a message that affects insulin while that is switched off. Nothing was sent then, and the link has to go on. */
     private fun sendOrDrop(message: com.jwoglom.pumpx2.pump.messages.Message) {
+        // The signature holds the time since the pump's last reset. In the first moments of a link it is not known, and the library would throw.
+        if (message.signed() && PumpState.getPumpTimeSinceReset() == null) {
+            Timber.e("Not sent, because the pump has not told the time that the signature needs: $message")
+            return
+        }
         try {
             pump.command(message)
         } catch (e: Packetize.ActionsAffectingInsulinDeliveryNotEnabledInPumpX2Exception) {
