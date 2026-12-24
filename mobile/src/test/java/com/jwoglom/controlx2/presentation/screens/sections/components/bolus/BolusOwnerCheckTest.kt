@@ -266,6 +266,7 @@ class BolusOwnerCheckTest {
         check.says(true)
         assertTrue(sent.isEmpty())
         assertEquals("back to the form, as without a finger", BolusStage.Editing, session.flow.stage)
+        rule.onNodeWithText("The question ran out. Nothing was sent.").assertIsDisplayed()
     }
 
     @Test

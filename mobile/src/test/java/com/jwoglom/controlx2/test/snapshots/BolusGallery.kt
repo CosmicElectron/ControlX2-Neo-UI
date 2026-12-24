@@ -58,7 +58,7 @@ class BolusGallery : GalleryTest() {
     private fun session(
         input: BolusInput = BolusInput(), cgm: Int = 130, iob: Long = 0, answered: Boolean = true, carbs: Boolean = true,
         then: BolusSession.() -> Unit = {},
-    ): BolusSession = BolusSession(MainScope(), Port) {}.apply {
+    ): BolusSession = BolusSession(MainScope(), Port, { java.time.Instant.now().plusSeconds(later) }) {}.apply {
         open(input)
         if (answered) {
             onPumpMessage(BolusCalcDataSnapshotResponse(false, cgm, iob, 142, 110, 36, carbs, 10_000, 10_000, 0, false, false, true))
@@ -66,6 +66,16 @@ class BolusGallery : GalleryTest() {
             onPumpMessage(TimeSinceResetResponse(1000, 1000))
         }
         then()
+    }
+
+    /** Seconds that the clock of the bolus is ahead. */
+    private var later = 0L
+    /** Nobody has said yes for a minute. Then the pump has answered the form again. */
+    private fun BolusSession.runOut() {
+        later = 0; deliver(); granted(); later = 61; flow.confirm()
+        onPumpMessage(BolusCalcDataSnapshotResponse(false, 182, 850, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true))
+        onPumpMessage(LastBGResponse(0, 0, 0))
+        onPumpMessage(TimeSinceResetResponse(1000, 1000))
     }
 
     private fun BolusSession.deliver() = deliver(plan(GlucoseUnit.MMOL, open))
@@ -157,6 +167,8 @@ class BolusGallery : GalleryTest() {
         onPumpMessage(LastBGResponse(0, 0, 0))
         onPumpMessage(TimeSinceResetResponse(1000, 1000))
     }
+    @Test fun ranOut() = page("ran-out") { session(meal, cgm = 182, iob = 850) { runOut() } }
+    @Test fun ranOutTyped() = page("ran-out-typed") { session(meal.copy(units = "3.5"), cgm = 182, iob = 850) { runOut() } }
     @Test fun changedByInsulin() = page("changed-by-insulin") { session(meal) { deliver(); granted(); hears(130, 2000) } }
     @Test fun changedByGlucose() = page("changed-by-glucose") { session(meal, cgm = 182) { deliver(); granted(); hears(164, 0) } }
     @Test fun changedByOnBoard() = page("changed-by-on-board") { session(meal, cgm = 182, iob = 850) { deliver(); granted(); hears(182, 950) } }

@@ -152,6 +152,7 @@ class BolusSimulationTest {
                 DoseChange.Why.PROFILE -> told.carbRatio != old.carbRatio
                 DoseChange.Why.ON_BOARD -> told.iob != old.iob
                 DoseChange.Why.OTHER_INSULIN -> told.iob > old.iob + 200 || m !is BolusCalcDataSnapshotResponse
+                DoseChange.Why.RAN_OUT -> false // that is a matter of time and never of an answer
             }
             if (!isTrue) bad("not so: ${c.why}")
             if (told.carbRatio != old.carbRatio && told.correctionFactor == old.correctionFactor && told.isAutopopAllowed == old.isAutopopAllowed && c.why == DoseChange.Why.ON_BOARD && told.iob - old.iob in -40..40)

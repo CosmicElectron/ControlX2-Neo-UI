@@ -91,15 +91,15 @@ fun BolusPermission.trouble(): BolusTrouble? = when (this) {
 data class BolusTrouble(val title: String, val text: String)
 
 /** Stands on the form in the place of "Calculated", after a question that closed by itself. */
-fun DoseChange.words(): String = "Was ${unitsText(was)} u. " + when (why) {
+fun DoseChange.words(): String = if (why == DoseChange.Why.RAN_OUT) "The question ran out. Nothing was sent." else "Was ${unitsText(was)} u. " + when (why) {
     DoseChange.Why.OTHER_INSULIN -> "Other insulin was given."
     DoseChange.Why.ON_BOARD -> "Insulin on board has changed."
     DoseChange.Why.GLUCOSE -> "The glucose has changed."
-    DoseChange.Why.PROFILE -> "The profile has changed."
+    else -> "The profile has changed."
 }
 
 /** The same for the one line of a watch. */
-fun DoseChange.shortWords(): String = "New, was ${unitsText(was)} u"
+fun DoseChange.shortWords(): String = if (why == DoseChange.Why.RAN_OUT) "Too late, not sent" else "New, was ${unitsText(was)} u"
 
 /** In the question about a dose that the user has typed. */
 const val OTHER_INSULIN_GIVEN = "Other insulin was given just now."

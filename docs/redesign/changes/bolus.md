@@ -49,6 +49,8 @@ below. One of the watch is approved on the phone.
   once more, and a finger that was on its way counts for nothing.
 - The reason that is given is what moved the dose the most by itself (`whatMoved`). Insulin on board is another number with nearly every answer, so
   "has it changed" would name it also when it was the profile.
+- A question that nobody answers goes after a minute, as before, and with it the sheet for the finger. The form says so now: "The question ran out.
+  Nothing was sent." It came back without a word, also after a tap on "Deliver" that came too late. The watch says "Too late, not sent".
 - For half a second after the question has closed by itself the page takes no touch. A finger on its way to "Deliver" could switch the correction off
   there. In the same way "Deliver" is new again when a question about a bolus of the watch, which lay over it, goes away.
 - When the link was gone while the question stood, the pump is asked as soon as it is back. It is also asked in the moment in which a dose goes to the

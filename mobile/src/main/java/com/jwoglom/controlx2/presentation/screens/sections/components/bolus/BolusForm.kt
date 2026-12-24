@@ -354,7 +354,7 @@ private fun DoseField(
         }
 
         if (!hasWords) Unit
-        else if (typed.isNotEmpty()) {
+        else if (typed.isNotEmpty() && change?.why != DoseChange.Why.RAN_OUT) {
             // With large text the way back goes on a line of its own.
             FlowRow(
                 Modifier

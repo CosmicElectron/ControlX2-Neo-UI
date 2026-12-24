@@ -171,6 +171,7 @@ class BolusFlowTest {
         flow.onPermission(granted())
         wait(61)
         assertEquals("the numbers behind it have moved on", BolusStage.Editing, flow.stage)
+        assertEquals("and that is said", DoseChange.Why.RAN_OUT, flow.change?.why)
     }
 
     @Test

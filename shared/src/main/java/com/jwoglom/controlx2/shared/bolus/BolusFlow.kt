@@ -59,9 +59,9 @@ sealed interface BolusPermission {
     data object NoAnswer : BolusPermission
 }
 
-/** A dose that was worked out does not hold any more, because of something that happened while its question stood open. */
+/** The question about a dose went away by itself: the dose does not hold any more, because of something that happened meanwhile, or nobody answered. */
 data class DoseChange(val was: Double, val why: Why) {
-    enum class Why { OTHER_INSULIN, ON_BOARD, GLUCOSE, PROFILE }
+    enum class Why { OTHER_INSULIN, ON_BOARD, GLUCOSE, PROFILE, RAN_OUT }
 }
 
 enum class BolusPhase {
@@ -340,14 +340,16 @@ class BolusFlow(
     /** The sum is another one now. So the question goes, and the one that waits for an approval too, for which nothing has left yet. */
     internal fun changed(why: DoseChange.Why) {
         when (val s = stage) {
-            is BolusStage.Confirming -> {
-                giveBack(s.permission)
-                change = DoseChange(s.order.units, why)
-                enter(BolusStage.Editing)
-            }
+            is BolusStage.Confirming -> close(s, why)
             is BolusStage.Sending -> outdate(s)
             else -> {}
         }
+    }
+
+    private fun close(s: BolusStage.Confirming, why: DoseChange.Why) {
+        giveBack(s.permission)
+        change = DoseChange(s.order.units, why)
+        enter(BolusStage.Editing)
     }
 
     /**
@@ -380,7 +382,7 @@ class BolusFlow(
     fun confirm() {
         val s = stage as? BolusStage.Confirming ?: return
         val granted = s.permission as? BolusPermission.Granted ?: return
-        if (isTooOld(s)) return backToEditing()
+        if (isTooOld(s)) return close(s, DoseChange.Why.RAN_OUT)
         forgetTheLastOne()
         val asks = port.needsApproval(s.order.units)
         enter(BolusStage.Sending(s.order, granted.bolusId, asks, approved = !asks && !port.isGate, since = now()))
@@ -710,7 +712,7 @@ class BolusFlow(
                 if (!port.isConnected()) asked.clear() // what is on its way then gets lost, and so do the answers
                 if (isBack || questionTicks % LOOK_EVERY_SECONDS == 0) lookAgain()
                 when {
-                    isTooOld(s) -> backToEditing()
+                    isTooOld(s) -> close(s, DoseChange.Why.RAN_OUT)
                     s.permission == BolusPermission.Asking && ticks >= PERMISSION_SECONDS -> enter(s.copy(permission = BolusPermission.NoAnswer))
                 }
             }

@@ -135,6 +135,8 @@ class WatchBolusGallery : WatchGalleryTest() {
     }
     @Test fun formChanged() { ready(); phone.question(); hears(300, 0); page("form-changed") }
     @Test @Config(qualifiers = SMALL_WATCH) fun formSmallChanged() { ready(); phone.question(); hears(300, 0); page("small-form-changed") }
+    @Test fun formRanOut() { ready(); phone.question(); phone.wait(63); page("form-ran-out") }
+    @Test @Config(qualifiers = SMALL_WATCH) fun formSmallRanOut() { ready(); phone.question(); phone.wait(63); page("small-form-ran-out") }
     @Test fun questionTypedOtherInsulin() { ready(); phone.question(units = "4.1", carbs = "45", glucose = "12.4"); hears(130, 4000); page("question-typed-other-insulin") }
     @Test @Config(qualifiers = SMALL_WATCH) fun questionSmallTypedOtherInsulin() { ready(); phone.question(units = "4.1", carbs = "45", glucose = "12.4"); hears(130, 4000); page("small-question-typed-other-insulin") }
     @Test fun outdated() { ready(); phone.request(); hears(70, 0); page("outdated") }
