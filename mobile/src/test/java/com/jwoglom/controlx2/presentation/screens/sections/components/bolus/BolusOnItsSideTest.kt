@@ -1,11 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
-import android.app.Activity
-import android.graphics.Bitmap
 import android.graphics.Color
-import android.os.Handler
-import android.os.Looper
-import android.view.PixelCopy
 import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +32,7 @@ import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.test.snapshots.Edges
 import com.jwoglom.controlx2.test.snapshots.PhoneEdges
 import com.jwoglom.controlx2.test.snapshots.TurnableWindow
+import com.jwoglom.controlx2.test.snapshots.windowPicture
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
@@ -51,7 +47,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -207,9 +202,7 @@ class BolusOnItsSideTest {
         rule.mainClock.advanceTimeBy(3000)
         rule.waitForIdle()
         fun heightOfDrop(): Int {
-            val picture = Bitmap.createBitmap(view.rootView.width, view.rootView.height, Bitmap.Config.ARGB_8888)
-            PixelCopy.request((view.context as Activity).window, picture, {}, Handler(Looper.getMainLooper()))
-            shadowOf(Looper.getMainLooper()).idle()
+            val picture = view.windowPicture()
             // Its outline in the middle of its column. The words and the buttons stand at the right.
             val x = with(rule.density) { (16 + (923 - 32 - 16) * 0.42f / 2).dp.roundToPx() } + (picture.width - with(rule.density) { width.dp.roundToPx() }) / 2
             val lit = (0 until picture.height).filter { y -> picture.getPixel(x, y).let { Color.blue(it) > 140 && Color.blue(it) > Color.red(it) + 30 } }

@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,14 +22,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
+import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.LandingForPreview
 import com.jwoglom.controlx2.presentation.screens.PumpSetup
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.previewDay
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.MaxBolusSpec
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SafetyLimitDialog
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.maxBolusRequest
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.presentation.screens.setup.PhoneState
 import com.jwoglom.controlx2.test.snapshots.TurnableWindow
@@ -41,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** What is open and what was typed is still there when the phone is turned. */
@@ -98,6 +106,25 @@ class TurnedPhoneTest {
         rule.onNodeWithText("How long it lasts").assertExists()
         turn()
         rule.onNodeWithText("How long it lasts").assertExists()
+    }
+
+    /** Its words may have to be scrolled there, and the button is in sight all the time. So a warning stands over the button. */
+    @Test
+    @Config(qualifiers = "w915dp-h412dp-land-xhdpi")
+    fun aWarningIsWhollyInSightWithTheButton() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        rule.setContent {
+            CxPreview {
+                SafetyLimitDialog(MaxBolusSpec, 10_000, { m -> maxBolusRequest(m) }, { emptyList() }, rememberPumpChange { _, _ -> }) {}
+            }
+        }
+        rule.onNodeWithContentDescription("Maximum bolus", substring = true).performTextReplacement("12.5")
+        rule.waitForIdle()
+        for (words in listOf("You are raising this limit", "Set to 12.50 units")) {
+            val node = rule.onNodeWithText(words, useUnmergedTree = true)
+            node.assertIsDisplayed()
+            assertEquals(words, node.getUnclippedBoundsInRoot(), node.getBoundsInRoot())
+        }
     }
 
     @Test

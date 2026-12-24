@@ -76,16 +76,13 @@ fun SoundDialog(
         doneText = "$title saved",
         onConfirm = { chosen?.let { change.send(soundsRequest(now, kind, it), thenRead = reads()) } },
         onClose = onClose,
+        warning = warning?.let { "You may not notice it" to it },
     ) {
         if (overtaken) {
             OvertakenNotice("The sounds")
             Spacer(Modifier.height(14.dp))
         }
         ChoiceList(Volume.entries, chosen, { it.label }, current = current) { chosen = it }
-        if (warning != null) {
-            Spacer(Modifier.height(14.dp))
-            CxBanner("You may not notice it", text = warning, tone = CxTone.WARNING)
-        }
         Spacer(Modifier.height(12.dp))
         FinePrint("The pump does not report its CGM alert sound, so that one is left as it is.")
     }

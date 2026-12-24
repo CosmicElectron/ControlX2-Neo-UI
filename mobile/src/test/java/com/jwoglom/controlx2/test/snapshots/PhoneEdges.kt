@@ -1,6 +1,11 @@
 package com.jwoglom.controlx2.test.snapshots
 
+import android.app.Activity
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -26,6 +31,13 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
+import org.robolectric.Shadows.shadowOf
+
+/** The window as it is drawn now. It does not wait for a new frame, so it can be used while the clock stands still. */
+fun View.windowPicture(): Bitmap = Bitmap.createBitmap(rootView.width, rootView.height, Bitmap.Config.ARGB_8888).also {
+    PixelCopy.request((context as Activity).window, it, {}, Handler(Looper.getMainLooper()))
+    shadowOf(Looper.getMainLooper()).idle()
+}
 
 /** What a phone takes of its own screen. A picture without it shows more room than there is. */
 data class Edges(val camera: Dp = 0.dp, val top: Dp = 24.dp, val bottom: Dp = 24.dp, val keyboard: Dp = 0.dp, val isCameraAtRight: Boolean = false)

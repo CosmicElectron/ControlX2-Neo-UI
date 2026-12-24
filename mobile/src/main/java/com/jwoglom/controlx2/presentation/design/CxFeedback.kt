@@ -276,7 +276,7 @@ fun CxDialogCard(
         }
         val answers: @Composable () -> Unit = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = buttons) }
         // One layout for both, so that nothing typed is lost when the phone is turned.
-        Layout(contents = listOf(words, answers), modifier = Modifier.verticalScroll(scroll).padding(if (isLow) 18.dp else 22.dp)) { (above, below), constraints ->
+        Layout(contents = listOf(words, answers), modifier = (if (isLow) Modifier.softEdges(scroll, page = Cx.colors.surfaceRaised) else Modifier).verticalScroll(scroll).padding(if (isLow) 18.dp else 22.dp)) { (above, below), constraints ->
             val width = constraints.maxWidth
             val between = 22.dp.roundToPx()
             val side = if (isLow) (width * 0.44f).toInt() else width

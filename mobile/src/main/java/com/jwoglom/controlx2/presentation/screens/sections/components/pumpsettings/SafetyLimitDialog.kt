@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxChangeDialog
 import com.jwoglom.controlx2.presentation.design.CxNumberField
 import com.jwoglom.controlx2.presentation.design.CxTone
@@ -56,6 +55,8 @@ fun SafetyLimitDialog(
         doneText = "${spec.title} saved",
         onConfirm = { new?.let { change.send(build(it), thenRead = reads()) } },
         onClose = onClose,
+        warning = if (!raising) null else "You are raising this limit" to
+            "The pump will let more through: up to ${unitsText(new!!.toLong())} ${spec.unitWords} instead of ${unitsText(current)} ${spec.unitWords}.",
     ) {
         if (overtaken) {
             OvertakenNotice("The limit")
@@ -70,13 +71,5 @@ fun SafetyLimitDialog(
             hint = (check as? LimitCheck.Bad)?.problem ?: "From this app: ${spec.range()}. Now ${unitsText(current)} ${spec.unit}.",
             isError = check is LimitCheck.Bad,
         )
-        if (raising) {
-            Spacer(Modifier.height(14.dp))
-            CxBanner(
-                "You are raising this limit",
-                text = "The pump will let more through: up to ${unitsText(new!!.toLong())} ${spec.unitWords} instead of ${unitsText(current)} ${spec.unitWords}.",
-                tone = CxTone.WARNING,
-            )
-        }
     }
 }

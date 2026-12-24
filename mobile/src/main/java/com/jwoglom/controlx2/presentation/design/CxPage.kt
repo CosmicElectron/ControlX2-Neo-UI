@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
@@ -144,8 +145,7 @@ fun CxRefreshBox(
  * see: a page that fits has no edges.
  */
 @Composable
-fun Modifier.softEdges(state: ScrollableState, top: Boolean = true, bottom: Boolean = true): Modifier {
-    val page = Cx.colors.background
+fun Modifier.softEdges(state: ScrollableState, top: Boolean = true, bottom: Boolean = true, page: Color = Cx.colors.background): Modifier {
     val clear = page.copy(alpha = 0f)
     return drawWithContent {
         drawContent()
