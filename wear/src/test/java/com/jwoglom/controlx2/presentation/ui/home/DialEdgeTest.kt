@@ -14,6 +14,7 @@ import com.jwoglom.controlx2.presentation.WearAppTheme
 import com.jwoglom.controlx2.presentation.design.WxEdgeMargin
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.design.edgeInset
+import com.jwoglom.controlx2.test.StateChangesArrive
 import com.jwoglom.controlx2.test.snapshots.edgeSpots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,7 +32,10 @@ private const val W240 = "w240dp-h240dp-small-notlong-round-watch-xhdpi"
 /** The two levels at the lower edge of the home page stay inside the round edge by [WxEdgeMargin], on every watch size and at large text. */
 @RunWith(RobolectricTestRunner::class)
 class DialEdgeTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val changes = StateChangesArrive()
+
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
     private fun clearances(): List<Pair<String, Float>> {
