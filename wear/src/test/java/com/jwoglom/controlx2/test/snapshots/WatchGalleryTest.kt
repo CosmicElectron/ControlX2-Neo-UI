@@ -69,6 +69,23 @@ abstract class WatchGalleryTest {
 
     /** @param act what to do on the screen before the picture is taken: tap, scroll */
     protected fun shoot(name: String, act: ComposeContentTestRule.() -> Unit = {}, screen: @Composable () -> Unit) {
+        show(screen)
+        rule.waitForIdle()
+        rule.act()
+        picture(name)
+    }
+
+    /** One picture for each of [states], which fill the store. */
+    protected fun shootAll(states: List<Pair<String, () -> Unit>>, screen: @Composable () -> Unit) {
+        states.first().second()
+        show(screen)
+        for ((name, fill) in states) {
+            rule.runOnIdle { fill() }
+            picture(name)
+        }
+    }
+
+    private fun show(screen: @Composable () -> Unit) {
         rule.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true, LocalDataStore provides dataStore) {
                 WearAppTheme {
@@ -79,8 +96,9 @@ abstract class WatchGalleryTest {
                 }
             }
         }
-        rule.waitForIdle()
-        rule.act()
+    }
+
+    private fun picture(name: String) {
         rule.waitForIdle()
         val file = File("src/test/snapshots/gallery/$name.png")
         file.parentFile?.mkdirs()

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -112,8 +113,22 @@ fun WxTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     ) { Text(text, style = WxType.Label, color = if (enabled) Wx.colors.textSecondary else Wx.colors.textMuted, textAlign = TextAlign.Center) }
 }
 
-/** How high a [WxEdgeButton] is, its gap to the edge of the screen included. */
-val WxEdgeButtonHeight = 54.dp
+/**
+ * How high a [WxEdgeButton] is, its gap to the edge of the screen included. A little lower on a 40 mm watch and a smaller one, so that what
+ * stands above it has the same air around it as on a large one. Still a target of 48 dp.
+ */
+@Composable
+fun edgeButtonHeight(): Dp = if (isLargeScreen()) 54.dp else 49.dp
+
+/**
+ * How wide one line can be in the slice that is left to it at the bottom of a circle, without its first and last letter touching the curve.
+ * The words stand a little above the middle of the button.
+ */
+private fun roomInCurve(screen: Dp, height: Dp): Dp {
+    val r = screen.value / 2 - 4
+    val down = screen.value / 2 - (height.value - 6) / 2
+    return (2 * sqrt((r * r - down * down).coerceAtLeast(0f)) - 6).dp
+}
 
 /**
  * A button that fills the bottom of a round screen and follows its curve: for the one main action of a page. Put it in
@@ -127,7 +142,7 @@ fun WxEdgeButton(
     style: WxButtonStyle = WxButtonStyle.MAIN,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    height: Dp = WxEdgeButtonHeight,
+    height: Dp = edgeButtonHeight(),
     /** Another colour for word and icon, for a [WxButtonStyle.QUIET] button that still leads to insulin. */
     contentColor: Color? = null,
     /** For long words on a small screen. */
@@ -145,7 +160,14 @@ fun WxEdgeButton(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(bottom = 6.dp),
         contentAlignment = Alignment.Center,
-    ) { CapFontScale(1.15f) { ButtonContent(text, icon, false, contentColor?.takeIf { enabled } ?: colors.front, textStyle ?: if (style == WxButtonStyle.QUIET && icon == null) WxType.Label else WxType.Title) } }
+    ) {
+        CapFontScale(1.15f) {
+            val letters = textStyle ?: if (style == WxButtonStyle.QUIET && icon == null) WxType.Label else WxType.Title
+            val content: @Composable () -> Unit = { ButtonContent(text, icon, false, contentColor?.takeIf { enabled } ?: colors.front, letters) }
+            // Two lines have been chosen to fit
+            if (round && '\n' !in text) FitWidth(AnnotatedString(text), letters, roomInCurve(screenSize(), height) - if (icon != null) 26.dp else 0.dp, content) else content()
+        }
+    }
 }
 
 /**

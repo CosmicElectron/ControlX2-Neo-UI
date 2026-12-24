@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -48,9 +49,10 @@ import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.presentation.design.CapFontScale
+import com.jwoglom.controlx2.presentation.design.FitWidth
 import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxEdgeButton
-import com.jwoglom.controlx2.presentation.design.WxEdgeButtonHeight
+import com.jwoglom.controlx2.presentation.design.edgeButtonHeight
 import com.jwoglom.controlx2.presentation.design.WxGroupTitle
 import com.jwoglom.controlx2.presentation.design.WxIcons
 import com.jwoglom.controlx2.presentation.design.WxList
@@ -59,6 +61,7 @@ import com.jwoglom.controlx2.presentation.design.WxRow
 import com.jwoglom.controlx2.presentation.design.WxSwitchRow
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.design.WxType
+import com.jwoglom.controlx2.presentation.design.isLargeScreen
 import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.pump.PumpLink
@@ -159,10 +162,11 @@ private fun FirstView(
     val c = Wx.colors
     val size = screenSize()
     val small = isSmallScreen()
+    val large = isLargeScreen()
     val dose = plan?.units
     CapFontScale(if (small) 1f else 1.12f) {
         Column(
-            Modifier.fillMaxWidth().height(size - WxEdgeButtonHeight).padding(top = if (small) 20.dp else 25.dp, bottom = if (small) 4.dp else 11.dp),
+            Modifier.fillMaxWidth().height(size - edgeButtonHeight()).padding(top = if (small) 20.dp else 25.dp, bottom = if (large) 11.dp else 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
@@ -208,7 +212,7 @@ private fun NumberCell(cell: Cell, color: Color, clickLabel: String, modifier: M
     val small = isSmallScreen()
     Column(
         modifier
-            .height(if (small) 50.dp else 58.dp)
+            .height(if (small) 50.dp else if (isLargeScreen()) 58.dp else 54.dp)
             .clip(RoundedCornerShape(if (small) 18.dp else 22.dp))
             .background(c.surface)
             .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
@@ -224,10 +228,13 @@ private fun NumberCell(cell: Cell, color: Color, clickLabel: String, modifier: M
             style = if (small) WxNumbers.Large.copy(fontSize = 19.sp, lineHeight = 21.sp) else WxNumbers.Large,
             color = color, maxLines = 1,
         )
-        Text(
-            cell.about, style = WxType.Note, maxLines = 1, softWrap = false,
-            color = if (cell.tone == WxTone.WARNING) WxTone.WARNING.strong else c.textSecondary,
-        )
+        val room = (screenSize() - if (small) 22.dp else 39.dp) / 2 - 8.dp
+        FitWidth(AnnotatedString(cell.about), WxType.Note, room) {
+            Text(
+                cell.about, style = WxType.Note, maxLines = 1, softWrap = false,
+                color = if (cell.tone == WxTone.WARNING) WxTone.WARNING.strong else c.textSecondary,
+            )
+        }
     }
 }
 

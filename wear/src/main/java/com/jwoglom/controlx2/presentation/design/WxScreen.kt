@@ -35,6 +35,9 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,6 +85,10 @@ fun screenSize(): Dp = LocalConfiguration.current.let { min(it.screenWidthDp.dp,
 @Composable
 fun isSmallScreen(): Boolean = screenSize() < 210.dp
 
+/** True from 44 mm on (225 dp). A 40 mm watch (216 dp) is neither small nor large: letters as on a large one, and less air. */
+@Composable
+fun isLargeScreen(): Boolean = screenSize() >= 225.dp
+
 /**
  * For a view that must fit the screen whole, such as the first view of the home page: large text grows only up to
  * [max]. Everything in a list grows as much as the user has asked for.
@@ -90,6 +97,19 @@ fun isSmallScreen(): Boolean = screenSize() < 210.dp
 fun CapFontScale(max: Float, content: @Composable () -> Unit) {
     val now = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(now.density, now.fontScale.coerceAtMost(max)), content = content)
+}
+
+/** One line that must not run into what stands beside it: where [text] is wider than [room] at the user's text size, all of it is a little smaller. */
+@Composable
+fun FitWidth(text: AnnotatedString, style: TextStyle, room: Dp, content: @Composable () -> Unit) {
+    val now = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val scale = remember(text, style, room, now) {
+        val wide = measurer.measure(text, style, softWrap = false, maxLines = 1, density = now).size.width
+        // A little less than fits, because letters do not shrink evenly.
+        with(now) { if (wide <= room.toPx()) now.fontScale else now.fontScale * room.toPx() / wide * 0.985f }
+    }
+    CompositionLocalProvider(LocalDensity provides Density(now.density, scale), content = content)
 }
 
 private object PictureTime : TimeSource {
