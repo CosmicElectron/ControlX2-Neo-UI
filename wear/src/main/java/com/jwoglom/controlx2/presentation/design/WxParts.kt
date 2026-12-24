@@ -43,9 +43,29 @@ import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Which side of the screen a [WxGaugeArc] runs along. */
 enum class WxSide { LEFT, RIGHT }
+
+/** How near to the round edge anything written may come: the nearest corner of its box stays this far inside the circle. */
+val WxEdgeMargin = 7.dp
+
+/**
+ * How far from the left or right edge of the screen's square a thing may begin, so that it stays [WxEdgeMargin] inside the circle.
+ *
+ * @param size the diameter of the screen
+ * @param down how far the middle of the thing is below the middle of the screen (negative: above)
+ * @param height how tall the thing is
+ */
+fun edgeInset(size: Dp, down: Dp, height: Dp, margin: Dp = WxEdgeMargin): Dp {
+    val radius = size.value / 2
+    val reach = radius - margin.value
+    val away = kotlin.math.abs(down.value) + height.value / 2
+    // Where the circle is at the height of the corner that is farthest from the middle
+    val half = sqrt((reach * reach - away * away).coerceAtLeast(0f))
+    return (radius - half).dp
+}
 
 /** Where the side arcs start and end, in degrees below and above the middle of the screen. */
 internal const val ArcBelow = 15f

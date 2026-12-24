@@ -89,6 +89,8 @@ abstract class WatchGalleryTest {
 }
 
 const val LARGE_WATCH = "w240dp-h240dp-small-notlong-round-watch-xhdpi-keyshidden-nonav"
+/** 40 mm: 216 dp across, 432 px. */
+const val MID_WATCH = "w216dp-h216dp-small-notlong-round-watch-xhdpi-keyshidden-nonav"
 const val SMALL_WATCH = "w192dp-h192dp-small-notlong-round-watch-xhdpi-keyshidden-nonav"
 
 /** A real moment as the pump would send it: its clock face, in seconds since 2008. */

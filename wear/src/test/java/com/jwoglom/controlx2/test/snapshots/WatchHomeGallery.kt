@@ -129,6 +129,12 @@ class WatchHomeGallery : WatchGalleryTest() {
         shoot("home-loading") { WatchHome({}, {}, {}, { _, _ -> }) }
     }
 
+    // 40 mm and 44 mm are the watches people wear: 216 and 240 dp.
+    @Test @Config(qualifiers = MID_WATCH) fun mid() = home("mid")
+    @Test @Config(qualifiers = MID_WATCH) fun midHigh() = home("mid-high") { dataStore.cgmReading.value = 238; dataStore.cgmDeltaArrow.value = "▲▲"; dataStore.cartridgeRemainingUnits.value = 8; dataStore.batteryPercent.value = 100 }
+    @Test @Config(qualifiers = MID_WATCH) fun midAlarm() = home("mid-alarm") { dataStore.alerts(2, AlarmResponseType.OCCLUSION_ALARM) }
+    @Test fun highAndFull() = home("high-full") { dataStore.cgmReading.value = 238; dataStore.cgmDeltaArrow.value = "▲▲"; dataStore.cartridgeRemainingUnits.value = 8; dataStore.batteryPercent.value = 100 }
+
     @Test @Config(qualifiers = SMALL_WATCH) fun small() = home("small") { dataStore.cgmReading.value = 238; dataStore.cgmDeltaArrow.value = "▲▲" }
     @Test @Config(qualifiers = SMALL_WATCH) fun smallOld() = home("small-old") { dataStore.phoneAnswers.value = false; dataStore.cgmReadingTime.value = now.minusSeconds(65 * 60) }
     @Test @Config(qualifiers = SMALL_WATCH) fun smallRows() = home("small-rows", act = { scroll(0.95f) })

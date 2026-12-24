@@ -54,6 +54,7 @@ import com.jwoglom.controlx2.presentation.design.WxNumbers
 import com.jwoglom.controlx2.presentation.design.WxSide
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.design.WxTrendArrow
+import com.jwoglom.controlx2.presentation.design.edgeInset
 import com.jwoglom.controlx2.presentation.design.WxType
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.pump.PumpLink
@@ -198,10 +199,15 @@ internal fun DialEdge(battery: Gauge, insulin: Gauge, dimmed: Boolean, modifier:
         fun tint(g: Gauge) = if (dimmed) Wx.colors.textMuted else g.tone.strong
         WxGaugeArc(battery.level, tint(battery), WxSide.LEFT, Modifier.fillMaxSize(), below = below)
         WxGaugeArc(insulin.level, tint(insulin), WxSide.RIGHT, Modifier.fillMaxSize(), below = below)
-        EdgeFigure(Icons.Rounded.BatteryStd, battery, tint(battery), dimmed, Modifier.align(Alignment.CenterStart).offset(x = size * 0.06f, y = down))
-        EdgeFigure(Icons.Rounded.WaterDrop, insulin, tint(insulin), dimmed, Modifier.align(Alignment.CenterEnd).offset(x = -size * 0.06f, y = down))
+        // Each stands as near to the edge as the round screen allows, and no nearer.
+        val inset = edgeInset(size, down, EdgeFigureHeight)
+        EdgeFigure(Icons.Rounded.BatteryStd, battery, tint(battery), dimmed, Modifier.align(Alignment.CenterStart).offset(x = inset, y = down))
+        EdgeFigure(Icons.Rounded.WaterDrop, insulin, tint(insulin), dimmed, Modifier.align(Alignment.CenterEnd).offset(x = -inset, y = down))
     }
 }
+
+/** The tallest an [EdgeFigure] gets: a line of small text at the largest size the home page allows. */
+private val EdgeFigureHeight = 20.dp
 
 @Composable
 private fun EdgeFigure(icon: ImageVector, gauge: Gauge, tint: Color, dimmed: Boolean, modifier: Modifier) {
