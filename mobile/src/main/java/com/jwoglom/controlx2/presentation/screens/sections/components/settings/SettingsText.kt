@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.settings
 
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.shared.design.ReadingAge
@@ -70,6 +71,19 @@ object SettingsText {
     const val CLOCK_TITLE = "Set the pump's clock"
     const val CLOCK_ROW_LINE = "Match it to this phone's time"
     const val CLOCK_DIALOG_TEXT = "The pump keeps the time that shows on its own screen. Basal profiles, insulin on board and history all follow it."
+
+    const val CLOCK_X2_TITLE = "The pump's clock"
+
+    /** A reading of the pump's clock is told as one of now only for this long after it was heard. */
+    val CLOCK_READING_FRESH: java.time.Duration = java.time.Duration.ofMinutes(15)
+
+    /**
+     * What the row about the clock of a t:slim X2 says: how far it is off, when that is known, and where it is set on the
+     * pump. [ahead] is how far the pump is ahead of the phone.
+     */
+    fun clockOnPump(ahead: java.time.Duration?): String =
+        (ahead?.let { PumpClock.gapWords(it.negated()).replaceFirstChar(Char::uppercase) + ". " } ?: "") +
+            "Set it on the pump: ${ChangeGroup.CLOCK.place}."
 
     fun clockConfirmText(newFace: String): String = "Set the pump to $newFace"
 

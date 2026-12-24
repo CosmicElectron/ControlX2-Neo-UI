@@ -160,7 +160,7 @@ fun ProfileActions(
         here == Place.NewProfile -> NewProfilePage(unit, possible, change, innerPadding, onClose = { up() })
 
         here is Place.Segment && profile != null -> SegmentEditorPage(
-            profile, here.index, unit, possible, mobi, change, innerPadding,
+            profile, here.index, unit, possible, change, innerPadding,
             onAccepted = { segment ->
                 expected = Expected(profile.id, segment, if (here.index == null) "Segment added" else "Segment changed")
                 missing = null
@@ -179,8 +179,8 @@ fun ProfileActions(
             unansweredSince = if (reader.phase == Phase.NO_ANSWER) readAtText(reader.readAt, is24h()) ?: "earlier" else null,
             innerPadding = innerPadding,
             onRefresh = { reader.read(SendType.BUST_CACHE) },
-            onEdit = { place = Place.Segment(profile.id, it) },
-            onAdd = { place = Place.Segment(profile.id, null) },
+            onEdit = { if (mobi) place = Place.Segment(profile.id, it) },
+            onAdd = { if (mobi) place = Place.Segment(profile.id, null) },
             onBack = { up() },
         )
 
@@ -189,7 +189,7 @@ fun ProfileActions(
             reader, refreshing, possible, mobi, unit, innerPadding,
             onRefresh = { reader.read(SendType.BUST_CACHE) },
             onOpen = { place = Place.Profile(it.id) },
-            onNew = { place = Place.NewProfile },
+            onNew = { if (mobi) place = Place.NewProfile },
             onBack = navigateBack,
         )
     }

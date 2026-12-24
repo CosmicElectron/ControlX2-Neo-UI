@@ -43,7 +43,10 @@ import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.pump.PumpChange
+import com.jwoglom.controlx2.presentation.pump.rememberPumpOffers
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.OnThePumpLine
 import com.jwoglom.controlx2.presentation.pump.overtakenContent
 import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -77,6 +80,7 @@ internal fun ProfilePage(
     onAdd: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val offers = rememberPumpOffers()
     val is24h = is24h()
     val minute = minuteOfDay()
     val now = minute.takeIf { profile.isActive }
@@ -98,7 +102,7 @@ internal fun ProfilePage(
         }
         if (unansweredSince != null) item { NoAnswer(unansweredSince, onRefresh) }
         item { DayCard(profile, now, is24h) }
-        if (possible == ChangesPossible.DELIVERY_ACTIONS_OFF || possible == ChangesPossible.NOT_CONNECTED) {
+        if (mobi && (possible == ChangesPossible.DELIVERY_ACTIONS_OFF || possible == ChangesPossible.NOT_CONNECTED)) {
             item { ChangesBlockedBanner(possible) }
         }
 
@@ -108,11 +112,11 @@ internal fun ProfilePage(
                 segment, timeRangeText(segment.start, profile.endOf(i), is24h), unit,
                 isNow = now != null && i == profile.segmentAt(now),
                 // While the profile is being read the card stays as it is, and only does not react.
-                editable = possible == ChangesPossible.YES || possible == ChangesPossible.READING,
+                editable = mobi && (possible == ChangesPossible.YES || possible == ChangesPossible.READING),
                 enabled = possible == ChangesPossible.YES,
             ) { onEdit(i) }
         }
-        item {
+        if (mobi) item {
             Column {
                 val full = profile.segments.size >= MAX_SEGMENTS
                 CxButton(
@@ -120,10 +124,7 @@ internal fun ProfilePage(
                     enabled = possible == ChangesPossible.YES && !full,
                 )
                 if (full) Note("A profile has room for $MAX_SEGMENTS time segments.")
-                Note(
-                    if (mobi) "Segments cannot be removed from this app."
-                    else "To remove a segment, or to switch, create or delete profiles, use the pump: Options, My Pump, Personal Profiles."
-                )
+                Note("Segments cannot be removed from this app.")
             }
         }
 
@@ -147,6 +148,7 @@ internal fun ProfilePage(
                 }
             }
         }
+        if (offers.saysWhereOnPump) item { OnThePumpLine(ChangeGroup.PROFILES) }
 
         if (mobi) item {
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

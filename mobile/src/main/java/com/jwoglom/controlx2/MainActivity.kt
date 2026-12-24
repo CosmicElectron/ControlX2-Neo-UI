@@ -70,6 +70,8 @@ import com.jwoglom.controlx2.shared.util.setupTimber
 import com.jwoglom.controlx2.shared.util.reloadAppWhen
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
 import com.jwoglom.controlx2.shared.util.extractPumpSid
+import com.jwoglom.controlx2.pump.PhoneShortcuts
+import com.jwoglom.controlx2.pump.takesTempRates
 import com.jwoglom.controlx2.pump.basalStatusOf
 import com.jwoglom.controlx2.pump.chargingOf
 import com.jwoglom.controlx2.pump.pairing.PairingCodeEntry
@@ -171,6 +173,7 @@ class MainActivity : ComponentActivity() {
         )
         dataStore.glucoseUnitPreference.value = Prefs(applicationContext).glucoseUnit() ?: GlucoseUnit.MGDL
         ThemeSetting.load(applicationContext)
+        PhoneShortcuts.update(applicationContext)
         enableEdgeToEdge()
         val startDestination = determineStartDestination()
         Timber.d("startDestination=%s", startDestination)
@@ -1027,6 +1030,11 @@ class MainActivity : ComponentActivity() {
 
         if (openBolus == openTempRate) {
             Timber.i("parseSheetLaunchRequest[%s]: no unique target selected", source)
+            return null
+        }
+        // Only a Mobi takes a temp rate from a phone: a link, an old shortcut or another app opens nothing for any other pump.
+        if (openTempRate && !takesTempRates(Prefs(this))) {
+            Timber.i("parseSheetLaunchRequest[%s]: this pump takes no temp rate from a phone", source)
             return null
         }
 

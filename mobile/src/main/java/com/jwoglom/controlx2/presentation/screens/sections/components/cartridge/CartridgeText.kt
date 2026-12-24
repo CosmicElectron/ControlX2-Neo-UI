@@ -49,7 +49,6 @@ val tslimGuide = listOf(
 )
 
 const val TSLIM_GUIDE_FIRST = "Do these on the pump itself. Its own user guide and the steps on its screen come first; this list only helps you keep your place."
-const val TSLIM_WHY = "A t:slim X2 takes only boluses and some settings from a phone. Stopping insulin, changing the cartridge and filling are done on the pump."
 const val DISCONNECT_TITLE = "Disconnect the tubing from your body first"
 const val DISCONNECT_CARTRIDGE_TEXT = "Take the infusion set off your body before you touch the cartridge."
 const val DISCONNECT_TEXT = "Filling pushes insulin through the whole tubing. If it is still connected to you, that insulin goes into your body."

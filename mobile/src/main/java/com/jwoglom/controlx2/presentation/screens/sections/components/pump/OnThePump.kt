@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -27,7 +28,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.design.CxCard
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.theme.Cx
+
+/**
+ * The one quiet line at the end of a page that only shows on a t:slim X2: where on the pump its values are changed. A page
+ * shows it only where [com.jwoglom.controlx2.presentation.pump.PumpOffers.saysWhereOnPump] says so.
+ */
+@Composable
+internal fun OnThePumpLine(group: ChangeGroup, modifier: Modifier = Modifier, also: ChangeGroup? = null) {
+    Text(
+        group.line + (also?.let { " ${it.label}: ${it.place}." } ?: ""),
+        modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = Cx.colors.textMuted,
+    )
+}
 
 /** Something a t:slim X2 takes only on its own screen, and the way there through its menus. */
 internal data class PumpPlace(val what: String, val icon: ImageVector, val path: List<String>) {

@@ -66,7 +66,6 @@ internal fun SegmentEditorPage(
     index: Int?,
     unit: GlucoseUnit,
     possible: ChangesPossible,
-    mobi: Boolean,
     change: PumpChange,
     innerPadding: PaddingValues,
     /** The pump said yes. */
@@ -157,9 +156,6 @@ internal fun SegmentEditorPage(
             item { Note("A new segment begins as a copy of what holds at that time now. Then change what you want different.") }
         } else {
             item { ValueFields(draft, unit, showMissing = tried, enabled = possible != ChangesPossible.DELIVERY_ACTIONS_OFF) { value, text -> edited = edited.type(value, text) } }
-            if (!mobi) item {
-                Note("It is not certain that a t:slim X2 takes this from a phone. Nothing counts as changed before it says yes.")
-            }
         }
     }
 

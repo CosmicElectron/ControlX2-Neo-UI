@@ -24,6 +24,7 @@ import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.pump.changeBlocker
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.PumpClock
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.SettingsText
@@ -34,6 +35,7 @@ import com.jwoglom.controlx2.shared.alerts.AlertSeverity
 import com.jwoglom.controlx2.shared.alerts.alertEntries
 import com.jwoglom.controlx2.shared.util.PUMP_CLOCK_IS_OFF
 import com.jwoglom.controlx2.shared.util.determinePumpModel
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.request.control.ChangeTimeDateRequest
 import java.time.Duration
@@ -92,11 +94,18 @@ internal fun clockNoticeIsDue(ahead: Duration?, seen: Int?): Boolean = when {
     else -> abs(ahead.toMinutes() - seen) > 10
 }
 
-/** [canSet]: this pump lets the phone set its clock. */
-internal fun clockNotice(ahead: Duration, canSet: Boolean): Notice = Notice(
+/**
+ * [canSet]: this pump lets the phone set its clock. If not, the notice says where it is set on the pump ([onPump], a
+ * t:slim X2: its place in the menus) and leads to no page.
+ */
+internal fun clockNotice(ahead: Duration, canSet: Boolean, onPump: ChangeGroup? = null): Notice = Notice(
     title = "The pump's clock is ${PumpClock.gapWords(ahead.negated()).removeSuffix(" the phone").removeSuffix(" of")}",
     text = "The times in this app are corrected for it. The pump's basal profile still follows the pump's clock. " +
-        if (canSet) "\"${SettingsText.CLOCK_TITLE}\" is in Settings." else "It can be set on the pump.",
+        when {
+            canSet -> "\"${SettingsText.CLOCK_TITLE}\" is in Settings."
+            onPump != null -> "Set it on the pump: ${onPump.place}."
+            else -> "It can be set on the pump."
+        },
     tone = CxTone.ACCENT,
 )
 
@@ -121,8 +130,9 @@ internal fun PumpClockNotice(openSettings: () -> Unit) {
     }
     if (connected != true || ahead == null || !clockNoticeIsDue(ahead, seen)) return
 
-    val canSet = changeBlocker(listOf(ChangeTimeDateRequest()), true, name?.let(::determinePumpModel), true, toldApiVersion()) == null
-    val notice = clockNotice(ahead, canSet)
+    val model = name?.let(::determinePumpModel)
+    val canSet = changeBlocker(listOf(ChangeTimeDateRequest()), true, model, true, toldApiVersion()) == null
+    val notice = clockNotice(ahead, canSet, ChangeGroup.CLOCK.takeIf { model == KnownDeviceModel.TSLIM_X2 })
     CxBanner(notice.title, text = notice.text, tone = notice.tone, icon = Icons.Rounded.Schedule) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (canSet) CxButton("Open Settings", openSettings, style = CxButtonStyle.TONAL)

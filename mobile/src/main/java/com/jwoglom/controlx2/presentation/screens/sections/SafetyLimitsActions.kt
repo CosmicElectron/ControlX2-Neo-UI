@@ -31,7 +31,10 @@ import com.jwoglom.controlx2.presentation.design.CxIconTile
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
+import com.jwoglom.controlx2.presentation.pump.rememberPumpOffers
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.OnThePumpLine
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.Figure
@@ -88,7 +91,8 @@ fun SafetyLimitsActions(
     val basalNow = basal?.basalLimit
     val missing = missingNote(connected, refresh.refreshing)
     val deliveryActions = Prefs(context).insulinDeliveryActions()
-    val mayChange = connected && deliveryActions
+    val offers = rememberPumpOffers()
+    val mayChange = offers.changes && connected && deliveryActions
 
     CxPage(
         title = "Safety limits",
@@ -97,15 +101,16 @@ fun SafetyLimitsActions(
         refreshing = refresh.refreshing,
         onRefresh = refresh::refresh,
     ) {
-        pageNotices(connected, deliveryActions, changesDose = true, hasValues = bolus != null || basal != null)
+        pageNotices(connected, deliveryActions, changesDose = true, hasValues = bolus != null || basal != null, canChange = offers.changes)
             .forEach { n -> item { NoticeBanner(n) } }
 
         item {
-            LimitCard(MaxBolusSpec, CxIcons.Drop, bolusNow, bolus?.maxBolusDefault?.toLong(), missing, connected, mayChange) { editing = Limit.BOLUS }
+            LimitCard(MaxBolusSpec, CxIcons.Drop, bolusNow, bolus?.maxBolusDefault?.toLong(), missing, connected, mayChange, offers.changes) { editing = Limit.BOLUS }
         }
         item {
-            LimitCard(MaxBasalSpec, CxIcons.Basal, basalNow, basal?.basalLimitDefault, missing, connected, mayChange) { editing = Limit.BASAL }
+            LimitCard(MaxBasalSpec, CxIcons.Basal, basalNow, basal?.basalLimitDefault, missing, connected, mayChange, offers.changes) { editing = Limit.BASAL }
         }
+        if (offers.saysWhereOnPump) item { OnThePumpLine(ChangeGroup.LIMITS) }
     }
 
     when (editing) {
@@ -128,6 +133,8 @@ private fun LimitCard(
     missing: String,
     connected: Boolean,
     mayChange: Boolean,
+    /** False where the pump takes no change from a phone: nothing then says how a limit could be changed. */
+    changeable: Boolean,
     onClick: () -> Unit,
 ) {
     val opens = now != null && mayChange
@@ -153,9 +160,9 @@ private fun LimitCard(
             Spacer(Modifier.height(8.dp))
             Text(if (now != null) spec.protects else missing, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
         }
-        CxDivider()
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("From this app: ${spec.range()}", style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
+        if (changeable || default != null) CxDivider()
+        if (changeable || default != null) Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (changeable) Text("From this app: ${spec.range()}", style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
             if (default != null) {
                 Text("Pump default ${unitsText(default)} ${spec.unit}", style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted)
             }

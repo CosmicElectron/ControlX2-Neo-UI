@@ -431,19 +431,26 @@ data class PageNotice(val title: String, val text: String, val warning: Boolean)
 /**
  * What a page has to say before anything else. [changesDose] is true for pages whose settings decide how much insulin
  * is given: those cannot be changed while insulin delivery actions are off in this app.
+ * [canChange] is false where this pump takes nothing from a phone (a t:slim X2): the page only shows, so it says nothing about changing.
  */
-fun pageNotices(connected: Boolean, deliveryActions: Boolean, changesDose: Boolean, hasValues: Boolean): List<PageNotice> = buildList {
+fun pageNotices(
+    connected: Boolean,
+    deliveryActions: Boolean,
+    changesDose: Boolean,
+    hasValues: Boolean,
+    canChange: Boolean = true,
+): List<PageNotice> = buildList {
     if (!connected) {
         add(
             PageNotice(
                 "The pump is out of reach",
-                if (hasValues) "The figures below are the last ones the pump reported. Nothing can be changed until it is back."
+                if (hasValues) "The figures below are the last ones the pump reported." + if (canChange) " Nothing can be changed until it is back." else ""
                 else "There is nothing to show yet. Settings are read from the pump as soon as it is connected.",
                 warning = true,
             )
         )
     }
-    if (changesDose && !deliveryActions) {
+    if (canChange && changesDose && !deliveryActions) {
         add(
             PageNotice(
                 "Insulin delivery actions are off",

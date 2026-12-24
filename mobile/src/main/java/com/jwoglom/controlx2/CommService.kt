@@ -506,7 +506,10 @@ class CommService : Service(), CommServiceCallbacks {
     override fun prefQualifyingEventToastsEnabled() = Prefs(applicationContext).qualifyingEventToastsEnabled()
     override fun prefGlucoseUnit(): GlucoseUnit? = Prefs(applicationContext).glucoseUnit()
     override fun isPumpSetUp() = Prefs(applicationContext).pumpSetupComplete()
-    override fun prefSetPumpModelName(name: String) { Prefs(applicationContext).setPumpModelName(name) }
+    override fun prefSetPumpModelName(name: String) {
+        Prefs(applicationContext).setPumpModelName(name)
+        com.jwoglom.controlx2.pump.PhoneShortcuts.update(applicationContext)
+    }
     override fun prefSetCurrentPumpSid(sid: Int) { Prefs(applicationContext).setCurrentPumpSid(sid) }
     override fun prefPumpFinderPumpMac(): String? = Prefs(applicationContext).pumpFinderPumpMac()
     override fun prefUnbondOnNextCommInitMac(): String? = Prefs(applicationContext).unbondOnNextCommInitMac()

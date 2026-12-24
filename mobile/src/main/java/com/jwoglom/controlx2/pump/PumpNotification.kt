@@ -22,6 +22,8 @@ import com.jwoglom.controlx2.pump.cards.pumpClosed
 import com.jwoglom.controlx2.pump.cards.pumpOpen
 import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.pump.PhoneChanges
+import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import java.time.Instant
 
 // The notification that stands for as long as the app looks after the pump. Android asks for one, so it may as well be
@@ -30,8 +32,17 @@ import java.time.Instant
 /** Its name for Android stays as it was, so that what the user has set for it stays too. */
 private const val PUMP_CHANNEL = "ControlX2 Background Notification"
 
-/** False when it is known to be a t:slim X2, which only takes one on its own screen. */
-internal fun takesTempRates(prefs: Prefs): Boolean = prefs.pumpModelName() != "t:slim X2"
+/**
+ * Only a Mobi takes a temp rate from a phone ([PhoneChanges]). A t:slim X2 takes one on its own screen, and as long as the
+ * model is not known (nothing connected yet) nothing is offered that depends on it. The model is the one of the last pump.
+ */
+internal fun takesTempRates(prefs: Prefs): Boolean = PhoneChanges.takesSettings(
+    when (prefs.pumpModelName()) {
+        "Tandem Mobi" -> KnownDeviceModel.MOBI
+        "t:slim X2" -> KnownDeviceModel.TSLIM_X2
+        else -> null
+    }
+)
 
 /** Everything the notification shows. When none of it has changed, there is nothing to show again. */
 internal data class PumpNotificationContent(

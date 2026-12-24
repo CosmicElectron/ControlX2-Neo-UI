@@ -37,7 +37,9 @@ import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
-import com.jwoglom.controlx2.presentation.pump.isMobi
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
+import com.jwoglom.controlx2.presentation.pump.rememberPumpOffers
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.OnThePumpLine
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
@@ -112,7 +114,8 @@ fun SoundSettingsActions(
 ) {
     val ds = LocalDataStore.current
     val connected = rememberConnected()
-    val mobi = isMobi()
+    val offers = rememberPumpOffers()
+    val mobi = offers.changes
     val globals by ds.pumpGlobalsResponse.observeAsState()
     val refresh = rememberPumpRefresh(listOf(ds.pumpGlobalsResponse), sendPumpCommands) { pumpGlobalsReads() }
     val change = rememberPumpChange(sendPumpCommands)
@@ -127,7 +130,7 @@ fun SoundSettingsActions(
         refreshing = refresh.refreshing,
         onRefresh = refresh::refresh,
     ) {
-        pageNotices(connected, deliveryActions = true, changesDose = false, hasValues = now != null)
+        pageNotices(connected, deliveryActions = true, changesDose = false, hasValues = now != null, canChange = offers.changes)
             .forEach { n -> item { NoticeBanner(n) } }
 
         item { CxSectionTitle("How loud the pump is", place = CxTitlePlace.OWN_ITEM) }
@@ -140,26 +143,43 @@ fun SoundSettingsActions(
                         subtitle = kind.explain(mobi),
                         icon = kind.icon(),
                         tone = if (connected) kind.tone() else CxTone.NEUTRAL,
-                        onClick = if (now != null && connected) ({ editing = SoundEdit.One(kind) }) else null,
+                        onClick = if (mobi && now != null && connected) ({ editing = SoundEdit.One(kind) }) else null,
                         trailing = { VolumePill(now?.volume(kind), kind, connected) },
                     )
                 }
-                CxDivider(inset = CxRowTextInset)
-                CxRow(
-                    title = "CGM alerts",
-                    subtitle = "Not reported by the pump",
-                    icon = Icons.Rounded.Sensors,
-                    onClick = if (now != null && connected) ({ editing = SoundEdit.Cgm }) else null,
-                    trailing = { VolumePill(null, null, connected) },
-                )
+                if (mobi) {
+                    CxDivider(inset = CxRowTextInset)
+                    CxRow(
+                        title = "CGM alerts",
+                        subtitle = "Not reported by the pump",
+                        icon = Icons.Rounded.Sensors,
+                        onClick = if (now != null && connected) ({ editing = SoundEdit.Cgm }) else null,
+                        trailing = { VolumePill(null, null, connected) },
+                    )
+                }
+                // On a t:slim X2 all of it is set on the pump, so the two sounds that no phone sets stand with the rest.
+                if (!mobi) {
+                    CxDivider(inset = CxRowTextInset)
+                    CxRow(
+                        title = "Keypad",
+                        icon = Icons.Rounded.TouchApp,
+                        trailing = { VolumePill(now?.let { volumeOf(it.button) }, null, connected) },
+                    )
+                    CxDivider(inset = CxRowTextInset)
+                    CxRow(
+                        title = "Bolus",
+                        icon = CxIcons.Drop,
+                        trailing = { VolumePill(now?.let { volumeOf(it.bolus) }, null, connected) },
+                    )
+                }
             }
         }
 
-        item { CxSectionTitle("Set on the pump only", place = CxTitlePlace.OWN_ITEM) }
-        item {
+        if (mobi) item { CxSectionTitle("Set on the pump only", place = CxTitlePlace.OWN_ITEM) }
+        if (mobi) item {
             CxRowCard {
                 CxRow(
-                    title = if (mobi) "Button" else "Keypad",
+                    title = "Button",
                     subtitle = "Change it on the pump",
                     icon = Icons.Rounded.TouchApp,
                     trailing = { VolumePill(now?.let { volumeOf(it.button) }, null, connected) },
@@ -188,7 +208,7 @@ fun SoundSettingsActions(
                 }
             }
         }
-        item {
+        if (mobi) item {
             Text(
                 if (now == null && !connected) "Nothing is shown until the pump is connected."
                 else "A change is read back from the pump, so every row shows what the pump holds. Only CGM alerts cannot be read back.",
@@ -197,6 +217,7 @@ fun SoundSettingsActions(
                 color = Cx.colors.textMuted,
             )
         }
+        if (offers.saysWhereOnPump) item { OnThePumpLine(ChangeGroup.SOUNDS) }
     }
 
     when (val e = editing) {

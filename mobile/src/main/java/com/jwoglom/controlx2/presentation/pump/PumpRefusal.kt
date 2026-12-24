@@ -10,18 +10,19 @@ import com.jwoglom.pumpx2.pump.messages.response.ErrorResponse
  */
 
 /** A kind of change that a t:slim X2 does not take from a phone, and where it is done on the pump. */
-internal enum class ChangeGroup(val place: String) {
-    LIMITS("Options, My Pump, Personal Profiles, Pump Settings"),
-    PROFILES("Options, My Pump, Personal Profiles"),
-    TEMP_RATE("Options, Activity, Temp Rate"),
-    MODES("Options, Activity"),
-    CONTROL_IQ("Options, My Pump, Control-IQ"),
-    SLEEP_SCHEDULE("Options, Activity, Sleep Schedules"),
-    QUICK_BOLUS("Options, My Pump, Personal Profiles, Pump Settings, Quick Bolus"),
-    SOUNDS("Options, Device Settings, Sound Volume"),
-    CLOCK("Options, Device Settings, Time and Date"),
-    INSULIN("Options, Stop Insulin"),
-    CARTRIDGE("Options, Load");
+internal enum class ChangeGroup(val label: String, val place: String) {
+    LIMITS("Safety limits", "Options, My Pump, Personal Profiles, Pump Settings"),
+    PROFILES("Profiles", "Options, My Pump, Personal Profiles"),
+    TEMP_RATE("Temp rate", "Options, Activity, Temp Rate"),
+    MODES("Exercise and sleep", "Options, Activity"),
+    CONTROL_IQ("Control-IQ", "Options, My Pump, Control-IQ"),
+    SLEEP_SCHEDULE("Sleep schedules", "Options, Activity, Sleep Schedules"),
+    QUICK_BOLUS("Quick bolus", "Options, My Pump, Personal Profiles, Pump Settings, Quick Bolus"),
+    SOUNDS("Sounds", "Options, Device Settings, Sound Volume"),
+    CLOCK("The clock", "Options, Device Settings, Time and Date"),
+    INSULIN("Stopping and starting insulin", "Options, Stop Insulin"),
+    CARTRIDGE("Cartridge and filling", "Options, Load"),
+    SENSOR("Sensor", "Options, My CGM");
 
     /** The one quiet line at the end of a page. */
     val line: String

@@ -46,14 +46,15 @@ import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.overtakenContent
 import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.OnThePumpLine
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.cgm.CgmAction
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
-import com.jwoglom.controlx2.shared.cgm.ON_THE_PUMP
 import com.jwoglom.controlx2.shared.cgm.STOP_WARNING
 import com.jwoglom.controlx2.presentation.screens.sections.components.cgm.SensorCard
 import com.jwoglom.controlx2.shared.cgm.SensorCodeChoice
@@ -160,7 +161,6 @@ fun CGMActions(
             val g6 = cgmActionState(CgmAction.START_G6, model, connected, session, api)
             val g7 = cgmActionState(CgmAction.START_G7, model, connected, session, api)
             val stop = cgmActionState(CgmAction.STOP, model, connected, session, api)
-            val onPump = model != KnownDeviceModel.MOBI
             CxPage(
                 title = "CGM sensor",
                 onBack = navigateBack,
@@ -170,22 +170,12 @@ fun CGMActions(
             ) {
                 item { SensorCard(card, readingWords(glucose, now), old = !connected) }
 
-                item { CxSectionTitle("Sensor session", place = CxTitlePlace.OWN_ITEM) }
-                if (model == KnownDeviceModel.TSLIM_X2) {
-                    item {
-                        CxBanner(
-                            title = "Start and stop on the pump",
-                            text = "This app does not start or stop a sensor on a t:slim X2. $ON_THE_PUMP",
-                            tone = CxTone.ACCENT,
-                            icon = Icons.Rounded.Info,
-                        )
-                    }
-                }
-                if (model != KnownDeviceModel.TSLIM_X2) item {
+                if (model == KnownDeviceModel.MOBI) item { CxSectionTitle("Sensor session", place = CxTitlePlace.OWN_ITEM) }
+                if (model == KnownDeviceModel.MOBI) item {
                     CxRowCard {
                         CxRow(
                             "Start Dexcom G6",
-                            subtitle = if (g6.enabled) "Transmitter ID and sensor code" else if (onPump) "Done on the pump" else g6.why,
+                            subtitle = if (g6.enabled) "Transmitter ID and sensor code" else g6.why,
                             icon = Icons.Rounded.PlayArrow,
                             enabled = g6.enabled,
                             onClick = { sub = CgmSub.G6 },
@@ -194,7 +184,7 @@ fun CGMActions(
                         CxDivider(inset = CxRowTextInset)
                         CxRow(
                             "Start Dexcom G7",
-                            subtitle = if (g7.enabled) "Pairing code" else if (onPump) "Done on the pump" else g7.why,
+                            subtitle = if (g7.enabled) "Pairing code" else g7.why,
                             icon = Icons.Rounded.PlayArrow,
                             enabled = g7.enabled,
                             onClick = { sub = CgmSub.G7 },
@@ -203,7 +193,7 @@ fun CGMActions(
                         CxDivider(inset = CxRowTextInset)
                         CxRow(
                             "Stop sensor",
-                            subtitle = if (stop.enabled) "Ends the session. Asks first." else if (onPump) "Done on the pump" else stop.why,
+                            subtitle = if (stop.enabled) "Ends the session. Asks first." else stop.why,
                             icon = Icons.Rounded.Stop,
                             tone = if (stop.enabled) CxTone.DANGER else CxTone.NEUTRAL,
                             titleColor = if (stop.enabled) Cx.colors.danger else Cx.colors.text,
@@ -222,6 +212,7 @@ fun CGMActions(
                         )
                     }
                 }
+                if (model == KnownDeviceModel.TSLIM_X2) item { OnThePumpLine(ChangeGroup.SENSOR) }
             }
         }
     }

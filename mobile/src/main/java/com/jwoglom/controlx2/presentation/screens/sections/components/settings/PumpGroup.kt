@@ -53,6 +53,7 @@ import com.jwoglom.controlx2.presentation.pump.overtakenContent
 import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
+import com.jwoglom.controlx2.presentation.pump.rememberPumpOffers
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.FeatureFlag
 import com.jwoglom.controlx2.shared.MessagePaths
@@ -87,6 +88,8 @@ fun PumpGroup(
     val ds = LocalDataStore.current
     val link = rememberPumpLink()
     val mobi = isMobi()
+    val offers = rememberPumpOffers()
+    val pumpTime by ds.pumpTime.observeAsState()
     val connected = link == PumpLink.CONNECTED
     val deviceName by ds.setupDeviceName.observeAsState()
     val lastHeard by ds.pumpLastMessageTimestamp.observeAsState()
@@ -142,22 +145,32 @@ fun PumpGroup(
                 }
             },
         )
-        CxDivider(inset = CxRowTextInset)
-        CxRow(
-            title = SettingsText.CLOCK_TITLE,
-            subtitle = if (connected) SettingsText.CLOCK_ROW_LINE else "Needs the pump to be connected",
-            icon = Icons.Rounded.Schedule,
-            enabled = connected,
-            onClick = { askClock = true },
-        )
-        CxDivider(inset = CxRowTextInset)
-        CxRow(
-            title = SettingsText.FIND_TITLE,
-            subtitle = if (connected) SettingsText.FIND_ROW_LINE else "Needs the pump to be connected",
-            icon = Icons.Rounded.NotificationsActive,
-            enabled = connected,
-            onClick = { askFind = true },
-        )
+        if (offers.changes) {
+            CxDivider(inset = CxRowTextInset)
+            CxRow(
+                title = SettingsText.CLOCK_TITLE,
+                subtitle = if (connected) SettingsText.CLOCK_ROW_LINE else "Needs the pump to be connected",
+                icon = Icons.Rounded.Schedule,
+                enabled = connected,
+                onClick = { askClock = true },
+            )
+            CxDivider(inset = CxRowTextInset)
+            CxRow(
+                title = SettingsText.FIND_TITLE,
+                subtitle = if (connected) SettingsText.FIND_ROW_LINE else "Needs the pump to be connected",
+                icon = Icons.Rounded.NotificationsActive,
+                enabled = connected,
+                onClick = { askFind = true },
+            )
+        } else if (offers.saysWhereOnPump) {
+            // A t:slim X2 does not take its clock from a phone: the row says how far it is off and where it is set on the pump.
+            CxDivider(inset = CxRowTextInset)
+            CxRow(
+                title = SettingsText.CLOCK_X2_TITLE,
+                subtitle = SettingsText.clockOnPump(if (connected) pumpTime?.takeIf { java.time.Duration.between(it.at, now()) < SettingsText.CLOCK_READING_FRESH }?.ahead(zone) else null),
+                icon = Icons.Rounded.Schedule,
+            )
+        }
         CxDivider(inset = CxRowTextInset)
         CxRow(
             title = "Pair again",

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.theme.Cx
+import com.jwoglom.controlx2.shared.pump.PhoneChanges
 import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 
@@ -54,6 +55,26 @@ fun isMobi(): Boolean {
     val name by LocalDataStore.current.setupDeviceName.observeAsState()
     return name?.let(::determinePumpModel) == KnownDeviceModel.MOBI
 }
+
+/** The model of this pump, or null while the app has not heard its name. */
+@Composable
+fun rememberPumpModel(): KnownDeviceModel? {
+    val name by LocalDataStore.current.setupDeviceName.observeAsState()
+    return name?.let(::determinePumpModel)
+}
+
+/**
+ * What a page may offer. Only a Mobi takes changes from a phone ([PhoneChanges]), so a t:slim X2 and a pump not known yet
+ * get pages that show and offer nothing to change. [saysWhereOnPump] is true on a t:slim X2, whose pages then end
+ * with the way to the setting on the pump itself.
+ */
+data class PumpOffers(val model: KnownDeviceModel?) {
+    val changes: Boolean get() = PhoneChanges.takesSettings(model)
+    val saysWhereOnPump: Boolean get() = model == KnownDeviceModel.TSLIM_X2
+}
+
+@Composable
+fun rememberPumpOffers(): PumpOffers = PumpOffers(rememberPumpModel())
 
 @Composable
 internal fun PumpLink.color(): Color = when (this) {

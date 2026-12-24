@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.home
 
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
@@ -229,6 +230,7 @@ class HomeTextTest {
         assertEquals("The pump's clock is 20 min ahead", clockNotice(Duration.ofMinutes(20), true).title)
         assertTrue(clockNotice(behind, true).text.endsWith("\"Set the pump's clock\" is in Settings."))
         assertTrue(clockNotice(behind, false).text.endsWith("It can be set on the pump."))
+        assertTrue(clockNotice(behind, false, ChangeGroup.CLOCK).text.endsWith("Set it on the pump: Options, Device Settings, Time and Date."))
     }
 
     @Test
