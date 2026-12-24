@@ -291,6 +291,7 @@ internal class NightAlerts(
                 // It was away long enough for an alarm. If insulin is stopped now, that counts from now on, whatever was put away before.
                 stoppedSince = null
                 if (stopped.state != Alarm.RINGS) stopped.clear()
+                if (off.state != Alarm.RINGS) off.clear()
             }
         }
         when {

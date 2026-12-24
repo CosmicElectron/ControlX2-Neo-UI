@@ -55,10 +55,20 @@ private class PrefsMemory(context: Context) : NightMemory {
 
 /** Keeps the phone awake for the few seconds in which something is decided, and never while it only waits. */
 private class Awake(context: Context, name: String) {
-    private val lock = context.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ControlX2:$name")?.apply { setReferenceCounted(false) }
-    fun hold(atMost: Duration) = lock?.acquire(atMost.toMillis())
+    private var isMade = false
+    private val lock by lazy {
+        isMade = true
+        context.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ControlX2:$name")?.apply { setReferenceCounted(false) }
+    }
+
+    @Synchronized
+    fun hold(atMost: Duration) {
+        lock?.acquire(atMost.toMillis())
+    }
+
+    @Synchronized
     fun release() {
-        if (lock?.isHeld == true) lock.release()
+        if (isMade) lock?.let { if (it.isHeld) it.release() }
     }
 }
 
@@ -138,9 +148,10 @@ internal class NightAlertKeeper(
             wall = now()
             wallAt = elapsed()
         }
+        // System broadcasts. Other apps cannot send them.
         ContextCompat.registerReceiver(
             context, clockChanged,
-            IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) }, ContextCompat.RECEIVER_NOT_EXPORTED,
+            IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) }, ContextCompat.RECEIVER_EXPORTED,
         )
         // What an earlier service has left standing, and what is not true any more.
         if (!rules.isRinging) manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)

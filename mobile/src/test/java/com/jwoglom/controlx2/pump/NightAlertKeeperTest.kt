@@ -1,0 +1,430 @@
+package com.jwoglom.controlx2.pump
+
+import android.app.AlarmManager
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.Looper
+import android.provider.Settings
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.jwoglom.controlx2.CommService
+import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.PumpForecast
+import com.jwoglom.controlx2.shared.forecast.BatteryForecast
+import com.jwoglom.controlx2.shared.forecast.BatteryNow
+import com.jwoglom.controlx2.shared.forecast.EndRange
+import com.jwoglom.controlx2.shared.forecast.FORECAST_HORIZON
+import com.jwoglom.controlx2.shared.forecast.InsulinForecast
+import com.jwoglom.controlx2.shared.forecast.InsulinNow
+import com.jwoglom.controlx2.shared.forecast.LevelPath
+import com.jwoglom.controlx2.shared.forecast.NoEstimate
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowPowerManager
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+/** The alarms of Android, the notifications and the buttons. What is due when is in [NightAlertsTest]. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class NightAlertKeeperTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val manager = app.getSystemService(NotificationManager::class.java)
+    private val alarms = app.getSystemService(AlarmManager::class.java)
+    private val zone = ZoneId.systemDefault()
+    private var now: Instant = wall("23:00")
+    private var elapsed = 5_000_000L
+    private var connected = true
+    private var asked = 0
+    private var told = 0
+    private var ends: NightEnds? = NightEnds()
+    private var waiting: ((NightEnds) -> Unit)? = null
+    private lateinit var keeper: NightAlertKeeper
+
+    private fun wall(time: String): Instant = LocalDate.of(2026, 11, 10).atTime(LocalTime.parse(time)).atZone(zone).toInstant()
+    private fun keeper() = NightAlertKeeper(
+        app, PumpContact(now), { connected }, { asked++ }, { done -> ends?.let(done) ?: run { waiting = done } }, { null }, { told++ }, { now }, { elapsed },
+    )
+
+    @Before
+    fun setUp() {
+        clear()
+        Prefs(app).setPumpSetupComplete(true)
+        Prefs(app).setServiceEnabled(true)
+        app.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        ShadowPowerManager.reset()
+        keeper = keeper()
+    }
+
+    @After
+    fun cleanUp() {
+        keeper.stop()
+        clear()
+    }
+
+    private fun clear() = listOf("WearX2", "night_alerts").forEach { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+
+    private fun later(by: Duration) {
+        now = now.plus(by)
+        elapsed += by.toMillis()
+    }
+
+    private fun battery(percent: Int, charging: Boolean = false) = keeper.onMessage(CurrentBatteryV2Response(percent, percent, if (charging) 1 else 0, 0, 0, 0, 0))
+    private fun insulin(units: Int = 142) = keeper.onMessage(InsulinStatusResponse(units, 0, 20))
+    private fun stopped(yes: Boolean = true) = keeper.onMessage(HomeScreenMirrorResponse(3, 255, 0, 0, 0, if (yes) 4 else 0, 0, false, true))
+
+    private fun waiting(action: String) = shadowOf(alarms).scheduledAlarms.filter { shadowOf(it.operation).savedIntent.action == action }
+
+    /** What AlarmManager does: the alarm is gone, and its intent goes out. */
+    private fun goesOff(action: String) {
+        val alarm = waiting(action).single()
+        alarms.cancel(alarm.operation!!)
+        press(alarm.operation!!)
+    }
+
+    /** Robolectric does not bring a broadcast to a receiver of the manifest that has no filter. Android does. */
+    private fun press(intent: PendingIntent) {
+        val sent = shadowOf(intent).savedIntent
+        assertFalse(app.packageManager.getReceiverInfo(sent.component!!, 0).exported)
+        NightAlertReceiver().onReceive(app, sent)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun shown(id: Int): Notification? = shadowOf(manager).getNotification(id)
+    private fun title(n: Notification?) = n?.extras?.getString(Notification.EXTRA_TITLE)
+    private fun Notification.button(words: String): PendingIntent = actions.single { it.title == words }.actionIntent
+
+    private fun ringsForALostPump() {
+        keeper.start()
+        battery(4)
+        connected = false
+        keeper.lookAgain()
+        later(LOST_BEFORE_ALARM)
+        goesOff(NightAlertReceiver.FROM_NOW)
+    }
+
+    // --- The alarms of Android ------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theBedtimeCheckIsAnExactAlarmOnTheWallThatWakesASleepingPhone() {
+        now = wall("18:00")
+        keeper.start()
+        val alarm = shadowOf(alarms).scheduledAlarms.single()
+        assertEquals(AlarmManager.RTC_WAKEUP, alarm.type)
+        assertEquals(wall("21:30").toEpochMilli(), alarm.triggerAtTime)
+        assertTrue("in Doze", alarm.allowWhileIdle)
+        assertEquals("on the minute", 0L, alarm.windowLengthMs)
+        assertEquals("once", 0L, alarm.interval)
+        assertTrue("to the receiver of the manifest, which is there without the service", alarm.operation!!.isBroadcast)
+        assertEquals(NightAlertReceiver::class.java.name, shadowOf(alarm.operation).savedIntent.component?.className)
+    }
+
+    @Test
+    fun aLostLinkIsAnExactAlarmByTheClockThatNobodyCanSet() {
+        keeper.start()
+        battery(4)
+        connected = false
+        keeper.lookAgain()
+        val alarm = waiting(NightAlertReceiver.FROM_NOW).single()
+        assertEquals(AlarmManager.ELAPSED_REALTIME_WAKEUP, alarm.type)
+        assertEquals(elapsed + Duration.ofMinutes(10).toMillis(), alarm.triggerAtTime)
+        assertTrue(alarm.allowWhileIdle)
+        assertEquals(0L, alarm.windowLengthMs)
+        assertEquals("two at most", 2, shadowOf(alarms).scheduledAlarms.size)
+    }
+
+    @Test
+    fun contactThatIsBackTakesTheAlarmBack() {
+        keeper.start()
+        battery(60)
+        connected = false
+        keeper.lookAgain()
+        assertEquals("a good battery is not waited for", emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        connected = true
+        battery(9, charging = true)
+        assertEquals(emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        stopped()
+        assertEquals(1, waiting(NightAlertReceiver.FROM_NOW).size)
+        stopped(false)
+        assertEquals("insulin runs", emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+    }
+
+    @Test
+    fun theEndOfTheServiceTakesEverythingBack() {
+        ringsForALostPump()
+        assertNotNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        keeper.stop()
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertEquals(0, shadowOf(alarms).scheduledAlarms.size)
+        assertFalse(ShadowPowerManager.getLatestWakeLock()?.isHeld == true)
+    }
+
+    @Test
+    fun theSwitchesTakeBackTheirAlarms() {
+        ringsForALostPump()
+        Prefs(app).setAlarmWhenPumpIsOff(false)
+        keeper.lookAgain()
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertEquals("only the bedtime check is left", 1, shadowOf(alarms).scheduledAlarms.size)
+        Prefs(app).setBedtimeCheck(false)
+        Prefs(app).setAlarmWhenInsulinIsStopped(false)
+        keeper.lookAgain()
+        assertEquals(0, shadowOf(alarms).scheduledAlarms.size)
+    }
+
+    @Test
+    fun aClockThatWasSetMovesTheCheckAndNotTheWait() {
+        now = wall("18:00")
+        keeper.start()
+        stopped()
+        val wait = waiting(NightAlertReceiver.FROM_NOW).single().triggerAtTime
+        now = wall("20:00")
+        app.sendBroadcast(Intent(Intent.ACTION_TIME_CHANGED))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("20 minutes stay 20 minutes", wait, waiting(NightAlertReceiver.FROM_NOW).single().triggerAtTime)
+        assertEquals(wall("21:30").toEpochMilli(), waiting(NightAlertReceiver.ON_THE_CLOCK).single().triggerAtTime)
+        now = wall("22:00")
+        app.sendBroadcast(Intent(Intent.ACTION_TIME_CHANGED))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("half past nine is over on the wall", wall("21:30").plus(Duration.ofDays(1)).toEpochMilli(), waiting(NightAlertReceiver.ON_THE_CLOCK).single().triggerAtTime)
+    }
+
+    @Test
+    @Config(sdk = [31])
+    fun withoutThePermissionItIsLateAndThePageSaysSo() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        now = wall("18:00")
+        keeper.start()
+        assertEquals("later than on the minute, and still there", 1, shadowOf(alarms).scheduledAlarms.size)
+        assertEquals(AlarmObstacle.NOT_ON_TIME, alarmObstacle(app))
+    }
+
+    /** Only while something is decided, and only for seconds. */
+    @Test
+    fun thePhoneIsHeldAwakeForTheAnswerAndNotForTheWait() {
+        keeper.start()
+        stopped()
+        assertNull("nothing holds it for 20 minutes", ShadowPowerManager.getLatestWakeLock()?.takeIf { it.isHeld })
+        later(STOPPED_BEFORE_ALARM)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertEquals("the pump is asked", 1, asked)
+        assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
+        assertNull("and not a word before it has answered", shown(NIGHT_ALARM_NOTIFICATION_ID))
+        stopped()
+        assertEquals("No insulin for 20 minutes", title(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+    }
+
+    @Test
+    fun anEstimateHoldsItUntilItIsThere() {
+        now = wall("21:00")
+        ends = null
+        keeper.start()
+        later(Duration.ofMinutes(30))
+        battery(28)
+        insulin()
+        assertNotNull("it is being worked out", waiting)
+        assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
+        assertNull(shown(BEDTIME_NOTIFICATION_ID))
+        waiting!!(NightEnds())
+        assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+        assertEquals("Charge the pump before you sleep", title(shown(BEDTIME_NOTIFICATION_ID)))
+    }
+
+    // --- The alarm ----------------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theAlarmRingsWithTheAlarmSoundAgainAndAgainOnTheLockScreen() {
+        ringsForALostPump()
+        val n = shown(NIGHT_ALARM_NOTIFICATION_ID)!!
+        assertEquals("The pump may be off", title(n))
+        assertTrue("it repeats", n.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(Notification.CATEGORY_ALARM, n.category)
+        assertEquals("readable on the lock screen", Notification.VISIBILITY_PUBLIC, n.visibility)
+        assertEquals(listOf("OK, I'm up", "10 minutes"), n.actions.map { it.title.toString() })
+        assertNull("no page over everything", n.fullScreenIntent)
+        val channel = manager.getNotificationChannel(n.channelId)
+        assertEquals("Alarms for the pump", channel.name.toString())
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
+        assertEquals("by the alarm volume, and let through as an alarm", AudioAttributes.USAGE_ALARM, channel.audioAttributes.usage)
+        assertNotNull(channel.sound)
+        assertTrue(channel.shouldVibrate())
+        assertEquals("the notice that data has stopped is told", 1, told)
+        assertTrue(keeper.hasToldOfThePump)
+    }
+
+    @Test
+    fun okEndsItAndTenMinutesBringsItBack() {
+        ringsForALostPump()
+        press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("10 minutes"))
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertEquals(elapsed + RINGS_LATER.toMillis(), waiting(NightAlertReceiver.FROM_NOW).single().triggerAtTime)
+        later(RINGS_LATER)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("OK, I'm up"))
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertEquals("nothing waits any more", emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        assertTrue("and data that stops has nothing to add", keeper.hasToldOfThePump)
+    }
+
+    @Test
+    fun swipedAwayOrTappedIsPutAway() {
+        ringsForALostPump()
+        press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.deleteIntent)
+        assertEquals(emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        battery(4)
+        connected = false
+        keeper.lookAgain()
+        later(LOST_BEFORE_ALARM)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        // Android takes it away when it is tapped, and says nothing about it.
+        manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+        later(RINGS_AGAIN)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+    }
+
+    @Test
+    fun aButtonReachesAnAppThatAndroidHasEnded() {
+        ringsForALostPump()
+        val ok = shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("OK, I'm up")
+        keeper.stop() // the service is not there
+        manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(app, NightWords("The pump may be off", "")))
+        Prefs(app).apply { setTosAccepted(true); setAppSetupComplete(true) }
+        shadowOf(app).grantPermissions(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE)
+        press(ok)
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertEquals("and the service starts again", CommService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
+        keeper = keeper()
+        keeper.start()
+        assertNull("put away is put away", shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertEquals(emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+    }
+
+    @Test
+    fun anAlarmThatFindsNoServiceStartsIt() {
+        keeper.start()
+        val alarm = shadowOf(alarms).scheduledAlarms.single().operation!!
+        keeper.stop()
+        Prefs(app).apply { setTosAccepted(true); setAppSetupComplete(true) }
+        shadowOf(app).grantPermissions(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE)
+        press(alarm)
+        assertEquals(CommService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
+    }
+
+    @Test
+    fun tryTheAlarmRingsOnTheSameChannelAndEndsByItself() {
+        tryAlarm(app)
+        val n = shown(NIGHT_TRY_NOTIFICATION_ID)!!
+        assertEquals(NIGHT_ALARM_CHANNEL, n.channelId)
+        assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals("Android ends it, whatever the app does", TRY_LASTS.toMillis(), n.timeoutAfter)
+        press(n.button("OK, I'm up"))
+        assertNull(shown(NIGHT_TRY_NOTIFICATION_ID))
+    }
+
+    // --- The others ------------------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun byDayAndAtBedtimeItIsAnOrdinaryNoticeWithTheNormalSound() {
+        now = wall("14:00")
+        keeper.start()
+        stopped()
+        later(STOPPED_BEFORE_ALARM)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        stopped()
+        val n = shown(STOPPED_NOTIFICATION_ID)!!
+        assertEquals("No insulin for 20 minutes", title(n))
+        assertEquals(0, n.flags and Notification.FLAG_INSISTENT)
+        val channel = manager.getNotificationChannel(n.channelId)
+        assertEquals("a sound and no pop-up", NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
+        assertNotNull(channel.sound)
+        stopped(false)
+        assertNull(shown(STOPPED_NOTIFICATION_ID))
+        now = wall("21:30")
+        goesOff(NightAlertReceiver.ON_THE_CLOCK)
+        battery(28)
+        insulin()
+        val bedtime = shown(BEDTIME_NOTIFICATION_ID)!!
+        assertEquals("Charge the pump before you sleep", title(bedtime))
+        assertEquals("it stands until the morning", Duration.between(now, wall("07:00").plus(Duration.ofDays(1))).toMillis(), bedtime.timeoutAfter)
+        press(bedtime.button("Leave it"))
+        assertNull(shown(BEDTIME_NOTIFICATION_ID))
+        assertEquals("and no second look", 1, shadowOf(alarms).scheduledAlarms.size)
+    }
+
+    // --- Whether it can be heard ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun whatKeepsTheAlarmQuietIsSaidAndLeadsToItsPlace() {
+        assertNull(alarmObstacle(app))
+        val audio = app.getSystemService(AudioManager::class.java)
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, 0, 0)
+        assertEquals(AlarmObstacle.NO_VOLUME, alarmObstacle(app))
+        assertEquals(Settings.Panel.ACTION_VOLUME, obstacleIntent(app, AlarmObstacle.NO_VOLUME)?.action)
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
+        manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE)
+        assertEquals(AlarmObstacle.NOTHING_GETS_THROUGH, alarmObstacle(app))
+        manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+        assertNull("an alarm is let through", alarmObstacle(app))
+        manager.getNotificationChannel(NIGHT_ALARM_CHANNEL).importance = NotificationManager.IMPORTANCE_LOW
+        assertEquals(AlarmObstacle.NO_SOUND, alarmObstacle(app))
+        manager.getNotificationChannel(NIGHT_ALARM_CHANNEL).importance = NotificationManager.IMPORTANCE_NONE
+        assertEquals(AlarmObstacle.ALARM_OFF, alarmObstacle(app))
+        assertEquals(NIGHT_ALARM_CHANNEL, obstacleIntent(app, AlarmObstacle.ALARM_OFF)?.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+        shadowOf(manager).setNotificationsEnabled(false)
+        assertEquals(AlarmObstacle.NOTIFICATIONS_OFF, alarmObstacle(app))
+    }
+
+    /** With the alarm switched off in Android nobody was told, so the notice about data that stops speaks. */
+    @Test
+    fun anAlarmThatIsNotShownHasNotTold() {
+        ringsForALostPump()
+        assertTrue(keeper.hasToldOfThePump)
+        manager.getNotificationChannel(NIGHT_ALARM_CHANNEL).importance = NotificationManager.IMPORTANCE_NONE
+        assertFalse(keeper.hasToldOfThePump)
+    }
+
+    // --- The estimates of the tiles --------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theShorterEndCounts() {
+        val near = now.plus(Duration.ofHours(5))
+        val far = now.plus(Duration.ofHours(9))
+        fun of(battery: BatteryForecast, insulin: InsulinForecast) = nightEnds(PumpForecast(insulin, battery))
+        val b = BatteryNow(22, false, now)
+        val i = InsulinNow(31, false, now, 0.8, false)
+        assertEquals(
+            NightEnds(near, near),
+            of(BatteryForecast(b, LevelPath(emptyList(), far), EndRange(near, null)), InsulinForecast(i, LevelPath(emptyList(), far), EndRange(near, far))),
+        )
+        assertEquals("without a range", NightEnds(far, far), of(BatteryForecast(b, LevelPath(emptyList(), far)), InsulinForecast(i, LevelPath(emptyList(), far))))
+        val horizon = now.plus(FORECAST_HORIZON)
+        assertEquals("longer than can be seen", NightEnds(horizon, horizon), of(BatteryForecast(b, LevelPath(emptyList(), null), EndRange(null, null)), InsulinForecast(i, LevelPath(emptyList(), null))))
+        assertEquals("nothing known", NightEnds(), of(BatteryForecast(b, why = NoEstimate.TOO_LITTLE_HISTORY), InsulinForecast(i, basalAlone = LevelPath(emptyList(), far), why = NoEstimate.TOO_LITTLE_HISTORY)))
+        assertEquals("used up", NightEnds(now, now), of(BatteryForecast(b, why = NoEstimate.CHARGE_NOW), InsulinForecast(i, why = NoEstimate.EMPTY)))
+        assertEquals(NightEnds(), nightEnds(null))
+    }
+}

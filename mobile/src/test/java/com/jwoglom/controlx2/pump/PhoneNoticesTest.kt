@@ -41,7 +41,7 @@ class PhoneNoticesTest {
     private var now: Instant = Instant.ofEpochSecond(1_790_000_000)
     private var connected = false
     private var asked = 0
-    private fun keeper() = PhoneNoticeKeeper(app, { connected }, { asked++ }, { now })
+    private fun keeper() = PhoneNoticeKeeper(app, { connected }, { asked++ }, now = { now })
     private var keeper = keeper()
 
     @Before
