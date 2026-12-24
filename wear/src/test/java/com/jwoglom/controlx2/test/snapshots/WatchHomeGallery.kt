@@ -133,6 +133,29 @@ class WatchHomeGallery : WatchGalleryTest() {
     @Test @Config(qualifiers = MID_WATCH) fun mid() = home("mid")
     @Test @Config(qualifiers = MID_WATCH) fun midHigh() = home("mid-high") { dataStore.cgmReading.value = 238; dataStore.cgmDeltaArrow.value = "▲▲"; dataStore.cartridgeRemainingUnits.value = 8; dataStore.batteryPercent.value = 100 }
     @Test @Config(qualifiers = MID_WATCH) fun midAlarm() = home("mid-alarm") { dataStore.alerts(2, AlarmResponseType.OCCLUSION_ALARM) }
+    /** The numbers that need the most room and the least, and what is known least, on one size of watch. */
+    private fun everyNumber(size: String) {
+        val states = listOf<Pair<String, () -> Unit>>(
+            "ordinary" to {},
+            "high" to { dataStore.cgmReading.value = 404; dataStore.cgmDeltaArrow.value = "▲▲"; dataStore.iobUnits.value = 20.0; dataStore.batteryPercent.value = 100; dataStore.cartridgeRemainingUnits.value = 300; dataStore.cartridgeRemainingEstimate.value = true },
+            "low" to { dataStore.cgmReading.value = 0; dataStore.cgmReadingStatus.value = EGVStatus.LOW; dataStore.cgmDeltaArrow.value = "▼▼"; dataStore.iobUnits.value = 0.0; dataStore.batteryPercent.value = 6; dataStore.cartridgeRemainingUnits.value = 8; dataStore.alerts(2) },
+            "none" to { dataStore.cgmReading.value = 0; dataStore.cgmReadingStatus.value = EGVStatus.UNAVAILABLE; dataStore.cgmStatusText.value = "Calibration Needed" },
+            "old" to { dataStore.phoneAnswers.value = false; dataStore.cgmReadingTime.value = now.minusSeconds(65 * 60); dataStore.iobUnits.value = 20.0; dataStore.iobHeardAt.value = now.minusSeconds(65 * 60); dataStore.homeHeardAt.value = now.minusSeconds(65 * 60) },
+            "mgdl" to { dataStore.glucoseUnitPreference.value = GlucoseUnit.MGDL; dataStore.cgmReading.value = 288; dataStore.cgmDeltaArrow.value = "▲▲"; dataStore.iobUnits.value = 20.0; dataStore.alerts(2, AlarmResponseType.OCCLUSION_ALARM) },
+            "no-unit" to { dataStore.glucoseUnitPreference.value = null },
+        )
+        shootAll(states.map { (name, change) -> "home-$size-$name" to { dataStore.ordinary(now); change() } }) {
+            WatchHome(onOpen = {}, onBolus = {}, onTurnLinkOn = {}, sendPumpCommands = { _, _ -> })
+        }
+    }
+
+    @Test fun every240() = everyNumber("240")
+    @Test fun every240LargeText() { RuntimeEnvironment.setFontScale(1.3f); everyNumber("240-large-text") }
+    @Test @Config(qualifiers = MID_WATCH) fun every216() = everyNumber("216")
+    @Test @Config(qualifiers = MID_WATCH) fun every216LargeText() { RuntimeEnvironment.setFontScale(1.3f); everyNumber("216-large-text") }
+    @Test @Config(qualifiers = SMALL_WATCH) fun every192() = everyNumber("192")
+    @Test @Config(qualifiers = SMALL_WATCH) fun every192LargeText() { RuntimeEnvironment.setFontScale(1.3f); everyNumber("192-large-text") }
+
     @Test fun highAndFull() = home("high-full") { dataStore.cgmReading.value = 238; dataStore.cgmDeltaArrow.value = "▲▲"; dataStore.cartridgeRemainingUnits.value = 8; dataStore.batteryPercent.value = 100 }
 
     @Test @Config(qualifiers = SMALL_WATCH) fun small() = home("small") { dataStore.cgmReading.value = 238; dataStore.cgmDeltaArrow.value = "▲▲" }

@@ -76,7 +76,7 @@ internal const val ArcAbove = 42f
  * (`Modifier.fillMaxSize()`), and always a figure next to its lower end: an arc alone says too little.
  *
  * @param level 0 to 1, or null when it is not known: then only the track is drawn
- * @param below where it starts, in degrees below the middle of the screen
+ * @param below where it starts, in degrees below the middle of the screen, and [above] where it ends
  */
 @Composable
 fun WxGaugeArc(
@@ -87,6 +87,7 @@ fun WxGaugeArc(
     width: Dp = 5.dp,
     gap: Dp = 4.dp,
     below: Float = ArcBelow,
+    above: Float = ArcAbove,
 ) {
     val track = Wx.colors.surfaceInput
     Canvas(modifier) {
@@ -94,7 +95,7 @@ fun WxGaugeArc(
         val inset = gap.toPx() + width.toPx() / 2
         val box = Size(size.width - 2 * inset, size.height - 2 * inset)
         val start = if (side == WxSide.LEFT) 180f - below else below
-        val whole = (below + ArcAbove) * if (side == WxSide.LEFT) 1f else -1f
+        val whole = (below + above) * if (side == WxSide.LEFT) 1f else -1f
         drawArc(track, start, whole, false, Offset(inset, inset), box, style = stroke)
         // Even a nearly empty battery shows a dot, so that the colour can be seen.
         if (level != null) drawArc(color, start, whole * level.coerceIn(0.015f, 1f), false, Offset(inset, inset), box, style = stroke)
@@ -209,7 +210,7 @@ fun WxWheelFrame(
             content = wheel,
         )
         Column(
-            Modifier.align(Alignment.TopCenter).background(Wx.colors.background).padding(top = 16.dp, bottom = 2.dp).fillMaxWidth(0.62f),
+            Modifier.align(Alignment.TopCenter).background(Wx.colors.background).padding(top = if (isLargeScreen()) 16.dp else 14.dp, bottom = 2.dp).fillMaxWidth(0.62f),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(title, style = WxType.Label, color = Wx.colors.text, textAlign = TextAlign.Center, maxLines = 1)

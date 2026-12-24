@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
@@ -57,11 +58,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Text
 import com.jwoglom.controlx2.presentation.design.CapFontScale
+import com.jwoglom.controlx2.presentation.design.FitWidth
 import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxBadge
 import com.jwoglom.controlx2.presentation.design.WxButtonStyle
 import com.jwoglom.controlx2.presentation.design.WxEdgeButton
-import com.jwoglom.controlx2.presentation.design.WxEdgeButtonHeight
+import com.jwoglom.controlx2.presentation.design.edgeButtonHeight
 import com.jwoglom.controlx2.presentation.design.WxEdgeLevel
 import com.jwoglom.controlx2.presentation.design.WxEdgeWait
 import com.jwoglom.controlx2.presentation.design.WxList
@@ -69,6 +71,7 @@ import com.jwoglom.controlx2.presentation.design.WxStill
 import com.jwoglom.controlx2.presentation.design.WxTextButton
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.design.WxType
+import com.jwoglom.controlx2.presentation.design.isLargeScreen
 import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.screenSize
 import com.jwoglom.controlx2.presentation.pump.PumpLink
@@ -125,6 +128,7 @@ internal fun BolusQuestion(
 ) {
     val c = Wx.colors
     val small = isSmallScreen()
+    val large = isLargeScreen()
     val order = stage.order
     val trouble = stage.permission.trouble()
     val inPicture = LocalInspectionMode.current
@@ -137,29 +141,34 @@ internal fun BolusQuestion(
             Box(Modifier.fillMaxWidth().height(screenSize())) {
                 CapFontScale(if (small) 1f else 1.12f) {
                     Column(
-                        Modifier.fillMaxWidth().height(screenSize() - WxEdgeButtonHeight).padding(top = if (small) 22.dp else 30.dp, bottom = if (small) 2.dp else 6.dp),
+                        Modifier.fillMaxWidth().height(screenSize() - edgeButtonHeight()).padding(top = if (small) 22.dp else if (large) 30.dp else 26.dp, bottom = if (small) 2.dp else 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(
-                            trouble?.title ?: "Deliver ${unitsWords(order.units)}?",
-                            style = (if (small) WxType.Label else WxType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp)).balanced(),
-                            color = c.text, textAlign = TextAlign.Center, maxLines = if (trouble == null) 1 else 2,
-                            modifier = Modifier.padding(horizontal = if (trouble == null) 0.dp else screenSize() * 0.16f).semantics { heading() },
-                        )
+                        val title = trouble?.title ?: "Deliver ${unitsWords(order.units)}?"
+                        val warning = if (trouble == null) warning(order, calculated, ignoresLow) else null
+                        val head = (if (small) WxType.Label else if (trouble != null && !large) WxType.Title else WxType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp)).balanced()
+                        val heading: @Composable () -> Unit = {
+                            Text(
+                                title, style = head, color = c.text, textAlign = TextAlign.Center, maxLines = if (trouble == null) 1 else 2,
+                                modifier = Modifier.padding(horizontal = if (trouble == null) 0.dp else screenSize() * 0.16f).semantics { heading() },
+                            )
+                        }
+                        // The more there is below it, the higher it stands, and there the circle is narrower.
+                        if (trouble != null) heading() else FitWidth(AnnotatedString(title), head, screenSize() * if (warning != null) 0.71f else 0.78f, heading)
                         Spacer(Modifier.height(if (small) 5.dp else 10.dp))
                         if (trouble != null) Text(
                             trouble.text, style = (if (small) WxType.Note else WxType.Body).balanced(), color = c.textSecondary, textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = screenSize() * 0.1f).semantics { liveRegion = LiveRegionMode.Assertive },
                         ) else {
                             for (fact in facts(order, unit)) Row(
-                                Modifier.fillMaxWidth().padding(horizontal = screenSize() * if (small) 0.12f else 0.15f, vertical = if (small) 0.dp else 2.dp).semantics(mergeDescendants = true) {},
+                                Modifier.fillMaxWidth().padding(horizontal = screenSize() * if (large) 0.15f else 0.12f, vertical = if (small) 0.dp else 2.dp).semantics(mergeDescendants = true) {},
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(fact.name, style = WxType.Body, color = c.textMuted, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text(fact.name, style = WxType.Body, color = c.textMuted, modifier = Modifier.weight(1f).padding(end = 6.dp), maxLines = 1)
                                 Text(fact.value, style = WxType.Body.copy(fontWeight = FontWeight.SemiBold), color = c.text, maxLines = 1)
                             }
-                            warning(order, calculated, ignoresLow)?.let {
+                            warning?.let {
                                 Text(it, style = WxType.Note, color = WxTone.WARNING.strong, textAlign = TextAlign.Center, modifier = Modifier.padding(top = if (small) 3.dp else 7.dp))
                             }
                         }
@@ -210,7 +219,7 @@ internal fun BolusProgress(bridge: WatchBolusBridge, link: PumpLink, onHome: () 
     }
     val canStop = stage is BolusStage.Sending || (stage is BolusStage.Running && stage.phase != BolusPhase.CHECKING)
     // Before the approval there is nothing to stop yet, only something to take back.
-    val buttonHeight = if (canStop && phone == null && !small) 62.dp else WxEdgeButtonHeight
+    val buttonHeight = if (canStop && phone == null && !small) 62.dp else edgeButtonHeight()
 
     WxStill(
         clock = advice == null,
@@ -296,9 +305,9 @@ private fun Outcome(stage: BolusStage.Finished, title: String, text: String?, at
     // Read hours later it must not look as if it had just happened.
     val age = at?.takeIf { Duration.between(it, now).seconds >= 60 }?.let { ReadingAge.words(it, now) }
     WxStill(
-        Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, clock = false, bottomSpace = WxEdgeButtonHeight + 6.dp,
+        Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, clock = false, bottomSpace = edgeButtonHeight() + 6.dp,
         bottom = {
-            Scrim(WxEdgeButtonHeight)
+            Scrim(edgeButtonHeight())
             if (given != null) WxEdgeLevel(ring.value, ringColor)
             WxEdgeButton("Done", onHome, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET)
         },
@@ -343,7 +352,7 @@ private fun KeepScreenOn() {
 @Composable
 internal fun NotFromThisWatch(onHome: () -> Unit) {
     WxStill(
-        clock = false, bottomSpace = WxEdgeButtonHeight + 6.dp,
+        clock = false, bottomSpace = edgeButtonHeight() + 6.dp,
         bottom = { WxEdgeButton("Close", onHome, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET) },
     ) {
         if (!isSmallScreen()) {

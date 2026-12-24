@@ -11,6 +11,9 @@ The "Glucose" widget for the home screen: `mobile/.../widget`, `res/layout/widge
 - It is made from the same `PumpCard` as the pump's notification (`widgetFace`), with the rules of its closed form, so the two cannot disagree: a headline ("Pump out of reach",
   "Bluetooth is off", "Looking for the pump") stands in place of the number, an alarm stands in red (under the number, or in its place without glucose; an old number has its age beside the alarm, "Occlusion, 27 min ago", and where that does not fit the alarm stands alone), an old reading is grey with
   "Old reading, 27 min ago" (only "27 min ago" where there is no room for more, and TalkBack always says all of it), LOW and HIGH are words, and with no sensor insulin on board is the large number.
+- A reading of now has its change before its age, "+0.3 · 3 min ago", in the words of the notification. It is an extra: it is written only where every number, every word and the chart stay
+  exactly as they are without it (`look` compares the two). So a 2 x 1 with insulin on board has only the age, and larger sizes have both. Never the change without the age, never of an old
+  reading, LOW or HIGH, and never beside an alarm.
 - An old reading in a 2 x 1 says "27 min ago" in amber under a grey number, and not two small lines. An alarm with an old number leaves insulin on board out there, so that both words can be read.
 - Name "Glucose", description "Glucose with its arrow and age, and insulin on board". The picture in the list is `widget_preview.png` (before Android 12) and `widget_preview.xml` (from there on).
 

@@ -36,7 +36,7 @@ import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxBadge
 import com.jwoglom.controlx2.presentation.design.WxButtonStyle
 import com.jwoglom.controlx2.presentation.design.WxEdgeButton
-import com.jwoglom.controlx2.presentation.design.WxEdgeButtonHeight
+import com.jwoglom.controlx2.presentation.design.edgeButtonHeight
 import com.jwoglom.controlx2.presentation.design.WxEdgeWait
 import com.jwoglom.controlx2.presentation.design.WxLoading
 import com.jwoglom.controlx2.presentation.design.WxStill

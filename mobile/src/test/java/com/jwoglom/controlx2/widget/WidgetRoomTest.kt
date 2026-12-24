@@ -133,6 +133,25 @@ class WidgetRoomTest {
     @Test @Config(sdk = [28], qualifiers = "w411dp-h923dp-420dpi") fun onAnOldAndroid() = check(listOf(1f, 1.3f, 2f))
     @Test @Config(sdk = [35], qualifiers = "w411dp-h923dp-420dpi") fun onANewAndroid() = check(listOf(1f, 1.3f, 2f))
 
+    /** The change since the last reading is written where there is room for it, and nothing else moves or shrinks for it. */
+    @Test @Config(sdk = [35], qualifiers = "w411dp-h923dp-420dpi")
+    fun theChangeTakesNothingFromAnything() {
+        val face = WidgetStates().readings.first().second()
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            val shade = WidgetShade(true, scale)
+            shade.set()
+            val letters = WidgetLetters(shade.app)
+            for (room in rooms) {
+                val with = look(face, room, letters)
+                val without = look(face.copy(underWithChange = null), room, letters)
+                assertEquals("x$scale $room", without, with.copy(under = without.under))
+                assertTrue("x$scale $room: ${with.under}", with.under!!.endsWith(without.under!!))
+            }
+            if (scale > 1f) continue
+            for (room in listOf(Room.PIXEL_3X1, Room.PIXEL_4X1, Room.PIXEL_2X2, Room.PIXEL_4X2, Room.PIXEL_4X3)) assertEquals("$room", face.underWithChange, look(face, room.size, letters).under)
+        }
+    }
+
     /** The picture is not stretched: it has the pixels of the room it stands in. */
     @Test @Config(sdk = [35], qualifiers = "w411dp-h923dp-420dpi")
     fun theChartIsDrawnInItsOwnSize() {

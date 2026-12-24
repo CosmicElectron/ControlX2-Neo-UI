@@ -10,8 +10,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.VerticalAlignmentLine
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -55,6 +57,8 @@ private val UpperTop = HorizontalAlignmentLine(::minOf)
 private val UpperBottom = HorizontalAlignmentLine(::maxOf)
 private val LowerTop = HorizontalAlignmentLine(::minOf)
 private val LowerBottom = HorizontalAlignmentLine(::maxOf)
+private val DeliverStart = VerticalAlignmentLine(::minOf)
+private val DeliverEnd = VerticalAlignmentLine(::maxOf)
 
 /** "Deliver" and "Go back", one above the other in the order that [placedAwayFrom] has found. It learns from here where both orders would put "Deliver". */
 @Composable
@@ -64,7 +68,7 @@ internal fun DeliverAndBack(places: QuestionPlaces, deliver: @Composable () -> U
         val other = no.first().measure(constraints)
         val between = 8.dp.roundToPx()
         val height = one.height + between + other.height
-        val lines = mapOf<AlignmentLine, Int>(UpperTop to 0, UpperBottom to one.height, LowerTop to height - one.height, LowerBottom to height)
+        val lines = mapOf<AlignmentLine, Int>(UpperTop to 0, UpperBottom to one.height, LowerTop to height - one.height, LowerBottom to height, DeliverStart to 0, DeliverEnd to one.width)
         layout(maxOf(one.width, other.width), height, lines) {
             val isBelow = places.isDeliverBelow
             one.place(0, if (isBelow) height - one.height else 0)
@@ -73,19 +77,24 @@ internal fun DeliverAndBack(places: QuestionPlaces, deliver: @Composable () -> U
     }
 }
 
-/** Puts the card where "Deliver" keeps out of [taken]. */
-internal fun Modifier.placedAwayFrom(taken: Rect?, places: QuestionPlaces) = layout { measurable, constraints ->
+/** Puts the card where "Deliver" keeps out of [taken]: beside it, as on a phone on its side, or else above or below it. */
+internal fun Modifier.placedAwayFrom(taken: Rect?, places: QuestionPlaces, spare: Dp = 24.dp) = layout { measurable, constraints ->
     val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
     val height = constraints.maxHeight
     layout(constraints.maxWidth, height) {
-        val origin = coordinates?.positionInRoot()?.y
+        val at = coordinates?.positionInRoot()
+        val origin = at?.y
         var place = QuestionPlace((height - card.height) / 2)
-        if (taken != null && origin != null && card[UpperTop] != AlignmentLine.Unspecified) {
+        val gap = 8.dp.roundToPx()
+        val start = (at?.x ?: 0f) + (constraints.maxWidth - card.width) / 2
+        val isBeside = taken != null && card[DeliverStart] != AlignmentLine.Unspecified &&
+            (start + card[DeliverStart] - gap >= taken.right || start + card[DeliverEnd] + gap <= taken.left)
+        if (taken != null && !isBeside && origin != null && card[UpperTop] != AlignmentLine.Unspecified) {
             val from = (taken.top - origin).toInt()
             val to = (taken.bottom - origin).roundToInt()
             val key = listOf(height, card.height, from, to)
             place = places.found?.takeIf { it.first == key }?.second ?: placeOfQuestion(
-                height, card.height, card[UpperTop]..card[UpperBottom], card[LowerTop]..card[LowerBottom], from..to, gap = 8.dp.roundToPx(), spare = 24.dp.roundToPx(),
+                height, card.height, card[UpperTop]..card[UpperBottom], card[LowerTop]..card[LowerBottom], from..to, gap = gap, spare = spare.roundToPx(),
             ).also { places.found = key to it }
         }
         places.isDeliverBelow = place.isDeliverBelow

@@ -21,16 +21,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -66,6 +73,7 @@ import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxIconButton
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.isLowAndWide
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -145,6 +153,7 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
     val glow by animateColorAsState(tone.strong(), tween(400), label = "glow")
     intervalOf(1)
     val now = Instant.now()
+    val isLow = isLowAndWide()
     val isSettled = rememberAfterAMoment()
 
     // A bolus is watched, so the screen stays on for it.
@@ -183,26 +192,19 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
             .safeDrawingPadding()
             .padding(horizontal = CxSpace.Screen),
     ) {
-        // The drop stands still from the first moment to the last, whatever comes and goes below it.
-        val above = ((maxHeight - 560.dp) * 0.4f).coerceAtLeast(4.dp)
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(above))
-                BolusDrop(stage, stage.usualShare(now))
-                Spacer(Modifier.height(14.dp))
-                if (number != null) DoseFigure(number, doseModifier)
-                AnimatedContent(
-                    said, contentKey = { it.title }, contentAlignment = Alignment.TopCenter, label = "said",
-                    transitionSpec = { (fadeIn(tween(200, delayMillis = 70)) togetherWith fadeOut(tween(100))) using SizeTransform(clip = false) },
-                ) { Words(it) }
-                stage.advice(connected, now)?.let {
-                    Spacer(Modifier.height(24.dp))
-                    CxBanner(it.title, text = it.text, tone = if (it.isSerious) CxTone.DANGER else CxTone.WARNING)
-                }
-                Spacer(Modifier.height(24.dp))
+        val figureAndWords: @Composable ColumnScope.() -> Unit = {
+            if (number != null) DoseFigure(number, doseModifier)
+            AnimatedContent(
+                said, contentKey = { it.title }, contentAlignment = Alignment.TopCenter, label = "said",
+                transitionSpec = { (fadeIn(tween(200, delayMillis = 70)) togetherWith fadeOut(tween(100))) using SizeTransform(clip = false) },
+            ) { Words(it) }
+            stage.advice(connected, now)?.let {
+                Spacer(Modifier.height(if (isLow) 12.dp else 24.dp))
+                CxBanner(it.title, text = it.text, tone = if (it.isSerious) CxTone.DANGER else CxTone.WARNING)
             }
-
-            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        }
+        val buttons: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().padding(bottom = if (isLow) 6.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val wide = Modifier.fillMaxWidth()
                 when (stage) {
                     is BolusStage.Sending -> {
@@ -221,6 +223,32 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
                     is BolusStage.Finished -> CxButton("Done", onClick = onClose, style = CxButtonStyle.TONAL, modifier = wide)
                     BolusStage.Editing, is BolusStage.Confirming -> {}
                 }
+            }
+        }
+
+        // On its side: the drop at the left, and beside it everything there is to read, over the buttons.
+        if (isLow) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(CxSpace.Screen)) {
+            Box(Modifier.weight(0.42f).fillMaxHeight(), contentAlignment = Alignment.Center) { BolusDrop(stage, stage.usualShare(now)) }
+            Column(Modifier.weight(0.58f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    content = figureAndWords,
+                )
+                Spacer(Modifier.height(8.dp))
+                buttons()
+            }
+        } else {
+            // The drop stands still from the first moment to the last, whatever comes and goes below it.
+            val above = ((maxHeight - 560.dp) * 0.4f).coerceAtLeast(4.dp)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(above))
+                    BolusDrop(stage, stage.usualShare(now))
+                    Spacer(Modifier.height(14.dp))
+                    figureAndWords()
+                    Spacer(Modifier.height(24.dp))
+                }
+                buttons()
             }
         }
     }
@@ -257,9 +285,9 @@ private fun Words(said: Said) {
 
 private const val LET_IT_RUN = "Close, let it run"
 
-/** A line above the tabs for a bolus whose page is closed. It stays until the bolus is over and its result was seen. */
+/** A line above the tabs for a bolus whose page is closed. It stays until the bolus is over and its result was seen. [isLowest]: there are no tabs under it. */
 @Composable
-fun BolusMiniBar(session: BolusSession, visible: Boolean, onOpen: () -> Unit) {
+fun BolusMiniBar(session: BolusSession, visible: Boolean, isLowest: Boolean = false, onOpen: () -> Unit) {
     val stage = session.flow.stage
     val finished = stage as? BolusStage.Finished
     LaunchedEffect(finished, visible) {
@@ -275,7 +303,8 @@ fun BolusMiniBar(session: BolusSession, visible: Boolean, onOpen: () -> Unit) {
         val words = stage.words(rememberClock()) ?: return@AnimatedVisibility
         val tone = stage.tone()
         val c = Cx.colors
-        Column(Modifier.fillMaxWidth().background(c.surfaceRaised)) {
+        val edges = WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+        Column(Modifier.fillMaxWidth().background(c.surfaceRaised).then(if (isLowest) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(edges)) else Modifier)) {
             Box(Modifier.fillMaxWidth().height(2.dp).background(tone.strong()))
             Row(
                 Modifier.fillMaxWidth().clickable(onClickLabel = "Open the bolus", onClick = onOpen).heightIn(min = 60.dp).padding(start = 18.dp, end = 8.dp),

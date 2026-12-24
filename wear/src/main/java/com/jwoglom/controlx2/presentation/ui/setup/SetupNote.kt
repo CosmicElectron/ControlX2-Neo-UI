@@ -21,7 +21,7 @@ import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxBadge
 import com.jwoglom.controlx2.presentation.design.WxButtonStyle
 import com.jwoglom.controlx2.presentation.design.WxEdgeButton
-import com.jwoglom.controlx2.presentation.design.WxEdgeButtonHeight
+import com.jwoglom.controlx2.presentation.design.edgeButtonHeight
 import com.jwoglom.controlx2.presentation.design.WxEdgeWait
 import com.jwoglom.controlx2.presentation.design.WxStill
 import com.jwoglom.controlx2.presentation.design.WxTone
@@ -53,7 +53,7 @@ internal fun SetupNote(
     Box(modifier.fillMaxSize()) {
         WxStill(
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            bottomSpace = if (edge != null) WxEdgeButtonHeight + 4.dp else 26.dp,
+            bottomSpace = if (edge != null) edgeButtonHeight() + 4.dp else 26.dp,
             bottom = {
                 if (waiting) WxEdgeWait(tone.strong)
                 if (edge != null) WxEdgeButton(edge.text, edge.onClick, Modifier.align(Alignment.BottomCenter), style = edge.style)

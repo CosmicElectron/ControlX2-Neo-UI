@@ -58,9 +58,9 @@ private fun RowFrame(modifier: Modifier, back: Color, content: @Composable RowSc
     ) { content() }
 }
 
-/** The small watch with large text: a long word has no room next to an icon. */
+/** With large text a long word has no room next to an icon: on the smallest watch most of them, on a 40 mm one those like Occlusion. */
 @Composable
-private fun isTightForWords() = isSmallScreen() && LocalDensity.current.fontScale > 1.3f
+private fun isTightForWords(name: String) = LocalDensity.current.fontScale > 1.3f && (isSmallScreen() || !isLargeScreen() && name.split(' ').any { it.length > 8 })
 
 @Composable
 private fun RowName(name: String, color: Color, tight: Boolean, modifier: Modifier = Modifier) {
@@ -96,7 +96,7 @@ fun WxRow(
 ) {
     val c = Wx.colors
     val loud = !dimmed && (tone == WxTone.WARNING || tone == WxTone.DANGER)
-    val tight = isTightForWords()
+    val tight = isTightForWords(name)
     RowFrame(
         modifier.then(
             if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
@@ -152,7 +152,7 @@ fun WxSwitchRow(
         modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         back = c.surface,
     ) {
-        val tight = isTightForWords()
+        val tight = isTightForWords(name)
         if (icon != null && !tight) {
             Icon(icon, null, tint = if (checked && enabled) c.accent else c.textMuted, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(11.dp))

@@ -126,7 +126,12 @@ internal fun shownAt(face: WidgetFace, room: SizeF, letters: WidgetLetters): Wid
     face.inPlace?.takeIf { !look(face, room, letters).isUnderReadable } ?: face
 
 internal fun look(face: WidgetFace, room: SizeF, letters: WidgetLetters): WidgetLook =
-    if (face.kind == Kind.NOTICE) noticeLook(face, room, letters) else readingLook(face, room, letters)
+    if (face.kind == Kind.NOTICE) noticeLook(face, room, letters)
+    else {
+        val plain = readingLook(face, room, letters)
+        // The change is an extra. It is written where everything else stays as it is without it, to the letter and to the dp.
+        face.underWithChange?.let { readingLook(face.copy(under = listOf(it)), room, letters) }?.takeIf { it.copy(under = plain.under) == plain && it.under == face.underWithChange } ?: plain
+    }
 
 /** [text] in two lines of about the same length: at its comma if it has one, else between two words. */
 private fun inTwoLines(text: String, letters: WidgetLetters, font: WidgetLetters.Font): String? {

@@ -11,6 +11,8 @@ different on the wrist. The example to follow is `wear/.../presentation/ui/home/
 - **Round.** Nothing important in the corners. `WxList` and `WxStill` keep the space free. Look at every page at 240 dp and at
   192 dp (`isSmallScreen()`), and at 216 dp, the 40 mm watch. Nothing written comes nearer to the round edge than `WxEdgeMargin`
   (measured at the corner of its box); `edgeInset` gives the distance from the screen's side for a thing that stands at a given height.
+- **Three sizes.** `isSmallScreen()` is 192 dp, `isLargeScreen()` begins at 44 mm (240 dp), and the 40 mm watch is between them: letters as on a large one, less air. The button along the edge
+  has `edgeButtonHeight()`. A line that must stay whole goes into `FitWidth`.
 - **Sizes.** `WxType` for words, `WxNumbers` for figures, nothing under 12 sp, 48 dp for every target. Lists grow with the text
   size the user has chosen. Only a view that must fit the screen whole may stop it, with `CapFontScale`.
 - **Crown.** Every list turns with it. `WxList` and `WxStill` bring that; do not add focus requesters.

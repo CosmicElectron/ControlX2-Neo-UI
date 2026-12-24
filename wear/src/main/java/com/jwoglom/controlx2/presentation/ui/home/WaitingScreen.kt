@@ -34,7 +34,7 @@ import com.jwoglom.controlx2.presentation.design.Wx
 import com.jwoglom.controlx2.presentation.design.WxBadge
 import com.jwoglom.controlx2.presentation.design.WxButtonStyle
 import com.jwoglom.controlx2.presentation.design.WxEdgeButton
-import com.jwoglom.controlx2.presentation.design.WxEdgeButtonHeight
+import com.jwoglom.controlx2.presentation.design.edgeButtonHeight
 import com.jwoglom.controlx2.presentation.design.isSmallScreen
 import com.jwoglom.controlx2.presentation.design.WxEdgeWait
 import com.jwoglom.controlx2.presentation.design.WxStill
@@ -143,7 +143,7 @@ internal fun WaitingContent(t: WaitingText, glucose: GlucoseNow, now: Instant, o
     Box(Modifier.fillMaxSize()) {
         WxStill(
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            bottomSpace = if (t.action != null) WxEdgeButtonHeight + 4.dp else 26.dp,
+            bottomSpace = if (t.action != null) edgeButtonHeight() + 4.dp else 26.dp,
             bottom = {
                 if (t.trying) WxEdgeWait(t.tone.strong)
                 if (t.action != null) WxEdgeButton(

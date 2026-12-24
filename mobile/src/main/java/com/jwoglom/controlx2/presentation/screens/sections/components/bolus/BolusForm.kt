@@ -1,10 +1,12 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,6 +19,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -38,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInRoot
@@ -62,6 +68,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButton
@@ -74,6 +81,8 @@ import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.filterNumber
+import com.jwoglom.controlx2.presentation.design.isKeyboardUp
+import com.jwoglom.controlx2.presentation.design.isLowAndWide
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.togetherAfterUntil
@@ -125,6 +134,17 @@ internal fun BolusForm(
     val focus = LocalFocusManager.current
     val problem = if (plan != null) plan.problem else gate.problemWithoutPlan()
 
+    // On its side the dose has its place above the button, and only what is typed and what it adds up to is in the list.
+    val isLow = isLowAndWide()
+    val doseFocus = remember { FocusRequester() }
+    var typingDose by remember { mutableStateOf(false) }
+    // The dose has another place then. Whoever was typing it goes on typing it.
+    val wasTypingDose = remember(isLow) { typingDose }
+    LaunchedEffect(isLow) {
+        // Its new place may only be there a moment later.
+        if (wasTypingDose) for (i in 1..10) if (runCatching { doseFocus.requestFocus() }.isSuccess) break else withFrameNanos {}
+    }
+
     // Most boluses are for a meal, so the keyboard is up for the carbs right away. Not when nothing can be given anyway.
     val carbsFocus = remember { FocusRequester() }
     val inPicture = LocalInspectionMode.current
@@ -135,11 +155,26 @@ internal fun BolusForm(
         }
     }
 
+    val dose: @Composable () -> Unit = {
+        DoseField(
+            plan = plan,
+            typed = input.units,
+            connected = gate.connected,
+            hasProblem = problem == BolusProblem.TOO_LARGE || problem == BolusProblem.UNITS_UNREADABLE,
+            isLow = isLow,
+            goesOn = wasTypingDose,
+            requester = doseFocus,
+            onFocus = { typingDose = it },
+            onType = { text -> session.type { it.copy(units = text) } },
+        )
+    }
+
     CxPage(
         title = "Bolus",
         onBack = onClose,
         closes = true,
         innerPadding = bottom,
+        beside = dose,
         bottomBar = {
             ReviewBar(plan, problem, snapshot, unit) {
                 onReview(it)
@@ -165,17 +200,9 @@ internal fun BolusForm(
             Text(extended.words(clock, phoneClock(LocalContext.current)).line.togetherAfterUntil(), style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary)
         }
 
-        item {
-            DoseField(
-                plan = plan,
-                typed = input.units,
-                connected = gate.connected,
-                hasProblem = problem == BolusProblem.TOO_LARGE || problem == BolusProblem.UNITS_UNREADABLE,
-                onType = { text -> session.type { it.copy(units = text) } },
-            )
-        }
+        if (!isLow) item("dose") { dose() }
 
-        item {
+        item("fields") {
             val carbs: @Composable (Modifier) -> Unit = { m ->
                 CxNumberField(
                     label = "Carbs",
@@ -188,11 +215,11 @@ internal fun BolusForm(
                     valueColor = Cx.colors.carbs,
                     imeAction = ImeAction.Next,
                     keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }),
-                    modifier = m.focusRequester(carbsFocus),
+                    modifier = m.focusRequester(carbsFocus).wholeInView(),
                 )
             }
             val sugar: @Composable (Modifier) -> Unit = { m ->
-                GlucoseField(plan, glucose, input.glucose, problem == BolusProblem.GLUCOSE_UNREADABLE, m) { text ->
+                GlucoseField(plan, glucose, input.glucose, problem == BolusProblem.GLUCOSE_UNREADABLE, m.wholeInView()) { text ->
                     session.type { it.copy(glucose = text) }
                 }
             }
@@ -216,6 +243,22 @@ internal fun BolusForm(
     }
 }
 
+/** With its label and the line under it, and not only the number, when it is typed in and little of the list can be seen. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.wholeInView(): Modifier {
+    val view = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val isUp = isKeyboardUp()
+    val isLow = isLowAndWide()
+    LaunchedEffect(focused, isUp, isLow) {
+        if (!focused || !isUp || !isLow) return@LaunchedEffect
+        delay(320) // the keyboard is on its way, and the list gets lower with it
+        view.bringIntoView()
+    }
+    return bringIntoViewRequester(view).onFocusChanged { focused = it.hasFocus }
+}
+
 /** While the pump has not answered yet, only the outer reasons can be told. */
 private fun BolusGate.problemWithoutPlan(): BolusProblem = when {
     !pumpTakesBoluses -> BolusProblem.PUMP_TOO_OLD
@@ -227,16 +270,39 @@ private fun BolusGate.problemWithoutPlan(): BolusProblem = when {
 /** The dose. It shows the calculated one until the user types another; emptying the field brings the calculated one back. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasProblem: Boolean, onType: (String) -> Unit) {
+private fun DoseField(
+    plan: BolusPlan?, typed: String, connected: Boolean, hasProblem: Boolean,
+    /** It is as large as the room it is in allows, and what stands under it goes where there is only room for the number. */
+    isLow: Boolean,
+    /** Somebody was typing it when the phone was turned. The next digit is added then, and does not take the place of what is there. */
+    goesOn: Boolean,
+    requester: FocusRequester, onFocus: (Boolean) -> Unit, onType: (String) -> Unit,
+) = BoxWithConstraints(contentAlignment = Alignment.Center) {
     val c = Cx.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val requester = remember { FocusRequester() }
     val focus = LocalFocusManager.current
+    LaunchedEffect(focused) { onFocus(focused) }
+
+    val density = LocalDensity.current
+    val usual = CxNumbers.Dose
+    val line = with(density) { usual.lineHeight.toDp() }
+    // The words under it are a target too, with a row of 40 dp. In a low place only their letters count.
+    val words = with(density) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() } + 4.dp
+    val room = if (isLow) maxHeight else Dp.Infinity
+    val hasWords = room >= words + line * 0.7f
+    val wordsHeight = if (room >= line + 60.dp) 40.dp else words
+    val share = if (isLow) ((room - if (hasWords) wordsHeight else 0.dp) / line).coerceIn(0.3f, 1f) else 1f
+    val number = if (share < 1f) with(density) { usual.copy(fontSize = (usual.fontSize.toDp() * share).toSp(), lineHeight = (line * share).toSp()) } else usual
 
     var field by remember { mutableStateOf(TextFieldValue(typed)) }
     val shown = if (field.text == typed) field else TextFieldValue(typed, TextRange(typed.length))
-    LaunchedEffect(focused) { if (focused) field = TextFieldValue(typed, TextRange(0, typed.length)) }
+    var isGoingOn by remember { mutableStateOf(goesOn) }
+    LaunchedEffect(focused) {
+        if (!focused) return@LaunchedEffect
+        field = TextFieldValue(typed, if (isGoingOn) TextRange(typed.length) else TextRange(0, typed.length))
+        isGoingOn = false
+    }
 
     val calculated = plan?.calculated?.total
     val color = when {
@@ -245,7 +311,7 @@ private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasPr
         else -> c.text
     }
     Column(
-        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp),
+        Modifier.fillMaxWidth().then(if (isLow) Modifier else Modifier.padding(top = 6.dp, bottom = 14.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
@@ -260,7 +326,7 @@ private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasPr
                 // Behind a typed dose it is only there, unseen, to make the field as wide as its text.
                 Text(
                     typed.ifEmpty { calculated?.let(::unitsText) ?: "--" },
-                    style = CxNumbers.Dose, color = color, maxLines = 1, softWrap = false,
+                    style = number, color = color, maxLines = 1, softWrap = false,
                     modifier = Modifier.padding(horizontal = 3.dp).alpha(if (typed.isNotEmpty()) 0f else if (focused) 0.38f else 1f).clearAndSetSemantics {},
                 )
                 BasicTextField(
@@ -271,7 +337,7 @@ private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasPr
                         if (kept != typed) onType(kept)
                     },
                     singleLine = true,
-                    textStyle = CxNumbers.Dose.copy(color = color, textAlign = TextAlign.Center),
+                    textStyle = number.copy(color = color, textAlign = TextAlign.Center),
                     cursorBrush = SolidColor(c.accent),
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
@@ -282,16 +348,17 @@ private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasPr
                         .semantics { contentDescription = "Dose in units" + if (typed.isEmpty() && calculated != null) ", calculated ${unitsText(calculated)}" else "" },
                 )
             }
-            Text("u", style = CxNumbers.Medium, color = c.textMuted, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp))
+            Text("u", style = CxNumbers.Medium, color = c.textMuted, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp * share))
         }
 
-        if (typed.isNotEmpty()) {
+        if (!hasWords) Unit
+        else if (typed.isNotEmpty()) {
             // With large text the way back goes on a line of its own.
             FlowRow(
                 Modifier
                     .clip(RoundedCornerShape(20.dp))
                     .clickable(onClickLabel = "Use the calculated dose") { onType(""); focus.clearFocus() }
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = wordsHeight)
                     .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.Center,
@@ -304,7 +371,7 @@ private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasPr
                 }
             }
         } else {
-            Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = wordsHeight), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {
                         plan != null -> "Calculated"

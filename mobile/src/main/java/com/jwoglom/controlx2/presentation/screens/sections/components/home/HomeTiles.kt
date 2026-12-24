@@ -52,6 +52,7 @@ import com.jwoglom.controlx2.presentation.design.CxGauge
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.isLowAndWide
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.phoneClock
 import com.jwoglom.controlx2.presentation.screens.sections.components.rememberDayOfReadings
@@ -291,10 +292,9 @@ fun StatTile(
 }
 
 @Composable
-private fun TileRow(content: @Composable () -> Unit, second: @Composable () -> Unit) {
+private fun TileRow(tiles: List<@Composable () -> Unit>) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(CxSpace.Cards)) {
-        Column(Modifier.weight(1f).fillMaxHeight()) { content() }
-        Column(Modifier.weight(1f).fillMaxHeight()) { second() }
+        for (tile in tiles) Column(Modifier.weight(1f).fillMaxHeight()) { tile() }
     }
 }
 
@@ -341,34 +341,32 @@ fun HomeTiles(
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val tile = Modifier.fillMaxHeight()
 
+    val tiles = listOf<@Composable () -> Unit>(
+        {
+            StatTile(
+                Icons.Rounded.WaterDrop, "Insulin left", reservoirText(units, estimate).lasting(insulinLine), tile, !connected,
+                level = (units ?: 0) / full.toFloat(), onClick = { opened = "insulin" },
+            )
+        },
+        {
+            StatTile(
+                if (charging == true) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
+                "Pump battery", batteryText(battery, charging).lasting(batteryLine), tile, !connected,
+                level = (battery ?: 0) / 100f, onClick = { opened = "battery" },
+            )
+        },
+        {
+            // One that runs on its own is not in the insulin on board: what is to come is what somebody wants to know.
+            if (extended != null) StatTile(CxIcons.Drop, "Extended bolus", extendedBolusTile(extended, now, phoneClock(context)), tile, !connected)
+            else StatTile(CxIcons.Drop, "Last bolus", lastBolusText(lastBolus, lastBolusAt, lastBolusShort, now), tile, !connected)
+        },
+        { StatTile(CxIcons.Basal, "Basal", basalText(basalRate, basalStatus), tile, !connected) },
+        { StatTile(Icons.Rounded.Percent, "Time in range", timeInRangeText(readings, now), tile) },
+        { StatTile(Icons.Rounded.Sensors, "Sensor", sensorText(session, sensorStarted, transmitter, now), tile, !connected) },
+    )
+    // Two beside each other, or three where the phone is on its side and has the width.
     Column(modifier, verticalArrangement = Arrangement.spacedBy(CxSpace.Cards)) {
-        TileRow(
-            {
-                StatTile(
-                    Icons.Rounded.WaterDrop, "Insulin left", reservoirText(units, estimate).lasting(insulinLine), tile, !connected,
-                    level = (units ?: 0) / full.toFloat(), onClick = { opened = "insulin" },
-                )
-            },
-            {
-                StatTile(
-                    if (charging == true) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
-                    "Pump battery", batteryText(battery, charging).lasting(batteryLine), tile, !connected,
-                    level = (battery ?: 0) / 100f, onClick = { opened = "battery" },
-                )
-            },
-        )
-        TileRow(
-            {
-                // One that runs on its own is not in the insulin on board: what is to come is what somebody wants to know.
-                if (extended != null) StatTile(CxIcons.Drop, "Extended bolus", extendedBolusTile(extended, now, phoneClock(context)), tile, !connected)
-                else StatTile(CxIcons.Drop, "Last bolus", lastBolusText(lastBolus, lastBolusAt, lastBolusShort, now), tile, !connected)
-            },
-            { StatTile(CxIcons.Basal, "Basal", basalText(basalRate, basalStatus), tile, !connected) },
-        )
-        TileRow(
-            { StatTile(Icons.Rounded.Percent, "Time in range", timeInRangeText(readings, now), tile) },
-            { StatTile(Icons.Rounded.Sensors, "Sensor", sensorText(session, sensorStarted, transmitter, now), tile, !connected) },
-        )
+        tiles.chunked(if (isLowAndWide()) 3 else 2).forEach { TileRow(it) }
     }
 
     if (opened != null) {

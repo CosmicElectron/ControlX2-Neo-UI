@@ -33,6 +33,21 @@ class WidgetFaceTest {
         assertNotNull(f.chart)
     }
 
+    /** As in the notification: never without the age, and never of a reading that is not of now. */
+    @Test
+    fun theChangeStandsWithTheAgeOfAReadingOfNow() {
+        for ((name, make) in states.readings + states.notices) {
+            val f = make()
+            val change = f.underWithChange ?: continue
+            assertEquals(name, states.last!!.card.glucose!!.under, change)
+            assertTrue("$name: $change", change.endsWith(" · " + f.under.single()))
+            assertNotNull(name, f.range)
+            assertEquals(name, Tone.MUTED, f.underTone)
+        }
+        assertTrue(face("in range").underWithChange!!.matches(Regex("[+−±][0-9.]+ · 3 min ago")))
+        for (name in listOf("old reading", "a time that is off", "LOW, below the scale", "HIGH, above the scale", "an alarm", "no sensor")) assertNull(name, face(name).underWithChange)
+    }
+
     @Test
     fun theZoneFollowsTheNumber() {
         assertEquals(GlucoseRange.HIGH, face("high, rising fast").range.let { if (it == GlucoseRange.VERY_HIGH) GlucoseRange.HIGH else it })

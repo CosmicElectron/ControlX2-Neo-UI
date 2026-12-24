@@ -112,26 +112,27 @@ class BolusTapsTest {
     }
 
     private fun at(text: String) = rule.onNodeWithText(text).getUnclippedBoundsInRoot()
-    private fun DpRect.over(o: DpRect): Dp = (minOf(bottom, o.bottom) - maxOf(top, o.top)).coerceAtLeast(0.dp)
+    /** How far the two lie over each other, in the direction in which that is less. */
+    private fun DpRect.over(o: DpRect): Dp = minOf(minOf(bottom, o.bottom) - maxOf(top, o.top), minOf(right, o.right) - maxOf(left, o.left)).coerceAtLeast(0.dp)
     private val DpRect.mid get() = (top + bottom) / 2
-    private fun tap(y: Dp) { rule.onRoot().performTouchInput { click(Offset(centerX, y.toPx())) }; rule.waitForIdle() }
+    private fun tap(on: DpRect) { rule.onRoot().performTouchInput { click(Offset(((on.left + on.right) / 2).toPx(), on.mid.toPx())) }; rule.waitForIdle() }
 
     /** The same place is tapped again and again, a second apart: "Review", and then whatever has come there. */
     private fun samePlace(name: String, scale: Float, input: BolusInput, dose: String = "1.50") {
         RuntimeEnvironment.setFontScale(scale)
         page(input)
         val review = at("Review $dose units")
-        tap(review.mid)
+        tap(review)
         rule.runOnIdle { session.onPumpMessage(BolusPermissionResponse(0, 77, 0)) }
         rule.waitForIdle()
         val deliver = at("Deliver $dose units")
         rule.mainClock.advanceTimeBy(1000)
-        tap(review.mid)
+        tap(review)
         val gave = sent.toList()
         assertTrue("$name: the second tap on the place of Review, $review, gave $gave", gave.isEmpty())
         assertEquals("$name: Deliver at $deliver lies on Review at $review", 0.dp, review.over(deliver))
         // The way on is still there.
-        if (session.flow.stage is BolusStage.Confirming) tap(deliver.mid) else return
+        if (session.flow.stage is BolusStage.Confirming) tap(deliver) else return
         assertEquals("$name: Deliver itself", listOf(dose.toDouble()), sent)
     }
 
@@ -159,7 +160,7 @@ class BolusTapsTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         PhoneBolus.connect(app, line)
         page(short, withHost = true)
-        tap(at("Review 1.50 units").mid)
+        tap(at("Review 1.50 units"))
         rule.runOnIdle { session.onPumpMessage(BolusPermissionResponse(0, 77, 0)) }
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1000)
@@ -197,9 +198,13 @@ class BolusTapsTest {
 
     /** Wherever "Review" was in a window that has no room for the card to go up or down. */
     @Test @Config(qualifiers = "w923dp-h412dp-land-420dpi")
-    fun inALowWindow() = wherever(60..350)
+    fun inALowWindow() = wherever(60..350, width = 16..907)
 
-    private fun wherever(where: IntRange) {
+    /** Where it stands on a phone on its side: at the left, with "Deliver" at the right of the card. The card stays in the middle then. */
+    @Test @Config(qualifiers = "w923dp-h412dp-land-420dpi")
+    fun besideTheCardInALowWindow() = wherever(60..350, width = 62..430)
+
+    private fun wherever(where: IntRange, width: IntRange = 16..396) {
         setUpPreviewState(dataStore)
         session.open(long)
         session.onPumpMessage(BolusCalcDataSnapshotResponse(false, 130, 0, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true))
@@ -220,10 +225,10 @@ class BolusTapsTest {
         }
         val bad = mutableListOf<String>()
         for (f in listOf(1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f)) for (top in where step 10) {
-            rule.runOnIdle { scale.value = f; review.value = with(rule.density) { Rect(16.dp.toPx(), top.dp.toPx(), 396.dp.toPx(), (top + 54).dp.toPx()) } }
+            rule.runOnIdle { scale.value = f; review.value = with(rule.density) { Rect(width.first.dp.toPx(), top.dp.toPx(), width.last.dp.toPx(), (top + 54).dp.toPx()) } }
             rule.waitForIdle()
             val b = at("Deliver 1.50 units")
-            val over = (minOf(b.bottom, (top + 54).dp) - maxOf(b.top, top.dp))
+            val over = b.over(DpRect(width.first.dp, top.dp, width.last.dp, (top + 54).dp))
             if (over > 0.dp) bad += "x$f review=$top deliver=${b.top}..${b.bottom} over=$over"
         }
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
@@ -233,14 +238,14 @@ class BolusTapsTest {
     @Test @Config(qualifiers = "w923dp-h412dp-land-420dpi")
     fun aDoubleTapOnDeliverDoesNotCancelTheBolus() {
         page(short)
-        tap(at("Review 1.50 units").mid)
+        tap(at("Review 1.50 units"))
         rule.runOnIdle { session.onPumpMessage(BolusPermissionResponse(0, 77, 0)) }
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1000)
-        val y = at("Deliver 1.50 units").mid
+        val deliver = at("Deliver 1.50 units")
         rule.mainClock.autoAdvance = false
         repeat(2) {
-            rule.onRoot().performTouchInput { click(Offset(centerX, y.toPx())) }
+            rule.onRoot().performTouchInput { click(Offset(((deliver.left + deliver.right) / 2).toPx(), deliver.mid.toPx())) }
             rule.mainClock.advanceTimeBy(160)
         }
         assertEquals(listOf(1.5), sent)

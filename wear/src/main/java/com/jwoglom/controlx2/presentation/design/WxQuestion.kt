@@ -55,10 +55,10 @@ fun WxQuestion(
     closeText: String = "Cancel",
 ) {
     WxStill(
-        modifier, clock = false, bottomSpace = if (confirmText == null) WxEdgeButtonHeight + 6.dp else 4.dp,
+        modifier, clock = false, bottomSpace = if (confirmText == null) edgeButtonHeight() + 6.dp else 4.dp,
         bottom = if (confirmText != null) null else ({ WxEdgeButton(closeText, onClose, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET) }),
     ) {
-        PageHead(icon, tone, title, text)
+        PageHead(icon.takeIf { confirmText == null || isLargeScreen() }, tone, title, text)
         if (confirmText != null) {
             Spacer(Modifier.height(10.dp))
             WxButton(if (busy) "Asking the pump" else confirmText, onConfirm, style = confirmStyle, enabled = !busy, busy = busy)
@@ -67,7 +67,7 @@ fun WxQuestion(
     }
 }
 
-/** Icon, title and text of a full-screen page. The icon gives way first when room is short. */
+/** Icon, title and text of a full-screen page. The icon gives way first when room is short, on a 40 mm watch to the button and the way out. */
 @Composable
 private fun PageHead(icon: ImageVector?, tone: WxTone, title: String, text: String?) {
     if (icon != null && !isSmallScreen() && LocalDensity.current.fontScale < 1.3f) {
@@ -105,14 +105,14 @@ fun WxResult(
     val plain = buttons == null && onClose == null
     WxStill(
         modifier.semantics { liveRegion = LiveRegionMode.Assertive }, clock = false,
-        bottomSpace = if (plain) 26.dp else if (buttons != null) 4.dp else WxEdgeButtonHeight + 6.dp,
+        bottomSpace = if (plain) 26.dp else if (buttons != null) 4.dp else edgeButtonHeight() + 6.dp,
         bottom = if (buttons != null || onClose == null) null else ({ WxEdgeButton("Close", onClose, Modifier.align(Alignment.BottomCenter), style = WxButtonStyle.QUIET) }),
     ) {
         if (plain) {
             WxBadge(icon, tone, size = 64.dp)
             Spacer(Modifier.height(12.dp))
             PageHead(null, tone, title, text)
-        } else PageHead(icon, tone, title, text)
+        } else PageHead(icon.takeIf { buttons == null || isLargeScreen() }, tone, title, text)
         if (buttons != null) {
             Spacer(Modifier.height(10.dp))
             buttons()

@@ -29,8 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
@@ -49,6 +51,7 @@ import com.jwoglom.controlx2.presentation.design.CxRefreshBox
 import com.jwoglom.controlx2.presentation.design.CxSegmented
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.isLowAndWide
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
@@ -126,6 +129,10 @@ fun Dashboard(
     // The hero reads its change from them, and the tiles their time in range.
     val day = chartPreview?.cgmDataPoints ?: rememberDayOfReadings(historyLogViewModel)
 
+    val isLow = isLowAndWide()
+    // What the title line, the choice of hours and the edges of the phone leave of the window
+    val lowChartHeight = (LocalConfiguration.current.screenHeightDp - 176).coerceIn(190, 264).dp
+
     CxRefreshBox(
         refreshing = refresh.refreshing && connected,
         onRefresh = { refresh.refresh() },
@@ -140,13 +147,22 @@ fun Dashboard(
         ) {
             item { HomeNotices(sendMessage, openAlerts, openPump, isPicture = chartPreview != null) }
 
-            item {
+            val hero: @Composable (Modifier) -> Unit = { place ->
                 val now = rememberGlucoseNow()
                 val iob by ds.iobUnits.observeAsState()
-                GlucoseHero(now, iob, connected, Modifier.padding(horizontal = CxSpace.Screen + 4.dp), readings = day)
+                GlucoseHero(now, iob, connected, place.padding(horizontal = CxSpace.Screen + 4.dp), readings = day)
             }
+            // On its side the numbers and the line that leads to them are seen together.
+            if (isLow) item {
+                Row {
+                    hero(Modifier.weight(0.4f).padding(top = 6.dp))
+                    Box(Modifier.weight(0.6f)) { HomeChart(historyLogViewModel, connected, chartPreview, lowChartHeight) }
+                }
+            } else {
+                item { hero(Modifier) }
 
-            item { HomeChart(historyLogViewModel, connected, chartPreview) }
+                item { HomeChart(historyLogViewModel, connected, chartPreview) }
+            }
 
             // Neither is urgent, so the numbers come first, and one of them is enough.
             item {
@@ -155,7 +171,7 @@ fun Dashboard(
                 }
             }
 
-            item {
+            item("tiles") {
                 HomeTiles(
                     historyLogViewModel, connected,
                     Modifier.padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp),
@@ -258,7 +274,7 @@ private fun ControlIqPills(connected: Boolean, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, connected: Boolean, preview: ChartPreviewData?) {
+private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, connected: Boolean, preview: ChartPreviewData?, height: Dp = 264.dp) {
     val context = LocalContext.current
     val ds = LocalDataStore.current
     val prefs = remember(context) { Prefs(context) }
@@ -287,7 +303,7 @@ private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, connected: Bool
     Column(Modifier.fillMaxWidth()) {
         // With large text the choice of hours goes under the pills. Every one of them has to stay in sight.
         FlowRow(
-            Modifier.fillMaxWidth().padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().padding(start = CxSpace.Screen, end = CxSpace.Screen, top = if (isLowAndWide()) 4.dp else 14.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -304,7 +320,7 @@ private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, connected: Bool
                 compact = true,
             )
         }
-        GlucoseChart(data, unit, sidePadding = 6.dp)
+        GlucoseChart(data, unit, height = height, sidePadding = 6.dp)
         if (data.readings.none { it.timestamp in data.start..data.end }) {
             Text(
                 if (!historyIsRead) "The chart is drawn from the pump's history. $HISTORY_IS_OFF"

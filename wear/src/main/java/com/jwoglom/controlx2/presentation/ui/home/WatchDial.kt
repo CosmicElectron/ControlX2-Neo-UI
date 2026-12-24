@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -45,9 +46,11 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.Text
 import com.jwoglom.controlx2.presentation.design.CapFontScale
+import com.jwoglom.controlx2.presentation.design.FitWidth
 import com.jwoglom.controlx2.presentation.design.Wx
+import com.jwoglom.controlx2.presentation.design.isLargeScreen
 import com.jwoglom.controlx2.presentation.design.isSmallScreen
-import com.jwoglom.controlx2.presentation.design.WxEdgeButtonHeight
+import com.jwoglom.controlx2.presentation.design.edgeButtonHeight
 import com.jwoglom.controlx2.presentation.design.WxGaugeArc
 import com.jwoglom.controlx2.presentation.design.WxIcons
 import com.jwoglom.controlx2.presentation.design.WxNumbers
@@ -74,9 +77,10 @@ internal fun glucoseColor(g: GlucoseNow, link: PumpLink, now: Instant): Color =
  *
  * @param showTrend only while the number is one of now. Every caller has to say so: an arrow on an old number would tell where
  * the glucose went, not where it goes.
+ * @param unit stands small under the arrow, while nobody has said which unit is wanted
  */
 @Composable
-internal fun GlucoseFigure(g: GlucoseNow, color: Color, size: Dp, showTrend: Boolean, modifier: Modifier = Modifier) {
+internal fun GlucoseFigure(g: GlucoseNow, color: Color, size: Dp, showTrend: Boolean, modifier: Modifier = Modifier, unit: String? = null) {
     // LOW and HIGH are wider than numbers.
     val text = if (g.reading is GlucoseReading.Value || !g.hasFigure) size else size * 0.74f
     val height = size * 0.88f
@@ -87,23 +91,29 @@ internal fun GlucoseFigure(g: GlucoseNow, color: Color, size: Dp, showTrend: Boo
             color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
             modifier = Modifier.wrapContentHeight(unbounded = true),
         )
-        if (g.trend != null && showTrend) {
+        val arrow = g.trend.takeIf { showTrend }
+        if (arrow != null || unit != null) {
             Spacer(Modifier.width(size * 0.11f))
-            WxTrendArrow(g.trend, color, size = size * 0.46f)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (arrow != null) WxTrendArrow(arrow, color, size = size * 0.46f)
+                if (unit != null) CapFontScale(1f) { Text(unit, style = WxType.Note, color = Wx.colors.textMuted, maxLines = 1, softWrap = false) }
+            }
         }
     }
 }
 
+/** @param room how wide one line may be. Null: it may have more than one. */
 @Composable
-internal fun LineText(line: Line, strongColor: Color, modifier: Modifier = Modifier, style: TextStyle = WxType.Body) {
-    Text(
-        buildAnnotatedString {
-            line.strong?.let { withStyle(SpanStyle(color = strongColor, fontWeight = FontWeight.SemiBold)) { append(it) } }
-            if (line.strong != null && line.rest != null) append(", ")
-            line.rest?.let { append(it) }
-        },
-        style = style, color = Wx.colors.textSecondary, textAlign = TextAlign.Center, modifier = modifier,
-    )
+internal fun LineText(line: Line, strongColor: Color, modifier: Modifier = Modifier, style: TextStyle = WxType.Body, room: Dp? = null) {
+    val words = buildAnnotatedString {
+        line.strong?.let { withStyle(SpanStyle(color = strongColor, fontWeight = FontWeight.SemiBold)) { append(it) } }
+        if (line.strong != null && line.rest != null) append(", ")
+        line.rest?.let { append(it) }
+    }
+    val text: @Composable () -> Unit = {
+        Text(words, style = style, color = Wx.colors.textSecondary, textAlign = TextAlign.Center, modifier = modifier, maxLines = if (room == null) Int.MAX_VALUE else 1)
+    }
+    if (room == null) text() else FitWidth(words, style, room, text)
 }
 
 private fun Flag.icon(): ImageVector = when (kind) {
@@ -119,7 +129,7 @@ private fun Flag.icon(): ImageVector = when (kind) {
 
 /**
  * The first view: what the glucose is, what it means, how old it is, and the insulin still working against it. Read in
- * one glance, from the middle outwards. The lower [WxEdgeButtonHeight] is left free for the bolus button.
+ * one glance, from the middle outwards. The lower [edgeButtonHeight] is left free for the bolus button.
  *
  * A reading that is old, or that came before the pump went out of reach, loses its colour and says so.
  */
@@ -136,51 +146,64 @@ internal fun WatchDial(
     val c = Wx.colors
     val size = screenSize()
     val small = isSmallScreen()
-    // On a 40 mm watch the figures at the edge stand level with the insulin on board, unless everything above moves together a little.
-    val mid = !small && size < 225.dp
+    // On a 40 mm watch the lines stand as far apart as on a large one, for its size. The room for that comes from the button and from above.
+    val mid = !small && !isLargeScreen()
+    // Between the arcs, level with the middle of the screen
+    val room = size - 28.dp
     val color = glucoseColor(g, link, now)
     val line = glucoseLine(g, link, now)
     CapFontScale(if (small) 1f else 1.15f) {
         Column(
-            modifier.fillMaxWidth().height(size).padding(top = if (small || mid) 19.dp else 23.dp, bottom = WxEdgeButtonHeight),
+            modifier.fillMaxWidth().height(size).padding(top = if (small || mid) 19.dp else 23.dp, bottom = edgeButtonHeight()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // The word keeps its place when there is nothing to say, so the number never jumps.
             Row(
-                Modifier.height(if (small) 15.dp else if (mid) 17.dp else 22.dp),
+                Modifier.offset(y = if (small || mid) 1.5.dp else 0.dp).height(if (small) 15.dp else if (mid) 17.dp else 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (flag != null) {
                     Icon(flag.icon(), null, tint = flag.tone.strong, modifier = Modifier.size(14.dp))
-                    Text(flag.words, style = WxType.Note.copy(fontWeight = FontWeight.SemiBold), color = flag.tone.strong, maxLines = 1)
+                    // So near to the top the circle is narrow
+                    val style = WxType.Note.copy(fontWeight = FontWeight.SemiBold)
+                    val room = size - edgeInset(size, size / 2 - if (small) 28.dp else if (mid) 29.dp else 34.dp, 17.dp) * 2 - 18.dp
+                    FitWidth(AnnotatedString(flag.words), style, room) { Text(flag.words, style = style, color = flag.tone.strong, maxLines = 1) }
                 }
             }
             Column(
                 Modifier.clearAndSetSemantics { contentDescription = spokenGlucose(g, iob, link, now, iobHeardAt) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                GlucoseFigure(g, color, size * if (small) 0.245f else 0.275f, showTrend = g.isCurrent(link, now))
-                Spacer(Modifier.height(if (small || mid) 0.dp else 4.dp))
+                // Four characters and an arrow, "22.4", come near the round edge on a 40 mm watch, where the number stands higher.
+                val isWide = g.text.length > 3 || (g.unit == null && g.reading is GlucoseReading.Value)
+                val figure = size * if (small) 0.245f else 0.275f
+                // What is below it stands still, whatever the number is.
+                Box(Modifier.height(figure * 0.88f), contentAlignment = Alignment.BottomCenter) {
+                    GlucoseFigure(
+                        g, color, if (mid && isWide) size * 0.258f else figure, showTrend = g.isCurrent(link, now),
+                        // Until the phone has said which unit is wanted, the number is the pump's own.
+                        unit = "mg/dL".takeIf { g.unit == null && g.reading is GlucoseReading.Value },
+                    )
+                }
+                Spacer(Modifier.height(if (small) 1.dp else if (mid) 3.dp else 4.dp))
                 LineText(
                     line,
                     strongColor = if (line.tone == WxTone.WARNING) c.glucoseHigh else if (g.isCurrent(link, now)) color else c.text,
                     style = if (small) WxType.Note else WxType.Body,
+                    room = room,
                 )
-                // Until the phone has said which unit is wanted, the number is the pump's own.
-                if (g.unit == null && g.reading is GlucoseReading.Value) Text("in mg/dL", style = WxType.Note, color = c.textMuted)
-                else Spacer(Modifier.height(size * if (small || mid) 0.005f else 0.03f))
+                Spacer(Modifier.height(if (small) 3.dp else if (mid) 5.dp else size * 0.03f))
                 val oldIob = iobAge(iobHeardAt, now).takeIf { iob != null }
-                Text(
-                    buildAnnotatedString {
-                        append(iobText(iob))
-                        withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)) { append(" u") }
-                        withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.textMuted, letterSpacing = 0.sp)) { append(if (oldIob == null) " on board" else " on board, $oldIob") }
-                    },
-                    style = if (small) WxNumbers.Large.copy(fontSize = 19.sp, lineHeight = 22.sp) else WxNumbers.Large,
-                    color = if (link == PumpLink.CONNECTED && oldIob == null) c.bolus else c.textMuted,
-                    maxLines = 1,
-                )
+                val onBoard = buildAnnotatedString {
+                    append(iobText(iob))
+                    withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)) { append(" u") }
+                    withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.textMuted, letterSpacing = 0.sp)) { append(if (oldIob == null) " on board" else " on board, $oldIob") }
+                }
+                val style = if (small) WxNumbers.Large.copy(fontSize = 19.sp, lineHeight = 22.sp) else WxNumbers.Large
+                FitWidth(onBoard, style, room) {
+                    Text(onBoard, style = style, color = if (link == PumpLink.CONNECTED && oldIob == null) c.bolus else c.textMuted, maxLines = 1)
+                }
             }
         }
     }
@@ -190,17 +213,17 @@ internal fun WatchDial(
 @Composable
 internal fun DialEdge(battery: Gauge, insulin: Gauge, dimmed: Boolean, modifier: Modifier = Modifier) {
     val size = screenSize()
-    // On a small watch the arcs end higher, so that their figures stay clear of the bolus button.
+    // They end below a wide number, which would touch their upper ends. On a small watch the arcs end higher, so that their figures stay clear of the bolus button.
     val below = if (isSmallScreen()) 6f else 15f
-    val down = size * if (isSmallScreen()) 0.155f else 0.212f
+    val down = size * if (isSmallScreen()) 0.17f else 0.212f
     Box(
         modifier.fillMaxSize().clearAndSetSemantics {
             contentDescription = "Pump battery ${battery.text}, insulin left ${insulin.text.replace("+", " or more")}"
         },
     ) {
         fun tint(g: Gauge) = if (dimmed) Wx.colors.textMuted else g.tone.strong
-        WxGaugeArc(battery.level, tint(battery), WxSide.LEFT, Modifier.fillMaxSize(), below = below)
-        WxGaugeArc(insulin.level, tint(insulin), WxSide.RIGHT, Modifier.fillMaxSize(), below = below)
+        WxGaugeArc(battery.level, tint(battery), WxSide.LEFT, Modifier.fillMaxSize(), below = below, above = 35f)
+        WxGaugeArc(insulin.level, tint(insulin), WxSide.RIGHT, Modifier.fillMaxSize(), below = below, above = 35f)
         // Each stands as near to the edge as the round screen allows, and no nearer.
         val inset = edgeInset(size, down, EdgeFigureHeight)
         EdgeFigure(Icons.Rounded.BatteryStd, battery, tint(battery), dimmed, Modifier.align(Alignment.CenterStart).offset(x = inset, y = down))

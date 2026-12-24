@@ -6,7 +6,7 @@
   used. Older than 11 minutes, or from a link that is gone, it is grey, has no arrow and says how old it is, also in the arc of
   the other pages. A sensor off its scale says LOW or HIGH. A reading whose time is missing or lies ahead says "Time unclear".
 - WCR-D02: after a start of the watch app a mmol/L user saw mg/dL until the next pump connection. The unit is now kept on the
-  watch and known from the start. If the phone has never said it, the home page writes "in mg/dL" under the number.
+  watch and known from the start. If the phone has never said it, the home page writes "mg/dL" beside the number, under the arrow.
 - WCR-D03: left to the bolus area (the glucose picker).
 - WCR-D04, home page and questions: sleep, exercise, stopping and starting insulin, temp rate and profiles are only offered for a
   Mobi. A t:slim X2, or a pump not known yet, does not see them, and an old way in says "Not from here". Nothing is sent.
@@ -143,3 +143,13 @@
   change since the reading before as its title ("+0.3"). The watch keeps its own short trace of readings (`GlucoseTrace`) to tell it. With no
   second reading four to seven minutes before, or an old one, there is no title. A round slot has no room for the arrow beside a title, so the name does not promise it. It is not set for a face by itself.
 - Not tried on a watch: whether a Samsung face shows a title above the number.
+
+## A 40 mm watch (216 dp)
+
+- It has the letters of a large watch and less room, and the lines stood on each other. Now the button along the edge is 49 dp high instead of 54 (`edgeButtonHeight`, below 225 dp), and what it gives up is
+  the air between the lines, on the home page as on the bolus pages. It is still a target of 48 dp. At 240 dp nothing has moved.
+- Home page: the arcs of battery and insulin left end below a wide number ("22.4"), which touched them. Such a number is a little smaller at 216 dp, and what stands under it keeps its place. A line that is too
+  wide for the room between the arcs ("Old reading, 1 h 5 min ago" in large text) gets smaller as a whole (`FitWidth`) and is never cut.
+- A word on the button along the edge ("Review 12.35 u") fits into its curve at every text size.
+- A question with two buttons has no icon there, so "Cancel" is seen without scrolling. Rows leave their icon out in large text where a word is long ("Occlusion"). Before that the word was broken.
+- `HomeRoomTest` measures the first view of the home page at 192, 216 and 240 dp, in normal and large text, with the widest numbers. The gallery has the same as `home-216-*`.
