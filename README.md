@@ -18,7 +18,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 
 <img src="docs/images/notifications.png" alt="Three notifications: the pump with glucose and a chart, a running bolus with its Stop button, and the question about a bolus from the watch" />
 
-<img src="docs/images/widget.png" alt="The widget in three sizes: glucose with its arrow and age, with insulin on board and the last three hours" />
+<img src="docs/images/widget.png" alt="The widget in three sizes: glucose with its arrow and age, insulin on board and the last three hours" />
 
 <img src="docs/images/phone-more.png" alt="The pump's alerts in plain words, the pump tab and an insulin profile of a t:slim X2, and how long insulin and battery last" />
 
