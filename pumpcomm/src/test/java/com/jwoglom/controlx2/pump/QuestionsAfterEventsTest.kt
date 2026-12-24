@@ -36,6 +36,19 @@ class QuestionsAfterEventsTest {
         assertTrue(names(QualifyingEvent.EXTENDED_BOLUS_CHANGE, model = KnownDeviceModel.MOBI).contains("ExtendedBolusStatusRequest"))
     }
 
+    /** The alarm for stopped insulin goes by the sign on the home screen, and has to begin and end with it. The library does not ask for it here. */
+    @Test
+    fun whenInsulinStopsOrRunsAgainTheSignOnTheHomeScreenIsAskedFor() {
+        PumpStateSupplier.controlIQSupported = java.util.function.Supplier { true }
+        PumpStateSupplier.pumpApiVersion = java.util.function.Supplier { com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion.API_V2_5.get() }
+        for (event in listOf(QualifyingEvent.PUMP_SUSPEND, QualifyingEvent.PUMP_RESUME)) {
+            val asked = names(event)
+            assertTrue("InsulinStatusRequest" in asked)
+            assertEquals("$event", "HomeScreenMirrorRequest", asked.last())
+        }
+        assertEquals("once", 1, names(QualifyingEvent.PUMP_SUSPEND, QualifyingEvent.HOME_SCREEN_CHANGE).count { it == "HomeScreenMirrorRequest" })
+    }
+
     @Test
     fun severalEventsAtOnceLoseNothing() {
         val asked = names(QualifyingEvent.BASAL_CHANGE, QualifyingEvent.CGM_CHANGE, QualifyingEvent.PROFILE_CHANGE)
