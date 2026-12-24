@@ -83,8 +83,8 @@ class PumpSettingsLogicTest {
         assertTrue(ciqPlan(now, weight = 80) is CiqPlan.Bad)
         assertEquals(ciqNotOffered(WeightUnit.KG), plan.problem)
         assertNull(ciqNotOffered(WeightUnit.LB))
-        assertEquals(55..400, weightRange())
-        assertEquals("Weight must be between 55 and 400 lb.", (ciqPlan(CiqNow(true, 70, WeightUnit.LB, 45), weight = 20) as CiqPlan.Bad).problem)
+        assertEquals(20..440, weightRange())
+        assertEquals("Weight must be between 20 and 440 lb.", (ciqPlan(CiqNow(true, 70, WeightUnit.LB, 45), weight = 19) as CiqPlan.Bad).problem)
     }
 
     /** The bytes of a real pump set to kilograms, from pumpX2's ControlIQInfoV1ResponseTest (140 kg, unit byte 2). */
@@ -118,14 +118,26 @@ class PumpSettingsLogicTest {
     }
 
     @Test
-    fun totalDailyInsulinMustFitOneByte() {
+    fun weightAndDailyInsulinStayInWhatControlIqTakes() {
         val now = CiqNow(true, 150, WeightUnit.LB, 45)
-        assertTrue(ciqPlan(now, tdi = 255) is CiqPlan.Ready)
-        assertTrue(ciqPlan(now, tdi = 256) is CiqPlan.Bad)
-        assertTrue(ciqPlan(now, tdi = 300) is CiqPlan.Bad)
-        assertTrue(ciqPlan(now, tdi = 9) is CiqPlan.Bad)
-        assertTrue(ciqPlan(now, tdi = 10) is CiqPlan.Ready)
-        assertEquals(255, (ciqPlan(now, tdi = 255) as CiqPlan.Ready).request.cargo[4].toInt() and 0xFF)
+        for (tdi in listOf(5, 200)) assertTrue("$tdi", ciqPlan(now, tdi = tdi) is CiqPlan.Ready)
+        for (tdi in listOf(0, 4, 201, 256, 300)) {
+            assertEquals("Total daily insulin must be between 5 and 200 units.", (ciqPlan(now, tdi = tdi) as CiqPlan.Bad).problem)
+        }
+        for (lb in listOf(20, 440)) assertTrue("$lb", ciqPlan(now, weight = lb) is CiqPlan.Ready)
+        for (lb in listOf(0, 19, 441, 65686)) assertTrue("$lb", ciqPlan(now, weight = lb) is CiqPlan.Bad)
+        assertEquals(200, (ciqPlan(now, tdi = 200) as CiqPlan.Ready).request.cargo[4].toInt() and 0xFF)
+    }
+
+    /** A pump on which neither value was ever set reports 0 for both. */
+    @Test
+    fun turningOnNeedsBothValues_turningOffNeedsNone() {
+        val unset = CiqNow(false, 0, WeightUnit.LB, 0)
+        assertEquals("Weight must be between 20 and 440 lb.", (ciqPlan(unset, enabled = true) as CiqPlan.Bad).problem)
+        assertTrue((ciqPlan(unset.copy(weight = 150), enabled = true) as CiqPlan.Bad).problem.startsWith("Total daily insulin"))
+        assertTrue("one after the other", ciqPlan(unset, weight = 150) is CiqPlan.Ready)
+        val off = ciqPlan(unset.copy(enabled = true), enabled = false) as CiqPlan.Ready
+        assertArrayEquals("only the switch is marked", bytes(0, 0, 0, 1, 0, 1), off.request.cargo)
     }
 
     @Test

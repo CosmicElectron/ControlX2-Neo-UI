@@ -5,7 +5,7 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 ## Defects fixed (id: before, now)
 - PST-D06: quick bolus page guessed the state from a switch and a step. Now it reads the pump's own setting, lists every choice, marks the current one, and sends one decision.
 - PST-D07: weight unit ignored (kg shown as pounds). Now the page shows and takes the pump's unit. The library can only send pounds, so a pump in kg is read and shown but not changed from here. Unit unknown: Control-IQ changes are refused.
-- PST-D08: total daily insulin read as a negative number above 127 and could be sent out of range. Now read as an unsigned byte and sent only within 10 to 255.
+- PST-D08: total daily insulin read as a negative number above 127 and could be sent out of range. Now read as an unsigned byte and sent only within 5 to 200.
 - PST-D09: sleep days were decoded with a broken library routine. Now decoded from the real bits ("Every day", "Mon to Fri").
 - PST-D10: sleep schedule edit was offered on a pump that rejects it. Now editable on Mobi only; X2 shows it read-only.
 - PST-D12: refresh reread unrelated fields. Now each page refreshes only its own fields.
@@ -68,7 +68,7 @@ what to do. Put it into `SettingChecks.more` (`presentation/pump/SettingChecks.k
 - The change mask follows the library's captures: 2 quick bolus, 4 general, 8 reminders, 16 alerts, 32 alarms, 128 CGM. Bits 1 and 64 are in no capture. A CGM sound is sent with 128, as Tandem's own app does.
 - Which sound the pump changes for the "general" byte is not proven. The row is read from the fill tubing byte, so a t:slim X2 calls it "Fill tubing".
 - The pump never reports the CGM alert sound, so the app says it was sent and to check it on the pump.
-- Weight 55 to 400 lb and TDI 10 to 255 are sanity limits, not pump limits.
+- Weight 20 to 440 lb and total daily insulin 5 to 200 are the ranges of Control-IQ+ (FDA 510(k) K232382), the widest of any Control-IQ. An older one takes less (55 to 308 lb, 10 to 100 units) and refuses the rest itself. Only what is changed has to be in its range, and both when Control-IQ is turned on, so it can always be turned off.
 - The marks of a Control-IQ change for weight (2) and total daily insulin (4) are the library's documented bits, built by its own test (00ab00012306), but no capture of Tandem's app has them. The switch (1) is captured. The marks of the sleep
   schedule are all captured.
 - That a t:slim X2 begins with the set daily insulin after a restart is the word of the library, from its records.

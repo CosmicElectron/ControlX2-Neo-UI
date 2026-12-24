@@ -52,10 +52,12 @@ fun weightUnitStored(unitByte: Int?): String = when (unitByte) {
 /** The pump's total daily insulin is one byte, but pumpX2 reads it as a signed one: 130 arrives as -126. */
 fun tdiFromPump(read: Int): Int = read and 0xFF
 
-const val TDI_MIN = 10 // below this Control-IQ is not meant to be used (Tandem's safety information)
-const val TDI_MAX = 255 // what one byte holds
-const val WEIGHT_LB_MIN = 55 // as above
-const val WEIGHT_LB_MAX = 400 // a sanity bound: pumpX2 knows no upper limit, the pump has the last word
+// The widest ranges of any Control-IQ, those of Control-IQ+ (FDA 510(k) K232382). Older ones take 55 to 308 lb and 10 to
+// 100 units, and the pump has the last word.
+const val TDI_MIN = 5
+const val TDI_MAX = 200
+const val WEIGHT_LB_MIN = 20
+const val WEIGHT_LB_MAX = 440
 
 /** The weight range this app sends, in pounds: the one unit the request has captures for. */
 fun weightRange(): IntRange = WEIGHT_LB_MIN..WEIGHT_LB_MAX
@@ -91,12 +93,15 @@ fun ciqNotOffered(unit: WeightUnit?): String? = when (unit) {
  * reports them. Its last byte says which of the three the pump is to take: exactly those that differ from [now]. Without
  * that the pump takes only the switch and ignores a new weight or a new total daily insulin. The request names pounds in its own unit byte and every capture of it is in pounds, so a pump that
  * keeps kilograms is not sent one: it would be told a weight in a unit it does not hold.
+ *
+ * Only a value that is to be taken has to be in its range, and both when Control-IQ is turned on. So it can always be turned off.
  */
 fun ciqPlan(now: CiqNow, enabled: Boolean = now.enabled, weight: Int = now.weight, tdi: Int = now.tdi): CiqPlan {
     ciqNotOffered(now.unit)?.let { return CiqPlan.Bad(it) }
     val range = weightRange()
-    if (weight !in range) return CiqPlan.Bad("Weight must be between ${range.first} and ${range.last} lb.")
-    if (tdi !in TDI_MIN..TDI_MAX) return CiqPlan.Bad("Total daily insulin must be between $TDI_MIN and $TDI_MAX units.")
+    val turnsOn = enabled && !now.enabled
+    if ((turnsOn || weight != now.weight) && weight !in range) return CiqPlan.Bad("Weight must be between ${range.first} and ${range.last} lb.")
+    if ((turnsOn || tdi != now.tdi) && tdi !in TDI_MIN..TDI_MAX) return CiqPlan.Bad("Total daily insulin must be between $TDI_MIN and $TDI_MAX units.")
     val changed = buildSet {
         if (enabled != now.enabled) add(ChangeBitmask.ENABLED)
         if (weight != now.weight) add(ChangeBitmask.WEIGHT)
