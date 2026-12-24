@@ -180,6 +180,7 @@ fun BolusScreen(
                             },
                             doseModifier = dose,
                             reviewButton = reviewButton,
+                            otherInsulin = it.otherInsulin,
                         ) }
                     }
                 }

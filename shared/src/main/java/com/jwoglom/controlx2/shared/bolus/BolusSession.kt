@@ -24,6 +24,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.abs
 
 /**
  * The bolus page's memory: what is typed, what the pump has answered, and the bolus that follows from it.
@@ -45,7 +46,11 @@ class BolusSession(
     /** What the pump's clock shows, so that its times can be read. */
     private var pumpTime: PumpTime? = null
 
-    val flow = BolusFlow(scope, port, now, realTime = { pumpTime.real(it) }).also { it.onEditing = ::onEditing }
+    val flow = BolusFlow(scope, port, now, realTime = { pumpTime.real(it) }, askNumbers = { askPump(true) }).also { it.onEditing = ::onEditing }
+
+    /** What the dose of the question was worked out from. The answers are those of now: it stands also while the page is gone. */
+    private class Basis(val input: BolusInput, val unit: GlucoseUnit, val declined: Set<CorrectionKind>, var answers: BolusAnswers)
+    private var basis: Basis? = null
 
     var isOpen by mutableStateOf(false)
         private set
@@ -78,6 +83,7 @@ class BolusSession(
         leftAt = null
         if (flow.stage.isUnderWay || flow.stage is BolusStage.Finished) return
         flow.backToEditing()
+        flow.forgetChange()
         input = prefill ?: BolusInput()
         declined = emptySet()
         load()
@@ -94,6 +100,7 @@ class BolusSession(
         leftAt = null
         loader?.cancel()
         flow.backToEditing()
+        flow.forgetChange()
         input = BolusInput()
         declined = emptySet()
         answers = BolusAnswers()
@@ -133,6 +140,7 @@ class BolusSession(
         val away = Duration.between(leftAt ?: return, now())
         leftAt = null
         if (away > KEEP_TYPED_FOR) {
+            flow.forgetChange()
             input = BolusInput()
             declined = emptySet()
         }
@@ -141,11 +149,13 @@ class BolusSession(
 
     fun type(change: (BolusInput) -> BolusInput) {
         input = change(input)
+        flow.forgetChange()
     }
 
     /** An answer counts for one kind of correction. A different kind, after other numbers, is a new question. */
     fun useCorrection(kind: CorrectionKind, use: Boolean) {
         declined = if (use) declined - kind else declined + kind
+        flow.forgetChange()
     }
 
     fun plan(unit: GlucoseUnit, gate: BolusGate): BolusPlan? =
@@ -153,14 +163,58 @@ class BolusSession(
 
     fun deliver(plan: BolusPlan?) {
         val order = BolusOrder.from(plan, answers) ?: return
-        // What it was worked out from can be a minute and a half old. If insulin was given since, the question says so.
+        if (plan == null || flow.stage != BolusStage.Editing) return
+        basis = Basis(input, plan.unit, declined, answers)
+        // What it was worked out from can be a minute and a half old. From here on it is worked out again with every answer, see [stillHolds].
         askPump(true)
         flow.deliver(order)
     }
 
+    /**
+     * The pump has said something new while a question about a dose stands, here or for the approval on the phone. Would the same dose be suggested now?
+     *
+     * - A dose that the user has typed is theirs.
+     * - A sum that comes to something else closes the question. The smallest bolus the pump gives, 0.05 u, is the line: what is less than that, nobody
+     *   would give for its own sake.
+     * - Insulin on board goes down all the time. That alone closes nothing, however much it is: the dose that stands is then the smaller one, and
+     *   the difference has just worked.
+     * - [MORE_ON_BOARD] more of it was a bolus. That closes the question also where the sum does not count it, as with carbs alone: it may
+     *   have been for the same meal.
+     */
+    private fun stillHolds() {
+        val basis = basis ?: return
+        val order = when (val s = flow.stage) {
+            is BolusStage.Confirming -> s.order
+            is BolusStage.Sending -> if (s.isWaitingForApproval) s.order else return
+            else -> return
+        }
+        val new = basis.answers.snapshot ?: return
+        if (new.iob - order.snapshot.iob > MORE_ON_BOARD) return flow.otherInsulin(new)
+        if (order.isTyped) return
+
+        fun sum(answers: BolusAnswers) =
+            planBolus(basis.input, basis.unit, answers, basis.declined, BolusGate(connected = true, deliveryActions = true), now())
+        fun isAnother(plan: BolusPlan?) = plan != null && abs(plan.units - order.units) > MIN_BOLUS_UNITS - 0.001
+        val now = sum(basis.answers)
+        if (now == null || !isAnother(now)) return
+        if (new.iob < order.snapshot.iob && !isAnother(sum(basis.answers.copy(snapshot = new.withIob(order.snapshot.iob))))) return
+        flow.changed(
+            when {
+                now.glucose?.mgdl != order.glucose?.mgdl -> DoseChange.Why.GLUCOSE
+                new.iob != order.snapshot.iob -> DoseChange.Why.ON_BOARD
+                else -> DoseChange.Why.PROFILE
+            }
+        )
+    }
+
+    private fun BolusCalcDataSnapshotResponse.withIob(iob: Long) = BolusCalcDataSnapshotResponse(
+        isUnacked, correctionFactor, iob, cartridgeRemainingInsulin, targetBg, isf, carbEntryEnabled, carbRatio, maxBolusAmount, maxBolusHourlyTotal,
+        maxBolusEventsExceeded, maxIobEventsExceeded, isAutopopAllowed,
+    )
+
     /** Something the dose depends on has changed. Asks again behind the scenes; the numbers on screen stay until then. */
     fun refresh() {
-        if (isOpen && loader?.isActive == true && missing.isEmpty() && flow.stage == BolusStage.Editing) askPump(true)
+        if (isOpen && loader?.isActive == true && missing.isEmpty() && (flow.stage == BolusStage.Editing || flow.stage is BolusStage.Confirming)) askPump(true)
     }
 
     // --- The pump's answers ---------------------------------------------------------------------------------------------------------
@@ -171,11 +225,7 @@ class BolusSession(
      */
     fun onPumpMessage(message: Message): Boolean {
         when (message) {
-            is BolusCalcDataSnapshotResponse -> {
-                val counted = (flow.stage as? BolusStage.Confirming)?.order?.snapshot
-                if (counted != null && message.iob - counted.iob > MORE_ON_BOARD) flow.outdated()
-                got(Part.SNAPSHOT) { it.copy(snapshot = message) }
-            }
+            is BolusCalcDataSnapshotResponse -> got(Part.SNAPSHOT) { it.copy(snapshot = message) }
             is LastBGResponse -> got(Part.GLUCOSE) { it.copy(lastGlucose = message) }
             is TimeSinceResetResponse -> {
                 val time = PumpTime(message, now())
@@ -202,6 +252,8 @@ class BolusSession(
     }
 
     private fun got(part: Part, change: (BolusAnswers) -> BolusAnswers) {
+        basis?.let { it.answers = change(it.answers) }
+        stillHolds()
         if (!isOpen) return
         answers = change(answers)
         missing -= part

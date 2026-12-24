@@ -67,6 +67,8 @@ signs and sends back; the watch compares, and only then the phone gives it to th
   bolus usually takes on a t:slim X2, because the pump does not say how far it is. For a Mobi the light runs on as before.
 - When the bolus is over, the ring closes from where it was, turns green, and the tick comes up, in half a second and with a short tick
   on the wrist. After a stop it stands, amber, at the share the pump says it gave. A result that is only read later does not move.
+- While the question stands on the watch or on the phone, the dose is worked out again every five seconds, by the rules of the phone (see
+  `bolus.md`). If it has changed, the form is back and says "New, was 1.50 u".
 - Leaving the correction for a low glucose out is a warning, in the form and in the question.
 - The last bolus is asked for in the form for pumps that take remote boluses (LastBolusStatusV2), as the phone does. The watch does
   not know the pump's version, and the library then took it for an old one.

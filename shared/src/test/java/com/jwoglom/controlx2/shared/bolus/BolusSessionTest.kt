@@ -204,12 +204,103 @@ class BolusSessionTest {
         asked.clear()
         session.deliver(plan())
         assertEquals("the pump is asked once more", listOf(true), asked)
-        answerAll(iob = 100)
-        assertEquals("a tenth of a unit is what the basal adds", BolusPermission.Asking, (session.flow.stage as BolusStage.Confirming).permission)
+        answerAll(iob = 40)
+        assertTrue("what the basal adds changes nothing that counts", session.flow.stage is BolusStage.Confirming)
         answerAll(iob = 2000)
-        assertEquals(BolusPermission.Outdated, (session.flow.stage as BolusStage.Confirming).permission)
-        session.flow.backToEditing()
-        assertFalse(session.fresh)
+        assertEquals(BolusStage.Editing, session.flow.stage)
+        assertEquals(DoseChange(5.44, DoseChange.Why.OTHER_INSULIN), session.flow.change)
+        assertEquals("and the page shows the new sum", 5.0, plan()!!.units, 0.0)
+    }
+
+    /** A question about a dose of the calculator, allowed by the pump. */
+    private fun TestScope.question(input: BolusInput = BolusInput(carbs = "50"), cgm: Int = 180, iob: Long = 1000): BolusPlan {
+        session.open(input)
+        runCurrent()
+        answer(cgm, iob)
+        val plan = plan()!!
+        session.deliver(plan)
+        session.onPumpMessage(BolusPermissionResponse(0, 77, 0))
+        return plan
+    }
+    private fun answer(cgm: Int, iob: Long) {
+        session.onPumpMessage(snapshot(cgm, iob))
+        session.onPumpMessage(LastBGResponse(0, 0, 0))
+        session.onPumpMessage(TimeSinceResetResponse(1000, 1000))
+    }
+    private val asks get() = session.flow.stage is BolusStage.Confirming
+
+    @Test
+    fun aNewReadingThatChangesTheSumClosesTheQuestion() = test {
+        val before = question()
+        answer(cgm = 181, iob = 1000)
+        assertTrue("three hundredths of a unit are nothing", asks)
+        answer(cgm = 162, iob = 1000)
+        assertFalse(asks)
+        assertEquals(DoseChange(before.units, DoseChange.Why.GLUCOSE), session.flow.change)
+        assertEquals(before.units - 0.5, plan()!!.units, 0.0051)
+        wait(1.0)
+        session.type { it.copy(carbs = "40") }
+        assertNull("it is read once something is done", session.flow.change)
+    }
+
+    @Test
+    fun insulinOnBoardThatOnlyGoesDownClosesNothing() = test {
+        val before = question(iob = 1500)
+        answer(cgm = 180, iob = 1460)
+        assertTrue(asks)
+        answer(cgm = 180, iob = 1300)
+        assertTrue("however much it is: the dose on the button is the smaller one", asks)
+        assertEquals(before.units, session.flow.stage.order()!!.units, 0.0)
+        answer(cgm = 190, iob = 1300)
+        assertEquals("but something else beside it does", DoseChange.Why.GLUCOSE, session.flow.change?.why)
+    }
+
+    @Test
+    fun anotherBolusForTheSameMealClosesAlsoASumWithoutGlucose() = test {
+        question(cgm = 0, iob = 0)
+        answer(cgm = 0, iob = 2000)
+        assertEquals(DoseChange(5.0, DoseChange.Why.OTHER_INSULIN), session.flow.change)
+        assertEquals("the sum is the same, and is asked about anew", 5.0, plan()!!.units, 0.0)
+    }
+
+    @Test
+    fun aTypedDoseIsTheUsersAndStands() = test {
+        question(BolusInput(carbs = "50", units = "3"))
+        answer(cgm = 80, iob = 1000)
+        val first = session.flow.stage as BolusStage.Confirming
+        assertEquals(0, first.otherInsulin)
+        answer(cgm = 80, iob = 1900)
+        val s = session.flow.stage as BolusStage.Confirming
+        assertEquals(1, s.otherInsulin)
+        assertEquals(3.0, s.order.units, 0.0)
+        assertEquals(1900L, s.order.snapshot.iob)
+        answer(cgm = 80, iob = 1910)
+        assertEquals("said once", 1, (session.flow.stage as BolusStage.Confirming).otherInsulin)
+    }
+
+    /** At eleven another part of the profile begins, with other numbers. */
+    @Test
+    fun anotherCarbRatioClosesTheQuestion() = test {
+        question()
+        session.onPumpMessage(BolusCalcDataSnapshotResponse(false, 180, 1000, 180, 110, 36, true, 8_000, 10_000, 0, false, false, true))
+        assertEquals(DoseChange.Why.PROFILE, session.flow.change?.why)
+    }
+
+    /** A glucose from a finger counts for a quarter of an hour, and that can end while the question stands. */
+    @Test
+    fun aGlucoseThatHasGrownTooOldClosesTheQuestion() = test {
+        val clock = 600_000_000L
+        session.open(BolusInput(carbs = "50"))
+        runCurrent()
+        session.onPumpMessage(snapshot(cgm = 0))
+        session.onPumpMessage(TimeSinceResetResponse(clock, 1000))
+        session.onPumpMessage(LastBGResponse(clock - 14 * 60 - 40, 180, 0))
+        session.deliver(plan())
+        session.onPumpMessage(BolusPermissionResponse(0, 77, 0))
+        wait(25.0)
+        session.onPumpMessage(LastBGResponse(clock - 14 * 60 - 40, 180, 0))
+        assertEquals(DoseChange.Why.GLUCOSE, session.flow.change?.why)
+        assertEquals(5.0, plan()!!.units, 0.0)
     }
 
     @Test

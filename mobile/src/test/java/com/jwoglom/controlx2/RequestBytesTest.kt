@@ -51,6 +51,7 @@ import com.jwoglom.pumpx2.pump.messages.request.control.StopTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SuspendPumpingRequest
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBGResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -241,6 +242,7 @@ class RequestBytesTest {
 
     @Test
     fun quickBolus() = check(
+        // The first nine are the captures of Tandem's own app, byte for byte, each from the settings the pump had then.
         """
         DISABLED: 0005d2051f0000f401d007013918821bed687910134ee66b1f2f20d0ffafc266cf7552d0f149
         UNITS_0_5: 0005d2051f0100f401d007013918821bee4aa10e41aaf04c2baaf184f8df5bc34e25375a0558
@@ -251,9 +253,28 @@ class RequestBytesTest {
         CARBS_5G: 0005d2051f010188138813083918821b87e3b8dd4a38cc2a4053e910dc106452e9c4d0410642
         CARBS_10G: 0005d2051f010188131027083918821b475844bcd8f498a21c101092f72d9070729750d6696e
         CARBS_15G: 0005d2051f01018813983a083918821b96c00ef4ef36c4bcdc10267ab0a61aa4138306db7c68
+        on at another step: 0005d2051f0100e8038813053918821bc82bcda85622854be08b3df73ca8cc708eb17b663454
+        carbs for a button that counts units: 0005d2051f01018813d007023918821bf7b7f3eac8734b0423d704be6f78db83ed8f897b36cb
+        and with another step: 0005d2051f0101881388130a3918821b907b8a24ebf354d3a66c9f15327851bafe878d3bdee1
+        off, counting carbs: 0005d2051f0001e8031027013918821ba17d478ee0bad896cb2b12bce45847919a7535d4119a
         """,
-        *QuickBolusIncrement.values().map { it.name to quickBolusRequest(it) }.toTypedArray(),
+        "DISABLED" to quickBolusRequest(quick(on = true, 500, 2_000), QuickBolusIncrement.DISABLED),
+        "UNITS_0_5" to quickBolusRequest(quick(on = false, 500, 2_000), QuickBolusIncrement.UNITS_0_5),
+        "UNITS_1_0" to quickBolusRequest(quick(on = true, 500, 2_000), QuickBolusIncrement.UNITS_1_0),
+        "UNITS_2_0" to quickBolusRequest(quick(on = true, 1_000, 2_000), QuickBolusIncrement.UNITS_2_0),
+        "UNITS_5_0" to quickBolusRequest(quick(on = true, 2_000, 2_000), QuickBolusIncrement.UNITS_5_0),
+        "CARBS_2G" to quickBolusRequest(quick(on = true, 5_000, 15_000, countsCarbs = true), QuickBolusIncrement.CARBS_2G),
+        "CARBS_5G" to quickBolusRequest(quick(on = true, 5_000, 2_000, countsCarbs = true), QuickBolusIncrement.CARBS_5G),
+        "CARBS_10G" to quickBolusRequest(quick(on = true, 5_000, 5_000, countsCarbs = true), QuickBolusIncrement.CARBS_10G),
+        "CARBS_15G" to quickBolusRequest(quick(on = true, 5_000, 10_000, countsCarbs = true), QuickBolusIncrement.CARBS_15G),
+        "on at another step" to quickBolusRequest(quick(on = false, 500, 5_000), QuickBolusIncrement.UNITS_1_0),
+        "carbs for a button that counts units" to quickBolusRequest(quick(on = true, 5_000, 2_000), QuickBolusIncrement.CARBS_2G),
+        "and with another step" to quickBolusRequest(quick(on = true, 5_000, 2_000), QuickBolusIncrement.CARBS_5G),
+        "off, counting carbs" to quickBolusRequest(quick(on = true, 1_000, 10_000, countsCarbs = true), QuickBolusIncrement.DISABLED),
     )
+
+    private fun quick(on: Boolean, units: Int, carbs: Int, countsCarbs: Boolean = false) =
+        PumpGlobalsResponse(if (on) 1 else 0, units, carbs, if (countsCarbs) 1 else 0, 0, 3, 2, 2, 3, 3, 2, 2)
 
     @Test
     fun sounds() {

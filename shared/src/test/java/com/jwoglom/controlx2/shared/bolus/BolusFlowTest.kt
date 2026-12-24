@@ -53,6 +53,7 @@ class BolusFlowTest {
 
     private val port = Port()
     private lateinit var flow: BolusFlow
+    private var numbersAsked = 0
     private val start = Instant.parse("2026-12-22T04:00:00Z")
 
     /** Seconds that pass without a tick, as when the phone sleeps. */
@@ -60,7 +61,7 @@ class BolusFlowTest {
 
     private fun test(body: suspend TestScope.() -> Unit) = runTest {
         val scope = CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
-        flow = BolusFlow(scope, port, now = { start.plusMillis(currentTime).plusSeconds(asleep) }, realTime = { it })
+        flow = BolusFlow(scope, port, now = { start.plusMillis(currentTime).plusSeconds(asleep) }, realTime = { it }, askNumbers = { numbersAsked++ })
         try { body() } finally { scope.cancel() } // else a failing test never ends
     }
 
@@ -73,6 +74,11 @@ class BolusFlowTest {
     private val answers = BolusAnswers(snapshot, LastBGResponse(0, 0, 0), TimeSinceResetResponse(1000, 1000))
     private fun order(units: String = "4.1") = BolusOrder.from(
         planBolus(BolusInput(units = units), GlucoseUnit.MMOL, answers, emptySet(), BolusGate(connected = true, deliveryActions = true)), answers,
+    )!!
+
+    /** From the calculator, for 41 g. */
+    private fun calculated() = BolusOrder.from(
+        planBolus(BolusInput(carbs = "41"), GlucoseUnit.MMOL, answers, emptySet(), BolusGate(connected = true, deliveryActions = true)), answers,
     )!!
 
     private fun granted(id: Int = 77) = BolusPermissionResponse(0, id, 0)
@@ -194,18 +200,68 @@ class BolusFlowTest {
     fun aDoseThatNoLongerHoldsCannotBeSent() = test {
         flow.deliver(order())
         flow.onPermission(granted(77))
-        flow.outdated()
+        flow.changed(DoseChange.Why.GLUCOSE)
         assertEquals("release 77", port.log.last())
+        assertEquals(BolusStage.Editing, flow.stage)
+        assertEquals(DoseChange(4.1, DoseChange.Why.GLUCOSE), flow.change)
         flow.confirm()
-        assertEquals(BolusPermission.Outdated, (flow.stage as BolusStage.Confirming).permission)
         assertFalse(port.log.any { it.startsWith("request") })
 
-        flow.backToEditing()
         flow.deliver(order())
-        flow.outdated()
+        assertNull("a new question has nothing to say about the last one", flow.change)
+        flow.changed(DoseChange.Why.GLUCOSE)
         flow.onPermission(granted(78))
-        assertEquals("also when the pump says yes afterwards", BolusPermission.Outdated, (flow.stage as BolusStage.Confirming).permission)
+        assertEquals("also when the pump says yes afterwards", BolusStage.Editing, flow.stage)
         assertEquals("release 78", port.log.last())
+    }
+
+    /** Insulin on board shows a bolus only when it is under way. Its number shows it at once. */
+    @Test
+    fun anotherBolusWhileTheQuestionStands() = test {
+        flow.deliver(calculated())
+        flow.onPermission(granted(77))
+        flow.onLast(last(id = 76))
+        flow.onCurrent(nothingRunning())
+        assertTrue("the last one from before counts for nothing", flow.stage is BolusStage.Confirming)
+        flow.onCurrent(running(id = 76))
+        assertTrue("nor an extended one that has been running", flow.stage is BolusStage.Confirming)
+        flow.onCurrent(running(id = 78, source = 7))
+        assertEquals(BolusStage.Editing, flow.stage)
+        assertEquals(DoseChange.Why.OTHER_INSULIN, flow.change?.why)
+
+        flow.deliver(calculated())
+        flow.onPermission(granted(79))
+        flow.onLast(last(id = 80, given = 600))
+        assertEquals("one that is over already", DoseChange.Why.OTHER_INSULIN, flow.change?.why)
+    }
+
+    @Test
+    fun aTypedDoseStandsAndSaysSo() = test {
+        flow.deliver(order())
+        flow.onPermission(granted(77))
+        flow.onCurrent(running(id = 78, source = 7))
+        flow.onCurrent(running(id = 78, source = 7))
+        val s = flow.stage as BolusStage.Confirming
+        assertEquals("said once", 1, s.otherInsulin)
+        assertEquals(4.1, s.order.units, 0.0)
+        flow.otherInsulin(BolusCalcDataSnapshotResponse(false, 126, 900, 180, 110, 36, true, 10_000, 10_000, 0, false, false, true))
+        assertEquals("the number on board is that of now", 900L, flow.stage.order()!!.snapshot.iob)
+        flow.confirm()
+        assertEquals("request 77 4.1", port.log.last())
+    }
+
+    @Test
+    fun thePumpIsAskedOnWhileTheQuestionStands() = test {
+        flow.deliver(order())
+        flow.onPermission(granted(77))
+        wait(16)
+        assertEquals(listOf(3, 3, 3), listOf(port.count("current?"), port.count("last?"), numbersAsked))
+        flow.backToEditing()
+        wait(30)
+        assertEquals("and left in peace afterwards", 3, numbersAsked)
+        toSending(approval = true)
+        wait(11)
+        assertEquals("also while it waits for the phone", 5, numbersAsked)
     }
 
     @Test

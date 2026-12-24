@@ -133,7 +133,8 @@ internal fun BolusQuestion(
     val trouble = stage.permission.trouble()
     val inPicture = LocalInspectionMode.current
     var ready by remember { mutableStateOf(inPicture) }
-    LaunchedEffect(Unit) { delay(NOT_BEFORE_MS); ready = true }
+    // Again when other insulin was given: a finger that was on its way has not read that.
+    LaunchedEffect(stage.otherInsulin) { ready = inPicture; delay(NOT_BEFORE_MS); ready = true }
     KeepScreenOn()
 
     WxList(contentPadding = PaddingValues(bottom = 30.dp), quietMark = true) {
@@ -146,7 +147,7 @@ internal fun BolusQuestion(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         val title = trouble?.title ?: "Deliver ${unitsWords(order.units)}?"
-                        val warning = if (trouble == null) warning(order, calculated, ignoresLow) else null
+                        val warning = if (trouble == null) warning(order, calculated, ignoresLow, stage.otherInsulin > 0) else null
                         val head = (if (small) WxType.Label else if (trouble != null && !large) WxType.Title else WxType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp)).balanced()
                         val heading: @Composable () -> Unit = {
                             Text(

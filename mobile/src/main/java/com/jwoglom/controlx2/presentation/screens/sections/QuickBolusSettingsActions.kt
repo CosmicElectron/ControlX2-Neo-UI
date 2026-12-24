@@ -148,7 +148,7 @@ fun QuickBolusSettingsActions(
         if (offers.saysWhereOnPump) item { OnThePumpLine(ChangeGroup.QUICK_BOLUS) }
     }
 
-    editing?.let { QuickBolusDialog(it, now, change, ::pumpGlobalsReads) { editing = null } }
+    editing?.let { QuickBolusDialog(it, globals, change, ::pumpGlobalsReads) { editing = null } }
 }
 
 @Preview(showBackground = true)

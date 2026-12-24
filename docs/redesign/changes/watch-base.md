@@ -153,3 +153,7 @@
 - A word on the button along the edge ("Review 12.35 u") fits into its curve at every text size.
 - A question with two buttons has no icon there, so "Cancel" is seen without scrolling. Rows leave their icon out in large text where a word is long ("Occlusion"). Before that the word was broken.
 - `HomeRoomTest` measures the first view of the home page at 192, 216 and 240 dp, in normal and large text, with the widest numbers. The gallery has the same as `home-216-*`.
+
+## In the release
+
+- A release has no preview page of Compose any more (`ui-tooling`, which horologist brought along too). Any app on the watch could open it. The phone's release never had one.

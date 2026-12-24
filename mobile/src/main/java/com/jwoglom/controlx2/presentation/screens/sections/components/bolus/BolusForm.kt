@@ -94,6 +94,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusPlan
 import com.jwoglom.controlx2.shared.bolus.BolusProblem
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.CorrectionKind
+import com.jwoglom.controlx2.shared.bolus.DoseChange
 import com.jwoglom.controlx2.shared.bolus.bolusLines
 import com.jwoglom.controlx2.shared.bolus.bolusNote
 import com.jwoglom.controlx2.shared.bolus.carbsNote
@@ -159,6 +160,7 @@ internal fun BolusForm(
         DoseField(
             plan = plan,
             typed = input.units,
+            change = session.flow.change,
             connected = gate.connected,
             hasProblem = problem == BolusProblem.TOO_LARGE || problem == BolusProblem.UNITS_UNREADABLE,
             isLow = isLow,
@@ -271,7 +273,7 @@ private fun BolusGate.problemWithoutPlan(): BolusProblem = when {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DoseField(
-    plan: BolusPlan?, typed: String, connected: Boolean, hasProblem: Boolean,
+    plan: BolusPlan?, typed: String, change: DoseChange?, connected: Boolean, hasProblem: Boolean,
     /** It is as large as the room it is in allows, and what stands under it goes where there is only room for the number. */
     isLow: Boolean,
     /** Somebody was typing it when the phone was turned. The next digit is added then, and does not take the place of what is there. */
@@ -369,6 +371,14 @@ private fun DoseField(
                     Spacer(Modifier.width(5.dp))
                     Text("Use ${unitsText(calculated)} u", style = MaterialTheme.typography.labelLarge, color = c.accent)
                 }
+            }
+        } else if (change != null && connected) {
+            // The question has closed by itself, so this has to be seen and heard.
+            Box(Modifier.heightIn(min = wordsHeight), contentAlignment = Alignment.Center) {
+                Text(
+                    change.words(), style = MaterialTheme.typography.bodyMedium, color = CxTone.WARNING.strong(), textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                )
             }
         } else {
             Row(Modifier.heightIn(min = wordsHeight), verticalAlignment = Alignment.CenterVertically) {

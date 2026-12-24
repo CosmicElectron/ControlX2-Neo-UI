@@ -126,6 +126,9 @@ class ForecastWordsTest {
             "At the basal rate of this moment, 0.85 u/h, that is about 20 u a day. This is about the longest it can last: every bolus makes it shorter.",
             words().basalAloneBasis(insulin(null, why = NoEstimate.TOO_LITTLE_HISTORY, alone = now.plusDays(5)).copy(basalPerDay = 20.4)),
         )
+        val new = insulin(null, why = NoEstimate.TOO_LITTLE_HISTORY, alone = now.plusDays(5)).copy(basalPerDay = 20.4)
+        assertTrue(words().basalAloneBasis(new.copy(basalFrom = BasalFrom.PROFILE_NOW))!!.startsWith("At your profile's rate of this moment, 0.85 u/h, that is about 20 u a day. "))
+        assertTrue(words().basalAloneBasis(new.copy(basalFrom = BasalFrom.PROFILE))!!.startsWith("By your profile, about 20 u a day. "))
         assertEquals("It has been falling about 14 % a day while not charging, seen over 6 days.", words().batteryBasis(BatteryUse(14.4, knownHours = 150.0)))
     }
 

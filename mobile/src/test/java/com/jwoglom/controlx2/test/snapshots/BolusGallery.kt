@@ -151,8 +151,21 @@ class BolusGallery : GalleryTest() {
         }
     }
     @Test fun confirmRefused() = page("confirm-refused") { session(meal) { deliver(); onPumpMessage(BolusPermissionResponse(1, 0, 3)) } }
-    @Test fun confirmOutdated() = page("confirm-outdated") {
-        session(meal) { deliver(); granted(); onPumpMessage(BolusCalcDataSnapshotResponse(false, 130, 2000, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true)) }
+    /** The pump says something new while the question stands. */
+    private fun BolusSession.hears(cgm: Int, iob: Long) {
+        onPumpMessage(BolusCalcDataSnapshotResponse(false, cgm, iob, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true))
+        onPumpMessage(LastBGResponse(0, 0, 0))
+        onPumpMessage(TimeSinceResetResponse(1000, 1000))
+    }
+    @Test fun changedByInsulin() = page("changed-by-insulin") { session(meal) { deliver(); granted(); hears(130, 2000) } }
+    @Test fun changedByGlucose() = page("changed-by-glucose") { session(meal, cgm = 182) { deliver(); granted(); hears(164, 0) } }
+    @Test fun changedByOnBoard() = page("changed-by-on-board") { session(meal, cgm = 182, iob = 850) { deliver(); granted(); hears(182, 950) } }
+    @Test fun confirmOwnDoseOtherInsulin() = page("confirm-own-dose-other-insulin") {
+        session(meal.copy(units = "3.5"), cgm = 182, iob = 850) { deliver(); granted(); hears(182, 2850) }
+    }
+    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun changedTightest() {
+        RuntimeEnvironment.setFontScale(2f)
+        page("changed-tightest") { session(meal, cgm = 182, iob = 850) { deliver(); granted(); hears(182, 950) } }
     }
     @Test fun confirmLargeFont() {
         RuntimeEnvironment.setFontScale(1.6f)

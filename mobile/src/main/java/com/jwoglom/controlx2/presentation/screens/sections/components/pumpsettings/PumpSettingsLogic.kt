@@ -305,8 +305,15 @@ fun QuickBolusIncrement.words(): String = when {
     else -> "${amount()} ${if (amount() == "1") "unit" else "units"} per press"
 }
 
-/** Exactly what is sent: off, or on with this one step. Nothing else is read from the screen. */
-fun quickBolusRequest(increment: QuickBolusIncrement): SetQuickBolusSettingsRequest = SetQuickBolusSettingsRequest(increment)
+/**
+ * From what the pump has [now] to off, or to on with this one step. The request carries the switch, what the button counts in and both steps, and a mask
+ * that says which of them the pump is to take: only what differs is marked, and the rest goes back as the pump has it. The library's captures of Tandem's
+ * own app show the fields and every mark (1 switch, 2 counts in, 4 units, 8 carbs, 5 both switch and units).
+ *
+ * Until now each choice was one captured request. "1 unit" marked only the step, so with quick bolus off the button stayed off, and "2 g" marked
+ * only the step for carbs, so a button that counted units went on doing so.
+ */
+fun quickBolusRequest(now: PumpGlobalsResponse, increment: QuickBolusIncrement): SetQuickBolusSettingsRequest = SetQuickBolusSettingsRequest.forChange(now, increment)
 
 // --- Sounds ------------------------------------------------------------------------------------------------------------
 

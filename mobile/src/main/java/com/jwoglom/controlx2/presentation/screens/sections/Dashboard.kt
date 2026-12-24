@@ -177,6 +177,7 @@ fun Dashboard(
                     Modifier.padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp),
                     previewReadings = day,
                     previewRecords = chartPreview?.pumpRecords,
+                    sendPumpCommands = sendPumpCommands,
                 )
             }
 

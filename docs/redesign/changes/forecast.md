@@ -17,7 +17,9 @@ A new feature, so there are no defect ids.
 - **Likely range.** From 5 days on: the past days are lived again in 200 random orders. In a test with 400 made-up people the
   real end lay inside in 83 %.
 - **Weekends** count apart only with two whole weekends known and a difference that chance does not explain.
-- **Basal alone.** The same way without boluses. Without history, the rate of this moment.
+- **Basal alone.** The same way without boluses. Without history, the rates of the active profile hour by hour, which the home page reads for it. Not
+  the rate of this moment: Control-IQ may hold it at 0 for hours of the first night, and the estimate then said weeks, or nothing. While the
+  profile has not been read, or when it says something else than the pump does, it is the profile's rate of this moment for all hours.
 - **Battery.** The real fall per day while not charging, down to 5 %. There a t:slim X2 warns for the last time and switches
   off 30 minutes later (Tandem's support pages).
 - Hours with missing records do not count at all. Under about a day of known hours there is no smart estimate, and the page

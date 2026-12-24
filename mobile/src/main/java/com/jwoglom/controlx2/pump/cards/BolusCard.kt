@@ -141,7 +141,7 @@ internal fun BolusOutcome.shortWords(asked: Double): ShortWords? = when (this) {
     )
     is BolusOutcome.NotGiven -> when (reason) {
         NotGivenReason.REFUSED_BY_PUMP -> ShortWords(title(), "No insulin was delivered.")
-        NotGivenReason.OUTDATED -> ShortWords("This dose no longer holds", "It was not sent. Start again.", "Other insulin was given meanwhile, so it was not sent. Start again.")
+        NotGivenReason.OUTDATED -> ShortWords("This dose no longer holds", "It was not sent. Start again.", "Insulin on board or glucose has changed, so it was not sent. Start again.")
         NotGivenReason.OUT_OF_REACH -> ShortWords("Nothing was sent", "The pump is out of reach.")
         NotGivenReason.NOT_APPROVED, NotGivenReason.NOT_APPROVED_IN_TIME -> null
         else -> ShortWords(title(), "No insulin was delivered.")

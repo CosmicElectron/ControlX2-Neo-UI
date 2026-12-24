@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.pump
 
+import com.jwoglom.controlx2.pump.ErrorPresentation
 import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.util.SendType
@@ -123,6 +124,48 @@ class PumpChangeTest {
         assertFalse(PumpAnswers.deliver(PumpCriticalErrorClassifier.classify(TandemError.ERROR_RESPONSE)))
         assertEquals(ChangeState.Sending, change.state)
         advanceUntilIdle()
+    }
+
+    /** The request number is 0: the pump names nothing. */
+    private fun unnamed(code: ErrorResponse.ErrorCode = ErrorResponse.ErrorCode.UNDEFINED_ERROR): ErrorPresentation {
+        TandemError.ERROR_RESPONSE.withErrorResponse(ErrorResponse(0, code.id()))
+        return PumpCriticalErrorClassifier.classify(TandemError.ERROR_RESPONSE)
+    }
+
+    @Test
+    fun aRefusalWithoutANameBelongsToTheOneChangeThatWaits() = runTest(StandardTestDispatcher()) {
+        assertFalse("nobody waits", PumpAnswers.deliver(unnamed()))
+        val change = change()
+        change.send(SuspendPumpingRequest())
+        runCurrent()
+        assertFalse("busy is not a no", PumpAnswers.deliver(unnamed(ErrorResponse.ErrorCode.MESSAGE_BUFFER_FULL)))
+        assertFalse("it may be about the bolus", PumpAnswers.deliver(unnamed(), bolusUnderWay = true))
+        assertEquals(ChangeState.Sending, change.state)
+        assertTrue(PumpAnswers.deliver(unnamed(ErrorResponse.ErrorCode.INVALID_REQUIRED_PARAMETER)))
+        advanceUntilIdle()
+        assertEquals(ChangeState.Refused("The pump did not accept a value in this. Look at the pump's screen to see why."), change.state)
+    }
+
+    @Test
+    fun withTwoWaitingARefusalWithoutANameIsNobodys() = runTest(StandardTestDispatcher()) {
+        val one = change()
+        val two = change()
+        one.send(SuspendPumpingRequest())
+        two.send(ResumePumpingRequest())
+        runCurrent()
+        assertFalse(PumpAnswers.deliver(unnamed()))
+        advanceUntilIdle()
+        assertEquals(listOf(ChangeState.Silence, ChangeState.Silence), listOf(one.state, two.state))
+    }
+
+    @Test
+    fun aRefusalIsNeverTheAnswerToABolusOrItsStop() = runTest(StandardTestDispatcher()) {
+        var answer: PumpAnswer? = null
+        val job = launch { answer = PumpAnswers.ask(CancelBolusRequest(77), 10_000) {} }
+        runCurrent()
+        assertFalse(PumpAnswers.deliver(unnamed()))
+        job.join()
+        assertEquals(PumpAnswer.Silence, answer)
     }
 
     @Test

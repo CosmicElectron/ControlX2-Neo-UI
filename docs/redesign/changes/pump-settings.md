@@ -64,6 +64,15 @@ what to do. Put it into `SettingChecks.more` (`presentation/pump/SettingChecks.k
 ## Weight unit choice
 `ChangeControlIQSettingsRequest` has a fixed pounds byte, and every capture of it is in pounds. A pump that keeps kilograms is read and shown in kilograms, but nothing proves what it does with a weight sent in pounds, so the app does not offer the change for it and says so on the page.
 
+What is known by December 2026: the byte before the total daily insulin is the unit of the weight (1 pounds, 2 kilograms; the pump's answers and Tandem's history records name it so), and the library always writes 1. The
+original app and TandemKit turn kilograms into pounds and send them as pounds. Neither says that this was tried on a pump that keeps kilograms. If such a pump did not look at the unit, 70 kg would become 154 kg, and
+Control-IQ would give more insulin. What is missing is one capture of Tandem's own app changing the weight on a pump in kilograms, or one test on such a pump that reads the weight back.
+
+## Quick bolus: only what was chosen
+- The request is made of its fields, which pumpX2 1.9.5 offers (`forChange`): switch, what the button counts in, the step for units, the step for carbs, and a mask of what the pump is to take. It starts from what the pump reported, marks what
+  differs and sends the rest back as it was. Before, each choice was one captured request: "1 unit" marked only the step, so a button that was off stayed off, and "2 g" did not mark the change from units to carbs.
+- For the settings a capture was made in, the bytes are the same as before (`RequestBytesTest`).
+
 ## Not proven on a pump
 - The change mask follows the library's captures: 2 quick bolus, 4 general, 8 reminders, 16 alerts, 32 alarms, 128 CGM. Bits 1 and 64 are in no capture. A CGM sound is sent with 128, as Tandem's own app does.
 - Which sound the pump changes for the "general" byte is not proven. The row is read from the fill tubing byte, so a t:slim X2 calls it "Fill tubing".

@@ -36,6 +36,10 @@ data class PumpProfile(
             val total = segments.indices.sumOf { segments[it].basal.toLong() * (endOf(it) - segments[it].start) }
             return (total + 30) / 60
         }
+
+    /** Units per hour in each of the 24 hours of the day. An hour with two segments has the middle of both. */
+    val basalByHour: List<Double>
+        get() = (0..23).map { hour -> (0..59).sumOf { segments[segmentAt(hour * 60 + it)].basal } / 60_000.0 }
 }
 
 fun PumpProfile.makeActive() = SetActiveIDPRequest(id, slot)

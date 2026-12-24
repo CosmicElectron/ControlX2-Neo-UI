@@ -57,7 +57,9 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -86,6 +88,7 @@ import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.bolus.BolusGlucose
 import com.jwoglom.controlx2.shared.bolus.BolusOrder
 import com.jwoglom.controlx2.shared.bolus.BolusPermission
+import com.jwoglom.controlx2.shared.bolus.OTHER_INSULIN_GIVEN
 import com.jwoglom.controlx2.shared.bolus.trouble
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.bolus.unitsWords
@@ -148,6 +151,8 @@ internal fun BolusQuestionCard(
     doseModifier: Modifier = Modifier,
     lacksLock: Boolean = false,
     reviewButton: Rect? = null,
+    /** How often other insulin was given since the card came up. */
+    otherInsulin: Int = 0,
 ) {
     val title = "Deliver this bolus?"
     val focus = LocalFocusManager.current
@@ -174,19 +179,20 @@ internal fun BolusQuestionCard(
                 DoseFigure(order.units, doseModifier)
                 Spacer(Modifier.height(14.dp))
                 Facts(order, unit)
-                if (!isLow) Warnings(order, permission, calculated, Modifier.padding(top = 10.dp))
+                if (!isLow) Warnings(order, permission, calculated, otherInsulin > 0, Modifier.padding(top = 10.dp))
             },
         ) {
             val wide = Modifier.fillMaxWidth()
             // Under the facts they would be out of sight there.
-            if (isLow) Warnings(order, permission, calculated)
+            if (isLow) Warnings(order, permission, calculated, otherInsulin > 0)
             if (lacksLock) CxBanner(OwnerText.NO_LOCK, text = OwnerText.NO_LOCK_ON_PAGE, tone = CxTone.WARNING)
             val back: @Composable () -> Unit = {
                 CxButton("Go back", onClick = { goBack() }, style = if (permission.trouble() == null) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
             }
             when (permission) {
                 BolusPermission.Asking -> DeliverAndBack(places, { CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide) }, back)
-                is BolusPermission.Granted -> DeliverAndBack(places, { SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide) }, back)
+                // Something new stands on the card, so a finger that was on its way does not count.
+                is BolusPermission.Granted -> DeliverAndBack(places, { key(otherInsulin) { SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide) } }, back)
                 else -> back()
             }
         }
@@ -229,7 +235,7 @@ private fun Facts(order: BolusOrder, unit: GlucoseUnit) {
 
 /** What to know about this dose before the yes. If the pump does not allow a bolus now, it says why. Usually nothing. */
 @Composable
-private fun Warnings(order: BolusOrder, permission: BolusPermission, calculated: Double?, modifier: Modifier = Modifier) {
+private fun Warnings(order: BolusOrder, permission: BolusPermission, calculated: Double?, otherInsulin: Boolean, modifier: Modifier = Modifier) {
     val trouble = permission.trouble()
     val left = order.snapshot.cartridgeRemainingInsulin
     val warning = when {
@@ -237,10 +243,11 @@ private fun Warnings(order: BolusOrder, permission: BolusPermission, calculated:
         calculated != null && abs(calculated - order.units) >= 0.005 -> "You typed this dose. The calculator says ${unitsWords(calculated)}."
         else -> null
     }
-    if (warning == null && trouble == null) return
+    if (warning == null && trouble == null && !otherInsulin) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (otherInsulin) CxBanner(OTHER_INSULIN_GIVEN, tone = CxTone.WARNING, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
         if (warning != null) CxBanner(warning, tone = CxTone.WARNING)
-        if (trouble != null) CxBanner(trouble.title, text = trouble.text, tone = if (permission == BolusPermission.Outdated) CxTone.WARNING else CxTone.DANGER)
+        if (trouble != null) CxBanner(trouble.title, text = trouble.text, tone = CxTone.DANGER)
     }
 }
 
