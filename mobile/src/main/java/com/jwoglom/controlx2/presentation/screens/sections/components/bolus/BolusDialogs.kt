@@ -57,7 +57,9 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -318,7 +320,11 @@ private fun SlowButton(text: String, onClick: () -> Unit, modifier: Modifier = M
             .heightIn(min = 54.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(c.accentSoft)
-            .clickable(enabled = ready, role = Role.Button, onClick = onClick),
+            // Not "clickable, but not yet enabled": that would take a finger that came down too early and goes up in time.
+            .then(
+                if (ready) Modifier.clickable(role = Role.Button, onClick = onClick)
+                else Modifier.semantics(mergeDescendants = true) { role = Role.Button; disabled() }
+            ),
         contentAlignment = Alignment.Center,
     ) {
         label(c.onAccentSoft)

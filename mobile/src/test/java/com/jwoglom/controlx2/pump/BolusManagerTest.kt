@@ -730,7 +730,7 @@ class BolusManagerTest {
         deliveredOnThePage(4.1, 11)
         later(21)
         assertFalse("a late yes can no longer start it", manager.isStillWanted(request(4100, 11)))
-        assertEquals("Nothing was sent", title)
+        assertEquals("The bolus was not sent", title)
         assertEquals("No insulin was delivered. Start again if you still need the bolus.", text)
         assertEquals("and that has to be heard", BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
         passOn()

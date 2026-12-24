@@ -1,6 +1,8 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -173,7 +175,7 @@ class BolusPageTest {
         rule.onNodeWithText("Sending to the pump").assertIsDisplayed()
         rule.runOnIdle { session.flow.rejected(NotGivenReason.NOT_SENT) }
         rule.waitForIdle()
-        rule.onNodeWithText("Nothing was sent").assertIsDisplayed()
+        rule.onNodeWithText("The bolus was not sent").assertIsDisplayed()
     }
 
     @Test

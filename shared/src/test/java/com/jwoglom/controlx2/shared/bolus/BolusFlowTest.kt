@@ -517,8 +517,13 @@ class BolusFlowTest {
     /** Nobody is asked about it, so nobody has said no. It is over all the same, and it says so. */
     @Test
     fun aBolusOfThePageThatIsNotPassedOnWasNeverSent() = test {
-        port.approval = false
-        toSending(approval = false)
+        fun deliver() {
+            port.approval = false
+            flow.deliver(order())
+            flow.onPermission(granted())
+            flow.confirm()
+        }
+        deliver()
         assertFalse((flow.stage as BolusStage.Sending).approved)
         wait(20)
         assertNull(outcome)
@@ -527,7 +532,7 @@ class BolusFlowTest {
         assertTrue("a late yes can no longer start it", port.log.contains("forget"))
         flow.done()
 
-        toSending(approval = false)
+        deliver()
         port.waiting = false // another request took its place
         wait(3)
         assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_SENT), outcome)

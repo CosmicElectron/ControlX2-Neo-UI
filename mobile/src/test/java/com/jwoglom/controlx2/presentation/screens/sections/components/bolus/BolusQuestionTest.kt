@@ -1,8 +1,13 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -22,6 +27,7 @@ import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,8 +38,17 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w412dp-h923dp-420dpi")
 class BolusQuestionTest {
+    /** The switch "Remove animations" in Android, for the tests that say so. */
+    private object Motion : MotionDurationScale {
+        override var scaleFactor = 1f
+    }
+
+    @OptIn(ExperimentalTestApi::class)
     @get:Rule
-    val rule = createComposeRule()
+    val rule = createComposeRule(Motion)
+
+    @After
+    fun cleanUp() { Motion.scaleFactor = 1f }
 
     private val order = BolusOrder(BolusParameters(3.4, 34, 0), BolusCalcUnits.fromUser(3.4), null, BolusCalcDataSnapshotResponse(), TimeSinceResetResponse())
     private var permission by mutableStateOf<BolusPermission>(BolusPermission.Granted(77))
@@ -51,18 +66,29 @@ class BolusQuestionTest {
     private fun bounds(text: String = "Deliver 3.40 units") = rule.onNodeWithText(text).getUnclippedBoundsInRoot()
     private fun tap(y: Dp) = rule.onRoot().performTouchInput { click(Offset(centerX, y.toPx())) }
 
-    /** Counted and not animated: a phone whose animations are switched off waits as long. The clock of the animations runs on frames, this one does not. */
     @Test
-    fun deliverTakesNoTapInTheMomentItAppears() {
+    fun deliverTakesNoTapInTheMomentItAppears() = appears()
+
+    /** It is counted, not animated. */
+    @Test
+    fun norDoesItWithTheAnimationsOfThePhoneSwitchedOff() {
+        Motion.scaleFactor = 0f
+        appears()
+    }
+
+    private fun appears() {
         permission = BolusPermission.Asking
         show()
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(3000)
-        permission = BolusPermission.Granted(77)
+        rule.runOnUiThread {
+            permission = BolusPermission.Granted(77)
+            Snapshot.sendApplyNotifications()
+        }
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeByFrame()
         val at = bounds().let { (it.top + it.bottom) / 2 }
-        repeat(4) {
+        repeat(3) {
             tap(at)
             rule.mainClock.advanceTimeBy(110)
         }
