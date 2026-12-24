@@ -73,7 +73,7 @@ class BolusManagerTest {
         override fun send(type: SendType, messages: List<Message>) { sent += messages }
         /** The service gets to it a moment later. */
         var isSlow = false
-        private var waiting: InitiateBolusRequest? = null
+        var waiting: InitiateBolusRequest? = null
         override fun requestBolus(request: InitiateBolusRequest) {
             if (isSlow) waiting = request else manager.confirmBolusRequest(request, BolusManager.BolusRequestSource.PHONE)
         }
@@ -180,14 +180,23 @@ class BolusManagerTest {
     }
 
     @Test
-    fun aSmallBolusIsNotAskedAbout() {
+    fun aSmallBolusOfTheWatchIsNotAskedAbout() {
         Prefs(app).setBolusConfirmationInsulinThreshold(2.0)
-        fromPhone(1500, 11)
+        fromWatch(1500, 11)
         assertNull("no question", shown)
-        val answers = shadowOf(app).broadcastIntents.filter { it.getStringExtra("action") == "INITIATE" }
-        assertEquals(1, answers.size)
-        fromPhone(2000, 12)
-        assertEquals("Approve 2.00 units?", title)
+        assertEquals(1, yeses.size)
+        fromWatch(2000, 12)
+        assertEquals("Approve 2.00 units from your watch?", title)
+        assertEquals(1, yeses.size)
+    }
+
+    /** The amount from the settings is for the watch. A request that says it is from this phone, though nobody confirmed it on the page, is always asked about. */
+    @Test
+    fun whatDidNotComeFromThePageIsAskedAboutHoweverSmall() {
+        Prefs(app).setBolusConfirmationInsulinThreshold(5.0)
+        fromPhone(500, 11)
+        assertEquals("Approve 0.50 units?", title)
+        assertTrue(yeses.isEmpty())
     }
 
     @Test
@@ -526,19 +535,33 @@ class BolusManagerTest {
     private fun yesInTheApp() {
         shadowOf(app).clearBroadcastIntents()
         PhoneBolus.answerApproval(true)
-        answer(shadowOf(app).broadcastIntents.single { it.getStringExtra("action") == "INITIATE" })
+        passOn()
     }
 
+    /** "Deliver" has been tapped on the page. Android brings the yes to the receiver a moment later. */
+    private val yeses get() = shadowOf(app).broadcastIntents.filter { it.getStringExtra("action") == "INITIATE" }
+    private fun passOn() {
+        val yes = yeses.single()
+        shadowOf(app).clearBroadcastIntents()
+        answer(yes)
+    }
+
+    /** The question on the page is the only one. Neither the page nor the notification asks once more. */
     @Test
-    fun aBolusOfTheAppIsOnlyApprovedInTheApp() {
-        onTheOpenPage(4.1, 11)
-        assertEquals("the page asks", 11, PhoneBolus.openQuestion()?.request?.bolusID)
-        assertNull("and nothing pops up over it", shown)
-        PhoneBolus.isInSight = false
-        assertNull("nor when the app is left with the question open", shown)
+    fun aBolusOfThePageIsNotAskedAboutAgain() {
         PhoneBolus.isInSight = true
-        yesInTheApp()
-        assertEquals("from the yes on it is there to follow the bolus and to stop it", "Bolus of 4.10 units", title)
+        PhoneBolus.session.open()
+        asksOnThePage(4.1, 11)
+        assertNull("while the question stands on the page the notification says nothing", shown)
+        PhoneBolus.isInSight = false
+        assertNull("nor when the app is out of sight", shown)
+        assertTrue("and nothing has been sent", yeses.isEmpty() && line.sent.none { it is InitiateBolusRequest })
+        PhoneBolus.isInSight = true
+        PhoneBolus.session.flow.confirm()
+        assertNull("nobody is asked", PhoneBolus.approval)
+        passOn()
+        assertEquals(1, sentToService.size)
+        assertEquals("from here on the notification is there to follow the bolus and to stop it", "Bolus of 4.10 units", title)
         assertEquals(listOf("Cancel"), buttons)
         taken(11)
         running(11)
@@ -546,30 +569,89 @@ class BolusManagerTest {
         assertEquals("without a sound", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
     }
 
-    /** The service puts the question a moment after the page has turned to it, and a quick finger is back by then. */
+    /** The app goes to the back in the same moment as "Deliver" is tapped. That was the yes, so it goes on and the notification follows it. */
     @Test
-    fun goingBackBeforeTheQuestionWasPutCounts() {
+    fun anAppSentAwayAfterDeliverGoesOnWithoutAQuestion() {
+        onTheOpenPage(4.1, 11)
+        PhoneBolus.isInSight = false
+        PhoneBolus.session.appLeft()
+        assertNull(PhoneBolus.approval)
+        passOn()
+        assertEquals(1, sentToService.size)
+        assertEquals("Bolus of 4.10 units", title)
+        assertEquals("quietly", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+    }
+
+    /** Before "Deliver", leaving the app is a no. */
+    @Test
+    fun anAppSentAwayBeforeDeliverSendsNothing() {
+        PhoneBolus.isInSight = true
+        PhoneBolus.session.open()
+        asksOnThePage(4.1, 11)
+        PhoneBolus.isInSight = false
+        PhoneBolus.session.appLeft()
+        PhoneBolus.session.flow.confirm()
+        assertTrue(yeses.isEmpty())
+        assertNull(shown)
+        assertNull(PhoneBolus.approval)
+        assertEquals("the pump is free again", listOf(11), line.sent.filterIsInstance<BolusPermissionReleaseRequest>().map { it.bolusID })
+    }
+
+    /** Settings with an amount from an older version of the app change nothing for a bolus of the page. */
+    @Test
+    fun theOldSettingIsIgnored() {
+        Prefs(app).setBolusConfirmationInsulinThreshold(2.0)
+        onTheOpenPage(4.1, 11)
+        assertNull(PhoneBolus.approval)
+        passOn()
+        assertEquals(1, sentToService.size)
+    }
+
+    /** What the pump gets is byte for byte what stood on the card. Anything else under the same number is asked about. */
+    @Test
+    fun onlyWhatWasConfirmedNeedsNoQuestion() {
         line.isSlow = true
         onTheOpenPage(4.1, 11)
-        shadowOf(app).clearBroadcastIntents()
+        val confirmed = line.waiting!!
+        assertFalse("another dose", PhoneBolus.wasConfirmed(request(4200, 11)))
+        assertTrue(PhoneBolus.wasConfirmed(confirmed))
+        fromPhone(4200, 11)
+        assertEquals(4.2, PhoneBolus.approval!!.units, 0.0)
+        assertTrue(yeses.isEmpty())
         PhoneBolus.answerApproval(false)
+        shadowOf(app).clearBroadcastIntents()
         line.getsToIt()
-        assertNull("nobody is asked any more", PhoneBolus.approval)
-        answer(shadowOf(app).broadcastIntents.single { it.hasExtra("action") })
-        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
-        assertTrue(sentToService.isEmpty())
-        assertNull(shown)
-        PhoneBolus.session.flow.done()
+        passOn()
+        assertFalse("and once only", PhoneBolus.wasConfirmed(confirmed))
+        val signed = InitiateConfirmedBolusSerializer.fromBytes(prefs.getString("initiateBolusSecret", "")!!, sentToService.single().data)
+        assertTrue(signed.left)
+        assertArrayEquals(confirmed.cargo, signed.right.cargo)
+    }
 
-        line.isSlow = false
-        deliveredOnThePage(4.1, 12)
-        assertEquals("the next one is asked about as always", 12, PhoneBolus.openQuestion()?.request?.bolusID)
+    /** With the watch holding the connection there is no service here. The watch puts the question to the phone, and the phone has said yes already. */
+    @Test
+    fun aWatchThatHoldsTheConnectionGetsTheYesWithoutAnotherQuestion() {
+        PhoneBolus.stopServing(line)
+        line.isSlow = true
+        PhoneBolus.connect(app, line)
+        try {
+            deliveredOnThePage(4.1, 11)
+            val request = line.waiting!!
+            PhoneBolus.askApproval(request, fromWatch = false, autoApproveSeconds = 0)
+            assertNull(PhoneBolus.approval)
+            assertEquals(1, yeses.size)
+            assertTrue("until then it is certain that nothing was given", !(PhoneBolus.session.flow.stage as BolusStage.Sending).approved)
+        } finally {
+            PhoneBolus.disconnect(line)
+            PhoneBolus.serve(app, line, notifier::onStage)
+            PhoneBolus.notSent(11)
+        }
     }
 
     @Test
     fun whatThePageSaysDoesNotPopUpAsWell() {
         onTheOpenPage(4.1, 11)
-        yesInTheApp()
+        passOn()
         PhoneBolus.fromService(InitiateBolusResponse(1, 11, 1))
         assertEquals(BolusOutcome.NotGiven(NotGivenReason.REFUSED_BY_PUMP), outcome)
         assertEquals("quiet, because the page is open", BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
@@ -579,14 +661,14 @@ class BolusManagerTest {
 
         onTheOpenPage(4.1, 12)
         line.connected = false
-        yesInTheApp()
+        passOn()
         assertEquals(BolusOutcome.NotGiven(NotGivenReason.OUT_OF_REACH), outcome)
         assertEquals(BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
         PhoneBolus.session.close()
 
         line.connected = true
         onTheOpenPage(4.1, 13)
-        yesInTheApp()
+        passOn()
         PhoneBolus.isInSight = false
         PhoneBolus.fromService(InitiateBolusResponse(1, 13, 1))
         assertEquals("with the app out of sight it makes itself heard", BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
@@ -597,7 +679,7 @@ class BolusManagerTest {
     fun aPageThatWentWithTheAppDoesNotKeepABadEndQuiet() {
         val visit = PhoneBolus.session.pageCame()
         onTheOpenPage(4.1, 11)
-        yesInTheApp()
+        passOn()
         taken(11)
         running(11)
         PhoneBolus.isInSight = false
@@ -629,44 +711,30 @@ class BolusManagerTest {
 
     // --- From the bolus page ----------------------------------------------------------------------------------------------------
 
-    /** Up to the question, the way the page does it. */
-    private fun deliveredOnThePage(units: Double, id: Int) {
+    /** "Review" was tapped, and the pump allows it. */
+    private fun asksOnThePage(units: Double, id: Int) {
         val flow = PhoneBolus.session.flow
         flow.deliver(BolusOrder(BolusParameters(units, 0, 0), BolusCalcUnits.fromUser(units), null, BolusCalcDataSnapshotResponse(), TimeSinceResetResponse()))
         PhoneBolus.fromService(BolusPermissionResponse(0, id, 0))
-        flow.confirm()
     }
 
-    @Test
-    fun aYesInTheNotificationReachesThePage() {
-        deliveredOnThePage(4.1, 11)
-        assertEquals("Approve 4.10 units?", title)
-        assertEquals("the app asks as well", 11, PhoneBolus.approval?.request?.bolusID)
-        tap("Approve")
-        assertFalse((PhoneBolus.session.flow.stage as BolusStage.Sending).isWaitingForApproval)
-        assertNull("and does not go on asking", PhoneBolus.approval)
-        assertEquals(1, sentToService.size)
-        assertTrue(sentToWatch.isEmpty())
+    /** And then "Deliver". */
+    private fun deliveredOnThePage(units: Double, id: Int) {
+        asksOnThePage(units, id)
+        PhoneBolus.session.flow.confirm()
     }
 
+    /** The phone was too busy to pass it on. A yes that is so old must not give insulin all of a sudden. */
     @Test
-    fun aNoInTheNotificationReachesThePage() {
+    fun aYesThatWasNotPassedOnInTimeSendsNothing() {
         deliveredOnThePage(4.1, 11)
-        tap("Reject")
-        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), (PhoneBolus.session.flow.stage as BolusStage.Finished).outcome)
-        assertNull("the user knows what they have just said", shown)
-    }
-
-    @Test
-    fun withoutAnAnswerItSaysThatNothingWasGiven() {
-        deliveredOnThePage(4.1, 11)
-        later(61)
+        later(21)
         assertFalse("a late yes can no longer start it", manager.isStillWanted(request(4100, 11)))
-        nothingRunning()
-        last(10, 1000, BolusStatus.COMPLETE)
-        assertEquals("Not approved in time", title)
-        assertEquals("No insulin was delivered.", text)
-        assertEquals(BOLUS_PROGRESS_CHANNEL, shown!!.channelId)
+        assertEquals("Nothing was sent", title)
+        assertEquals("No insulin was delivered. Start again if you still need the bolus.", text)
+        assertEquals("and that has to be heard", BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
+        passOn()
+        assertTrue(sentToService.isEmpty())
     }
 
     @Test
@@ -675,7 +743,7 @@ class BolusManagerTest {
         deliveredOnThePage(4.1, 11)
         fromWatch(2000, 12)
         later(3)
-        assertEquals("the page does not go on waiting for an answer that can no longer come", BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
+        assertEquals("the page says that its bolus was not sent", BolusOutcome.NotGiven(NotGivenReason.NOT_SENT), outcome)
         assertTrue(manager.isStillWanted(request(2000, 12)))
         assertEquals("Approve 2.00 units from your watch?", title)
     }
@@ -683,43 +751,51 @@ class BolusManagerTest {
     private val outcome get() = (PhoneBolus.session.flow.stage as? BolusStage.Finished)?.outcome
 
     @Test
-    fun aSmallBolusThatCouldNotBeSentSaysThatNothingWasSent() {
+    fun aBolusThatCouldNotBeSentSaysThatNothingWasSent() {
         // The notification said "Nothing was sent", the page "Check its screen or history before you give another one"
-        Prefs(app).setBolusConfirmationInsulinThreshold(5.0)
         deliveredOnThePage(4.1, 11)
-        val yes = shadowOf(app).broadcastIntents.single { it.getStringExtra("action") == "INITIATE" }
         line.connected = false // the link is lost in the moment of the tap
-        answer(yes)
+        passOn()
         assertTrue(sentToService.isEmpty())
         assertEquals("Nothing was sent", title)
         assertEquals(BolusOutcome.NotGiven(NotGivenReason.OUT_OF_REACH), outcome)
     }
 
     @Test
-    fun aSmallBolusGoesOutWithoutAQuestion() {
-        Prefs(app).setBolusConfirmationInsulinThreshold(5.0)
+    fun theSameYesTwiceSendsTheBolusOnce() {
         deliveredOnThePage(4.1, 11)
-        assertNull(PhoneBolus.approval)
-        answer(shadowOf(app).broadcastIntents.single { it.getStringExtra("action") == "INITIATE" })
+        val yes = yeses.single()
+        answer(yes)
+        answer(yes)
         assertEquals(1, sentToService.size)
         assertTrue((PhoneBolus.session.flow.stage as BolusStage.Sending).approved)
+        assertTrue(sentToWatch.isEmpty())
+    }
+
+    /** "Cancel" on the page that follows, before the yes has reached the receiver. */
+    @Test
+    fun aCancelRightAfterDeliverCounts() {
+        onTheOpenPage(4.1, 11)
+        PhoneBolus.session.flow.stop()
+        passOn()
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.CANCELLED), outcome)
+        assertTrue(sentToService.isEmpty())
     }
 
     @Test
     fun aYesThatNoLongerCountsIsExplained() {
         // The words were cleared again in the same moment, by the end of the bolus they were about
         deliveredOnThePage(4.1, 11)
-        val yes = intent("Approve")
         manager.forget(11)
-        answer(yes)
+        passOn()
         assertTrue(sentToService.isEmpty())
         assertEquals("Nothing was sent", title)
-        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_SENT), outcome)
     }
 
     @Test
     fun carbsAreWrittenDownOnlyWithTheirBolus() {
-        // A bolus that was turned down left its carbs in the pump's log
+        // A bolus that did not go out left its carbs in the pump's log
         fun carbs() = line.sent.filterIsInstance<RemoteCarbEntryRequest>().map { it.bolusId }
         fun deliver(id: Int) {
             val flow = PhoneBolus.session.flow
@@ -728,14 +804,15 @@ class BolusManagerTest {
             flow.confirm()
         }
         deliver(11)
-        tap("Reject")
+        PhoneBolus.session.flow.stop()
+        shadowOf(app).clearBroadcastIntents()
         assertEquals(emptyList<Int>(), carbs())
         assertEquals("the pump is free for a bolus of its own", listOf(11), line.sent.filterIsInstance<BolusPermissionReleaseRequest>().map { it.bolusID })
         PhoneBolus.session.flow.done()
 
         deliver(12)
         assertTrue(carbs().isEmpty())
-        tap("Approve")
+        passOn()
         assertEquals(listOf(12), carbs())
         assertEquals(1, sentToService.size)
     }
@@ -743,7 +820,7 @@ class BolusManagerTest {
     @Test
     fun aResultLeavesTheQuestionOfTheWatchAlone() {
         deliveredOnThePage(4.1, 11)
-        tap("Approve")
+        passOn()
         taken(11); running(11); nothingRunning()
         fromWatch(1000, 12)
         last(11, 4100, BolusStatus.COMPLETE)
@@ -757,7 +834,7 @@ class BolusManagerTest {
     @Test
     fun aResultHasNotBeenLostWhenTheQuestionIsOver() {
         deliveredOnThePage(4.1, 11)
-        tap("Approve")
+        passOn()
         taken(11); running(11); nothingRunning()
         fromWatch(1000, 12)
         last(11, 1200, BolusStatus.STOPPED_ALARM)
@@ -770,20 +847,13 @@ class BolusManagerTest {
         assertEquals("nobody answered", "Stopped at 1.20 units", title)
     }
 
-    // --- The second review ----------------------------------------------------------------------------------------------------------
-
-    private fun onThePage(units: Double, id: Int) {
-        val flow = PhoneBolus.session.flow
-        flow.deliver(BolusOrder(BolusParameters(units, 0, 0), BolusCalcUnits.fromUser(units), null, BolusCalcDataSnapshotResponse(), TimeSinceResetResponse()))
-        PhoneBolus.fromService(BolusPermissionResponse(0, id, 0))
-        flow.confirm()
-    }
+    // --- Between the phone, the watch and a restart -----------------------------------------------------------------------------------
 
     /** "The app keeps trying", it said, and then Android ended the process. */
     @Test
     fun aStopIsNotForgottenWithTheProcess() {
-        onThePage(4.1, 11)
-        tap("Approve")
+        deliveredOnThePage(4.1, 11)
+        passOn()
         taken(11)
         running(11)
         line.connected = false
@@ -810,7 +880,7 @@ class BolusManagerTest {
     /** One answer of the pump reached the phone and the watch, so both use bolus 11. */
     @Test
     fun theDoseOnThePhoneIsTheDoseThatGoesOut() {
-        onThePage(2.0, 11)
+        deliveredOnThePage(2.0, 11)
         fromWatch(3000, 11)
         assertEquals("Approve 3.00 units from your watch?", title)
         assertEquals("the question in the app is about another dose than the one in the notification", 3.0, PhoneBolus.approval!!.units, 0.0)
@@ -820,7 +890,7 @@ class BolusManagerTest {
     @Test
     fun norDoesThePageFollowAnotherDose() {
         Prefs(app).setWearBolusAutoApproveTimeoutSeconds(30)
-        onThePage(2.0, 11)
+        deliveredOnThePage(2.0, 11)
         fromWatch(3000, 11)
         later(1)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
@@ -832,7 +902,8 @@ class BolusManagerTest {
 
     @Test
     fun theYesToTheWatchsRequestCounts() {
-        onThePage(2.0, 11)
+        deliveredOnThePage(2.0, 11)
+        shadowOf(app).clearBroadcastIntents()
         fromWatch(3000, 11)
         PhoneBolus.answerApproval(true)
         shadowOf(app).broadcastIntents.last { it.getStringExtra("action") == "INITIATE" }.let(::answer)

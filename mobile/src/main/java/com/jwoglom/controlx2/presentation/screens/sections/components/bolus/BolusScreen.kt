@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -22,36 +23,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.presentation.pump.BolusApproval
 import com.jwoglom.controlx2.presentation.pump.OwnerCheck
 import com.jwoglom.controlx2.presentation.pump.OwnerQuestion
-import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.pump.rememberBolusOwnerCheck
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.bolus.BolusGate
-import com.jwoglom.controlx2.shared.bolus.BolusOrder
-import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.BolusStage
-import com.jwoglom.controlx2.shared.bolus.NotGivenReason
-import com.jwoglom.controlx2.shared.bolus.order
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 
@@ -76,8 +71,8 @@ private enum class Front { FORM, QUESTION, FOLLOWS }
 internal fun ownerTitle(units: Double): String = "Deliver ${unitsText(units)} u"
 
 /**
- * A bolus, on the whole screen: the form while it is being worked out, the two questions on a card in front of it, then the page that
- * follows the bolus to its end.
+ * A bolus, on the whole screen: the form while it is being worked out, the question on a card in front of it, then the page that
+ * follows the bolus to its end. "Deliver" in the question is the only yes.
  *
  * Everything it shows lives in [session]. Closing the page while a bolus runs only closes the page.
  */
@@ -88,13 +83,7 @@ fun BolusScreen(
     onClose: () -> Unit,
     openSettings: () -> Unit,
     gate: BolusGate = rememberBolusGate(),
-    /** The second question about the bolus of this page, while it stands. */
-    asked: BolusApproval? = PhoneBolus.approval?.takeIf(::isAskedOnPage),
-    /** The second question is asked by this phone. So it is sure to come, a moment after the first was answered. */
-    asksHere: Boolean = PhoneBolus.asksHere,
-    /** Whether this phone asks the second question about so many units. */
-    asksAgain: (Double) -> Boolean = PhoneBolus::asksAgain,
-    /** Who has to say that it is the owner, after the last yes. Null: nobody. */
+    /** Who has to say that it is the owner, after "Deliver". Null: nobody. */
     ownerCheck: OwnerCheck? = rememberBolusOwnerCheck(),
 ) {
     val ds = LocalDataStore.current
@@ -115,38 +104,24 @@ fun BolusScreen(
     BackHandler(onBack = onClose)
 
     val stage = session.flow.stage
-    val waits = (stage as? BolusStage.Sending)?.isWaitingForApproval == true
-    // What was said to the second question. The page goes on at once and does not wait until the service has passed it on.
-    var said by rememberSaveable((stage as? BolusStage.Sending)?.bolusId) { mutableStateOf<Boolean?>(null) }
-    // Nobody has to be told what they have just said themselves, so a "no" leads straight back to the form.
-    val turnedDown = (stage as? BolusStage.Finished)?.outcome == BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED)
-    LaunchedEffect(turnedDown) { if (turnedDown) session.flow.done() }
-
-    val front = when {
-        stage is BolusStage.Editing || turnedDown || waits && said == false -> Front.FORM
-        stage is BolusStage.Confirming || waits && said == null && (asked != null || asksHere) -> Front.QUESTION
+    val front = when (stage) {
+        is BolusStage.Editing -> Front.FORM
+        is BolusStage.Confirming -> Front.QUESTION
         else -> Front.FOLLOWS
     }
-    val question = when {
-        front != Front.QUESTION -> null
-        stage is BolusStage.Confirming -> BolusQuestion.First(stage.order, stage.permission)
-        stage is BolusStage.Sending -> BolusQuestion.Second(stage.order, asked)
-        else -> null
-    }
+    val orientation = LocalConfiguration.current.orientation
+    // Where the finger was when it asked for the question.
+    var reviewButton by remember(orientation) { mutableStateOf<Rect?>(null) }
 
     // The finger is for exactly the question in front of it. A new state, or a turned phone, takes the sheet away.
-    val askedNow by rememberUpdatedState(asked)
-    LaunchedEffect(stage, asked, LocalConfiguration.current.orientation) { owner.close() }
-    /** The last yes about [order] was said. It goes on when it is the owner, and everything about it is still as it was. */
-    fun asOwner(order: BolusOrder, go: () -> Unit) {
-        if (ownerCheck == null) return go()
-        val askedFor = session.flow.stage
-        val question = asked
-        if (askedFor.order() != order) return
-        owner.ask(ownerCheck, ownerTitle(order.units)) {
-            // A question of the watch can have taken its place in this moment, before the page is drawn anew.
-            val isStillAsked = askedNow === question && (question == null || PhoneBolus.approval.let { it == null || it === question })
-            if (session.flow.stage === askedFor && isStillAsked) go()
+    LaunchedEffect(stage, orientation) { owner.close() }
+    /** "Deliver" was tapped in [question]. It goes out when it is the owner, and everything about it is still as it was. */
+    fun deliver(question: BolusStage.Confirming, view: View) {
+        if (session.flow.stage !== question) return
+        owner.ask(ownerCheck, ownerTitle(question.order.units)) {
+            if (session.flow.stage !== question) return@ask
+            session.flow.confirm()
+            if (session.flow.stage is BolusStage.Sending) view.feel(isGood = true)
         }
     }
 
@@ -159,6 +134,7 @@ fun BolusScreen(
             bottom = WindowInsets.navigationBars.asPaddingValues(),
             onClose = onClose,
             openSettings = openSettings,
+            onReview = { reviewButton = it },
         )
         page.AnimatedContent(
             transitionSpec = {
@@ -174,43 +150,31 @@ fun BolusScreen(
             when (shown) {
                 Front.FORM -> Box(Modifier.fillMaxSize())
                 Front.QUESTION -> {
-                    val time = rememberQuestionTime(asked.takeIf { waits })
                     val view = LocalView.current
                     // On its way out the card keeps its look.
-                    var last by remember { mutableStateOf(question) }
-                    if (question != null) last = question
+                    var last by remember { mutableStateOf(stage as? BolusStage.Confirming) }
+                    if (stage is BolusStage.Confirming) last = stage
                     last?.let {
-                        BolusQuestionCard(
-                            question = it,
-                            now = time,
+                        // Another question is another card, which is new again and takes no touch at first.
+                        key(it.since) { BolusQuestionCard(
+                            order = it.order,
+                            permission = it.permission,
                             unit = glucose.unit,
                             calculated = session.plan(glucose.unit, gate)?.takeIf { plan -> plan.isTyped }?.calculated?.total,
-                            onConfirm = {
-                                // With a second question to come, the finger comes after that one.
-                                if (asksAgain(it.order.units)) session.flow.confirm() else asOwner(it.order) { session.flow.confirm() }
-                            },
-                            onApprove = {
-                                asOwner(it.order) {
-                                    view.feel(isGood = true)
-                                    said = true
-                                    PhoneBolus.answerApproval(true)
-                                }
-                            },
+                            onConfirm = { deliver(it, view) },
                             lacksLock = owner.lacksLock,
                             onBack = {
                                 owner.close()
-                                if (session.flow.stage is BolusStage.Confirming) session.flow.backToEditing()
-                                else if (said == null) {
-                                    said = false
-                                    PhoneBolus.answerApproval(false)
-                                }
+                                session.flow.backToEditing()
                             },
                             doseModifier = dose,
-                        )
+                            reviewButton = reviewButton,
+                        ) }
                     }
                 }
                 Front.FOLLOWS -> BolusProgress(
-                    stage = if (stage is BolusStage.Sending && said == true) stage.copy(approved = true) else session.flow.stage,
+                    // A watch that holds the connection wants to hear the yes once more. It gets it by itself, and nobody here waits for anything.
+                    stage = if (stage is BolusStage.Sending && stage.isWaitingForApproval) stage.copy(approved = true) else session.flow.stage,
                     connected = gate.connected,
                     onStop = { session.flow.stop() },
                     onClose = onClose,

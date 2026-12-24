@@ -22,7 +22,8 @@ import java.time.Instant
  * The answers to the question whether a bolus may be given, and the stop button of its notification.
  *
  * The same broadcast comes from the notification, from the question in the app, from the timer that approves a bolus of
- * the watch by itself, and for a bolus so small that nobody is asked. Whatever the way, the checks here come before
+ * the watch by itself, for one of the watch so small that nobody is asked, and for one of this phone that was confirmed on
+ * its page. Whatever the way, the checks here come before
  * anything is sent. How the bolus goes from then on is the business of [PhoneBolus].
  */
 class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
@@ -47,7 +48,7 @@ class BolusNotificationBroadcastReceiver : BroadcastReceiver() {
         if (request == null || secret.isNullOrEmpty() || !BolusManager.isStored(context, request)) {
             Timber.w("bolus not sent, it is not the one that is waiting: %s", request)
             val onPage = PhoneBolus.isPageInSight(request?.bolusID)
-            request?.let { PhoneBolus.notSent(it.bolusID) }
+            request?.let { PhoneBolus.notSent(it.bolusID, NotGivenReason.NOT_SENT) }
             // Last, because the end of the bolus clears the notification.
             if (!onPage) showBolusProblem(context, "Nothing was sent", "This request no longer counts. Start again if you still need the bolus.", short = "Start again if still needed.")
             return

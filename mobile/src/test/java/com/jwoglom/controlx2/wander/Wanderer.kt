@@ -289,7 +289,7 @@ internal class Wanderer(private val rule: ComposeTestRule, private val setting: 
     private var bolusesBefore = 0
     private val sent = mutableSetOf<Int>()
 
-    /** A bolus needs its yes with the same number on it: "Deliver" in the question, and "Approve" where the user wants to be asked twice. */
+    /** A bolus needs its yes with the same number on it: "Deliver" in the question on the page, or "Approve" for one of the watch. */
     private fun checkBolus(m: InitiateBolusRequest) {
         val units = m.totalVolume / 1000.0
         if (!sent.add(m.bolusID)) found("the same bolus is sent twice", "$m")
@@ -302,9 +302,8 @@ internal class Wanderer(private val rule: ComposeTestRule, private val setting: 
         val fromWatch = m.bolusID in watchBoluses
         // The user can have boluses of the watch go ahead by themselves.
         val byItself = fromWatch && Prefs(context).wearBolusAutoApproveTimeoutSeconds() > 0
-        val asksTwice = !byItself && (threshold == 0.0 || units >= threshold)
-        if (!fromWatch && deliver < 0) found("a bolus without a yes", "$units u after ${since.map { it.label }}")
-        if (asksTwice && (approve < 0 || approve < deliver)) found("a bolus without the second yes", "$units u after ${since.map { it.label }}")
+        val isAskedAbout = fromWatch && !byItself && (threshold == 0.0 || units >= threshold)
+        if (!fromWatch && deliver < 0 || isAskedAbout && approve < 0) found("a bolus without a yes", "$units u after ${since.map { it.label }}")
     }
 
     private val watchBoluses = mutableSetOf<Int>()

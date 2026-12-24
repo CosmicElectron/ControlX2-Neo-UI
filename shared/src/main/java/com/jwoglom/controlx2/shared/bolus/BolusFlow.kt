@@ -79,6 +79,9 @@ enum class NotGivenReason {
     /** Approved while the pump was out of reach, so it was not even sent. */
     OUT_OF_REACH,
 
+    /** Given on the page of the phone, but held back there: another request came in between, or it was not passed on in time. */
+    NOT_SENT,
+
     /** Other insulin was given while it waited for approval, so the dose no longer holds. */
     OUTDATED,
 
@@ -231,6 +234,9 @@ class BolusFlow(
     private var requestGoneFor = 0
     private var expired = false
 
+    /** It goes back to the watch before it goes to the pump. */
+    private var isWithWatch = false
+
     /** A no that came after the approval, see [turnedDownLate]. */
     private var lateNo: NotGivenReason? = null
 
@@ -334,6 +340,7 @@ class BolusFlow(
         expired = false
         lateNo = null
         isFromBefore = false
+        isWithWatch = false
         deliveringSince = null
     }
 
@@ -350,6 +357,7 @@ class BolusFlow(
         if (!isPermissionOf(bolusId)) backToEditing()
         forgetTheLastOne()
         isFromBefore = resumed
+        isWithWatch = held
         enter(BolusStage.Sending(BolusOrder.found(units), bolusId, needsApproval = false, approved = !held, since = now(), resumed = resumed))
     }
 
@@ -677,9 +685,10 @@ class BolusFlow(
         // refused it in the same moment, so its answer gets a chance to come first.
         requestGoneFor = if (port.isRequestWaiting() == false) requestGoneFor + 1 else 0
         when {
-            requestGoneFor >= 3 -> neverSent(s, NotGivenReason.NOT_APPROVED)
+            // Who has said yes on this phone wants to know. The others have said no, here or on the watch.
+            requestGoneFor >= 3 -> neverSent(s, if (s.needsApproval || isWithWatch) NotGivenReason.NOT_APPROVED else NotGivenReason.NOT_SENT)
             ticks > (if (s.needsApproval) port.approvalSeconds else HAND_OVER_SECONDS) -> {
-                if (port.isGate) return neverSent(s, if (s.needsApproval) NotGivenReason.NOT_APPROVED_IN_TIME else NotGivenReason.WATCH_SILENT)
+                if (port.isGate) return neverSent(s, if (s.needsApproval) NotGivenReason.NOT_APPROVED_IN_TIME else if (isWithWatch) NotGivenReason.WATCH_SILENT else NotGivenReason.NOT_SENT)
                 // It may have been approved elsewhere in the last moment, and then it is on its way. Only the pump knows.
                 port.forgetRequest(s.bolusId)
                 expired = true

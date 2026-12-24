@@ -514,6 +514,34 @@ class BolusFlowTest {
         assertEquals(BolusOutcome.NotGiven(NotGivenReason.OUT_OF_REACH), outcome)
     }
 
+    /** Nobody is asked about it, so nobody has said no. It is over all the same, and it says so. */
+    @Test
+    fun aBolusOfThePageThatIsNotPassedOnWasNeverSent() = test {
+        port.approval = false
+        toSending(approval = false)
+        assertFalse((flow.stage as BolusStage.Sending).approved)
+        wait(20)
+        assertNull(outcome)
+        wait(1)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_SENT), outcome)
+        assertTrue("a late yes can no longer start it", port.log.contains("forget"))
+        flow.done()
+
+        toSending(approval = false)
+        port.waiting = false // another request took its place
+        wait(3)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_SENT), outcome)
+    }
+
+    /** Cancelled on the watch after the yes on the phone. The user of the phone has nothing to look at. */
+    @Test
+    fun aBolusTheWatchHasTakenBackIsNotAFault() = test {
+        flow.follow(2.5, 90, held = true)
+        port.waiting = false
+        wait(3)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.NOT_APPROVED), outcome)
+    }
+
     @Test
     fun turnedDownInTheNotification() = test {
         toSending(approval = true)

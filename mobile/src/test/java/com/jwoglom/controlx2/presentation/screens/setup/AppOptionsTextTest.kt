@@ -26,8 +26,8 @@ class AppOptionsTextTest {
     @Test
     fun theTextSaysFromNotAbove() {
         // A bolus of exactly the amount is asked about as well.
-        assertEquals("From 2.00 u the phone asks again. Smaller ones go straight to the pump.", askFromSubtitle(2.0))
-        assertEquals("Every bolus sent from the app waits for one more approval.", askFromSubtitle(0.0))
+        assertEquals("From 2.00 u the phone asks. Smaller ones go straight to the pump.", askFromSubtitle(2.0))
+        assertEquals("The phone asks before any bolus from the watch is given.", askFromSubtitle(0.0))
         assertEquals("Always", askFromValue(0.0))
         assertEquals("2.00 u", askFromValue(2.0))
     }
@@ -35,8 +35,8 @@ class AppOptionsTextTest {
     @Test
     fun anAmountAboveThePumpsLimitIsCalledWhatItIs() {
         assertEquals("Your pump's largest bolus is 10.00 units, so you would never be asked.", askFromConsequence(12.0, 10.0))
-        assertEquals("A bolus under 3.00 units goes straight to the pump.", askFromConsequence(3.0, 10.0))
-        assertEquals("A bolus under 12.00 units goes straight to the pump.", askFromConsequence(12.0, null))
+        assertEquals("A watch bolus under 3.00 units goes straight to the pump.", askFromConsequence(3.0, 10.0))
+        assertEquals("A watch bolus under 12.00 units goes straight to the pump.", askFromConsequence(12.0, null))
     }
 
     @Test

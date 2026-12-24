@@ -44,7 +44,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -105,6 +108,8 @@ internal fun BolusForm(
     bottom: PaddingValues,
     onClose: () -> Unit,
     openSettings: () -> Unit,
+    /** The dose is to be looked over. Tells where the button is that was tapped, on the screen. */
+    onReview: (Rect) -> Unit = {},
 ) {
     intervalOf(15) // keeps the ages right, and re-reads what is too old to count
     val unit = glucose.unit
@@ -130,7 +135,8 @@ internal fun BolusForm(
         closes = true,
         innerPadding = bottom,
         bottomBar = {
-            DeliverBar(plan, problem, snapshot, unit) {
+            ReviewBar(plan, problem, snapshot, unit) {
+                onReview(it)
                 focus.clearFocus()
                 session.deliver(plan)
             }
@@ -405,9 +411,9 @@ private fun SumCard(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, un
 
 private val UNREADABLE = setOf(BolusProblem.CARBS_UNREADABLE, BolusProblem.GLUCOSE_UNREADABLE, BolusProblem.UNITS_UNREADABLE)
 
-/** The one button, and right above it, in words, why it cannot be pressed. */
+/** The one button, which leads to the question, and right above it, in words, why it cannot be pressed. */
 @Composable
-private fun DeliverBar(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUnit, onDeliver: () -> Unit) {
+private fun ReviewBar(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUnit, onReview: (Rect) -> Unit) {
     val c = Cx.colors
     val waiting = problem == BolusProblem.WAITING_FOR_PUMP
     if (problem != null && !waiting && problem != BolusProblem.PUMP_TOO_OLD && problem != BolusProblem.DELIVERY_ACTIONS_OFF) {
@@ -420,17 +426,18 @@ private fun DeliverBar(plan: BolusPlan?, problem: BolusProblem?, snapshot: Bolus
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
+    var place by remember { mutableStateOf(Rect.Zero) }
     CxButton(
         when {
             waiting -> "Asking the pump"
             // With a field that cannot be read there is no dose to name.
-            plan == null || plan.units <= 0.0 || problem in UNREADABLE -> "Deliver"
-            else -> "Deliver ${unitsWords(plan.units)}"
+            plan == null || plan.units <= 0.0 || problem in UNREADABLE -> "Review"
+            else -> "Review ${unitsWords(plan.units)}"
         },
-        onClick = onDeliver,
+        onClick = { onReview(place) },
         enabled = problem == null,
         busy = waiting,
         icon = CxIcons.Drop,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().onGloballyPositioned { place = it.boundsInRoot() },
     )
 }
