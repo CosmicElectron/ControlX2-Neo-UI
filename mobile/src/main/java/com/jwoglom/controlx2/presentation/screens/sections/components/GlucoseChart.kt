@@ -60,6 +60,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import com.jwoglom.controlx2.shared.design.lastLive
 import com.jwoglom.controlx2.shared.design.splitAtGaps
 import com.jwoglom.controlx2.shared.design.hourTicks
 
@@ -145,7 +146,8 @@ internal fun spokenSummary(data: GlucoseChartData, unit: GlucoseUnit, time: (Lon
     if (shown.isEmpty()) return "Glucose chart, last $hours hours. No readings."
     val low = shown.minBy { it.value }
     val high = shown.maxBy { it.value }
-    return "Glucose chart, last $hours hours. Latest ${shown.last().reading.words(unit)} at ${time(shown.last().timestamp)}. " +
+    val latest = shown.lastLive() ?: shown.last()
+    return "Glucose chart, last $hours hours. Latest ${latest.reading.words(unit)} at ${time(latest.timestamp)}. " +
         "Lowest ${low.reading.text(unit)} at ${time(low.timestamp)}, highest ${high.reading.text(unit)} at ${time(high.timestamp)}."
 }
 
@@ -403,8 +405,8 @@ private fun DrawScope.drawGlucoseChart(
 
     if (segments.isEmpty()) return
 
-    val latest = segments.last().last()
     if (finger == null) {
+        val latest = segments.flatten().lastLive() ?: return
         val color = c.glucose(GlucoseRange.of(latest.value.roundToInt(), unit))
         val at = Offset(x(latest.timestamp), y(latest.value))
         drawCircle(color.copy(alpha = 0.22f), 10.dp.toPx(), at)

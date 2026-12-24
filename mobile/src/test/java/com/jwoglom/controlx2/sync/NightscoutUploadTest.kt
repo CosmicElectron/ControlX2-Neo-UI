@@ -3,6 +3,7 @@ package com.jwoglom.controlx2.sync
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.jwoglom.controlx2.MadeUpMorning
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
@@ -63,6 +64,7 @@ class NightscoutUploadTest {
     private val times = Collections.synchronizedMap(mutableMapOf<String, MutableSet<Instant>>())
     private val glucose = Collections.synchronizedList(mutableListOf<Int>())
     private val received = Collections.synchronizedList(mutableListOf<JSONObject>())
+    private val entries = Collections.synchronizedList(mutableListOf<JSONObject>())
     private val asked = Collections.synchronizedList(mutableListOf<String>())
     @Volatile private var refused: Set<String> = emptySet()
     @Volatile private var knowsSecret = true
@@ -108,7 +110,7 @@ class NightscoutUploadTest {
                             taken += path to number
                             times.getOrPut(number) { mutableSetOf() } += Instant.parse(it.optString("created_at", it.optString("dateString")))
                             if (it.has("sgv")) glucose += it.getInt("sgv")
-                            if ("treatments" in path) received += it
+                            if ("treatments" in path) received += it else if (it.has("sgv")) entries += it
                         }
                     }
                     if (answerIsLost && "treatments" in path) return@use
@@ -135,8 +137,8 @@ class NightscoutUploadTest {
     private fun pumpSeconds(minutesAgo: Long) =
         Dates.fromInstantToJan12008EpochSeconds(LocalDateTime.now().minusMinutes(minutesAgo).toInstant(ZoneOffset.UTC))
 
-    private fun bolus(seq: Long, minutesAgo: Long) = BolusDeliveryHistoryLog(
-        pumpSeconds(minutesAgo), seq, seq.toInt(), 0, setOf(), BolusDeliveryHistoryLog.BolusSource.BLUETOOTH_REMOTE_BOLUS, 0, 3000, 0, 0, 0, 3000,
+    private fun bolus(seq: Long, minutesAgo: Long, id: Int = seq.toInt(), given: Int = 3000) = BolusDeliveryHistoryLog(
+        pumpSeconds(minutesAgo), seq, id, 0, setOf(), BolusDeliveryHistoryLog.BolusSource.BLUETOOTH_REMOTE_BOLUS, 0, 3000, 0, 0, 0, given,
     )
 
     private fun reading(seq: Long, minutesAgo: Long) = pumpSeconds(minutesAgo).let { DexcomG6CGMHistoryLog(it, seq, 0, 1, -2, 6, -89, 112, it, 481, 0) }
@@ -247,9 +249,9 @@ class NightscoutUploadTest {
         pumpHas(carbs(13, 15), bolus(14, 10))
         upload()
         kinds = kinds + ProcessorType.CARB
-        pumpHas(carbs(15, 5), request(16, 5, 45))
+        pumpHas(carbs(15, 5), request(16, 5, 45), bolus(17, 4, id = 16))
         upload()
-        assertEquals(listOf("12", "14", "15"), taken.map { it.second })
+        assertEquals(listOf("12", "14", "17", "15"), taken.map { it.second })
     }
 
     /** Before, a failure without a position of its own took the common one the next time, which had moved on. */
@@ -491,25 +493,41 @@ class NightscoutUploadTest {
         upload()
         pumpHas(request(13, 29, 15))
         upload()
+        assertEquals("the bolus has given nothing yet", 0, received.size)
+        pumpHas(bolus(14, 28, id = 13))
+        upload()
         assertEquals(listOf(15), carbsOnSite())
-        pumpHas(entered(14, 5, 30), request(15, 5, 30))
+        pumpHas(entered(15, 5, 30), request(16, 5, 30), bolus(17, 4, id = 16))
         upload()
         assertEquals("another meal is another entry", listOf(15, 30), carbsOnSite())
         assertTrue(upload() is SyncResult.NoData)
     }
 
     @Test
-    fun `carbs without a bolus are sent when the pump has gone on`() {
+    fun `carbs without a bolus are never sent`() {
         kinds = setOf(ProcessorType.CARB)
-        pumpHas(entered(11, 30, 20), reading(12, 27))
+        pumpHas(entered(11, 90, 57), reading(12, 80), reading(13, 50))
         upload()
         assertEquals(0, received.size)
-        pumpHas(reading(13, 17))
+        assertTrue("and are not asked about again", upload() is SyncResult.NoData)
+        pumpHas(entered(14, 4, 40), request(15, 4, 40), bolus(16, 3, id = 15))
         upload()
-        assertEquals(listOf(20), carbsOnSite())
-        pumpHas(entered(14, 4, 40), request(15, 4, 40))
+        assertEquals(listOf(40), carbsOnSite())
+    }
+
+    /** The app names the carbs just before it asks for the bolus. */
+    @Test
+    fun `carbs of a bolus that was cancelled are never sent, and those of one that was cut short are`() {
+        kinds = setOf(ProcessorType.CARB)
+        pumpHas(entered(11, 50, 57), request(12, 50, 57), delivery(13, 50, isEnd = false, given = 0, id = 12))
         upload()
-        assertEquals(listOf(20, 40), carbsOnSite())
+        pumpHas(delivery(14, 49, isEnd = true, given = 0, id = 12))
+        upload()
+        assertEquals(0, received.size)
+        pumpHas(entered(15, 40, 48), request(16, 40, 48), bolus(17, 39, id = 16, given = 50))
+        upload()
+        assertEquals(listOf(48), carbsOnSite())
+        assertTrue(upload() is SyncResult.NoData)
     }
 
     @Test
@@ -520,7 +538,7 @@ class NightscoutUploadTest {
         pumpHas(reading(20, 5))
         upload(historyReadTo = 11)
         assertEquals("the correction may be among them", 0, received.size)
-        pumpHas(entered(12, 59, 15), request(13, 59, 15), *(14L..19L).map { reading(it, 30) }.toTypedArray())
+        pumpHas(entered(12, 59, 15), request(13, 59, 15), bolus(14, 58, id = 13), *(15L..19L).map { reading(it, 30) }.toTypedArray())
         upload(historyReadTo = 20)
         assertEquals(listOf(15), carbsOnSite())
     }
@@ -529,7 +547,7 @@ class NightscoutUploadTest {
     @Test
     fun `records that got their right kind are not sent again`() {
         kinds = ProcessorType.all()
-        pumpHas(reading(11, 20), bolus(12, 15), entered(13, 14, 20), reading(14, 2))
+        pumpHas(reading(11, 60), bolus(12, 55), entered(13, 50, 20), reading(14, 2))
         upload()
         val before = taken.size
         history.openHelper.writableDatabase.execSQL("UPDATE pumpdata_historylog SET typeId = 48 WHERE seqId = 11")
@@ -705,6 +723,86 @@ class NightscoutUploadTest {
         upload(historyReadTo = 21)
         assertEquals("19 is from the last day, 18 is not", setOf("19", "20", "21"), taken.map { it.second }.toSet())
         assertTrue("and that was that", upload(historyReadTo = 21) is SyncResult.NoData)
+    }
+
+    // --- What the sensor sends again -------------------------------------------------------------------------------------------
+
+    private fun ago(entry: JSONObject) = Math.round((Instant.now().toEpochMilli() - entry.getLong("date")) / 60_000.0)
+
+    /** Each reading once, with its own time, and the mark on nothing but what was sent again. */
+    private fun assertMorningIsOnSite() {
+        assertEquals(MadeUpMorning.measured, entries.map(::ago).sortedDescending())
+        entries.forEach { assertEquals("${ago(it)} minutes ago", MadeUpMorning.glucose(ago(it)), it.getInt("sgv")) }
+        assertEquals(MadeUpMorning.live, entries.filter { !it.has("backfill") }.map(::ago).sortedDescending())
+        assertTrue(entries.filter { it.has("backfill") }.all { it.getBoolean("backfill") })
+    }
+
+    @Test
+    fun `after a restart of the pump each reading goes out once and with its own time`() {
+        val records = MadeUpMorning(Instant.now()).records()
+        for (some in records.chunked(7)) {
+            pumpHas(*some.toTypedArray())
+            upload()
+        }
+        assertMorningIsOnSite()
+        assertTrue(upload() is SyncResult.NoData)
+        assertEquals("a live one as always, at the time it was written", records.last().pumpTimeSec, pumpSeconds(0) - (Instant.now().toEpochMilli() - entries.last().getLong("date")) / 1000)
+    }
+
+    @Test
+    fun `the trend goes by when they were taken`() {
+        pumpHas(*MadeUpMorning(Instant.now()).records().toTypedArray())
+        upload()
+        assertMorningIsOnSite()
+        val steepest = entries.mapNotNull { it.optString("direction").ifEmpty { null } }.toSet()
+        assertTrue("$steepest", steepest.isNotEmpty() && steepest.all { it in setOf("Flat", "FortyFiveUp", "FortyFiveDown") })
+    }
+
+    /** The app was out of reach and reads the newest records first. The first live ones come last. */
+    @Test
+    fun `a reading that may still come as it was is waited for`() {
+        val records = MadeUpMorning(Instant.now()).records()
+        upload(historyReadTo = 99)
+        for (some in records.chunked(20).reversed()) {
+            pumpHas(*some.toTypedArray())
+            upload(historyReadTo = 99)
+        }
+        upload(historyReadTo = records.last().sequenceNum)
+        assertMorningIsOnSite()
+        assertTrue(upload(historyReadTo = records.last().sequenceNum) is SyncResult.NoData)
+    }
+
+    @Test
+    fun `also on a day on which the clock was set`() {
+        clockShows(ahead = -60, minutesAgo = 300)
+        clockShows(ahead = -60, minutesAgo = 90)
+        val records = MadeUpMorning(Instant.now(), clockSetAt = 82, movedBy = 60).records()
+        clockShows(ahead = 0)
+        for (some in records.chunked(30)) {
+            pumpHas(*some.toTypedArray())
+            clockShows(ahead = 0)
+            upload()
+        }
+        assertMorningIsOnSite()
+    }
+
+    /** The look-back of a new pump is a day. Hours that were sent again count by when they were. */
+    @Test
+    fun `what is older than the look-back stays out also when it was sent again`() {
+        fun again(seq: Long, taken: Long) = DexcomG6CGMHistoryLog(pumpSeconds(5), seq, 0, 2, 0, 6, -89, 112, pumpSeconds(taken), 2530, 1)
+        pumpHas(reading(10, 5), again(11, 60 * 26), again(12, 60 * 20))
+        upload()
+        assertEquals(listOf("10", "12"), taken.map { it.second }.sorted())
+    }
+
+    /** They went out at a wrong time with a version from before. A site knows an entry by its time, so a right one would only be one more. */
+    @Test
+    fun `what was sent before is left alone`() {
+        val records = MadeUpMorning(Instant.now()).records()
+        pumpHas(*records.toTypedArray())
+        positionsWere(records.last().sequenceNum, LocalDateTime.now().minusMinutes(1), ProcessorType.CGM_READING to records.last().sequenceNum)
+        assertTrue(upload() is SyncResult.NoData)
+        assertEquals(0, entries.size)
     }
 
     // --- Low and high ---------------------------------------------------------------------------------------------------------

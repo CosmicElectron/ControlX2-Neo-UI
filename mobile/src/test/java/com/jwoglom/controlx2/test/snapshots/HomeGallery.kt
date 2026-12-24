@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.jwoglom.controlx2.MadeUpMorning
+import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLoss
@@ -27,6 +29,8 @@ import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.presentation.screens.sections.components.BolusEvent
 import com.jwoglom.controlx2.presentation.screens.sections.components.CarbEvent
+import com.jwoglom.controlx2.presentation.screens.sections.components.ChartPreviewData
+import com.jwoglom.controlx2.presentation.screens.sections.components.ChartReader
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HistoryLossBanner
 import com.jwoglom.controlx2.shared.design.READS_LOW
 import com.jwoglom.controlx2.shared.enums.BasalStatus
@@ -183,6 +187,18 @@ class HomeGallery : GalleryTest() {
                 ),
             ))
         }
+    }
+
+    /** The pump started anew and wrote down six hours of readings once more. One meal was given up, of another the bolus was cut short. */
+    @Test fun afterARestart() = shoot("home-after-a-restart") {
+        setUpPreviewState(dataStore)
+        val end = Instant.now().let { it.minusSeconds(it.epochSecond % 60) }
+        val t = MadeUpMorning.pumpSeconds(end)
+        val logs = MadeUpMorning(end).records() + MadeUpMorning.meal(t - 220 * 60, 1, 57, given = null) +
+            MadeUpMorning.meal(t - 140 * 60, 10, 33, given = 0, isRemote = true) + MadeUpMorning.meal(t - 75 * 60, 20, 48, given = 4100)
+        val rows = logs.map { HistoryLogItem(it.sequenceNum, 789, it.typeId(), it.cargo, it.pumpTimeSec, LocalDateTime.MIN) }
+        val read = ChartReader().read(rows, null)
+        return@shoot { LandingForPreview(chart = ChartPreviewData(read.readings, read.boluses, carbEvents = read.carbs, currentTimeSeconds = end.epochSecond)) }
     }
 
     /** The pump is three hours behind. All ages are right. */

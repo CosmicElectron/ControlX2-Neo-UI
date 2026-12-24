@@ -196,8 +196,8 @@ class ChartHistoryTest {
     @Test
     fun carbsThatWereCorrectedAreNotDrawn() {
         val logs = listOf(
-            CarbEnteredHistoryLog(100_000, 1, 45f), CarbEnteredHistoryLog(100_020, 2, 15f), BolusRequestedMsg1HistoryLog(100_040, 3, 9, 1, false, 15, 0, 0f, 10_000),
-            CarbEnteredHistoryLog(100_300, 4, 20f), BolusRequestedMsg1HistoryLog(100_320, 5, 10, 1, false, 20, 0, 0f, 10_000),
+            CarbEnteredHistoryLog(100_000, 1, 45f), CarbEnteredHistoryLog(100_020, 2, 15f), BolusRequestedMsg1HistoryLog(100_040, 3, 9, 1, false, 15, 0, 0f, 10_000), bolus(100_060, 9, 1500),
+            CarbEnteredHistoryLog(100_300, 10, 20f), BolusRequestedMsg1HistoryLog(100_320, 11, 12, 1, false, 20, 0, 0f, 10_000), bolus(100_340, 12, 2000),
         )
         assertEquals(listOf(15, 20), ChartReader().read(logs.map(::row), null).carbs.map { it.grams })
     }
