@@ -284,13 +284,14 @@ private fun DrawScope.drawGlucoseChart(
         val x1 = x(b.endTimestamp)
         if (x1 <= x0) return@forEachIndexed
         val top = laneBottom - (b.rate / basalPeak).coerceIn(0f, 1f) * laneHeight
-        val color = if (b.isTemp) c.basalTemp else c.basal
-        drawRect(color.copy(alpha = if (c.isDark) 0.24f else 0.20f), Offset(x0, top), Size(x1 - x0, laneBottom - top))
-        drawLine(color.copy(alpha = 0.9f), Offset(x0, top), Offset(x1, top), 1.5.dp.toPx())
+        // Grey and thin: the boluses on the same line are the ones to see.
+        val color = if (b.isTemp) c.basalTemp else c.basalQuiet
+        drawRect(color.copy(alpha = if (c.isDark) 0.17f else 0.15f), Offset(x0, top), Size(x1 - x0, laneBottom - top))
+        drawLine(color.copy(alpha = 0.8f), Offset(x0, top), Offset(x1, top), 1.25.dp.toPx())
         data.basal.getOrNull(i + 1)?.let { next ->
             if (next.startTimestamp == b.endTimestamp) {
                 val nextTop = laneBottom - (next.rate / basalPeak).coerceIn(0f, 1f) * laneHeight
-                drawLine(color.copy(alpha = 0.9f), Offset(x1, top), Offset(x1, nextTop), 1.5.dp.toPx())
+                drawLine(color.copy(alpha = 0.8f), Offset(x1, top), Offset(x1, nextTop), 1.25.dp.toPx())
             }
         }
     }
@@ -303,8 +304,8 @@ private fun DrawScope.drawGlucoseChart(
     fun basalTopBetween(from: Float, to: Float): Float = data.basal
         .filter { x(it.startTimestamp) <= to && x(it.endTimestamp) >= from }
         .minOfOrNull { laneBottom - (it.rate / basalPeak).coerceIn(0f, 1f) * laneHeight } ?: laneBottom
-    fun barHeight(b: BolusEvent) = max(5.dp.toPx(), b.units / largest * barRoom)
-    fun barWidth(b: BolusEvent) = (if (b.isAutomated) 3.5.dp else 6.dp).toPx()
+    fun barHeight(b: BolusEvent) = max((if (b.isAutomated) 8 else 5).dp.toPx(), b.units / largest * barRoom)
+    fun barWidth(b: BolusEvent) = (if (b.isAutomated) 4.dp else 6.dp).toPx()
     fun barsTopBetween(from: Float, to: Float): Float = boluses
         .filter { x(it.timestamp) - barWidth(it) / 2 <= to && x(it.timestamp) + barWidth(it) / 2 >= from }
         .maxOfOrNull(::barHeight).let { laneBottom - (it ?: 0f) }
@@ -321,13 +322,26 @@ private fun DrawScope.drawGlucoseChart(
         val bx = x(b.timestamp)
         val color = if (b.isAutomated) c.bolusAuto else c.bolus
         if (!b.isAutomated || data.end - data.start <= 6 * 3600) {
-            val label = text.of(insulin(b.units), text.strong, color)
-            val lx = (bx - label.size.width / 2).coerceIn(2f, size.width - label.size.width - 2f)
-            val end = lx + label.size.width
-            if (figures.none { lx <= it.endInclusive + 3.dp.toPx() && end >= it.start - 3.dp.toPx() }) {
-                val clear = minOf(barsTopBetween(lx, end), basalTopBetween(lx, end))
-                drawText(label, topLeft = Offset(lx, clear - label.size.height - 0.5.dp.toPx()))
-                figures += lx..end
+            val figure = text.of(insulin(b.units), text.strong, color)
+            // An automatic one says so, where there is room beside its figure. Else the figure stands alone.
+            val auto = if (b.isAutomated) text.of("auto", text.label.copy(fontSize = text.label.fontSize * 0.85f), color) else null
+            val tag = 2.dp.toPx()
+            val withAuto = auto?.let { figure.size.width + tag + it.size.width }
+            fun place(width: Float): ClosedFloatingPointRange<Float> {
+                val lx = (bx - width / 2).coerceIn(2f, size.width - width - 2f)
+                return lx..(lx + width)
+            }
+            fun free(at: ClosedFloatingPointRange<Float>) = figures.none { at.start <= it.endInclusive + 3.dp.toPx() && at.endInclusive >= it.start - 3.dp.toPx() }
+            val tagged = withAuto?.let(::place)?.takeIf(::free)
+            val range = tagged ?: place(figure.size.width.toFloat()).takeIf(::free)
+            if (range != null) {
+                val clear = minOf(barsTopBetween(range.start, range.endInclusive), basalTopBetween(range.start, range.endInclusive))
+                val top = clear - figure.size.height - 0.5.dp.toPx()
+                drawText(figure, topLeft = Offset(range.start, top))
+                if (tagged != null && auto != null) {
+                    drawText(auto, topLeft = Offset(range.start + figure.size.width + tag, top + figure.size.height - auto.size.height))
+                }
+                figures += range
             }
         }
     }

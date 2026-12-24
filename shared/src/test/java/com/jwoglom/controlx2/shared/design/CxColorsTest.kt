@@ -58,6 +58,24 @@ class CxColorsTest {
                 check(theme, name, colour, c.background, atLeast = 3f)
                 check(theme, name, colour, c.surface, atLeast = 3f)
             }
+            // Basal on a chart is seen, but quietly: it lies on the same line as the boluses.
+            check(theme, "basalQuiet", c.basalQuiet, c.background, atLeast = 3f)
+        }
+    }
+
+    private fun saturation(c: Color): Float {
+        val hi = maxOf(c.red, c.green, c.blue)
+        val lo = minOf(c.red, c.green, c.blue)
+        return if (hi == 0f) 0f else (hi - lo) / hi
+    }
+
+    /** A small automatic bolus on the basal line must not be lost in it: basal is grey, boluses are blue. */
+    @Test
+    fun basalOnTheChartIsGreyerThanTheBoluses() {
+        for ((theme, c) in themes) {
+            for ((name, bolus) in mapOf("bolus" to c.bolus, "bolusAuto" to c.bolusAuto)) {
+                assertTrue("$theme: basalQuiet is not greyer than $name", saturation(c.basalQuiet) < saturation(bolus) * 0.6f)
+            }
         }
     }
 }

@@ -73,8 +73,8 @@ internal fun drawChart(chart: CardChart, look: ChartLook): Bitmap {
     // Boluses stand at the bottom, as on the home page, and behind the line, which matters more.
     for (b in chart.boluses.filter { it.at in chart.start..chart.end }) {
         paint.color = (if (b.isAutomated) c.bolusAuto else c.bolus).toArgb()
-        val bw = dp(if (b.isAutomated) 2f else 3f)
-        canvas.drawRoundRect(RectF(x(b.at) - bw / 2, plotBottom - dp(if (b.isAutomated) 5f else 9f), x(b.at) + bw / 2, plotBottom), bw / 2, bw / 2, paint)
+        val bw = dp(if (b.isAutomated) 2.5f else 3f)
+        canvas.drawRoundRect(RectF(x(b.at) - bw / 2, plotBottom - dp(if (b.isAutomated) 6.5f else 9f), x(b.at) + bw / 2, plotBottom), bw / 2, bw / 2, paint)
     }
 
     // The line takes the colour of the range it is in.
