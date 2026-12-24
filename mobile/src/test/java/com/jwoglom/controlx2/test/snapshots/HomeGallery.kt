@@ -1,5 +1,10 @@
 package com.jwoglom.controlx2.test.snapshots
 
+import org.robolectric.annotation.Config
+import androidx.compose.runtime.CompositionLocalProvider
+import com.jwoglom.controlx2.shared.forecast.DailyUse
+import com.jwoglom.controlx2.shared.forecast.DailyInsulin
+import com.jwoglom.controlx2.presentation.pump.LocalDailyInsulin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -190,6 +195,19 @@ class HomeGallery : GalleryTest() {
         Prefs(ApplicationProvider.getApplicationContext()).setPumpClockNoticeSeen(null)
         val now = Instant.now()
         dataStore.pumpTime.value = PumpTime(LocalDateTime.ofInstant(now, ZoneId.systemDefault()).minusHours(3).toInstant(ZoneOffset.UTC), now)
+    }
+
+    /** Set to 40 units a day, and the records say 51. */
+    private fun dailyOff(name: String) = shoot("home-$name") {
+        Prefs(ApplicationProvider.getApplicationContext()).prefs().edit().remove("setting-check-put-away-daily-insulin").commit()
+        setUpPreviewState(dataStore)
+        dataStore.controlIQTotalDailyInsulin.value = 40
+        return@shoot { CompositionLocalProvider(LocalDailyInsulin provides DailyInsulin(DailyUse(51.2, 14), 50)) { LandingForPreview(chart = previewDay()) } }
+    }
+    @Test fun dailyInsulinOff() = dailyOff("daily-insulin-off")
+    @Test @Config(qualifiers = "w320dp-h700dp-xhdpi") fun dailyInsulinOffLargeFont() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        dailyOff("daily-insulin-off-large-font")
     }
 
     /** Before the pump has said what its clock shows, or after somebody has set it. */

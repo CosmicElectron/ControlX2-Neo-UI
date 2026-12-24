@@ -67,6 +67,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.LINK_
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.stoppedNotice
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.controlIqWords
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SettingCheckNotice
 import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGlucoseChartData
 import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -110,6 +111,7 @@ fun Dashboard(
     openAlerts: () -> Unit = {},
     openPump: () -> Unit = {},
     openSettings: () -> Unit = {},
+    openControlIq: () -> Unit = {},
     chartPreview: ChartPreviewData? = null,
 ) {
     val ds = LocalDataStore.current
@@ -133,7 +135,7 @@ fun Dashboard(
             ),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item { HomeNotices(sendMessage, openAlerts, openPump, openSettings, isPicture = chartPreview != null) }
+            item { HomeNotices(sendMessage, openAlerts, openPump, openSettings, openControlIq, historyLogViewModel, isPicture = chartPreview != null) }
 
             item {
                 val now = rememberGlucoseNow()
@@ -173,6 +175,8 @@ private fun HomeNotices(
     openAlerts: () -> Unit,
     openPump: () -> Unit,
     openSettings: () -> Unit,
+    openControlIq: () -> Unit,
+    historyLogViewModel: HistoryLogViewModel?,
     /** Time does not pass in a picture, so what appears after a wait is there from the start. */
     isPicture: Boolean,
 ) {
@@ -214,6 +218,7 @@ private fun HomeNotices(
         }
 
         PumpClockNotice(openSettings)
+        SettingCheckNotice(historyLogViewModel, openControlIq)
         HistoryLossBanner()
         // While the watch talks to the pump the watch asks about its boluses itself.
         if (linkOn && blocked == null && !phone.notificationsAllowed) {

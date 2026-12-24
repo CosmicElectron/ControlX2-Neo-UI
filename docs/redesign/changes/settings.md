@@ -82,6 +82,8 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
   replaced by one form screen driven by data.
 - The answer of a debug message still appears in the old system dialog in `MainActivity` (shared file, not changed).
 
+- "Fingerprint before a bolus" under "Insulin delivery actions" is new, see `bolus.md`.
+
 ## Defects not fixed
 
 - SET-D23: the manual update check still shows no outcome. `AppVersionCheck` returns nothing. The dialog says what it does

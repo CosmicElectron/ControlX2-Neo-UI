@@ -140,6 +140,9 @@ object PhoneBolus {
     /** The second question is put by the service of this phone. When the watch holds the connection, the watch asks. */
     val asksHere: Boolean get() = service != null
 
+    /** Whether this phone will put the second question about a bolus of so many units. */
+    fun asksAgain(units: Double): Boolean = asksHere && port.needsApproval(units)
+
     /**
      * A bolus is under way and can be stopped over this link, so the app must not be restarted now. Without a link a restart
      * can only help: the bolus is picked up again afterwards.
@@ -174,9 +177,11 @@ object PhoneBolus {
 
     /**
      * Whether a question has to be put into a notification: only for someone who is not looking at the app, such as the owner of
-     * the watch with the phone in a pocket. A bolus of the app itself is approved in the app and nowhere else.
+     * the watch with the phone in a pocket. A bolus of the app itself is approved in the app and nowhere else. The notification cannot
+     * ask for a finger, so with that switched on it never asks about a bolus of this phone.
      */
-    fun asksInNotification(question: BolusApproval): Boolean = !isInSight && !question.isAskedOnPage
+    fun asksInNotification(question: BolusApproval): Boolean =
+        !isInSight && !question.isAskedOnPage && (question.fromWatch || context?.let { Prefs(it).ownerCheckBeforeBolus() } != true)
 
     // --- Who reaches the pump ---------------------------------------------------------------------------------------------------
 

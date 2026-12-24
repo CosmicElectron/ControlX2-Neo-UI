@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -69,9 +71,13 @@ import com.jwoglom.controlx2.presentation.design.CxDialogCard
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.BolusApproval
+import com.jwoglom.controlx2.presentation.pump.OwnerQuestion
+import com.jwoglom.controlx2.presentation.pump.OwnerText
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
+import com.jwoglom.controlx2.presentation.pump.rememberBolusOwnerCheck
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
+import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.design.forValue
 import com.jwoglom.controlx2.shared.bolus.BolusGlucose
 import com.jwoglom.controlx2.shared.bolus.BolusOrder
@@ -129,6 +135,7 @@ internal sealed interface BolusQuestion {
  *
  * @param calculated what the calculator says, when the user has typed a dose of their own
  * @param doseModifier for the way of the dose from here to the next page
+ * @param lacksLock the owner is to be asked for, and the phone has nothing to ask for
  */
 @Composable
 internal fun BolusQuestionCard(
@@ -140,6 +147,7 @@ internal fun BolusQuestionCard(
     onApprove: () -> Unit,
     onBack: () -> Unit,
     doseModifier: Modifier = Modifier,
+    lacksLock: Boolean = false,
 ) {
     val title = if (question is BolusQuestion.First) "Deliver this bolus?" else "Approve this bolus?"
     val focus = LocalFocusManager.current
@@ -173,6 +181,7 @@ internal fun BolusQuestionCard(
             },
         ) {
             val wide = Modifier.fillMaxWidth()
+            if (lacksLock) CxBanner(OwnerText.NO_LOCK, text = OwnerText.NO_LOCK_ON_PAGE, tone = CxTone.WARNING)
             Swap(question) { q ->
                 when (q) {
                     is BolusQuestion.First -> when (q.permission) {
@@ -336,11 +345,21 @@ fun BolusApprovalHost() {
     val asked = PhoneBolus.approval ?: return
     if (isAskedOnPage(asked)) return
     val now = rememberQuestionTime(asked)
-    BolusApprovalDialog(asked, now, onYes = { PhoneBolus.answerApproval(true) }, onNo = { PhoneBolus.answerApproval(false) })
+    // One of this phone, whose page has gone meanwhile. The finger is asked for here as well.
+    val check = rememberBolusOwnerCheck().takeUnless { asked.fromWatch }
+    val scope = rememberCoroutineScope()
+    val owner = remember { OwnerQuestion(scope) }
+    LifecycleStateObserver(onStop = { owner.close() }) {}
+    LaunchedEffect(asked, LocalConfiguration.current.orientation) { owner.close() }
+    BolusApprovalDialog(
+        asked, now, lacksLock = owner.lacksLock,
+        onYes = { owner.ask(check, ownerTitle(asked.units)) { if (PhoneBolus.approval === asked) PhoneBolus.answerApproval(true) } },
+        onNo = { owner.close(); PhoneBolus.answerApproval(false) },
+    )
 }
 
 @Composable
-internal fun BolusApprovalDialog(asked: BolusApproval, now: Instant, onYes: () -> Unit, onNo: () -> Unit) {
+internal fun BolusApprovalDialog(asked: BolusApproval, now: Instant, onYes: () -> Unit, onNo: () -> Unit, lacksLock: Boolean = false) {
     CxDialog(
         onDismissRequest = {},
         dismissible = false,
@@ -352,6 +371,7 @@ internal fun BolusApprovalDialog(asked: BolusApproval, now: Instant, onYes: () -
             SecondYes(asked, now)
         },
     ) {
+        if (lacksLock) CxBanner(OwnerText.NO_LOCK, text = OwnerText.NO_LOCK_ON_PAGE, tone = CxTone.WARNING)
         CxButton("Approve ${unitsWords(asked.units)}", onClick = onYes, modifier = Modifier.fillMaxWidth())
         CxButton("Reject", onClick = onNo, style = CxButtonStyle.DANGER_SOFT, modifier = Modifier.fillMaxWidth())
     }

@@ -1,8 +1,13 @@
 package com.jwoglom.controlx2.test.snapshots
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.presentation.pump.BolusApproval
+import com.jwoglom.controlx2.presentation.pump.OwnerCheck
 import com.jwoglom.controlx2.presentation.screens.BottomScaffoldState
 import com.jwoglom.controlx2.presentation.screens.LandingForPreview
 import com.jwoglom.controlx2.presentation.screens.previewDay
@@ -16,6 +21,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusPort
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.CorrectionKind
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.testutil.FakeOwnerCheck
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
@@ -131,6 +137,20 @@ class BolusGallery : GalleryTest() {
     @Test fun confirmLargeFont() {
         RuntimeEnvironment.setFontScale(1.6f)
         page("confirm-large-font") { session(meal, cgm = 182, iob = 850) { deliver(); onPumpMessage(BolusPermissionResponse(1, 0, 3)) } }
+    }
+
+    /** The finger is asked for before a bolus, and the phone has lost its screen lock. */
+    private fun withoutLock(name: String) = shoot("bolus-$name", act = { onAllNodes(hasText("Deliver", substring = true) and hasClickAction()).onLast().performClick() }) {
+        setUpPreviewState(dataStore)
+        dataStore.pumpConnected.value = true
+        val session = session(meal, cgm = 182, iob = 850) { deliver(); granted() }
+        val check = FakeOwnerCheck(OwnerCheck.State.NO_SCREEN_LOCK)
+        return@shoot { BolusScreen(session, onClose = {}, openSettings = {}, gate = open, asksAgain = { false }, ownerCheck = check) }
+    }
+    @Test fun confirmWithoutLock() = withoutLock("confirm-without-lock")
+    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun confirmWithoutLockLargeFont() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        withoutLock("confirm-without-lock-large-font")
     }
 
     private fun approval(name: String, watch: Boolean, auto: Int) = shoot("bolus-$name") {

@@ -36,6 +36,27 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 - The two notices are called "The pump is out of reach" and "Insulin delivery actions are off" (grey, with a lock), as on every page.
 - The words that say why Control-IQ cannot be changed stay readable. They faded with the switch.
 
+## Is the daily insulin that is set still true?
+
+- Under the two figures of the Control-IQ page stands what is really used: "You use about 51 u a day", "14 days", and what the pump reckons with. It is the average
+  of the whole days among the last 14, basal and bolus (`wholeDays` in `shared/forecast/DailyInsulin.kt`). A day with missing records, with a changed clock, with the pump off
+  for six hours, or on which the pump was changed does not count. With fewer than five days nothing is said.
+- The card is amber when one of the two numbers is more than a quarter larger than the other: "Set to 40 u, you use about 51 u", why it matters and where it is put right. Then the
+  home page has one notice, and the row on the Pump tab a small mark. The notice can be put away, and comes again when one of the numbers has moved by more than a tenth.
+  Neither is there while the pump is out of reach or Control-IQ is off.
+- The pump's own estimate is `tdiEstimate` of the newest record 227 or 327, if that is not older than three hours.
+- It is a check of a setting. It proposes no number, changes none, and nothing of it reaches a dose.
+
+### Another check beside it
+
+A check is a `SettingCheck` (`shared/settings`): its name for good, the set and the real number, the words for both, where the real one is from and of when, whether it is off, and
+what to do. Put it into `SettingChecks.more` (`presentation/pump/SettingChecks.kt`), on the main thread, whenever its numbers change, and take it out when they are not known any more or belong to another pump. That is the only place:
+
+- `Landing` hands the list to the page (`moreChecks` of `ControlIQSettingsActions`, empty by default), and the page draws a card for each.
+- `rememberChecksThatAreOff` adds it to the one of daily insulin, for the notice (`SettingCheckNotice`) and for the mark (`SettingCheckMark`). Several that are off share one notice.
+- `title` is a thing that can "look off": "Control-IQ's weight". `says` and `saysOff` have no full stop at the end, `todo` has one.
+- Under its `id` is kept for which numbers the notice was put away.
+
 ## Not fixed
 - PST-D25 / PST-Q01: library rule about the active profile; in the library, not this area.
 - PST-E03: navigation highlight quirk is in Landing.kt (shared, not touched).
@@ -51,5 +72,6 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 - Weight 55 to 400 lb and TDI 10 to 255 are sanity limits, not pump limits.
 - The marks of a Control-IQ change for weight (2) and total daily insulin (4) are the library's documented bits, built by its own test (00ab00012306), but no capture of Tandem's app has them. The switch (1) is captured. The marks of the sleep
   schedule are all captured.
+- That a t:slim X2 begins with the set daily insulin after a restart is the word of the library, from its records.
 - Whether a t:slim X2 takes any setting from a phone stays unknown until someone tries it on a real pump.
 - The Silence state is not drawn in the gallery; it is covered by the foundation's PumpChangeTest.

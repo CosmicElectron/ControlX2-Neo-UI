@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.design.CxCard
 import com.jwoglom.controlx2.presentation.design.CxDivider
 import com.jwoglom.controlx2.presentation.design.CxLoading
@@ -45,6 +46,7 @@ import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.isMobi
+import com.jwoglom.controlx2.presentation.pump.rememberDailyInsulin
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
@@ -54,6 +56,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettin
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.FigureCard
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.HeroCard
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.NoticeBanner
+import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SettingCheckCards
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SleepScheduleDialog
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.SleepSlot
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.StateWord
@@ -67,6 +70,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettin
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.weightUnitOf
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
+import com.jwoglom.controlx2.shared.settings.SettingCheck
+import com.jwoglom.controlx2.shared.settings.dailyInsulinCheck
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.ControlIQInfoRequestBuilder
@@ -90,6 +95,9 @@ fun ControlIQSettingsActions(
     navController: NavHostController? = null,
     sendMessage: (String, ByteArray) -> Unit,
     sendPumpCommands: (SendType, List<Message>) -> Unit,
+    historyLogViewModel: HistoryLogViewModel? = null,
+    /** Checks of other numbers on this page, shown under the one of daily insulin. */
+    moreChecks: List<SettingCheck> = emptyList(),
     navigateBack: () -> Unit,
 ) {
     val ds = LocalDataStore.current
@@ -126,6 +134,10 @@ fun ControlIQSettingsActions(
     val mayChangeSleep = mobi && mayChange
     val reading = refresh.refreshing
     val slots: List<SleepSlot>? = sleep?.let { listOf(it.schedule0, it.schedule1, it.schedule2, it.schedule3).map(::sleepSlotOf) }
+
+    // Out of reach the set number is one of before, and nothing is said against it.
+    val daily = dailyInsulinCheck(tdi?.takeIf { connected }?.let(::tdiFromPump), rememberDailyInsulin(historyLogViewModel), mobi)
+    val checks = listOfNotNull(daily) + moreChecks
 
     CxPage(
         title = "Control-IQ",
@@ -193,6 +205,8 @@ fun ControlIQSettingsActions(
                 )
             }
         }
+
+        if (checks.isNotEmpty()) item { SettingCheckCards(checks) }
 
         item { CxSectionTitle("Sleep schedules", place = CxTitlePlace.OWN_ITEM) }
         item {

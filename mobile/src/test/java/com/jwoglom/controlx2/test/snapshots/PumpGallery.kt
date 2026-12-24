@@ -1,5 +1,9 @@
 package com.jwoglom.controlx2.test.snapshots
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.jwoglom.controlx2.shared.forecast.DailyUse
+import com.jwoglom.controlx2.shared.forecast.DailyInsulin
+import com.jwoglom.controlx2.presentation.pump.LocalDailyInsulin
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -136,6 +140,15 @@ class PumpGallery : GalleryTest() {
         dataStore.basalStatus.value = BasalStatus.CONTROLIQ_REDUCED
         dataStore.currentBasal.value = CurrentBasalStatusResponse(850, 0, 1)
         dataStore.controlIQMode.value = UserMode.SLEEP
+    }
+
+    /** The daily insulin that is set is far from what is used. */
+    @Test fun x2CheckOff() = shoot("pump-x2-check-off") {
+        setUp()
+        dataStore.controlIQTotalDailyInsulin.value = 40
+        return@shoot {
+            CompositionLocalProvider(LocalDailyInsulin provides DailyInsulin(DailyUse(51.2, 14), 50)) { LandingForPreview(section = LandingSection.ACTIONS) }
+        }
     }
 
     @Test fun x2LargeFont() {

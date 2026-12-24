@@ -165,7 +165,7 @@ internal fun PumpTab(
                 // Which pump this is comes with the first connection. Until then nothing is promised.
                 else -> {}
             }
-            item { PumpSettingsRows(navigateToSection) }
+            item { PumpSettingsRows(navigateToSection, historyLogViewModel = historyLogViewModel) }
             if (model == KnownDeviceModel.TSLIM_X2 && !stopped) item { OnThePumpCard(false, Modifier.padding(top = 14.dp)) }
         }
     }

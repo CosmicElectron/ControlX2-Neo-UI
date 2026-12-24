@@ -5,12 +5,15 @@ import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolexCompletedHistor
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusCompletedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DailyBasalHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.DateChangeHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.TimeChangedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.UsbConnectedHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.UsbDisconnectedHistoryLog
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlin.math.abs
 
 // What the estimates read from the pump's history log.
 //
@@ -38,6 +41,9 @@ data class HourlyRecord(
 
 data class BolusRecord(val seq: Long, val clock: Long, val id: Int, val units: Double)
 
+/** Insulin of a bolus that was given between two of its records. */
+data class BolusPart(val from: Long, val to: Long, val units: Double)
+
 data class PlugRecord(val seq: Long, val clock: Long, val pluggedIn: Boolean)
 
 /** Record numbers strictly between [after] and [before] are not on the phone. */
@@ -50,6 +56,10 @@ data class PumpRecords(
     val boluses: List<BolusRecord> = emptyList(),
     val plugs: List<PlugRecord> = emptyList(),
     val holes: List<RecordHole> = emptyList(),
+    /** The same insulin as in [boluses], spread over the time in which it was given. */
+    val bolusParts: List<BolusPart> = boluses.map { BolusPart(it.clock, it.clock, it.units) },
+    /** Numbers of the records that say that the pump's clock was changed by more than a few minutes. */
+    val clockChanges: List<Long> = emptyList(),
 ) {
     companion object {
         val bolusTypes: List<Class<out HistoryLog>> = listOf(
@@ -64,13 +74,16 @@ data class PumpRecords(
             UsbConnectedHistoryLog::class.java,
             UsbDisconnectedHistoryLog::class.java,
         )
+
+        /** With these it is also known when the clock was changed. */
+        val typesWithClock: List<Class<out HistoryLog>> = types + listOf(TimeChangedHistoryLog::class.java, DateChangeHistoryLog::class.java)
     }
 }
 
 private val HistoryLog.clock: Long get() = pumpTimeSec + Dates.JANUARY_1_2008_UNIX_EPOCH
 
 /**
- * Sorts the log into the three kinds the estimates need.
+ * Sorts the log into the kinds the estimates need.
  *
  * Basal comes from the "daily basal" records alone. (A comment in pumpX2 calls their figure the amount since the
  * previous record; in real logs it is the total since midnight.) A bolus is written several times: at its start with
@@ -84,6 +97,7 @@ fun readPumpRecords(logs: List<HistoryLog>, holes: List<RecordHole> = emptyList(
     val delivered = mutableMapOf<Int, BolusRecord>()
     val completed = mutableMapOf<Int, BolusRecord>()
     val extended = mutableMapOf<Int, BolusRecord>()
+    val clockChanges = mutableListOf<Long>()
     fun MutableMap<Int, BolusRecord>.keepLargest(r: BolusRecord) {
         if (r.units.isFinite() && r.units > (this[r.id]?.units ?: 0.0)) this[r.id] = r
     }
@@ -101,6 +115,8 @@ fun readPumpRecords(logs: List<HistoryLog>, holes: List<RecordHole> = emptyList(
         is BolexCompletedHistoryLog -> extended.keepLargest(BolusRecord(log.sequenceNum, log.clock, log.bolusId, log.insulinDelivered.toDouble()))
         is UsbConnectedHistoryLog -> plugs += PlugRecord(log.sequenceNum, log.clock, true)
         is UsbDisconnectedHistoryLog -> plugs += PlugRecord(log.sequenceNum, log.clock, false)
+        is TimeChangedHistoryLog -> if (movesClock(log)) clockChanges += log.sequenceNum
+        is DateChangeHistoryLog -> clockChanges += log.sequenceNum
         else -> {}
     }
     val boluses = delivered.values.toMutableList()
@@ -109,12 +125,34 @@ fun readPumpRecords(logs: List<HistoryLog>, holes: List<RecordHole> = emptyList(
         val later = extended[id]
         boluses += (first ?: later)!!.copy(units = (first?.units ?: 0.0) + (later?.units ?: 0.0))
     }
+    val parts = logs.filterIsInstance<BolusDeliveryHistoryLog>().groupBy { it.bolusID }.values.flatMap(::partsOf) +
+        listOf(completed, extended).flatMap { it.values }.filter { it.id !in delivered }.map { BolusPart(it.clock, it.clock, it.units) }
     return PumpRecords(
         hourly = hourly.distinctBy { it.seq }.sortedBy { it.seq },
         boluses = boluses.sortedBy { it.seq },
         plugs = plugs.distinctBy { it.seq }.sortedBy { it.seq },
         holes = holes.sortedBy { it.after },
+        bolusParts = parts,
+        clockChanges = clockChanges.sorted(),
     )
+}
+
+/** All records of one bolus name what was given so far. So each gives what it has more than the one before it. */
+private fun partsOf(records: List<BolusDeliveryHistoryLog>): List<BolusPart> {
+    var before: BolusDeliveryHistoryLog? = null
+    val parts = mutableListOf<BolusPart>()
+    for (r in records.sortedBy { it.sequenceNum }) {
+        val more = r.deliveredTotal - (before?.deliveredTotal ?: 0)
+        if (more > 0) parts += BolusPart((before ?: r).clock, r.clock, more / 1000.0)
+        if (before == null || more >= 0) before = r
+    }
+    return parts
+}
+
+/** The two times are milliseconds of the day, as in the one real record in pumpX2's tests. A correction by a few minutes is nothing. */
+private fun movesClock(log: TimeChangedHistoryLog): Boolean {
+    val by = abs(log.timeAfter - log.timePrior)
+    return minOf(by, DAY * 1000 - by) > 5 * 60 * 1000
 }
 
 /** Two hourly records that follow each other, with everything the pump did in between known. */
