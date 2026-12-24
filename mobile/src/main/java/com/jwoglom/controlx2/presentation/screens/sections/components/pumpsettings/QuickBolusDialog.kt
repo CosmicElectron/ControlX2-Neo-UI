@@ -16,6 +16,7 @@ import com.jwoglom.controlx2.presentation.pump.overtakenContent
 import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest.QuickBolusIncrement
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.PumpGlobalsResponse
 
 /** The step the pump has now, or none when it is off or the step is one this app does not know. */
 fun QuickBolusNow.step(): QuickBolusIncrement? = when (this) {
@@ -35,13 +36,13 @@ fun QuickBolusIncrement.choiceTitle(): String =
 fun QuickBolusDialog(
     target: QuickBolusIncrement,
     /** What the pump has now. The question names it, so it is locked when this changes. */
-    now: QuickBolusNow?,
+    now: PumpGlobalsResponse?,
     change: PumpChange,
     reads: () -> List<Message>,
     onClose: () -> Unit,
 ) {
     val on = target != QuickBolusIncrement.DISABLED
-    val overtaken = rememberOvertaken(now, change)
+    val overtaken = rememberOvertaken(now?.let(::quickBolusNow), change)
     CxChangeDialog(
         change = change,
         title = if (on) "Turn on quick bolus?" else "Turn off quick bolus?",
@@ -52,7 +53,7 @@ fun QuickBolusDialog(
         confirmText = if (on) "Turn on, ${target.words()}" else "Turn quick bolus off",
         confirmEnabled = !overtaken,
         doneText = if (on) "Quick bolus is on" else "Quick bolus is off",
-        onConfirm = { change.send(quickBolusRequest(target), thenRead = reads()) },
+        onConfirm = { if (now != null) change.send(quickBolusRequest(now, target), thenRead = reads()) },
         onClose = onClose,
         content = if (on || overtaken) ({
             if (overtaken) {

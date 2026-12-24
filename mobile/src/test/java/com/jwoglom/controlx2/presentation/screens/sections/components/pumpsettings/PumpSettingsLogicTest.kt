@@ -353,29 +353,37 @@ class PumpSettingsLogicTest {
         assertEquals("0.5 units per press", QuickBolusIncrement.UNITS_0_5.choiceTitle())
         assertEquals("10 grams of carbs per press", QuickBolusIncrement.CARBS_10G.choiceTitle())
         // off goes as off, a step as on with that step, never the other way round
-        assertFalse(quickBolusRequest(QuickBolusIncrement.DISABLED).isEnabled)
-        for (step in QuickBolusUnitSteps + QuickBolusCarbSteps) {
-            val sent = quickBolusRequest(step)
-            assertTrue(sent.isEnabled)
-            assertEquals(step, sent.increment)
-        }
+        assertFalse(quickBolusRequest(globals(enabled = 1), QuickBolusIncrement.DISABLED).isEnabled)
         assertEquals(QuickBolusIncrement.UNITS_2_0, QuickBolusNow.On(QuickBolusIncrement.UNITS_2_0).step())
         assertNull(QuickBolusNow.Off.step())
         assertNull(QuickBolusNow.OnUnknownStep.step())
     }
 
     @Test
-    fun quickBolusRequestsMatchTheLibrarysCaptures() {
-        // SetQuickBolusSettingsRequestTest: off 00 00 f401 d007 01, on 0.5 u 01 00 f401 d007 01, on 1 u 01 00 e803 d007 04
-        assertArrayEquals(bytes(0, 0, -12, 1, -48, 7, 1), quickBolusRequest(QuickBolusIncrement.DISABLED).cargo)
-        assertArrayEquals(bytes(1, 0, -12, 1, -48, 7, 1), quickBolusRequest(QuickBolusIncrement.UNITS_0_5).cargo)
-        assertArrayEquals(bytes(1, 0, -24, 3, -48, 7, 4), quickBolusRequest(QuickBolusIncrement.UNITS_1_0).cargo)
+    fun everyQuickBolusChoiceTakesEffectAndChangesNothingElse() {
+        for (on in 0..1) for (entry in 0..1) for (units in listOf(500, 1000, 2000, 5000, 750)) for (carbs in listOf(2000, 5000, 10000, 15000)) {
+            val before = globals(on, units, carbs, entry)
+            for (step in QuickBolusIncrement.entries) {
+                val sent = quickBolusRequest(before, step)
+                // As the pump does it: only what is marked counts.
+                val marks = sent.cargo[6].toInt()
+                fun took(bit: Int, new: Int, old: Int) = if (marks and bit != 0) new else old
+                val after = globals(
+                    took(1, if (sent.isEnabled) 1 else 0, on), took(4, sent.incrementUnits, units), took(8, sent.incrementCarbs, carbs), took(2, sent.modeRaw, entry),
+                )
+                assertEquals("$step from $before", if (step == QuickBolusIncrement.DISABLED) QuickBolusNow.Off else QuickBolusNow.On(step), quickBolusNow(after))
+                // What is not marked goes out as the pump has it.
+                assertEquals("$step from $before", listOf(after.quickBolusIncrementUnits, after.quickBolusIncrementCarbs, after.quickBolusEntryType), listOf(sent.incrementUnits, sent.incrementCarbs, sent.modeRaw))
+                if (step.unit() != "g") assertEquals("the step for carbs stays", carbs, after.quickBolusIncrementCarbs)
+                if (step.unit() == "g" || step == QuickBolusIncrement.DISABLED) assertEquals("the step for units stays", units, after.quickBolusIncrementUnits)
+            }
+        }
     }
 
     @Test
     fun everyQuickBolusStepIsReadBackAsTheSameStep() {
         for (increment in QuickBolusIncrement.entries) {
-            val sent = quickBolusRequest(increment)
+            val sent = quickBolusRequest(globals(enabled = if (increment == QuickBolusIncrement.DISABLED) 1 else 0), increment)
             val parsed = SetQuickBolusSettingsRequest(sent.cargo)
             assertEquals(increment, parsed.increment)
             assertEquals(increment != QuickBolusIncrement.DISABLED, parsed.isEnabled)
