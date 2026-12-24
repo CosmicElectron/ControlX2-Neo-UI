@@ -108,7 +108,7 @@ class TempRateCheckTest {
         assertEquals(TempRateMeaning("0.85 becomes 1.02 u/h", "Now choose for how long."), meaning(percent("120", null, null)))
         assertEquals(TempRateMeaning(null, "Now choose how much."), meaning(percent("")))
         assertEquals(TempRateMeaning(null, "Choose how much and for how long."), meaning(percent(null, null, null)))
-        assertEquals("Something above needs a look first.", meaning(percent("120", "80")).words)
+        assertEquals("A number needs a look first.", meaning(percent("120", "80")).words)
     }
 
     @Test

@@ -152,12 +152,12 @@ fun changeCopy(step: ChangeStep, percent: Int? = null, overdue: Boolean = false)
         "Insulin is stopped. Take the infusion set off your body, have a filled cartridge at hand, and clear every alert on the pump.",
     )
     ChangeStep.WAITING -> if (overdue) {
-        StepCopy("The pump has not said it is ready", "Do not touch the cartridge yet. Look at the pump. Then end the change below, or close this page and start again.")
+        StepCopy("The pump has not said it is ready", "Do not touch the cartridge yet. Look at the pump. Then end the change, or close this page and start again.")
     } else StepCopy("The pump is getting ready", "Wait. The pump says when the cartridge can come out.")
     ChangeStep.SWAP -> StepCopy(
         "Change the cartridge now",
         "The pump is ready.",
-        listOf("Take out the old cartridge.", "Put in the new cartridge and lock it.", "Then tap the button below."),
+        listOf("Take out the old cartridge.", "Put in the new cartridge and lock it.", "Then tap \"The new cartridge is in\"."),
     )
     ChangeStep.DETECTING -> if (overdue) {
         StepCopy("The pump has not confirmed the cartridge", "It has said nothing more about its check. Look at the pump before you go on.")
@@ -180,7 +180,7 @@ fun tubingCopy(step: TubingStep, look: FillLook, unconfirmed: Boolean = false): 
     TubingStep.FILLING -> when (look) {
         FillLook.NOT_YET -> StepCopy("Hold the button on the pump", "Hold it until a drop shows at the end of the tubing, then let go.")
         FillLook.HOLDING -> StepCopy("Keep holding", "Let go when you see a drop at the end of the tubing.")
-        FillLook.RELEASED -> StepCopy("Is there a drop at the end of the tubing?", "If not, hold the pump's button again. If there is, finish below.")
+        FillLook.RELEASED -> StepCopy("Is there a drop at the end of the tubing?", "If not, hold the pump's button again. If there is, finish the fill.")
     }
     TubingStep.EXITING -> if (unconfirmed) {
         StepCopy("The pump has not confirmed", "The pump took the request but has not said the tubing is filled. Look at the pump's screen before you go on.")

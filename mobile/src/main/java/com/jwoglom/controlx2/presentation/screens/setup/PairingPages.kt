@@ -331,12 +331,12 @@ internal fun LazyListScope.wrongCodePage(mobi: Boolean) {
     item("steps") {
         StepsCard(
             if (mobi) listOf(
-                "Tap *Try again* below. The app restarts and looks for the pump.",
+                "Tap *Try again*. The app restarts and looks for the pump.",
                 "Pick the pump again and follow the steps.",
                 "Enter the PIN printed next to the cartridge.",
             ) else listOf(
                 "On the pump, close the old code with the cross. Then tap *Pair Device* for a new one, and leave it open.",
-                "Tap *Try again* below. The app restarts and looks for the pump.",
+                "Tap *Try again*. The app restarts and looks for the pump.",
                 "Pick the pump again and enter the new code.",
             ),
             title = "What to do now",

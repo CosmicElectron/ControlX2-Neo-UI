@@ -115,7 +115,7 @@ internal fun tempRateMeaning(check: TempRateCheck, profileRate: Long?, now: Inst
         else -> "$percent % of your profile's rate"
     }
     val words = when {
-        check.amountError != null || check.timeError != null -> "Something above needs a look first."
+        check.amountError != null || check.timeError != null -> "A number needs a look first."
         percent == null && minutes == null -> "Choose how much and for how long."
         percent == null -> "Now choose how much."
         minutes == null -> "Now choose for how long."
