@@ -20,8 +20,7 @@ below. One of the watch is approved on the phone.
 - Every reason why a dose cannot be given is written on the page. The button was grey without a word.
 - The pump is asked for insulin on board, glucose and settings again whenever the page opens or comes back, every minute
   while it is open, and once more with the tap on Review. After 100 seconds without an answer the dose disappears: it
-  could be typed into the pump by hand. If insulin was given while the question was open, the question says so and has no
-  "yes" any more.
+  could be typed into the pump by hand. What happens while the question stands has a part of its own below.
 - When the pump refuses, or does not answer, the way on is back to the form, which works the dose out anew. The refusal
   asks the user to finish the bolus on the pump first, and that is just what makes the old dose wrong.
 - How old a glucose from the pump is comes from the pump's own clock, even when that clock is set wrong.
@@ -29,12 +28,28 @@ below. One of the watch is approved on the phone.
   ended. One the calculator does not take (above 400 or below 40 mg/dL) no longer looks like a fault of the profile.
 - "No insulin is suggested" gives the true reason: below target, covered by insulin on board, or left out by the user.
 - The keyboard's Done key only closes the keyboard. It started the bolus.
-- Insulin that is given while the question stands, by Control-IQ or on the pump, takes the question away: "This
-  dose no longer holds". The dose was worked out without it.
 - What was typed is kept for five minutes when the app is left. It was thrown away, except for the dose.
 - A comma works as a decimal sign, in the fields and in links that open the page with numbers. "1,5" became 15.
 - 12.5 g of carbs can be typed, and the field says that it counts as 13. In every field for whole numbers a point ends the
   number, so that it can never become ten times as large.
+
+## While the question stands
+
+- The pump is asked every five seconds for insulin on board, glucose, the profile's numbers and what it is giving, and the sum is made again
+  with every answer (`BolusSession.stillHolds`). It was looked at once, when the question opened, and the question stands for up to a minute.
+- When the sum has changed by 0.05 u or more, the question closes. The page shows the new sum, and under it "Was 1.50 u. The glucose has
+  changed." The number on the button never changes, and what is sent is the number that stood there.
+- 0.05 u is the line because it is the smallest bolus the pump gives: nobody would give less than that for its own sake. A glucose that moves by
+  0.1 mmol/L stays below it for most people.
+- Insulin on board goes down all the time. That alone never closes the question, however much it is: the dose on the button is then the
+  smaller one of the two.
+- Another bolus closes it also where the sum stays the same, as with carbs alone: it may have been for the same meal. It is seen by its number
+  as soon as it runs, or by 0.2 u more on board.
+- A dose typed by hand is the user's and stands. If other insulin was given, the question says so with the new number on board, "Deliver" fills
+  once more, and a finger that was on its way counts for nothing.
+- A bolus of the watch that waits for the yes on the phone is looked after by the watch in the same way, also with its page closed, because only the
+  watch knows what the dose was made of. It takes the question on the phone back and says "This dose no longer holds". There other insulin ends a
+  typed dose too: who approves it on the phone does not see what is on board.
 
 ## Two taps, and the page that follows the bolus
 

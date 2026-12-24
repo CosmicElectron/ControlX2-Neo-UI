@@ -251,7 +251,7 @@ fun BolusOutcome.text(asked: Double): String? = when (this) {
     is BolusOutcome.StoppedEarly -> listOfNotNull("${unitsWords(asked)} were asked for.", status?.stopWords()).joinToString(" ")
     is BolusOutcome.NotGiven -> when (reason) {
         NotGivenReason.CANCELLED -> "It had not started. No insulin was delivered."
-        NotGivenReason.OUTDATED -> "Insulin on board or glucose has changed since. It was not sent. Start again for a new dose."
+        NotGivenReason.OUTDATED -> "Insulin on board or glucose has changed. Nothing was sent."
         NotGivenReason.REPLACED -> "That request took the place of this one, which was not sent."
         NotGivenReason.OUT_OF_REACH -> "The pump is out of reach. No insulin was delivered."
         NotGivenReason.NOT_SENT -> "No insulin was delivered. Start again if you still need the bolus."
