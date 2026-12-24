@@ -147,7 +147,7 @@
 ## A 40 mm watch (216 dp)
 
 - It has the letters of a large watch and less room, and the lines stood on each other. Now the button along the edge is 49 dp high instead of 54 (`edgeButtonHeight`, below 225 dp), and what it gives up is
-  the air between the lines, on the home page as on the bolus pages. It is still a target of 48 dp. At 240 dp nothing has moved.
+  the air between the lines, on the home page as on the bolus pages. It is still a target of 48 dp. At 240 dp only the arcs of the home page end a little lower.
 - Home page: the arcs of battery and insulin left end below a wide number ("22.4"), which touched them. Such a number is a little smaller at 216 dp, and what stands under it keeps its place. A line that is too
   wide for the room between the arcs ("Old reading, 1 h 5 min ago" in large text) gets smaller as a whole (`FitWidth`) and is never cut.
 - A word on the button along the edge ("Review 12.35 u") fits into its curve at every text size.
