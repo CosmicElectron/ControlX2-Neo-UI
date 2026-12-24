@@ -158,7 +158,7 @@ class CartridgeGallery : GalleryTest() {
 
     @Test fun tslimGuide() = page("cartridge-x2-guide", mobi = false)
 
-    @Test fun tslimScrolled() = page("cartridge-x2-scrolled", mobi = false, act = scrollDown)
+    @Test fun tslimScrolled() = page("cartridge-x2-open", mobi = false, act = { onNodeWithText("How to change it").performClick() })
 
     @Test fun tslimLowAndStopped() = page("cartridge-x2-low-stopped", mobi = false) {
         dataStore.cartridgeRemainingUnits.value = 18

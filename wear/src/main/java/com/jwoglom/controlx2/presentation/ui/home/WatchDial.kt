@@ -136,16 +136,18 @@ internal fun WatchDial(
     val c = Wx.colors
     val size = screenSize()
     val small = isSmallScreen()
+    // On a 40 mm watch the figures at the edge stand level with the insulin on board, unless everything above moves together a little.
+    val mid = !small && size < 225.dp
     val color = glucoseColor(g, link, now)
     val line = glucoseLine(g, link, now)
     CapFontScale(if (small) 1f else 1.15f) {
         Column(
-            modifier.fillMaxWidth().height(size).padding(top = if (small) 19.dp else 23.dp, bottom = WxEdgeButtonHeight),
+            modifier.fillMaxWidth().height(size).padding(top = if (small || mid) 19.dp else 23.dp, bottom = WxEdgeButtonHeight),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // The word keeps its place when there is nothing to say, so the number never jumps.
             Row(
-                Modifier.height(if (small) 15.dp else 22.dp),
+                Modifier.height(if (small) 15.dp else if (mid) 17.dp else 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -159,7 +161,7 @@ internal fun WatchDial(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 GlucoseFigure(g, color, size * if (small) 0.245f else 0.275f, showTrend = g.isCurrent(link, now))
-                Spacer(Modifier.height(if (small) 0.dp else 4.dp))
+                Spacer(Modifier.height(if (small || mid) 0.dp else 4.dp))
                 LineText(
                     line,
                     strongColor = if (line.tone == WxTone.WARNING) c.glucoseHigh else if (g.isCurrent(link, now)) color else c.text,
@@ -167,7 +169,7 @@ internal fun WatchDial(
                 )
                 // Until the phone has said which unit is wanted, the number is the pump's own.
                 if (g.unit == null && g.reading is GlucoseReading.Value) Text("in mg/dL", style = WxType.Note, color = c.textMuted)
-                else Spacer(Modifier.height(size * if (small) 0.005f else 0.03f))
+                else Spacer(Modifier.height(size * if (small || mid) 0.005f else 0.03f))
                 val oldIob = iobAge(iobHeardAt, now).takeIf { iob != null }
                 Text(
                     buildAnnotatedString {

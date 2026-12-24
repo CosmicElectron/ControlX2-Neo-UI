@@ -25,7 +25,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import java.time.Instant
 
-/** "Glucose, arrow and change": the change since the reading before is the title, from the readings this watch has heard. */
+/** "Glucose and change": the change since the reading before is the title, from the readings this watch has heard. */
 @RunWith(RobolectricTestRunner::class)
 class GlucoseChangeFaceTest {
     private val context: Context = ApplicationProvider.getApplicationContext()

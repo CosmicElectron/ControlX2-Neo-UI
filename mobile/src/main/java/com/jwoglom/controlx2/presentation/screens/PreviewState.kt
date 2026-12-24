@@ -130,7 +130,9 @@ fun previewDay(now: Long = Instant.now().epochSecond, hours: Int = 24): ChartPre
         }
         val base = 104 + 9 * sin(h * 1.3) + 4 * sin(h * 4.1 + 1)
         val value = base + meal(5.1, 118.0, 0.95) - meal(3.1, 62.0, 0.75) + meal(1.2, 44.0, 0.8) + meal(11.5, 90.0, 1.0) + meal(16.0, 60.0, 0.9)
-        CgmDataPoint(t, value.roundToInt().coerceIn(42, 390).toFloat())
+        // The day ends at the reading of the store, 130 and rising slowly, so that the number, its arrow and its change say the same.
+        val end = (-14.3 - 136.4 * h) * exp(-h / 0.5)
+        CgmDataPoint(t, (value + end).roundToInt().coerceIn(42, 390).toFloat())
     }.reversed()
     return ChartPreviewData(
         cgmDataPoints = readings,

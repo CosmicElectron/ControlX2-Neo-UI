@@ -40,7 +40,7 @@ private const val DISABLED_ALPHA = 0.45f
 
 /** With text this large a label and its value do not fit side by side any more. They stand under each other. */
 @Composable
-private fun stacksValues(): Boolean = LocalDensity.current.fontScale > 1.3f
+internal fun stacksValues(): Boolean = LocalDensity.current.fontScale > 1.3f
 
 /** A label and its value in a summary, one line each. */
 @Composable

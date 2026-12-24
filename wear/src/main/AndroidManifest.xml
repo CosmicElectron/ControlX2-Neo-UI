@@ -188,7 +188,7 @@
             android:name=".complications.GlucoseChangeComplicationDataSourceService"
             android:exported="true"
             android:icon="@drawable/ic_face_arrow_rising_slowly"
-            android:label="Glucose, arrow and change"
+            android:label="Glucose and change"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
             <intent-filter>
                 <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />

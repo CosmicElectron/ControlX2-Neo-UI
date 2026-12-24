@@ -65,7 +65,7 @@ class WatchFaceGallery : WatchGalleryTest() {
         return runBlocking { service.onComplicationRequest(ComplicationRequest(1, ComplicationType.RANGED_VALUE, false)) }!!.defaultComplicationData as RangedValueComplicationData
     }
 
-    /** "Glucose, arrow and change": [mgdl] now, and [before] five minutes earlier. */
+    /** "Glucose and change": [mgdl] now, and [before] five minutes earlier. */
     private fun changeData(mgdl: Int, before: Int?, arrow: Int, minutes: Long = 2): RangedValueComplicationData {
         for (file in listOf("WearX2", "glucose_trace")) context.getSharedPreferences(file, Context.MODE_PRIVATE).edit().clear().commit()
         prefs.updateGlucoseUnit(GlucoseUnit.MMOL)

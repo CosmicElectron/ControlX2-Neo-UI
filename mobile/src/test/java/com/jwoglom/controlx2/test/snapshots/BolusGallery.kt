@@ -137,6 +137,19 @@ class BolusGallery : GalleryTest() {
     @Test fun confirmAsking() = page("confirm-asking") { session(meal, cgm = 182, iob = 850) { deliver() } }
     @Test fun confirm() = page("confirm") { session(meal, cgm = 182, iob = 850) { deliver(); granted() } }
     @Test fun confirmOwnDose() = page("confirm-own-dose") { session(meal.copy(units = "7.5"), cgm = 182, iob = 850) { deliver(); granted() } }
+    /** No room to go up or down from where "Review" was, so "Deliver" is the lower button. */
+    @Test @Config(qualifiers = "w923dp-h412dp-land-420dpi") fun confirmOnItsSide() {
+        lateinit var made: BolusSession
+        shoot("bolus-confirm-on-its-side", act = {
+            onNode(hasText("Review", substring = true) and hasClickAction()).performClick()
+            runOnUiThread { made.granted() }
+        }) {
+            setUpPreviewState(dataStore)
+            made = session(meal.copy(units = "7.5"), cgm = 182, iob = 850)
+            val shown = made
+            return@shoot { BolusScreen(shown, onClose = {}, openSettings = {}, gate = open) }
+        }
+    }
     @Test fun confirmRefused() = page("confirm-refused") { session(meal) { deliver(); onPumpMessage(BolusPermissionResponse(1, 0, 3)) } }
     @Test fun confirmOutdated() = page("confirm-outdated") {
         session(meal) { deliver(); granted(); onPumpMessage(BolusCalcDataSnapshotResponse(false, 130, 2000, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true)) }

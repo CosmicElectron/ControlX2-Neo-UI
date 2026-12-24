@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -46,6 +47,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.presentation.design.CxIconButton
@@ -228,6 +232,20 @@ private fun RowScope.BarTab(section: LandingSection, on: Boolean, badge: Int, on
             }
         }
         Spacer(Modifier.height(3.dp))
-        Text(section.label, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
+        TabLabel(section.label, color)
     }
+}
+
+/** As large as the user has set it, as long as the longest of the labels fits. "Settings" was cut to "Setting", and all of them stay of one size. */
+@Composable
+private fun TabLabel(text: String, color: Color) = BoxWithConstraints(contentAlignment = Alignment.Center) {
+    val style = MaterialTheme.typography.labelSmall
+    val measurer = rememberTextMeasurer()
+    val room = constraints.maxWidth
+    val share = remember(style, room, LocalDensity.current) {
+        val longest = LandingSection.values().filter { it.showInNav }.maxOf { measurer.measure(it.label, style, softWrap = false).size.width }
+        // A little less than fits, because letters do not shrink evenly.
+        if (longest <= room) 1f else room * 0.97f / longest
+    }
+    Text(text, style = style.copy(fontSize = style.fontSize * share, letterSpacing = style.letterSpacing * share), color = color, maxLines = 1, softWrap = false)
 }

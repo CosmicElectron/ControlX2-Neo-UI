@@ -29,6 +29,7 @@ import com.jwoglom.controlx2.presentation.design.CxGauge
 import com.jwoglom.controlx2.presentation.design.CxIconTile
 import com.jwoglom.controlx2.presentation.design.CxPill
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.stacksValues
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -51,15 +52,14 @@ fun readingWords(g: GlucoseNow?, now: Instant): String? {
 
 @Composable
 private fun InfoLine(label: String, value: String, modifier: Modifier = Modifier, tone: CxTone = CxTone.NEUTRAL, dimmed: Boolean = false) {
-    Row(modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.Top) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted, modifier = Modifier.weight(0.45f))
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (dimmed) Cx.colors.textMuted else if (tone == CxTone.NEUTRAL) Cx.colors.text else tone.strong(),
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(0.55f),
-        )
+    val style = MaterialTheme.typography.bodyMedium
+    val color = if (dimmed) Cx.colors.textMuted else if (tone == CxTone.NEUTRAL) Cx.colors.text else tone.strong()
+    if (stacksValues()) Column(modifier.fillMaxWidth().padding(vertical = 11.dp)) {
+        Text(label, style = style, color = Cx.colors.textMuted)
+        Text(value, style = style, color = color)
+    } else Row(modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.Top) {
+        Text(label, style = style, color = Cx.colors.textMuted, modifier = Modifier.weight(0.45f))
+        Text(value, style = style, color = color, textAlign = TextAlign.End, modifier = Modifier.weight(0.55f))
     }
 }
 
