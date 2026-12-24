@@ -309,8 +309,12 @@ class ForecastWords(
     fun basalAloneBasis(f: InsulinForecast): String? {
         val perDay = f.basalPerDay ?: return null
         val amount = String.format(Locale.ENGLISH, "%.0f u", perDay)
-        val from = if (f.basalFromHistory) "Your basal has been about $amount a day." else {
-            String.format(Locale.ENGLISH, "At the basal rate of this moment, %.2f u/h, that is about %s a day.", perDay / 24, amount)
+        val rate = String.format(Locale.ENGLISH, "%.2f u/h", perDay / 24)
+        val from = when (f.basalFrom) {
+            BasalFrom.HISTORY -> "Your basal has been about $amount a day."
+            BasalFrom.PROFILE -> "By your profile, about $amount a day."
+            BasalFrom.PROFILE_NOW -> "At your profile's rate of this moment, $rate, that is about $amount a day."
+            BasalFrom.RATE_NOW -> "At the basal rate of this moment, $rate, that is about $amount a day."
         }
         return "$from This is about the longest it can last: every bolus makes it shorter."
     }

@@ -1,15 +1,26 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.home
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.room.Room
 import com.jwoglom.controlx2.dataStore
+import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.shared.forecast.InsulinNow
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.forecast.forecastInsulin
+import com.jwoglom.controlx2.shared.profiles.PumpProfile
+import com.jwoglom.controlx2.shared.profiles.SegmentValues
+import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
+import com.jwoglom.controlx2.shared.profiles.toProfiles
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.clockZone
+import com.jwoglom.pumpx2.pump.messages.Message
+import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.IDPSegmentResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.IDPSettingsResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ProfileStatusResponse
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.db.historylog.HistoryLogDummyDao
 import com.jwoglom.controlx2.db.historylog.HistoryLogHole
@@ -141,6 +152,47 @@ class ForecastStateTest {
         } finally {
             Locale.setDefault(before)
             dataStore.currentBasal.value = null
+        }
+    }
+
+    private fun profile(vararg segments: SegmentValues, isActive: Boolean = true) = PumpProfile(0, 0, "A", isActive, 300, true, segments.toList())
+
+    @Test
+    fun theWholeProfileCountsOnlyWhileItSaysTheSameAsThePump() {
+        val held = CurrentBasalStatusResponse(800, 0, 1) // as in the capture of pumpX2: 0.8 by the profile, and Control-IQ gives nothing
+        val threeAtNight = 3 * 3600L
+        val two = profile(SegmentValues(0, 800, 10_000, 110, 36), SegmentValues(6 * 60 + 30, 1_200, 10_000, 110, 36))
+        assertEquals(List(6) { 0.8 } + 1.0 + List(17) { 1.2 }, profileRates(listOf(two), held, threeAtNight))
+        assertEquals("changed on the pump since", listOf(0.8), profileRates(listOf(two), held, 8 * 3600L))
+        assertEquals(listOf(0.8), profileRates(null, held, threeAtNight))
+        assertEquals("not another one", listOf(0.8), profileRates(listOf(two.copy(isActive = false)), held, threeAtNight))
+        assertEquals(emptyList<Double>(), profileRates(listOf(two), CurrentBasalStatusResponse(0, 0, 1), threeAtNight))
+        assertEquals(emptyList<Double>(), profileRates(listOf(two), null, threeAtNight))
+    }
+
+    /** A new installation at night: nothing is known, and Control-IQ holds the basal at 0. The home page reads the profile for it, once. */
+    @Test
+    fun aNewInstallationAtNight() {
+        setUpPreviewState(dataStore)
+        dataStore.basalRate.value = "0u"
+        dataStore.currentBasal.value = CurrentBasalStatusResponse(800, 0, 1)
+        dataStore.idpManager.value = IDPManager()
+        val asked = mutableListOf<Message>()
+        val history = HistoryLogViewModel(HistoryLogRepo(db.historyLogDao()), sid)
+        try {
+            rule.setContent { CxPreview { HomeTiles(history, connected = true, sendPumpCommands = { _, m -> asked += m }) } }
+            rule.waitUntil(10_000) { asked.isNotEmpty() }
+            assertEquals(listOf("ProfileStatusRequest"), asked.map { it.javaClass.simpleName })
+            rule.onNodeWithText("Basal alone", substring = true, useUnmergedTree = true).assertExists()
+            listOf(ProfileStatusResponse(1, 0, -1, -1, -1, -1, -1, 0), IDPSettingsResponse(0, "Night", 1, 300, 10_000, true), IDPSegmentResponse(0, 0, 0, 800, 10_000, 110, 36, 31)).forEach { answer ->
+                rule.runOnIdle { dataStore.idpManager.value = idpManagerAfter(dataStore.idpManager.value, answer) }
+                rule.waitForIdle()
+            }
+            assertEquals(listOf("ProfileStatusRequest", "IDPSettingsRequest", "IDPSegmentRequest"), asked.map { it.javaClass.simpleName })
+            assertEquals(List(24) { 0.8 }, profileRates(dataStore.idpManager.value?.toProfiles(), dataStore.currentBasal.value, 0))
+        } finally {
+            dataStore.currentBasal.value = null
+            dataStore.idpManager.value = IDPManager()
         }
     }
 

@@ -53,6 +53,7 @@ import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.strong
+import com.jwoglom.controlx2.presentation.pump.ReadProfiles
 import com.jwoglom.controlx2.presentation.screens.sections.components.bolus.phoneClock
 import com.jwoglom.controlx2.presentation.screens.sections.components.rememberDayOfReadings
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -62,11 +63,14 @@ import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.forecast.ForecastLine
+import com.jwoglom.controlx2.shared.forecast.NoEstimate
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.shared.util.determinePumpModel
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces
 import com.jwoglom.controlx2.shared.util.twoDecimalPlaces1000Unit
+import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import java.time.Duration
@@ -306,6 +310,7 @@ fun HomeTiles(
     modifier: Modifier = Modifier,
     previewReadings: List<CgmDataPoint>? = null,
     previewRecords: PumpRecords? = null,
+    sendPumpCommands: (SendType, List<Message>) -> Unit = { _, _ -> },
 ) {
     val ds = LocalDataStore.current
     intervalOf(30)
@@ -332,6 +337,8 @@ fun HomeTiles(
     val model = determinePumpModel(deviceName ?: "")
     val full = cartridgeSize(model)
     val forecast = rememberPumpForecast(historyLogViewModel, connected, previewRecords)
+    // Only as long as the history says too little: then it is the profile that tells how much basal a day has.
+    ReadProfiles(connected && forecast?.insulin?.why == NoEstimate.TOO_LITTLE_HISTORY, wholly = true, round = intervalOf(60), send = sendPumpCommands)
     val context = LocalContext.current
     val is24h = remember(context) { DateFormat.is24HourFormat(context) }
     val words = forecastWords(now, is24h, historyIsRead = remember(context) { Prefs(context).autoFetchHistoryLogs() })

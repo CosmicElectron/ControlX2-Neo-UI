@@ -35,8 +35,11 @@ import com.jwoglom.controlx2.shared.forecast.learnBatteryUse
 import com.jwoglom.controlx2.shared.forecast.learnInsulinUse
 import com.jwoglom.controlx2.shared.forecast.readPumpRecords
 import com.jwoglom.controlx2.shared.presentation.intervalOf
+import com.jwoglom.controlx2.shared.profiles.PumpProfile
+import com.jwoglom.controlx2.shared.profiles.toProfiles
 import com.jwoglom.controlx2.shared.util.clockZone
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +117,17 @@ private fun rememberHabits(history: HistoryLogViewModel?, preview: PumpRecords?,
 }
 
 /**
+ * The rates for [InsulinNow.profile]. The segments of the active profile count only while they say the same about this moment as the pump does: they were
+ * read some time ago, and may have been changed on the pump since.
+ */
+internal fun profileRates(profiles: List<PumpProfile>?, basal: CurrentBasalStatusResponse?, clock: Long): List<Double> {
+    val now = basal?.profileBasalRate?.takeIf { it > 0 } ?: return emptyList()
+    val active = profiles?.firstOrNull { it.isActive }?.takeIf { it.segments.isNotEmpty() } ?: return listOf(now / 1000.0)
+    val minute = (Math.floorMod(clock, 24 * 3600L) / 60).toInt()
+    return if (active.segments[active.segmentAt(minute)].basal.toLong() == now) active.basalByHour else listOf(now / 1000.0)
+}
+
+/**
  * How long insulin and battery last, from the levels now and the habits learned from the history. Null until the
  * history has been looked at once. While the pump is out of reach, everything counts from when it was last heard.
  */
@@ -135,7 +149,9 @@ fun rememberPumpForecast(history: HistoryLogViewModel?, connected: Boolean, prev
 
     val today = remember(minute, units, percent, connected) { Instant.now() }
     val at = if (connected) today else heard ?: today
-    val insulin = InsulinNow(units, atLeast == true, at, basal?.let(::basalRateOf), stopped = status == BasalStatus.PUMP_SUSPENDED)
+    val profiles by ds.idpManager.observeAsState()
+    val profile = remember(profiles, basal, minute) { profileRates(profiles?.toProfiles(), basal, clockOf(at, zone)) }
+    val insulin = InsulinNow(units, atLeast == true, at, basal?.let(::basalRateOf), stopped = status == BasalStatus.PUMP_SUSPENDED, profile = profile)
     val battery = BatteryNow(percent, charging == true, at)
 
     fun work(h: PumpHabits) = PumpForecast(

@@ -47,7 +47,7 @@ class InsulinForecastTest {
         assertEquals(60.0, hoursBetween(f.now.at, end), 0.01)
         assertEquals(end, f.basalAlone!!.end)
         assertEquals(24.0, f.basalPerDay!!, 0.01)
-        assertTrue(f.basalFromHistory)
+        assertEquals(BasalFrom.HISTORY, f.basalFrom)
         // Every day was the same, so there is nothing to be unsure about.
         assertEquals(0.0, hoursBetween(f.range!!.from!!, f.range!!.to!!), 0.01)
         assertEquals(9, f.basis!!.days)
@@ -125,13 +125,34 @@ class InsulinForecastTest {
         assertEquals(NoEstimate.TOO_LITTLE_HISTORY, f.why)
         assertEquals(15.0, f.basis!!.knownHours, 0.01)
         assertEquals(125.0, hoursBetween(f.now.at, f.basalAlone!!.end!!), 0.1)
-        assertFalse(f.basalFromHistory)
+        assertEquals(BasalFrom.RATE_NOW, f.basalFrom)
         assertEquals(19.2, f.basalPerDay!!, 0.01)
 
         // From the first minute, and never from a rate that says nothing.
         assertNotNull(forecastInsulin(now(100, pump.now), null, utc).basalAlone)
         assertNull(forecastInsulin(now(100, pump.now, rate = 0.0), null, utc).basalAlone)
         assertNull(forecastInsulin(now(100, pump.now, rate = null), null, utc).basalAlone)
+    }
+
+    /** The first night with the app. Control-IQ holds the basal at 0, or nearly so, and that is not how the next days will be. */
+    @Test
+    fun theProfileCountsWhileControlIqHoldsTheBasalLow() {
+        val night = MadeUpPump(monday, 3)
+        fun alone(rate: Double, profile: List<Double>) = forecastInsulin(now(100, night.now, rate = rate).copy(profile = profile), night.use(), utc)
+        val held = alone(0.0, listOf(0.8))
+        assertEquals(125.0, hoursBetween(held.now.at, held.basalAlone!!.end!!), 0.1)
+        assertEquals(BasalFrom.PROFILE_NOW, held.basalFrom)
+        assertEquals("nor is it told by a little", held.basalAlone, alone(0.1, listOf(0.8)).basalAlone)
+        assertEquals("nor by a lot", held.basalAlone, alone(3.0, listOf(0.8)).basalAlone)
+
+        // 0.5 from midnight to noon and 1.5 after that: 24 u a day, wherever the day begins
+        val whole = alone(0.0, List(12) { 0.5 } + List(12) { 1.5 })
+        assertEquals(24.0, whole.basalPerDay!!, 0.001)
+        assertEquals(BasalFrom.PROFILE, whole.basalFrom)
+        val four = whole.basalAlone!!.points.first { hoursBetween(whole.now.at, it.at) >= 96 }
+        assertEquals(4.0, four.level, 0.001)
+
+        assertNull("a profile without basal says nothing", alone(0.0, listOf(0.0)).basalAlone)
     }
 
     @Test

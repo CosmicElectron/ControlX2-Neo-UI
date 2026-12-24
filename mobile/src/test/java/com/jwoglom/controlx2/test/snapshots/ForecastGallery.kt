@@ -21,6 +21,7 @@ import com.jwoglom.controlx2.presentation.screens.previewRecords
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.shared.enums.BasalStatus
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBasalStatusResponse
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -92,6 +93,14 @@ class ForecastGallery : GalleryTest() {
     @Test fun tilesHistoryOff() = home("tiles-history-off", { PumpRecords() }, both = false) { historyOff(); dataStore.currentBasal.value = null }
     @Test fun pageHistoryOff() = home("page-history-off", { PumpRecords() }, open = "Insulin left", both = false) { historyOff() }
     @Test fun tilesNewPhone() = home("tiles-new-phone", { previewRecords(days = 0.4) }, both = false)
+    /** The first night with the app: Control-IQ holds the basal at 0. */
+    private fun heldAtZero() {
+        dataStore.basalRate.value = "0u"
+        dataStore.basalStatus.value = BasalStatus.ZERO
+        dataStore.currentBasal.value = CurrentBasalStatusResponse(800, 0, 1)
+    }
+    @Test fun tilesFirstNight() = home("tiles-first-night", { PumpRecords() }, both = false) { heldAtZero() }
+    @Test fun pageFirstNight() = home("page-first-night", { PumpRecords() }, open = "Insulin left") { heldAtZero() }
     @Test fun tilesCharging() = home("tiles-charging", both = false) { units(0); dataStore.batteryCharging.value = true }
     @Test fun tilesStopped() = home("tiles-stopped", both = false) {
         dataStore.basalStatus.value = BasalStatus.PUMP_SUSPENDED

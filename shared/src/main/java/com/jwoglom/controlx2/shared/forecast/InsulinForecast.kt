@@ -48,7 +48,15 @@ data class InsulinNow(
     /** Units per hour. */
     val basalRate: Double?,
     val stopped: Boolean,
+    /**
+     * Units per hour by the active profile, without what Control-IQ or a temp rate makes of them at the moment: one for each hour of the day, or a
+     * single one, that of this moment, while the profile has not been read. Empty when it is not known.
+     */
+    val profile: List<Double> = emptyList(),
 )
+
+/** What "basal alone" is worked out from. */
+enum class BasalFrom { HISTORY, PROFILE, PROFILE_NOW, RATE_NOW }
 
 data class InsulinForecast(
     val now: InsulinNow,
@@ -60,8 +68,8 @@ data class InsulinForecast(
     val basalAlone: LevelPath? = null,
     /** The basal per day [basalAlone] is worked out from. */
     val basalPerDay: Double? = null,
-    /** False: [basalAlone] assumes the present rate, because there is no history yet. */
-    val basalFromHistory: Boolean = false,
+    /** Without history it is the profile's rates, and only where those are not known the present one. */
+    val basalFrom: BasalFrom = BasalFrom.RATE_NOW,
     val basis: UseBasis? = null,
     val why: NoEstimate? = null,
 )
@@ -127,7 +135,8 @@ private const val REPLAYS = 200
  *
  * Smart: from now on hour by hour, taking off the basal and the boluses that are usual for that hour. The range comes
  * from living the real days of the past again, in 200 different orders.
- * Basal alone: the same way without any bolus. That needs no history: without it, the present rate is used.
+ * Basal alone: the same way without any bolus. That needs no history: without it, the profile's rates are used. Not the present one: Control-IQ may
+ * hold the basal at 0 for hours of the first night, and that says nothing about the days to come.
  *
  * [now] may be some time ago, when the pump is out of reach. The way starts there, because that is when the level was
  * known. [today] is the real present.
@@ -143,10 +152,16 @@ fun forecastInsulin(now: InsulinNow, use: InsulinUse?, zone: ZoneId, today: Inst
     val steps = stepsFrom(now.at, zone)
 
     if (use == null || !use.known) {
-        val rate = now.basalRate?.takeIf { it > 0 }
+        val (rates, from) = when {
+            now.profile.size == 24 -> now.profile to BasalFrom.PROFILE
+            now.profile.size == 1 -> List(24) { now.profile[0] } to BasalFrom.PROFILE_NOW
+            else -> List(24) { now.basalRate ?: 0.0 } to BasalFrom.RATE_NOW
+        }
+        if (rates.sum() <= 0) return none(NoEstimate.TOO_LITTLE_HISTORY)
         return none(NoEstimate.TOO_LITTLE_HISTORY).copy(
-            basalAlone = rate?.let { r -> walk(steps, units, 0.0) { HourRate(r, 0.0) } },
-            basalPerDay = rate?.let { it * 24 },
+            basalAlone = walk(steps, units, 0.0) { HourRate(rates[it.hour], 0.0) },
+            basalPerDay = rates.sum(),
+            basalFrom = from,
         )
     }
 
@@ -167,7 +182,7 @@ fun forecastInsulin(now: InsulinNow, use: InsulinUse?, zone: ZoneId, today: Inst
         band = replays?.let { bandOf(steps, it, smart) }.orEmpty(),
         basalAlone = walk(steps, units, 0.0) { use.usual(it.date, it.hour).copy(bolus = 0.0) },
         basalPerDay = use.basalPerDay,
-        basalFromHistory = true,
+        basalFrom = BasalFrom.HISTORY,
         basis = use.basis,
     )
 }
