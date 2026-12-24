@@ -99,7 +99,6 @@ fun CxChangeDialog(
                 val problem: Triple<String, String, CxTone>? = when (state) {
                     is ChangeState.Blocked -> Triple("Nothing was sent", state.blocker.words, CxTone.WARNING)
                     is ChangeState.Refused -> Triple("Not changed", state.words, CxTone.DANGER)
-                    is ChangeState.Doubtful -> Triple("The pump may not take this", state.words, CxTone.WARNING)
                     ChangeState.Silence -> Triple(
                         "No answer from the pump",
                         "It may have made the change or not. Look at the pump before you do anything else.",
@@ -128,14 +127,9 @@ fun CxChangeDialog(
                 CxButton(cancelText, onClick = { close() }, style = CxButtonStyle.TEXT, enabled = !change.busy, modifier = wide)
             }
             is ChangeState.Blocked -> CxButton("Close", onClick = { close() }, style = CxButtonStyle.TONAL, modifier = wide)
-            is ChangeState.Doubtful -> {
-                CxButton("Send it anyway", onClick = onConfirm, enabled = confirmEnabled, modifier = wide)
-                CxButton("Close", onClick = { close() }, style = CxButtonStyle.TEXT, modifier = wide)
-            }
             is ChangeState.Refused, ChangeState.Silence -> {
-                // A question that was locked (out of date) offers no second go, only the way out. Nor does a pump that has said
-                // it does not take this from a phone.
-                val again = mayRepeat && !locked && (state as? ChangeState.Refused)?.final != true
+                // A question that was locked (out of date) offers no second go, only the way out.
+                val again = mayRepeat && !locked
                 if (again) CxButton("Try again", onClick = onConfirm, enabled = confirmEnabled, modifier = wide)
                 CxButton("Close", onClick = { close() }, style = if (again) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
             }
