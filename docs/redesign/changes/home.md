@@ -61,8 +61,11 @@
   label of the other. Of boluses that are close together the largest has its figure, and no figure crosses another bar.
 - Insulin on board that is not known is grey and not blue.
 - An error with the link offers "Try again" where it said "Retry".
-- Carbs that were typed, corrected on the pump and then used for a bolus are on the chart once, with the last figure. An entry
-  counts as corrected when another follows within ten minutes and no bolus for carbs was asked for in between. Two meals stay two.
+- Carbs are on the chart once the bolus they belong to has given insulin, with the last figure that was typed. Without a bolus, or
+  with one that gave nothing, they are not there: the pump writes them down before the bolus. Two meals stay two.
+- A reading that the sensor sent again after a gap or a restart of the pump is drawn when it was taken. All of them stood in one
+  upright line where the pump wrote them down. One that is there already counts once, also in the time in range, and none of them is ever
+  the latest reading (`CgmDataPoint.isSentAgain`, `lastLive`). Rows from before are drawn right too; nothing in the database changes.
 - An extended bolus is one bar where it began, with all it has given. The pump writes down every few minutes how much that is so far, and each
   of these records was a bar of its own.
 - New: when the history on the phone had to be begun anew, Home says so once, with the reason and that the pump is not affected.

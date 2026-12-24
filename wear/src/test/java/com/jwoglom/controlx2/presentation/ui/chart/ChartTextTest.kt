@@ -1,5 +1,8 @@
 package com.jwoglom.controlx2.presentation.ui.chart
 
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG7CGMHistoryLog
+import com.jwoglom.pumpx2.pump.messages.helpers.Dates
+import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
@@ -171,6 +174,35 @@ class ChartTextTest {
         assertTrue(spoken, spoken.contains("Now 100 mg/dL"))
         assertTrue(spoken, spoken.contains("Lowest 100, highest 124"))
         assertNotNull(spokenChart(d, GlucoseUnit.MGDL, null))
+    }
+}
+
+/** Of a watch that holds the pump link itself, after the pump has written down hours of readings once more. */
+class SentAgainOnTheWatchTest {
+    private val now = Instant.parse("2031-03-04T10:00:00Z")
+    private val clock = PumpTime(now, now)
+    private fun pump(minutesAgo: Long) = Dates.fromInstantToJan12008EpochSeconds(now) - minutesAgo * 60
+    private fun reading(seq: Long, written: Long, taken: Long, kind: Int, mgdl: Int) =
+        DexcomG7CGMHistoryLog(pump(written), seq, 0, kind, 0, 32, -61, mgdl, pump(taken).toInt(), 6625, 0)
+
+    @Test
+    fun readingsStandWhereTheyWereTaken() {
+        val logs = listOf(reading(1, 60, 60, 1, 100), reading(2, 20, 20, 1, 140)) + (3L..10L).map { reading(it, 20, 60 - (it - 3) * 5, 2, 100 + (it - 3).toInt() * 5) }
+        val points = pointsOf(logs, clock)
+        assertEquals((60L downTo 20L step 5).toList(), points.map { (now.epochSecond - it.timestamp) / 60 })
+        assertEquals((0..8).map { 100f + it * 5 }, points.map { it.value })
+        assertEquals(140f, chartData(points, ChartWindow.H3, now).latest?.value)
+    }
+
+    @Test
+    fun whatWasSentAgainIsNotTheReadingOfNow() {
+        val points = pointsOf(listOf(reading(1, 60, 60, 1, 100), reading(2, 2, 12, 2, 220)), clock)
+        val data = chartData(points, ChartWindow.H3, now)
+        assertEquals(2, data.readings)
+        assertEquals(100f, data.latest?.value)
+        val onlyOld = chartData(points.drop(1), ChartWindow.H3, now)
+        assertNull(onlyOld.latest)
+        assertEquals("Glucose chart, last 3 hours. No reading of now.", spokenChart(onlyOld, GlucoseUnit.MMOL, null))
     }
 }
 

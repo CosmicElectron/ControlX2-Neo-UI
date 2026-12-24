@@ -61,7 +61,8 @@ This document summarizes the structure, design, and common workflows inside the 
 ### Data persistence & DB layer
 - `HistoryLogDatabase` is a Room database storing `HistoryLogItem` entities keyed by sequence ID + pump SID. `HistoryLogDao` exposes typed queries for counts, ranges, and latest logs, while `HistoryLogRepo`/`HistoryLogViewModel` provide coroutine/LiveData wrappers for the UI.
 - Whoever changes `HistoryLogDatabase` raises its version and adds a migration to `HistoryMigrations`. `HistoryFileFactory` puts a file that can never be opened aside and begins a new one; errors that may pass go on to the caller. So every question to the history can throw (`SQLiteException`) and has to be caught outside the view model, whose flows give "nothing" and ask again. An uncaught one ends the app, and with it the Stop button for a bolus.
-- Which carbs were eaten and what an extended bolus has given is said once, in `shared/history` (`correctedCarbs`, `extendedBoluses`). The pump writes several records about each; never add them up.
+- When a glucose record was measured is said once, in `shared/cgm` (`sentAgain`, `recordedReadings`): after a gap or a restart the pump writes hours of readings down again. Never take the record's time for a reading, and ask `lastLive` for the present one.
+- Which carbs were eaten and what an extended bolus has given is said once, in `shared/history` (`eatenCarbs`, `extendedBoluses`). The pump writes several records about each; never add them up.
 - `HistoryLogFetcher` uses the repo to detect missing IDs and issues batches of `HistoryLogRequest`s until the DB is filled.
 - `db/util/Converters` handle `LocalDateTime` ↔ epoch conversions.
 
