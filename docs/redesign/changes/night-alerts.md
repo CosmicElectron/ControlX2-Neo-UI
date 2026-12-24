@@ -57,7 +57,7 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
 - The page and the row in the settings say when it cannot be heard: notifications off, the app restricted in the background, the channel off or without a sound (also when the phone's alarm sound was set to none later), alarm volume 0, Do Not
   Disturb that lets no alarms through. For Do Not Disturb this is said while it is off too, by what it would do.
 - **What Android does with the sound** (read in the sources of Android 14 to 16, not tried): it plays one notification sound at a time. The next message of any other app ends the alarm's sound for good, unless Do Not Disturb holds that message back,
-  and so does the shade when it is pulled down over an unlocked phone. During a call there is only a short tone or nothing. That is why it begins again after 3 minutes. The notification cooldown of Android 15 and later leaves the category ALARM alone.
+  and so does the shade when it is pulled down, on the lock screen too. During a call there is only a short tone or nothing. That is why it begins again after 3 minutes. The notification cooldown of Android 15 and later leaves the category ALARM alone.
 
 ## What it cannot do
 

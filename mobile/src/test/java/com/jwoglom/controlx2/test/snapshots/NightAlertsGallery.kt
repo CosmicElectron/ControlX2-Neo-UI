@@ -43,6 +43,8 @@ class NightAlertsGallery : GalleryTest() {
     @Test fun all() = page("page")
     @Test fun noVolume() = page("no-volume", change = ::volumeOff)
     @Test fun notificationsOff() = page("notifications-off", change = { shadowOf(manager).setNotificationsEnabled(false) })
+    @Test fun doNotDisturb() = page("no-alarms-through", change = { shadowOf(manager).setConsolidatedNotificationPolicy(NotificationManager.Policy(NotificationManager.Policy.PRIORITY_CATEGORY_CALLS, 0, 0)) })
+    @Test fun restricted() = page("restricted", change = { shadowOf(context.getSystemService(android.app.ActivityManager::class.java)).setBackgroundRestricted(true) })
     @Test fun allOff() = page("all-off", change = {
         Prefs(context).apply { setBedtimeCheck(false); setAlarmWhenPumpIsOff(false); setAlarmWhenInsulinIsStopped(false) }
     })

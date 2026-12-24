@@ -672,6 +672,22 @@ class NightAlertsTest {
         assertEquals(1, night.alarms.size)
     }
 
+    /** The one before was nearly empty. That says nothing about the new one, and its alarm ends with it. */
+    @Test
+    fun whatAnotherPumpHasSaidIsNotTrueOfThisOne() {
+        val night = PretendedNight(start = "23:00")
+        night.percent = { 5 }
+        night.rules.onPump(111)
+        night.does {}
+        night.does { isInReach = false }.until("23:11")
+        assertNotNull(night.ringing)
+        night.rules.onPump(222)
+        night.look()
+        assertNull(night.ringing)
+        night.until("06:00")
+        assertEquals(1, night.alarms.size)
+    }
+
     @Test
     fun withEverySwitchOffNothingIsSaidAndNothingWakesThePhone() {
         val night = PretendedNight(settings = NightSettings(checksAtBedtime = false, warnsWhenOff = false, warnsWhenStopped = false))

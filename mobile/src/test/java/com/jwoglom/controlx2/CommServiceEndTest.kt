@@ -102,7 +102,10 @@ class CommServiceEndTest {
         fun waits() = alarms.scheduledAlarms.filter { shadowOf(it.operation).savedIntent.action == "com.jwoglom.controlx2.NIGHT_FROM_NOW" }
         controller.get().simulateConnectedPump(peripheral)
         controller.get().updateNotificationWithPumpData(com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response(4, 4, 0, 0, 0, 0, 0))
+        val awake = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock()
+        if (awake.isHeld) awake.release()
         pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS)
+        assertTrue("the phone must not fall asleep before the alarm is set", org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock().isHeld)
         shadowOf(Looper.getMainLooper()).idle()
         val alarm = waits().single()
         assertEquals(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, alarm.type)

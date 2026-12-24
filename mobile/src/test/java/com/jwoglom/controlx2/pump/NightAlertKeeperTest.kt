@@ -221,6 +221,21 @@ class NightAlertKeeperTest {
     }
 
     @Test
+    fun inAnotherTimeZoneTheCheckIsMovedAtOnce() {
+        now = wall("12:00")
+        keeper.start()
+        val home = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(java.time.ZoneOffset.ofTotalSeconds(zone.rules.getOffset(now).totalSeconds + 2 * 3600)))
+            app.sendBroadcast(Intent(Intent.ACTION_TIMEZONE_CHANGED))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("half past nine there is two hours sooner", wall("19:30").toEpochMilli(), waiting(NightAlertReceiver.ON_THE_CLOCK).single().triggerAtTime)
+        } finally {
+            java.util.TimeZone.setDefault(home)
+        }
+    }
+
+    @Test
     @Config(sdk = [31])
     fun withoutThePermissionItIsLateAndThePageSaysSo() {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
