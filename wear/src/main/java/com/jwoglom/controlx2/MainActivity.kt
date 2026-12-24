@@ -592,7 +592,7 @@ class MainActivity : ComponentActivity() {
                 val text = try {
                     val error = com.jwoglom.controlx2.pump.ErrorPresentation.fromJson(payload)
                     // The pump's no to a request that is on the screen right now is told there.
-                    if (PumpAnswers.deliver(error) || WatchBolus.bridge.shows(error)) return
+                    if (PumpAnswers.deliver(error, bolusUnderWay = WatchBolus.bridge.mayBeAnswered) || WatchBolus.bridge.shows(error)) return
                     // It passes by itself: the pump was busy for a moment. The phone keeps it to itself as well.
                     if (error.severity == Severity.TRANSIENT) return
                     error.headline

@@ -2,6 +2,8 @@ package com.jwoglom.controlx2.presentation.pump
 
 import com.jwoglom.controlx2.pump.ErrorPresentation
 import com.jwoglom.controlx2.shared.pump.REFUSED_WORDS
+import com.jwoglom.controlx2.shared.pump.errorWords
+import com.jwoglom.controlx2.shared.pump.refusedOne
 import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.StatusMessage
@@ -61,16 +63,16 @@ object PumpAnswers {
     }
 
     /**
-     * The other way the pump says no: a general error that names the request it is about. The number alone is not enough, because a change
-     * and a question can have the same one (the start of a temp rate and the question for the last bolus). The library knows which it was.
+     * The other way the pump says no: a general error. Whose answer it is says [refusedOne].
+     *
+     * @param bolusUnderWay a bolus of this watch is on its way or the pump was asked to permit it, so an error without a name may be about that
      */
-    fun deliver(error: ErrorPresentation): Boolean {
+    fun deliver(error: ErrorPresentation, bolusUnderWay: Boolean = false): Boolean {
         if (error.name != TandemError.ERROR_RESPONSE.name) return false
-        val opCode = error.requestCodeId?.toByte() ?: return false
-        val named = error.initiatingMessageClass
-        val waiter = waiters.firstOrNull { !it.answer.isCompleted && it.request.opCode() == opCode && (named == null || it.request.javaClass.simpleName == named) } ?: return false
-        Timber.w("The pump said no to opcode %d (error %s)", opCode, error.errorCodeId ?: "unknown")
-        waiter.answer.complete(PumpAnswer.Refused(REFUSED_WORDS))
+        val open = waiters.filter { !it.answer.isCompleted }
+        val waiter = refusedOne(open, { it.request }, error.requestCodeId, error.errorCodeId, error.initiatingMessageClass, bolusUnderWay) ?: return false
+        Timber.w("The pump said no to %s (error %s)", waiter.request.javaClass.simpleName, error.errorCodeId ?: "unknown")
+        waiter.answer.complete(PumpAnswer.Refused(errorWords(error.errorCodeId)))
         return true
     }
 

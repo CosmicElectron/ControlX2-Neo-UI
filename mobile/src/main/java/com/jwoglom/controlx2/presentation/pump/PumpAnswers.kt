@@ -2,14 +2,11 @@ package com.jwoglom.controlx2.presentation.pump
 
 import com.jwoglom.controlx2.pump.ErrorPresentation
 import com.jwoglom.controlx2.shared.pump.REFUSED_WORDS
+import com.jwoglom.controlx2.shared.pump.errorWords
+import com.jwoglom.controlx2.shared.pump.refusedOne
 import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.StatusMessage
-import com.jwoglom.pumpx2.pump.messages.request.control.AdditionalBolusRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionReleaseRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.SetMaxBasalLimitResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -67,36 +64,18 @@ object PumpAnswers {
         return true
     }
 
-    /** Requests with a way of their own to hear the pump's no: a general error is never their answer here. */
-    private fun Message.isBolus() = this is InitiateBolusRequest || this is CancelBolusRequest || this is AdditionalBolusRequest ||
-        this is BolusPermissionRequest || this is BolusPermissionReleaseRequest
-
     /**
-     * The other way the pump says no: a general error. It usually names the request it is about. A t:slim X2 can answer
-     * without a name (the request number is zero), and then only the situation says whose it is: with exactly one change
-     * waiting it is that one's, with two it is nobody's. The library says which request a message answers when it knows;
-     * that wins, in both ways, also over the number: a change and a question can have the same one (the start of a temp
-     * rate and the question for the last bolus). It is never the answer to a bolus or to the stop of one.
+     * The other way the pump says no: a general error. Whose answer it is says [refusedOne].
      *
      * @param bolusUnderWay a bolus of this phone is on its way or the pump was asked to permit it, so an error without a name may be about that
      */
     fun deliver(error: ErrorPresentation, bolusUnderWay: Boolean = false): Boolean {
         if (error.name != TandemError.ERROR_RESPONSE.name) return false
-        val named = error.initiatingMessageClass
-        val open = waiters.filter { !it.answer.isCompleted && !it.request.isBolus() && (named == null || it.request.javaClass.simpleName == named) }
-        val opCode = error.requestCodeId?.toByte()?.takeIf { it != 0.toByte() }
-        val waiter = if (opCode != null) open.firstOrNull { it.request.opCode() == opCode } else unnamedOwner(error, open, bolusUnderWay)
-        if (waiter == null) return false
+        val open = waiters.filter { !it.answer.isCompleted }
+        val waiter = refusedOne(open, { it.request }, error.requestCodeId, error.errorCodeId, error.initiatingMessageClass, bolusUnderWay) ?: return false
         Timber.w("The pump said no to %s (error %s)", waiter.request.javaClass.simpleName, error.errorCodeId ?: "unknown")
         waiter.answer.complete(PumpAnswer.Refused(errorWords(error.errorCodeId)))
         return true
-    }
-
-    private fun unnamedOwner(error: ErrorPresentation, open: List<Waiter>, bolusUnderWay: Boolean): Waiter? {
-        if (!errorIsARefusal(error.errorCodeId)) return null // "busy" and the like are about the link, not a no to a change
-        if (error.initiatingMessageClass != null) return open.firstOrNull()
-        if (bolusUnderWay) return null
-        return open.singleOrNull()
     }
 
     suspend fun ask(request: Message, timeoutMs: Long, send: () -> Unit): PumpAnswer {

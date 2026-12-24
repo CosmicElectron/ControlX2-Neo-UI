@@ -83,6 +83,8 @@ large text size (1.6) and scrolled states.
   and the link over which that could be stopped was gone for a moment.
 - Clearing an alert, switching a profile, setting or stopping a temp rate, starting or stopping a sensor: locked with "Out of date" when that
   has changed on the pump since the question opened, and closed when the app goes out of sight.
+- A general error of the pump that names no request is the answer to the one change that waits. With two waiting it is nobody's, and it is never the
+  answer to a bolus. The change ended in "no answer" before. The rule is the phone's (`refusedOne` in `shared/.../pump/PumpErrors.kt`), and so are the words.
 - Temp rate: after the app was away the pump is asked again before anything is offered, and the wheels start anew after five minutes.
 - Temp rate and basal: the time left is right when the pump's clock is not. The basal page shows a temp rate only once the pump has said in this
   visit that it runs; it showed the one of the last visit.

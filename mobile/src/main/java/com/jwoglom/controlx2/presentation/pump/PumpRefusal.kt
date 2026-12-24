@@ -1,8 +1,5 @@
 package com.jwoglom.controlx2.presentation.pump
 
-import com.jwoglom.controlx2.shared.pump.REFUSED_WORDS
-import com.jwoglom.pumpx2.pump.messages.response.ErrorResponse
-
 /*
  * Where on a t:slim X2 the things are done that this app does not change there. A t:slim X2 takes nothing but a bolus
  * from a phone ([com.jwoglom.controlx2.shared.pump.PhoneChanges]), so its pages show the values and say where to change
@@ -31,20 +28,4 @@ internal enum class ChangeGroup(val label: String, val place: String) {
             QUICK_BOLUS, CARTRIDGE -> "Change it on the pump: $place."
             else -> "Change these on the pump: $place."
         }
-}
-
-/** The pump's general error codes that mean "this request is not for me", as against "busy" or "wrong code". */
-private val NOT_KNOWN_CODES = setOf(null, ErrorResponse.ErrorCode.UNDEFINED_ERROR.id(), ErrorResponse.ErrorCode.BAD_OPCODE.id())
-
-/** A general error without a name can be a no to a change only with these codes. Busy, a bad checksum or a wrong key are about the link. */
-internal fun errorIsARefusal(errorCodeId: Int?): Boolean =
-    errorCodeId in NOT_KNOWN_CODES || errorCodeId == ErrorResponse.ErrorCode.INVALID_REQUIRED_PARAMETER.id()
-
-/** The pump's reason in words, where it gives one. Plain, and no number from the protocol. */
-internal fun errorWords(errorCodeId: Int?): String = when (errorCodeId) {
-    ErrorResponse.ErrorCode.BAD_OPCODE.id() -> "The pump does not know this request. Look at the pump's screen to see why."
-    ErrorResponse.ErrorCode.INVALID_REQUIRED_PARAMETER.id() -> "The pump did not accept a value in this. Look at the pump's screen to see why."
-    ErrorResponse.ErrorCode.MESSAGE_BUFFER_FULL.id(), ErrorResponse.ErrorCode.TRANSACTION_ID_MISMATCH.id() ->
-        "The pump was busy and did not take this. Try again in a moment."
-    else -> REFUSED_WORDS
 }
