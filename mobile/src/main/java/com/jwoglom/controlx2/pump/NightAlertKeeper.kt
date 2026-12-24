@@ -229,7 +229,11 @@ internal class NightAlertKeeper(
             } catch (e: RuntimeException) {
                 Timber.e(e, "night alert: %s", move)
             }
-            ringAsTheRulesSay(rules.ringsUntil(world), isNew = moves.any { it is NightMove.Ring })
+            try {
+                ringAsTheRulesSay(rules.ringsUntil(world), isNew = moves.any { it is NightMove.Ring })
+            } catch (e: RuntimeException) {
+                Timber.e(e, "night alert: the alarm")
+            }
             val next = rules.next(world)
             onTheClock.plan(next.onTheClock)
             fromNow.plan(next.fromNow)
