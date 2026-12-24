@@ -14,6 +14,7 @@ import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.StartDexcomG6SensorSessionRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.IDPSegmentRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
+import com.jwoglom.pumpx2.pump.messages.util.MessageHelpers
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -163,6 +164,7 @@ class DebugFormsTest {
         val all = listOf(
             "currentStatus.TimeSinceResetRequest", "control.SetTempRateRequest", "authentication.CentralChallengeRequest",
             "historyLog.NonexistentLogRequest", "control.FactoryResetRequest", "control.FactoryResetBRequest",
+            "control.HistoryLogEraseRequest",
             "NonexistentErrorRequest", "control.InitiateBolusRequest", "control.ActivateShelfModeRequest",
         )
         val entries = messageEntries(all)
@@ -174,6 +176,15 @@ class DebugFormsTest {
         assertEquals(Risk.READ, entries.first().risk)
         assertEquals(Risk.CHANGE, entries.first { it.name == "ActivateShelfModeRequest" }.risk)
         assertEquals(Risk.DELIVER, entries.first { it.name == "SetTempRateRequest" }.risk)
+    }
+
+    @Test
+    fun nothingThatWipesThePumpIsOnTheRealList() {
+        val all = MessageHelpers.getAllPumpRequestMessages().toList()
+        assertTrue("the library has it", all.any { it.endsWith("HistoryLogEraseRequest") })
+        val offered = messageEntries(all).map { it.name }
+        assertTrue(offered.size > 50)
+        assertEquals(emptyList<String>(), offered.filter { "Erase" in it || "FactoryReset" in it })
     }
 
     @Test

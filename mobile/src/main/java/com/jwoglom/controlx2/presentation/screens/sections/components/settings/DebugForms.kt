@@ -179,7 +179,8 @@ fun messageEntries(all: List<String>): List<MessageEntry> = all
     .filter {
         it.substringAfterLast('.') != NEEDS_APPROVAL &&
         !it.startsWith("authentication.") && !it.startsWith("historyLog.") &&
-            !it.contains("FactoryResetRequest") && !it.contains("FactoryResetBRequest") && !it.contains("Nonexistent", ignoreCase = true)
+            !it.contains("FactoryResetRequest") && !it.contains("FactoryResetBRequest") && !it.contains("HistoryLogEraseRequest") &&
+            !it.contains("Nonexistent", ignoreCase = true)
     }
     .map { path ->
         val name = path.substringAfterLast('.')
