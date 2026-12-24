@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,10 +51,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.AlignmentLine
-import androidx.compose.ui.layout.HorizontalAlignmentLine
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -98,7 +95,6 @@ import com.jwoglom.pumpx2.pump.messages.models.InsulinUnit
 import kotlinx.coroutines.delay
 import java.time.Instant
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** The dose, as large as it can be. This is the number that is sent. */
 @Composable
@@ -136,7 +132,7 @@ private fun Fact(label: String, value: String) {
  * "Deliver" none for as long after it has appeared.
  *
  * @param calculated what the calculator says, when the user has typed a dose of their own
- * @param reviewButton where the button is that has brought it up. "Deliver" keeps out of its place.
+ * @param reviewButton where the button is that has brought it up. "Deliver" keeps out of its place, see [placeOfQuestion].
  * @param doseModifier for the way of the dose from here to the next page
  * @param lacksLock the owner is to be asked for, and the phone has nothing to ask for
  */
@@ -157,19 +153,20 @@ internal fun BolusQuestionCard(
     LaunchedEffect(Unit) { focus.clearFocus() } // and with it the keyboard
     BackHandler(onBack = onBack)
     val isNew = !rememberAfterAMoment()
-    val back by rememberUpdatedState { if (!isNew) onBack() }
+    val goBack by rememberUpdatedState { if (!isNew) onBack() }
+    val places = remember { QuestionPlaces() }
     Box(
         Modifier
             .fillMaxSize()
             .semantics { paneTitle = title }
             .background(Cx.colors.scrim)
-            .pointerInput(Unit) { detectTapGestures { back() } }
+            .pointerInput(Unit) { detectTapGestures { goBack() } }
             // The keyboard is on its way out. The card does not run after it.
             .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime)),
     ) {
         CxDialogCard(
             title = title,
-            modifier = Modifier.centredAwayFrom(reviewButton).pointerInput(Unit) { detectTapGestures {} },
+            modifier = Modifier.placedAwayFrom(reviewButton, places).pointerInput(Unit) { detectTapGestures {} },
             icon = CxIcons.Drop,
             content = {
                 DoseFigure(order.units, doseModifier)
@@ -179,12 +176,14 @@ internal fun BolusQuestionCard(
         ) {
             val wide = Modifier.fillMaxWidth()
             if (lacksLock) CxBanner(OwnerText.NO_LOCK, text = OwnerText.NO_LOCK_ON_PAGE, tone = CxTone.WARNING)
-            when (permission) {
-                BolusPermission.Asking -> CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide.isDeliver())
-                is BolusPermission.Granted -> SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide.isDeliver())
-                else -> {}
+            val back: @Composable () -> Unit = {
+                CxButton("Go back", onClick = { goBack() }, style = if (permission.trouble() == null) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
             }
-            CxButton("Go back", onClick = { back() }, style = if (permission.trouble() == null) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
+            when (permission) {
+                BolusPermission.Asking -> DeliverAndBack(places, { CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide) }, back)
+                is BolusPermission.Granted -> DeliverAndBack(places, { SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide) }, back)
+                else -> back()
+            }
         }
     }
 }
@@ -194,7 +193,7 @@ internal const val NEW_FOR_MS = 500L
 
 /** False when it is first drawn, true from [NEW_FOR_MS] on. */
 @Composable
-private fun rememberAfterAMoment(): Boolean {
+internal fun rememberAfterAMoment(): Boolean {
     val inPicture = LocalInspectionMode.current
     var isAfter by remember { mutableStateOf(inPicture) }
     LaunchedEffect(Unit) {
@@ -202,44 +201,6 @@ private fun rememberAfterAMoment(): Boolean {
         isAfter = true
     }
     return isAfter
-}
-
-private val DeliverTop = HorizontalAlignmentLine(::minOf)
-private val DeliverBottom = HorizontalAlignmentLine(::maxOf)
-
-/** Tells [centredAwayFrom] where the button is. */
-private fun Modifier.isDeliver() = layout { measurable, constraints ->
-    val button = measurable.measure(constraints)
-    layout(button.width, button.height, mapOf(DeliverTop to 0, DeliverBottom to button.height)) { button.place(0, 0) }
-}
-
-/**
- * In the middle, unless the button that gives the bolus would come to lie where [taken] is, the button that was tapped just before. Then
- * as far above it as it takes, or below it. When there is no room for either it stays in the middle.
- */
-private fun Modifier.centredAwayFrom(taken: Rect?) = layout { measurable, constraints ->
-    val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-    val height = constraints.maxHeight
-    layout(constraints.maxWidth, height) {
-        val middle = (height - card.height) / 2
-        val top = card[DeliverTop]
-        val bottom = card[DeliverBottom]
-        val origin = coordinates?.positionInRoot()?.y
-        var y = middle
-        if (taken != null && origin != null && top != AlignmentLine.Unspecified) {
-            val gap = 8.dp.roundToPx()
-            val from = (taken.top - origin).toInt() - gap
-            val to = (taken.bottom - origin).roundToInt() + gap
-            if (middle + top < to && middle + bottom > from) {
-                // The card has empty room around it, and may give most of that up.
-                val spare = 24.dp.roundToPx()
-                val above = from - bottom
-                val below = to - top
-                y = if (above >= -spare) above else if (below + card.height <= height + spare) below else middle
-            }
-        }
-        card.place((constraints.maxWidth - card.width) / 2, y)
-    }
 }
 
 /** All figures are the frozen ones that will be sent. If the pump does not allow a bolus now, it says why. */
@@ -395,7 +356,8 @@ internal fun BolusApprovalDialog(asked: BolusApproval, now: Instant, onYes: () -
         },
     ) {
         if (lacksLock) CxBanner(OwnerText.NO_LOCK, text = OwnerText.NO_LOCK_ON_PAGE, tone = CxTone.WARNING)
-        CxButton("Approve ${unitsWords(asked.units)}", onClick = onYes, modifier = Modifier.fillMaxWidth())
+        // It comes up over whatever the user is doing, "Deliver" for another bolus too. A second one that takes its place is new again.
+        key(asked) { SlowButton("Approve ${unitsWords(asked.units)}", onYes, Modifier.fillMaxWidth()) }
         CxButton("Reject", onClick = onNo, style = CxButtonStyle.DANGER_SOFT, modifier = Modifier.fillMaxWidth())
     }
 }

@@ -145,6 +145,7 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
     val glow by animateColorAsState(tone.strong(), tween(400), label = "glow")
     intervalOf(1)
     val now = Instant.now()
+    val isSettled = rememberAfterAMoment()
 
     // A bolus is watched, so the screen stays on for it.
     val view = LocalView.current
@@ -206,7 +207,8 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
                 when (stage) {
                     is BolusStage.Sending -> {
                         if (stage.resumed) CxButton("Stop the bolus", onClick = onStop, style = CxButtonStyle.DANGER, icon = Icons.Rounded.Stop, modifier = wide)
-                        else CxButton("Cancel the bolus", onClick = onStop, style = CxButtonStyle.DANGER_SOFT, icon = Icons.Rounded.Close, modifier = wide)
+                        // It comes up where "Deliver" was on a phone lying on its side, and a double tap there is no wish to cancel. "Stop" works at once.
+                        else CxButton("Cancel the bolus", onClick = { if (isSettled) onStop() }, style = CxButtonStyle.DANGER_SOFT, icon = Icons.Rounded.Close, modifier = wide)
                         // Keeps the room of the button that comes below it. Without it "Close, let it run" would come up under a thumb that is
                         // on its way to "Cancel the bolus".
                         CxButton(LET_IT_RUN, onClick = {}, enabled = false, style = CxButtonStyle.TEXT, modifier = wide.alpha(0f).clearAndSetSemantics {})
