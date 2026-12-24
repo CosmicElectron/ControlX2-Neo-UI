@@ -119,8 +119,9 @@ internal fun tryAlarm(context: Context) {
 }
 
 private fun notice(context: Context, words: NightWords, look: MessageLook, code: Int, hasButtons: Boolean = false): NotificationCompat.Builder {
-    // In large text the card has room for what to do, and not for when.
-    val short = if (context.resources.configuration.fontScale > 1.2f) ShortWords(words.title.removeSuffix(BEFORE_YOU_SLEEP).replace(CHARGE_AND_CHANGE, "Charge, change cartridge"), words.text) else null
+    // In large text or on a narrow phone the card has room for what to do, and not for when.
+    val screen = context.resources.configuration
+    val short = if (screen.fontScale > 1.2f || screen.screenWidthDp < 400) ShortWords(words.title.removeSuffix(BEFORE_YOU_SLEEP).replace(CHARGE_AND_CHANGE, "Charge, change cartridge"), words.text) else null
     manager(context).createNotificationChannel(
         NotificationChannel(NIGHT_NOTICE_CHANNEL, "Battery, cartridge and stopped insulin", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "The check before the night, and by day when insulin has been stopped for 20 minutes"

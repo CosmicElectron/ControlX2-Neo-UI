@@ -93,6 +93,26 @@ class CommServiceEndTest {
         assertTrue("${bus.sentMessages}", bus.hasMessage(MessagePaths.FROM_PUMP_PUMP_DISCONNECTED))
     }
 
+    /** The rules are tested in NightAlertsTest. Here it is whether the service feeds them, and lets go. */
+    @Test
+    fun aLostLinkWithANearlyEmptyBatteryIsWaitedForInTheNight() {
+        Prefs(context).apply { setNightStart(0); setNightEnd(0) } // always
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val alarms = shadowOf(context.getSystemService(android.app.AlarmManager::class.java))
+        fun waits() = alarms.scheduledAlarms.filter { shadowOf(it.operation).savedIntent.action == "com.jwoglom.controlx2.NIGHT_FROM_NOW" }
+        controller.get().simulateConnectedPump(peripheral)
+        controller.get().updateNotificationWithPumpData(com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response(4, 4, 0, 0, 0, 0, 0))
+        pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS)
+        shadowOf(Looper.getMainLooper()).idle()
+        val alarm = waits().single()
+        assertEquals(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, alarm.type)
+        assertTrue("on the minute, in Doze", alarm.allowWhileIdle && alarm.windowLengthMs == 0L)
+        val inMs = alarm.triggerAtMs - android.os.SystemClock.elapsedRealtime()
+        assertTrue("$inMs", inMs in 9 * 60_000L..10 * 60_000L)
+        controller.destroy()
+        assertTrue(waits().isEmpty())
+    }
+
     /** After a restart of the phone no page may open for days. */
     @Test
     fun itStopsSayingThatItRunsWhenNobodyAnswers() {

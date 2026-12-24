@@ -208,7 +208,7 @@ class NotificationStates {
         return listOf(
             "alarm, the pump may be off" to alarm("The pump may be off", "Battery was 4 % at 1:40 am. Charge it now."),
             "alarm, insulin is stopped" to alarm("No insulin for 20 minutes", "Cartridge empty, since 2:58 am. Look at the pump."),
-            "alarm, was stopped" to alarm("Insulin was stopped", "When the pump was last heard, at 2:58 am. Look at it."),
+            "alarm, was stopped" to alarm("Insulin was stopped", "As last heard at 2:58 am. Look at the pump."),
             "by day" to { stoppedNotification(app, NightWords("No insulin for 20 minutes", "Since 2:41 pm. Start it again on the pump."), asCard = true) },
             "bedtime, battery" to bedtime("Charge the pump before you sleep", "22 %, lasts until about 3 am"),
             "bedtime, cartridge" to bedtime("Change the cartridge before you sleep", "31 u, lasts until about 4 am"),

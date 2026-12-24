@@ -74,6 +74,8 @@ words, which TalkBack, a watch and a car read.
 - While a new estimate is worked out, the last one stands only beside about the same level: not beside a new cartridge, and not once insulin is stopped. Until the pump has said
   whether it is stopped, nothing is said of the insulin. A new estimate does not bring back a notification that was swiped away.
 
+The alarm for the night, the bedtime check and stopped insulin by day are in [night-alerts.md](night-alerts.md).
+
 ## Two notices of the phone
 
 Each has a switch in the settings, under those for the app's notification, and a card of the same kind as the others (`messageViews`), closed as low as they are.

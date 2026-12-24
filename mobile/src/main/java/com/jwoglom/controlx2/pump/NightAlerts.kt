@@ -534,7 +534,7 @@ internal class NightAlerts(
             if (!isAway && asks(at, moves)) return
             // Nobody knows. Only who has heard of it before hears of it again, and in other words.
             if (stopped.state == null) return
-            ring(stopped, at, moves, NightWords("Insulin was stopped", "When the pump was last heard, at ${clock(stoppedHeard ?: since)}. Look at it."))
+            ring(stopped, at, moves, NightWords("Insulin was stopped", "As last heard at ${clock(stoppedHeard ?: since)}. Look at the pump."))
             return
         }
         val words = stoppedWords(since, at, world)

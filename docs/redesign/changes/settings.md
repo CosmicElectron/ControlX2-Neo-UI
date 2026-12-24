@@ -101,6 +101,10 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
   buttons in its notification, then updates.
 - "Insulin delivery actions" promises changes of insulin settings only for a Mobi. For a t:slim X2, and before the pump is known, it speaks of boluses.
 
+## Night alerts (round 6)
+
+- "Night alerts" is the first card under "Notifications and updates" and leads to a page of its own. The row says when the night is, or what keeps the alarm quiet. See [night-alerts.md](night-alerts.md).
+
 ## Stand-in file
 
 `presentation/screens/setup/AppOptions.kt` is a stand-in for the setup person's file: `InsulinDeliveryOptions`,

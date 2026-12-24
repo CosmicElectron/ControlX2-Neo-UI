@@ -38,6 +38,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 * A widget with glucose, its arrow and age, insulin on board and the last three hours
 * The change since the last reading, and Control-IQ's own forecast in the chart
 * A notice when nothing has come from the pump or the sensor for 30 minutes and, if you want it, a quiet one when Control-IQ gives a bolus
+* Alerts for the night: a check before you sleep whether battery and insulin last, and an alarm that wakes you when the pump may be off or insulin has been stopped for 20 minutes. They add to the pump's own alarms and do not replace them: the phone has to be near the pump, and after a restart it has to be unlocked once ([what they can and cannot do](docs/redesign/changes/night-alerts.md))
 * If you want it, your fingerprint or screen lock before a bolus
 * Insulin profiles, Control-IQ, limits, quick bolus and sounds of the pump
 * Data for [xDrip+](https://github.com/NightscoutFoundation/xDrip) on the same phone, and uploads to Nightscout
