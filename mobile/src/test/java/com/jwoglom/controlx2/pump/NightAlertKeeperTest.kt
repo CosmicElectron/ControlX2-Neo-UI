@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -30,6 +31,9 @@ import com.jwoglom.controlx2.shared.forecast.NoEstimate
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
+import io.mockk.clearMocks
+import io.mockk.spyk
+import io.mockk.verifyOrder
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,8 +75,8 @@ class NightAlertKeeperTest {
     private lateinit var keeper: NightAlertKeeper
 
     private fun wall(time: String): Instant = LocalDate.of(2026, 11, 10).atTime(LocalTime.parse(time)).atZone(zone).toInstant()
-    private fun keeper() = NightAlertKeeper(
-        app, PumpContact(now), { connected }, { asked++ }, { done -> ends?.let(done) ?: run { waiting = done } }, { null }, { told++ }, { now }, { elapsed },
+    private fun keeper(context: Context = app) = NightAlertKeeper(
+        context, PumpContact(now), { connected }, { asked++ }, { done -> ends?.let(done) ?: run { waiting = done } }, { null }, { told++ }, { now }, { elapsed },
         // On the thread of the test, so that its time can be moved on.
         { show -> NightBell(app, Looper::getMainLooper, show) },
     )
@@ -425,6 +429,29 @@ class NightAlertKeeperTest {
         later(Duration.ofMinutes(2))
         goesOff(NightAlertReceiver.FROM_NOW)
         assertTrue(rings)
+    }
+
+    /** One that was put off with Android's own "snooze" stays hidden when it is shown again, unless it was taken away first. Without its buttons nobody can end the bell. */
+    @Test
+    fun whenItRingsAgainItsNotificationIsANewOne() {
+        val spied = spyk(manager)
+        val context = object : ContextWrapper(app) {
+            override fun getSystemService(name: String): Any? = if (name == NOTIFICATION_SERVICE) spied else super.getSystemService(name)
+        }
+        keeper = keeper(context)
+        ringsForALostPump()
+        assertTrue(rings)
+        later(RINGS_FOR)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertFalse(rings)
+        clearMocks(spied, answers = false)
+        later(QUIET_FOR)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertTrue(rings)
+        verifyOrder {
+            spied.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+            spied.notify(NIGHT_ALARM_NOTIFICATION_ID, any())
+        }
     }
 
     /** Android has ended the app without a word: its bell is gone, its notification stands, and its alarm goes off. */

@@ -47,7 +47,8 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
 - `USE_EXACT_ALARM` (Android 13 and later) is there without a question. Android 12 has `SCHEDULE_EXACT_ALARM`, which the user can take away: then the alarms may come late, and the page says so.
 - A lost link wakes the phone by itself. The regular round of questions sleeps with the phone, so the levels are asked for when the pump says something anyway and they are older than 10 minutes.
 - When the pump says that insulin was stopped or runs again, it is asked for its home screen at once (`questionsAfter`). The library asks only for levels then, and the alarm would begin and end up to five minutes late.
-- While an alarm stands, the next one is at most 3 minutes ahead. If the app ends, that alarm starts it again, and the bell goes on. If Android does not let the service start, the notification rings.
+- While an alarm stands, the next one is at most 3 minutes ahead. If the app ends, that alarm starts it again, and the bell goes on. If Android does not let the service start or run, the notification that still stands rings
+  by itself, again every 3 minutes, and only at night (`NightAlertKeeper.leaveToNotification`).
 - No wake lock while waiting. The bell's player holds the phone awake while it rings. 5 seconds when the link changes, 10 for an answer that decides something, and until an estimate is worked out (60 at most).
 - When Android has ended the app, an alarm or a button starts the service again.
 
@@ -60,6 +61,9 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
 - The sound is the one of the channel "Alarms for the pump", which the user can change in Android. If that is the phone's alarm sound and it is set to none, or if a sound cannot be opened or breaks off: the ringtone, then the app's own
   (`res/raw/night_alarm.wav`). When all have failed twice, or none has begun after 8 seconds, the notification rings instead (`FLAG_INSISTENT`), anew every 3 minutes. The next round tries the bell again.
 - A channel or notifications that are off or without a sound in Android stay silent.
+- A notification that rings (`FLAG_INSISTENT`) is taken away before it is shown without a sound. Android does not end its sound for an update.
+- The focus is asked for with `setWillPauseWhenDucked`. Without it Android turns the player down while a message of another app sounds.
+- The power button ends the vibration of an app in Android, so it begins again once the screen is off. The sound goes on.
 - During a call it rings at an eighth of the volume. It looks at `AudioManager.mode` every second, which needs no permission.
 - "Try the alarm" is the same bell for 6 seconds.
 - Android 17 lets an app sound from the background only with a foreground service that is not a short one. `CommService` is one (connectedDevice). From target 37 on that service would have to be started by the user, except with the
@@ -91,6 +95,9 @@ w.writeframes(b''.join(struct.pack('<h', round(30000 * x / top)) for x in out));
 - A battery that dies far above 10 %, with no alarm of the pump and no estimate, is only "Data has stopped".
 - Before Android 12, Doze lets alarms through about every nine minutes, so what is due can be that late.
 - The watch shows the alarm, and need not buzz: the notification is silent beside the bell. The phone is what rings.
-- The bell goes by the alarm volume and by where Android sends alarms. With headphones or a speaker linked it is for the phone to decide where it is heard.
+- The bell goes by the alarm volume. With headphones or a speaker linked Android plays an alarm there and on the phone's own speaker, but a maker can change that.
+- Somebody who falls asleep during a call is rung at softly, where the call is heard, until the call ends.
+- Who has allowed snoozing in Android's notification settings and snoozes the alarm there only takes away its words and buttons. The bell rings on to the end of its ten
+  minutes, and with the next ones they are back. "10 minutes" is the button for that.
 - Insulin that is stopped, and then contact is lost before the 20 minutes are over: no alarm until the pump is back, because nobody knows whether it runs again. After 30 minutes "Data has stopped" says that there is no contact, with the normal sound.
 - None of it has been tried on a sleeping phone by a test. The tests hold that the alarms are exact, wake the phone and are taken back, and that the bell begins and ends with a pretended player. Use "Try the alarm" to hear it.

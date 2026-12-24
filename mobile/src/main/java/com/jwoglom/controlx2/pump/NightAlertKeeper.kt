@@ -286,7 +286,11 @@ internal class NightAlertKeeper(
     private fun act(move: NightMove) {
         if (move !is NightMove.Ask) Timber.i("night alert: %s", move)
         when (move) {
-            is NightMove.Ring -> alarm = move.words
+            is NightMove.Ring -> {
+                alarm = move.words
+                // Whoever has put it off with Android's own "snooze" has buttons to end it when it rings again. Only this brings them back.
+                manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+            }
             NightMove.StopRinging -> {
                 stopBell()
                 manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
