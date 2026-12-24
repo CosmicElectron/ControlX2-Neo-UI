@@ -1,7 +1,6 @@
 package com.jwoglom.controlx2.widget
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.jwoglom.controlx2.pump.cards.CardSpace
 import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import org.junit.Assert.assertEquals
@@ -121,14 +120,14 @@ class WidgetFaceTest {
         for (scale in listOf(1f, 1.3f, 2f)) {
             val shade = WidgetShade(true, scale)
             shade.set()
-            val space = CardSpace(shade.app)
-            for (size in WidgetSize.entries) {
-                val shown = shownAt(old, size, space)
+            val letters = WidgetLetters(shade.app)
+            for (room in Room.entries) {
+                val shown = shownAt(old, room.size, letters)
                 if (shown.kind == Kind.NOTICE) assertEquals("Occlusion", shown.title)
-                else assertEquals("x$scale $size", "Occlusion, 27 min ago", look(shown, size, space).under!!.replace("\n", ", "))
-                assertEquals("a current one stays", Kind.READING, shownAt(face("an alarm"), size, space).kind)
+                else assertEquals("x$scale $room", "Occlusion, 27 min ago", look(shown, room.size, letters).under!!.replace("\n", ", "))
+                assertEquals("a current one stays", Kind.READING, shownAt(face("an alarm"), room.size, letters).kind)
             }
-            assertEquals("x$scale", Kind.READING, shownAt(old, WidgetSize.CHART_350, space).kind)
+            assertEquals("x$scale", Kind.READING, shownAt(old, Room.PIXEL_4X1.size, letters).kind)
         }
     }
 
