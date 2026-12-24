@@ -134,7 +134,6 @@ internal class NightAlertKeeper(
     }
 
     private var isRunning = false
-    private var rangAt = 0L
 
     /** What the clock on the wall showed at one moment of the clock that nobody can set. */
     private var wall: Instant = now()
@@ -229,10 +228,6 @@ internal class NightAlertKeeper(
         )
     }
 
-    /** A tap on the alarm opens the app and takes the alarm away. Whoever does that is up. */
-    private fun wasTapped() = rules.isRinging && rangAt != 0L && elapsed() - rangAt > SHOWN_WITHIN_MS && isAlarmShown(context) &&
-        manager.activeNotifications.none { it.id == NIGHT_ALARM_NOTIFICATION_ID }
-
     private fun evaluate() {
         val hadTold: Boolean
         synchronized(this) {
@@ -240,7 +235,6 @@ internal class NightAlertKeeper(
             checkClock()
             hadTold = rules.hasToldOfThePump
             rules.onPump(Prefs(context).currentPumpSid())
-            if (wasTapped()) rules.putAway()
             val world = world()
             val moves = rules.check(world)
             for (move in moves) try {
@@ -260,10 +254,14 @@ internal class NightAlertKeeper(
         if (move !is NightMove.Ask) Timber.i("night alert: %s", move)
         when (move) {
             is NightMove.Ring -> {
-                rangAt = elapsed()
                 // Taken away first, so that it is heard from the beginning.
                 manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
-                manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, move.words))
+                try {
+                    manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, move.words))
+                } catch (e: RuntimeException) {
+                    Timber.e(e, "the card of the alarm cannot be drawn")
+                    manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, move.words, asCard = false))
+                }
             }
             NightMove.StopRinging -> manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
             is NightMove.Say -> manager.notify(STOPPED_NOTIFICATION_ID, stoppedNotification(context, move.words))
@@ -298,7 +296,6 @@ internal class NightAlertKeeper(
         private val DECIDES_WITHIN: Duration = Duration.ofSeconds(5)
         private val ANSWERS_WITHIN: Duration = Duration.ofSeconds(10)
         private val WORKED_OUT_WITHIN: Duration = Duration.ofSeconds(60)
-        private const val SHOWN_WITHIN_MS = 5_000L
 
         private fun nightAlerts(context: Context, contact: PumpContact, now: () -> Instant) = NightAlerts(
             PrefsMemory(context), contact,
@@ -324,6 +321,9 @@ internal class NightAlertKeeper(
                 }
             }
         }
+
+        /** Somebody has tapped the alarm, and the app is open. Whoever does that is up. Android takes the notification away, and says nothing about it. */
+        fun wasTapped(context: Context) = running?.on(NightAlertReceiver.OK) ?: withoutService(context, NightAlertReceiver.OK)
 
         /** Android has ended the app, and its notifications still stand. */
         internal fun withoutService(context: Context, action: String) = take(context, nightAlerts(context, PumpContact(Instant.now()), Instant::now), action)

@@ -28,6 +28,8 @@ import com.google.android.gms.common.GoogleApiAvailability
 import com.google.common.base.Strings
 import com.jwoglom.controlx2.db.historylog.HistoryLogDatabase
 import com.jwoglom.controlx2.messaging.MessageBusFactory
+import com.jwoglom.controlx2.pump.ALARM_WAS_TAPPED
+import com.jwoglom.controlx2.pump.NightAlertKeeper
 import com.jwoglom.controlx2.shared.alerts.heard
 import com.jwoglom.controlx2.shared.messaging.MessageBus
 import com.jwoglom.controlx2.shared.messaging.MessageBusSender
@@ -184,6 +186,7 @@ class MainActivity : ComponentActivity() {
         // Android keeps the intent, and hands it over again when it rebuilds the page or the app is opened from the recent apps.
         // What it asks for was for the first time only: a dose of hours ago must not fill itself in again.
         val isNewRequest = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        if (isNewRequest) putNightAlarmAway(intent)
         if (startDestination == Screen.Landing.route && isNewRequest) {
             sheetLaunchRequestState.value = parseSheetLaunchRequest(intent, "onCreate")
         }
@@ -227,10 +230,16 @@ class MainActivity : ComponentActivity() {
         sendMessage(MessagePaths.TO_SERVER_WRITE_CHARACTERISTIC_FAILED_CALLBACK, uuid.toByteArray())
     }
 
+    /** The alarm of the night was tapped, and that is how the app was opened. */
+    private fun putNightAlarmAway(intent: Intent) {
+        if (intent.getBooleanExtra(ALARM_WAS_TAPPED, false)) NightAlertKeeper.wasTapped(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         logIncomingIntent("onNewIntent", intent)
+        putNightAlarmAway(intent)
 
         if (determineStartDestination() != Screen.Landing.route) {
             Timber.i("Ignoring sheet launch while app is not in Landing flow")

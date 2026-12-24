@@ -27,8 +27,17 @@ internal val STOPPED_BEFORE_ALARM: Duration = Duration.ofMinutes(20)
 /** "10 minutes" on the alarm. */
 internal val RINGS_LATER: Duration = Duration.ofMinutes(10)
 
-/** Android ends the sound when somebody only pulls the shade down. An alarm that nobody has put away begins again after this. */
-internal val RINGS_AGAIN: Duration = Duration.ofMinutes(10)
+/**
+ * Android plays one notification sound at a time, so the next message of any other app ends the alarm's for good, and so does the shade when it is pulled
+ * down. An alarm that nobody has put away begins again after this. Not longer: it is how long somebody can sleep on after that message.
+ */
+internal val RINGS_AGAIN: Duration = Duration.ofMinutes(3)
+
+/**
+ * At night there is always an alarm of Android's this far ahead, and whatever the pump says pushes it on. It only goes off when nothing has been looked at for
+ * so long: when Android has ended the app without starting it again. Then it starts it.
+ */
+internal val STILL_THERE: Duration = Duration.ofHours(1)
 
 /** A battery at or under this, and then no contact. */
 internal const val NEARLY_FLAT = 10
@@ -242,11 +251,31 @@ internal class NightAlerts(
     // Only while the app runs.
     private var alerts = PumpAlerts()
     private var isFirst = true
+    /** When the pump was asked because of something that is about to be told here. "Data has stopped" asks for other things. */
+    private var askedAt: Instant? = null
     private var isAnotherPump = false
     private var backSince: Instant? = null
     private var levelsAskedAt: Instant? = null
     private var workOutAt: Instant? = null
     private var workedOutAt: Instant? = null
+
+    init {
+        // The clock was set back while the app was not there. How long ago all of it was, nobody can tell any more.
+        val at = now()
+        fun isAhead(moment: Instant?) = moment != null && moment > at.plus(OF_NOW)
+        if (listOf(percentAt, unitsAt, stoppedSince, stoppedHeard, lostAt).any(::isAhead)) {
+            percentAt = null
+            unitsAt = null
+            stoppedHeard = null
+            stoppedSince = stoppedSince?.let { at }
+            lostAt = lostAt?.let { at }
+            batteryEnd = null
+            insulinEnd = null
+            endsFor = null
+            for (slot in listOf(off, stopped)) slot.at = slot.at?.let { at.plus(RINGS_LATER) }
+            look = look?.let { at }
+        }
+    }
 
     private fun save() {
         if (all == saved) return
@@ -387,6 +416,7 @@ internal class NightAlerts(
         stopped.at = stopped.at?.plus(by)
         look = look?.plus(by)
         backSince = backSince?.plus(by)
+        askedAt = askedAt?.plus(by)
         levelsAskedAt = levelsAskedAt?.plus(by)
         workOutAt = workOutAt?.plus(by)
         workedOutAt = workedOutAt?.plus(by)
@@ -442,8 +472,9 @@ internal class NightAlerts(
      * @return false when there is nothing to wait for: the pump was asked just now and has not answered
      */
     private fun asks(at: Instant, moves: MutableList<NightMove>): Boolean {
-        val waited = contact.askedAt?.let { Duration.between(it, at) }
+        val waited = askedAt?.let { Duration.between(it, at) }
         if (waited == null || waited >= ASK_EVERY || waited.isNegative) {
+            askedAt = at
             contact.asked(at)
             levelsAskedAt = at
             moves += NightMove.Ask(isDecision = true)
@@ -588,8 +619,8 @@ internal class NightAlerts(
             return
         }
         bedtimeSeenTo(world, moves)
-        if (before == null) {
-            // The first start with this. An evening that has begun without it goes on without it.
+        if (before == null || before > at) {
+            // The first start with this. An evening that has begun without it goes on without it. Or the clock was ahead, and that evening is still to come.
             checked = evening
         } else if (evening > before) {
             if (hasBedtime()) moves += NightMove.BedtimeOver
@@ -601,7 +632,8 @@ internal class NightAlerts(
         val begun = checked ?: evening
         val due = look?.takeIf { at >= it } ?: return
         val isFirstLook = (looks ?: 0) == 0
-        if (isFirstLook && at >= waitsUntil(begun, world.zone)) {
+        // The second look belongs to the evening too, and may be due when the phone was off.
+        if (at >= maxOf(waitsUntil(begun, world.zone), if (isFirstLook) begun else due.plus(SECOND_LOOK))) {
             look = null
             return
         }
@@ -692,7 +724,7 @@ internal class NightAlerts(
 
     // --- When to look again -----------------------------------------------------------------------------------------------------------
 
-    /** Never more than what is waited for: on a quiet evening only the bedtime check, and nothing at all when that is switched off. */
+    /** By day the next check or the next night, whichever is first. At night [STILL_THERE], unless something is waited for. Nothing when all is switched off. */
     @Synchronized
     fun next(world: NightWorld): NightTimes {
         if (!world.isWatching) return NightTimes(null, null)
@@ -706,7 +738,8 @@ internal class NightAlerts(
             if (isNight(moment)) fromNow += moment else onTheClock += nextTimeItIs(settings.start, maxOf(moment, at), zone)
         }
         // The pump was asked: when its minute is over, and when it is asked again.
-        val answer = listOf(contact.askedAt?.plus(ANSWER_WITHIN), contact.askedAt?.plus(ASK_EVERY))
+        val answer = listOf(askedAt?.plus(ANSWER_WITHIN), askedAt?.plus(ASK_EVERY))
+        if (settings.warnsWhenOff || settings.warnsWhenStopped) atNight(at.plus(STILL_THERE))
 
         if (settings.checksAtBedtime) {
             onTheClock += nextTimeItIs(settings.bedtime, at, zone)

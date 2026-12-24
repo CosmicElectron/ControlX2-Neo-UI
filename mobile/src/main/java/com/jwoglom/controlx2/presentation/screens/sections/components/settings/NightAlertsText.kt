@@ -15,10 +15,10 @@ internal object NightText {
     const val BEDTIME_AT = "Checks at"
 
     const val OFF = "Pump may be off"
-    const val OFF_LINE = "Alarm at night: battery low, then no contact."
+    const val OFF_LINE = "Low battery, then no contact."
 
     const val STOPPED = "Insulin is stopped"
-    const val STOPPED_LINE = "After 20 minutes. Alarm at night, notice by day."
+    const val STOPPED_LINE = "For 20 minutes. By day a notice."
 
     const val TRY = "Try the alarm"
     const val TRY_LINE = "Rings for a few seconds, as loud as at night."

@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.CommService
 import com.jwoglom.controlx2.Prefs
+import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.PumpForecast
 import com.jwoglom.controlx2.shared.forecast.BatteryForecast
 import com.jwoglom.controlx2.shared.forecast.BatteryNow
@@ -31,6 +32,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -45,6 +47,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import org.xmlpull.v1.XmlPullParser
 
 /** The alarms of Android, the notifications and the buttons. What is due when is in [NightAlertsTest]. */
 @RunWith(AndroidJUnit4::class)
@@ -113,6 +116,9 @@ class NightAlertKeeperTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    /** Nothing is waited for. Only the alarm that starts the app again if Android ends it. */
+    private fun assertNothingWaits(why: String = "") = assertEquals(why, elapsed + STILL_THERE.toMillis(), waiting(NightAlertReceiver.FROM_NOW).single().triggerAtTime)
+
     private fun shown(id: Int): Notification? = shadowOf(manager).getNotification(id)
     private fun title(n: Notification?) = n?.extras?.getString(Notification.EXTRA_TITLE)
     private fun Notification.button(words: String): PendingIntent = actions.single { it.title == words }.actionIntent
@@ -162,14 +168,14 @@ class NightAlertKeeperTest {
         battery(60)
         connected = false
         keeper.lookAgain()
-        assertEquals("a good battery is not waited for", emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        assertNothingWaits("a good battery is not waited for")
         connected = true
         battery(9, charging = true)
-        assertEquals(emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        assertNothingWaits()
         stopped()
-        assertEquals(1, waiting(NightAlertReceiver.FROM_NOW).size)
+        assertEquals(elapsed + STOPPED_BEFORE_ALARM.toMillis(), waiting(NightAlertReceiver.FROM_NOW).single().triggerAtTime)
         stopped(false)
-        assertEquals("insulin runs", emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        assertNothingWaits("insulin runs")
     }
 
     @Test
@@ -188,9 +194,11 @@ class NightAlertKeeperTest {
         Prefs(app).setAlarmWhenPumpIsOff(false)
         keeper.lookAgain()
         assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
-        assertEquals("only the bedtime check is left", 1, shadowOf(alarms).scheduledAlarms.size)
-        Prefs(app).setBedtimeCheck(false)
+        assertNothingWaits()
         Prefs(app).setAlarmWhenInsulinIsStopped(false)
+        keeper.lookAgain()
+        assertEquals("only the bedtime check is left", NightAlertReceiver.ON_THE_CLOCK, shadowOf(shadowOf(alarms).scheduledAlarms.single().operation).savedIntent.action)
+        Prefs(app).setBedtimeCheck(false)
         keeper.lookAgain()
         assertEquals(0, shadowOf(alarms).scheduledAlarms.size)
     }
@@ -285,7 +293,7 @@ class NightAlertKeeperTest {
         goesOff(NightAlertReceiver.FROM_NOW)
         press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("OK, I'm up"))
         assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
-        assertEquals("nothing waits any more", emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        assertNothingWaits("nothing waits any more")
         assertTrue("and data that stops has nothing to add", keeper.hasToldOfThePump)
     }
 
@@ -293,17 +301,39 @@ class NightAlertKeeperTest {
     fun swipedAwayOrTappedIsPutAway() {
         ringsForALostPump()
         press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.deleteIntent)
-        assertEquals(emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        assertNothingWaits()
         battery(4)
         connected = false
         keeper.lookAgain()
         later(LOST_BEFORE_ALARM)
         goesOff(NightAlertReceiver.FROM_NOW)
-        // Android takes it away when it is tapped, and says nothing about it.
+        // Android takes it away when it is tapped, and says nothing about it. The app that it opens does (MainActivity).
+        assertTrue(shadowOf(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.contentIntent).savedIntent.getBooleanExtra(ALARM_WAS_TAPPED, false))
+        NightAlertKeeper.wasTapped(app)
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertNothingWaits()
+    }
+
+    /** Android has dropped it, or could not show it. Nobody has seen it, so nobody has put it away. */
+    @Test
+    fun anAlarmThatIsNotThereWithoutAWordRingsAgain() {
+        ringsForALostPump()
         manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
         later(RINGS_AGAIN)
         goesOff(NightAlertReceiver.FROM_NOW)
-        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertNotNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+    }
+
+    /** The sound of any other app's message ends that of the alarm. */
+    @Test
+    fun whatAMessageHasSilencedBeginsAgainWithinMinutes() {
+        ringsForALostPump()
+        assertTrue(waiting(NightAlertReceiver.FROM_NOW).single().triggerAtTime - elapsed <= Duration.ofMinutes(3).toMillis())
+        val first = shown(NIGHT_ALARM_NOTIFICATION_ID)
+        later(RINGS_AGAIN)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertNotSame("a new one, with its sound from the beginning", first, shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertEquals("not as an update without a sound", 0, shown(NIGHT_ALARM_NOTIFICATION_ID)!!.flags and Notification.FLAG_ONLY_ALERT_ONCE)
     }
 
     @Test
@@ -320,13 +350,13 @@ class NightAlertKeeperTest {
         keeper = keeper()
         keeper.start()
         assertNull("put away is put away", shown(NIGHT_ALARM_NOTIFICATION_ID))
-        assertEquals(emptyList<Any>(), waiting(NightAlertReceiver.FROM_NOW))
+        assertNothingWaits()
     }
 
     @Test
     fun anAlarmThatFindsNoServiceStartsIt() {
         keeper.start()
-        val alarm = shadowOf(alarms).scheduledAlarms.single().operation!!
+        val alarm = waiting(NightAlertReceiver.FROM_NOW).single().operation!!
         keeper.stop()
         Prefs(app).apply { setTosAccepted(true); setAppSetupComplete(true) }
         shadowOf(app).grantPermissions(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE)
@@ -372,7 +402,8 @@ class NightAlertKeeperTest {
         assertEquals("it stands until the morning", Duration.between(now, wall("07:00").plus(Duration.ofDays(1))).toMillis(), bedtime.timeoutAfter)
         press(bedtime.button("Leave it"))
         assertNull(shown(BEDTIME_NOTIFICATION_ID))
-        assertEquals("and no second look", 1, shadowOf(alarms).scheduledAlarms.size)
+        assertNothingWaits("and no second look")
+        assertEquals(wall("21:30").plus(Duration.ofDays(1)).toEpochMilli(), waiting(NightAlertReceiver.ON_THE_CLOCK).single().triggerAtTime)
     }
 
     // --- Whether it can be heard ---------------------------------------------------------------------------------------------------------
@@ -386,7 +417,7 @@ class NightAlertKeeperTest {
         assertEquals(Settings.Panel.ACTION_VOLUME, obstacleIntent(app, AlarmObstacle.NO_VOLUME)?.action)
         audio.setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
         manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE)
-        assertEquals(AlarmObstacle.NOTHING_GETS_THROUGH, alarmObstacle(app))
+        assertEquals(AlarmObstacle.NO_ALARMS_GET_THROUGH, alarmObstacle(app))
         manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
         assertNull("an alarm is let through", alarmObstacle(app))
         manager.getNotificationChannel(NIGHT_ALARM_CHANNEL).importance = NotificationManager.IMPORTANCE_LOW
@@ -396,6 +427,52 @@ class NightAlertKeeperTest {
         assertEquals(NIGHT_ALARM_CHANNEL, obstacleIntent(app, AlarmObstacle.ALARM_OFF)?.getStringExtra(Settings.EXTRA_CHANNEL_ID))
         shadowOf(manager).setNotificationsEnabled(false)
         assertEquals(AlarmObstacle.NOTIFICATIONS_OFF, alarmObstacle(app))
+    }
+
+    /** Do Not Disturb as most people have it lets alarms through. Who has taken that away sleeps through this one too, and is told before the evening. */
+    @Test
+    fun aDoNotDisturbWithoutAlarmsIsSaid() {
+        fun lets(vararg categories: Int) = shadowOf(manager).setConsolidatedNotificationPolicy(NotificationManager.Policy(categories.sum(), 0, 0))
+        for (filter in listOf(NotificationManager.INTERRUPTION_FILTER_PRIORITY, NotificationManager.INTERRUPTION_FILTER_ALL)) {
+            manager.setInterruptionFilter(filter)
+            lets(NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS, NotificationManager.Policy.PRIORITY_CATEGORY_CALLS)
+            assertNull(alarmObstacle(app))
+            lets(NotificationManager.Policy.PRIORITY_CATEGORY_CALLS)
+            assertEquals(AlarmObstacle.NO_ALARMS_GET_THROUGH, alarmObstacle(app))
+        }
+        manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+        assertNull("only alarms", alarmObstacle(app))
+    }
+
+    /** The channel is made once, and plays whatever is the phone's alarm sound at that moment. */
+    @Test
+    fun anAlarmSoundThatWasSetToNoneLaterIsSaid() {
+        fun set(sound: String?) = Settings.System.putString(app.contentResolver, Settings.System.ALARM_ALERT, sound)
+        manager.deleteNotificationChannel(NIGHT_ALARM_CHANNEL)
+        set("content://media/internal/audio/media/7")
+        assertNull(alarmObstacle(app))
+        assertEquals(Settings.System.DEFAULT_ALARM_ALERT_URI, manager.getNotificationChannel(NIGHT_ALARM_CHANNEL).sound)
+        set(null)
+        assertEquals(AlarmObstacle.NO_SOUND, alarmObstacle(app))
+    }
+
+    @Test
+    fun anAppThatAndroidHoldsBackIsSaid() {
+        shadowOf(app.getSystemService(android.app.ActivityManager::class.java)).setBackgroundRestricted(true)
+        assertEquals(AlarmObstacle.RESTRICTED, alarmObstacle(app))
+        openObstacle(app, AlarmObstacle.RESTRICTED)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(app).nextStartedActivity.action)
+    }
+
+    /** What this phone last heard of the pump says nothing to another one, which would take the silence for a pump that is off. */
+    @Test
+    fun nothingOfItGoesToAnotherPhone() {
+        for ((file, times) in listOf(R.xml.data_extraction_rules to 2, R.xml.backup_rules to 1)) {
+            val xml = app.resources.getXml(file)
+            val left = generateSequence { xml.next().takeIf { it != XmlPullParser.END_DOCUMENT } }
+                .count { it == XmlPullParser.START_TAG && xml.name == "exclude" && xml.getAttributeValue(null, "path") == "night_alerts.xml" }
+            assertEquals(times, left)
+        }
     }
 
     /** With the alarm switched off in Android nobody was told, so the notice about data that stops speaks. */

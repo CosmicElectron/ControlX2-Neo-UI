@@ -4,4 +4,5 @@
     <exclude domain="file" path="." />
     <exclude domain="sharedpref" path="PumpState.xml" />
     <exclude domain="sharedpref" path="bolus_under_way.xml" />
+    <exclude domain="sharedpref" path="night_alerts.xml" />
 </full-backup-content>

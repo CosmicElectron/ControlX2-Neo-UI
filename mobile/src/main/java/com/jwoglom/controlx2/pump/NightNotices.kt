@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.pump
 
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -54,6 +55,13 @@ private fun alarmSound(context: Context): Uri {
     return RingtoneManager.getDefaultUri(if (hasOne) RingtoneManager.TYPE_ALARM else RingtoneManager.TYPE_RINGTONE)
 }
 
+/** The channel plays what is set for alarms on the phone, and somebody has set that to none since. */
+private fun isSoundGone(context: Context, sound: Uri): Boolean = sound == RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) && try {
+    RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM) == null
+} catch (e: RuntimeException) {
+    false
+}
+
 private fun alarmChannel(context: Context) {
     if (manager(context).getNotificationChannel(NIGHT_ALARM_CHANNEL) != null) return
     manager(context).createNotificationChannel(
@@ -71,10 +79,14 @@ private fun alarmChannel(context: Context) {
     )
 }
 
-private fun open(context: Context, code: Int): PendingIntent {
+/** In the intent of a tap on the alarm. */
+internal const val ALARM_WAS_TAPPED = "com.jwoglom.controlx2.extra.ALARM_WAS_TAPPED"
+
+private fun open(context: Context, code: Int, isAlarm: Boolean = false): PendingIntent {
     val intent = Intent(context, MainActivity::class.java).apply {
         action = Intent.ACTION_MAIN
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        if (isAlarm) putExtra(ALARM_WAS_TAPPED, true)
     }
     return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }
@@ -101,7 +113,7 @@ internal fun nightAlarmNotification(context: Context, words: NightWords, asCard:
         // Two buttons share the width of the card, and Android cuts what is too long.
         .addAction(0, if (context.resources.configuration.fontScale > 1.5f) "10 min" else "10 minutes", NightAlertReceiver.intent(context, NightAlertReceiver.LATER))
         .setDeleteIntent(NightAlertReceiver.intent(context, NightAlertReceiver.OK))
-        .setContentIntent(open(context, 2040))
+        .setContentIntent(open(context, 2040, isAlarm = true))
         .setAutoCancel(true)
         .buildCard(context, asCard = asCard)
         .apply { flags = flags or Notification.FLAG_INSISTENT }
@@ -161,10 +173,12 @@ internal fun bedtimeNotification(context: Context, words: NightWords, lasts: Dur
 /** What keeps the alarm quiet on this phone. Said on the page of the night alerts, with a button that leads to where it is set. */
 internal enum class AlarmObstacle(val words: String, val button: String) {
     NOTIFICATIONS_OFF("The alarm cannot ring: notifications of this app are off.", "Turn on notifications"),
+    /** Set by the user under "Battery". Android then holds back alarms, and ends the link too. */
+    RESTRICTED("The alarm cannot ring: Android restricts this app in the background.", "Open app settings"),
     ALARM_OFF("The alarm cannot ring: \"Alarms for the pump\" is off in Android.", "Turn on the alarm"),
-    NO_SOUND("The alarm has no sound: \"Alarms for the pump\" is set to silent in Android.", "Give it a sound"),
+    NO_SOUND("The alarm has no sound: none is set for \"Alarms for the pump\" in Android.", "Give it a sound"),
     NO_VOLUME("The alarm has no sound: the phone's alarm volume is 0.", "Turn up the volume"),
-    NOTHING_GETS_THROUGH("The alarm has no sound now: Do Not Disturb lets nothing through.", "Open Do Not Disturb"),
+    NO_ALARMS_GET_THROUGH("The alarm has no sound while Do Not Disturb is on: it lets no alarms through.", "Open Do Not Disturb"),
     /** Android 12 only. From 13 on an app like this one has the permission by itself. */
     NOT_ON_TIME("The alarm may come late: Android does not let the app set alarms.", "Allow alarms"),
 }
@@ -176,6 +190,31 @@ internal fun mayBeExact(context: Context): Boolean =
 internal fun isAlarmShown(context: Context): Boolean =
     manager(context).areNotificationsEnabled() && manager(context).getNotificationChannel(NIGHT_ALARM_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
 
+/**
+ * Do Not Disturb can let everything but alarms through, or nothing at all. While it is off, Android names what the ordinary one would do, so it is said before the
+ * evening. A schedule with rules of its own is only known while it is on.
+ */
+private fun letsNoAlarmThrough(context: Context): Boolean = when (manager(context).currentInterruptionFilter) {
+    NotificationManager.INTERRUPTION_FILTER_NONE -> true
+    NotificationManager.INTERRUPTION_FILTER_ALARMS -> false
+    else -> {
+        val policy: NotificationManager.Policy? = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> manager(context).consolidatedNotificationPolicy
+            // Before Android 9 it had no say in alarms.
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> try {
+                manager(context).notificationPolicy
+            } catch (e: SecurityException) {
+                null
+            }
+            else -> null
+        }
+        policy != null && policy.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS == 0
+    }
+}
+
+private fun isRestricted(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isBackgroundRestricted == true
+
 internal fun alarmObstacle(context: Context): AlarmObstacle? {
     // The user can only find it in Android's settings once it is there.
     alarmChannel(context)
@@ -183,27 +222,28 @@ internal fun alarmObstacle(context: Context): AlarmObstacle? {
     val volume = (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.getStreamVolume(AudioManager.STREAM_ALARM)
     return when {
         !manager(context).areNotificationsEnabled() -> AlarmObstacle.NOTIFICATIONS_OFF
+        isRestricted(context) -> AlarmObstacle.RESTRICTED
         channel?.importance == NotificationManager.IMPORTANCE_NONE -> AlarmObstacle.ALARM_OFF
-        channel != null && (channel.importance < NotificationManager.IMPORTANCE_DEFAULT || channel.sound == null) -> AlarmObstacle.NO_SOUND
+        channel != null && (channel.importance < NotificationManager.IMPORTANCE_DEFAULT || channel.sound.let { it == null || isSoundGone(context, it) }) -> AlarmObstacle.NO_SOUND
         volume == 0 -> AlarmObstacle.NO_VOLUME
-        manager(context).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE -> AlarmObstacle.NOTHING_GETS_THROUGH
+        letsNoAlarmThrough(context) -> AlarmObstacle.NO_ALARMS_GET_THROUGH
         !mayBeExact(context) -> AlarmObstacle.NOT_ON_TIME
         else -> null
     }
 }
 
 internal fun obstacleIntent(context: Context, obstacle: AlarmObstacle): Intent? = when (obstacle) {
-    AlarmObstacle.NOTIFICATIONS_OFF -> null
+    AlarmObstacle.NOTIFICATIONS_OFF, AlarmObstacle.RESTRICTED -> null
     AlarmObstacle.ALARM_OFF, AlarmObstacle.NO_SOUND -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, NIGHT_ALARM_CHANNEL)
     AlarmObstacle.NO_VOLUME -> Intent(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_VOLUME else Settings.ACTION_SOUND_SETTINGS)
-    AlarmObstacle.NOTHING_GETS_THROUGH -> Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS)
+    AlarmObstacle.NO_ALARMS_GET_THROUGH -> Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS)
     AlarmObstacle.NOT_ON_TIME ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")) else null
 }
 
 internal fun openObstacle(context: Context, obstacle: AlarmObstacle) {
-    val intent = obstacleIntent(context, obstacle) ?: return openNotificationSettings(context)
+    val intent = obstacleIntent(context, obstacle) ?: return if (obstacle == AlarmObstacle.RESTRICTED) openAppSettings(context) else openNotificationSettings(context)
     try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (e: ActivityNotFoundException) {

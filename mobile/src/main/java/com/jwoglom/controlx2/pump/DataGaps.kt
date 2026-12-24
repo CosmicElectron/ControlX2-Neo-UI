@@ -168,8 +168,8 @@ internal class DataGaps(private val clock: (Instant) -> String, contact: PumpCon
 }
 
 /**
- * One alarm at most, for the moment [DataGaps.nextCheck] names. Setting it is not free for the phone, so it is moved at most once a minute, except to an
- * earlier time. An alarm that comes too early finds nothing due and sets the next one.
+ * One alarm at most, for the moment [DataGaps.nextCheck] names. Setting it is not free for the phone, so it is moved on a little at most once a minute. An
+ * earlier time, and one that is much later because it is for something else, are set at once. An alarm that comes too early finds nothing due and sets the next one.
  */
 internal class AlarmPlan(
     private val now: () -> Instant,
@@ -189,7 +189,8 @@ internal class AlarmPlan(
         if (current == target) return
         val moment = now()
         val last = setAt
-        if (current != null && target > current && last != null && Duration.between(last, moment) < Duration.ofMinutes(1)) return
+        val isLittleLater = current != null && target > current && Duration.between(current, target) < Duration.ofMinutes(5)
+        if (isLittleLater && last != null && Duration.between(last, moment) < Duration.ofMinutes(1)) return
         set(target)
         at = target
         setAt = moment

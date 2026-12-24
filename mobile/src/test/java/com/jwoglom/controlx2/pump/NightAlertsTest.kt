@@ -51,13 +51,13 @@ class NightAlertsTest {
         assertEquals(1, night.alarms.size)
         assertTrue(night.alarms.single(), night.alarms.single().startsWith("02:10 ALARM The pump may be off. Battery was "))
         assertTrue(night.ringing!!.text, night.ringing!!.text.endsWith("% at 01:5" + night.ringing!!.text.substringAfter("01:5").first() + ". Charge it now."))
-        // Nobody hears it. It begins again every ten minutes, and "Data has stopped" has nothing to add.
+        // Nobody hears it. It begins again every three minutes, and "Data has stopped" has nothing to add.
         night.until("02:45")
-        assertEquals(4, night.alarms.size)
+        assertEquals(12, night.alarms.size)
         assertNull(night.dataStopped)
         night.ok()
         night.until("06:59")
-        assertEquals("up is up", 4, night.alarms.size)
+        assertEquals("up is up", 12, night.alarms.size)
         assertNull("and the notice of the day says nothing about it either", night.dataStopped)
     }
 
@@ -76,7 +76,7 @@ class NightAlertsTest {
         night.does { isInReach = true }
         assertNull(night.ringing)
         assertEquals("alarm over", night.told.last().substringAfter(' '))
-        night.does { isInReach = false }.until("23:30")
+        night.does { isInReach = false }.until("23:22")
         assertEquals("a new gap is a new one", 2, night.alarms.size)
     }
 
@@ -120,7 +120,7 @@ class NightAlertsTest {
         night.ends = { NightEnds(battery = night.at("03:20")) }
         night.does { isInReach = false }.until("03:19")
         assertEquals("until then it is only out of reach", listOf("23:00 data: Pump out of reach"), night.told)
-        night.until("03:25")
+        night.until("03:22")
         assertEquals("03:20 ALARM The pump may be off. Battery was 24 % at 22:30. Charge it now.", night.alarms.single())
         assertNull("the alarm takes the place of the notice", night.dataStopped)
     }
@@ -131,7 +131,7 @@ class NightAlertsTest {
         night.percent = { 34 }
         night.alarm = AlarmResponseType.BATTERY_SHUTDOWN_ALARM
         night.does {}
-        night.does { isInReach = false }.until("23:15")
+        night.does { isInReach = false }.until("23:12")
         assertEquals(1, night.alarms.size)
     }
 
@@ -171,7 +171,7 @@ class NightAlertsTest {
         night.until("23:10")
         assertEquals(emptyList<String>(), night.alarms)
         assertTrue("it is asked", night.questions > 0)
-        night.until("23:16")
+        night.until("23:12")
         assertEquals(1, night.alarms.size)
         assertTrue(night.told.none { "data" in it })
     }
@@ -595,6 +595,83 @@ class NightAlertsTest {
         assertEquals("21:50 Charge the pump before you sleep. 28 % left", night.told.single())
     }
 
+    /** The second look belongs to the evening. Somebody who is asleep at 3 is not told to charge the pump before sleeping. */
+    @Test
+    fun aSecondLookThatThePhoneMissedIsNotMadeUpForInTheNight() {
+        val night = PretendedNight()
+        night.percent = { 28 }
+        night.until("21:50")
+        night.phoneOff()
+        night.until("03:00")
+        night.phoneOn()
+        night.does {}.until("06:59")
+        assertEquals(listOf("21:30 Charge the pump before you sleep. 28 % left"), night.told)
+    }
+
+    /** Android ends the app in a quiet night, and nothing starts it again. An alarm of its own does, within the hour. */
+    @Test
+    fun anAppThatIsGoneInTheNightIsBackWithinTheHour() {
+        val night = PretendedNight(start = "23:00")
+        night.percent = { 60 }
+        night.does {}.until("01:00")
+        assertEquals("while it is there, that alarm never goes off", 0, night.wakeUps)
+        night.appDies()
+        night.does { icon = BasalStatusIcon.SUSPEND }
+        night.until("02:21")
+        assertEquals(1, night.alarms.size)
+        assertTrue(night.alarms.single(), "No insulin for 20 minutes" in night.alarms.single())
+    }
+
+    /** By day there is one at the beginning of the night, also when there is no bedtime check. */
+    @Test
+    fun anAppThatIsGoneByDayIsBackWhenTheNightBegins() {
+        val night = PretendedNight(start = "15:00", settings = NightSettings(checksAtBedtime = false))
+        night.does {}
+        night.appDies()
+        night.does { icon = BasalStatusIcon.SUSPEND }.until("22:21")
+        assertEquals("22:20 ALARM No insulin for 20 minutes. Since 22:00. Start it again on the pump.", night.alarms.single())
+    }
+
+    /** Then everything that was kept lies in the future, and nothing would be due before the clock is there again. */
+    @Test
+    fun aClockThatWasSetBackWhileTheAppWasGoneHoldsNothingUp() {
+        val night = PretendedNight(start = "03:00")
+        night.percent = { 6 }
+        night.does { icon = BasalStatusIcon.SUSPEND }
+        night.does { isInReach = false }
+        night.appDies()
+        night.setsClockUnseen(Duration.ofHours(-2))
+        night.appStartsAgain()
+        night.does { isInReach = true }.until("01:21")
+        assertEquals(1, night.alarms.size)
+        assertTrue(night.alarms.single(), night.alarms.single().startsWith("01:20 ALARM No insulin for 20 minutes"))
+    }
+
+    @Test
+    fun aClockThatWasADayAheadDoesNotCostTheNextCheck() {
+        val night = PretendedNight(start = "12:00")
+        night.percent = { 28 }
+        night.does {}
+        night.setsClock(Duration.ofDays(1))
+        night.until("21:35")
+        night.leaveIt()
+        night.setsClock(Duration.ofDays(-1))
+        night.until("21:00")
+        val before = night.told.count { "Charge the" in it }
+        night.until("21:35")
+        assertEquals(before + 1, night.told.count { "Charge the" in it })
+    }
+
+    /** "Data has stopped" has just asked for something else. That is no answer to whether insulin runs. */
+    @Test
+    fun aQuestionOfTheOtherNoticeDoesNotPutTheAlarmOff() {
+        val night = PretendedNight(start = "23:00")
+        night.does { icon = BasalStatusIcon.SUSPEND }.until("23:18")
+        night.otherNoticeAsks()
+        night.until("23:21")
+        assertEquals(1, night.alarms.size)
+    }
+
     @Test
     fun withEverySwitchOffNothingIsSaidAndNothingWakesThePhone() {
         val night = PretendedNight(settings = NightSettings(checksAtBedtime = false, warnsWhenOff = false, warnsWhenStopped = false))
@@ -643,7 +720,7 @@ class NightAlertsTest {
         low.falls(from = 40, anHour = 10.0)
         low.does {}
         low.offAt = low.at("02:00")
-        low.until("02:15")
+        low.until("02:12")
         assertEquals("the last level is from shortly before the end", 1, low.alarms.size)
     }
 

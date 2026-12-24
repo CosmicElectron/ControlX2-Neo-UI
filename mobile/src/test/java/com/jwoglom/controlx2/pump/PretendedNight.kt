@@ -61,6 +61,9 @@ internal class PretendedNight(
     var trouble: Trouble? = null
     var bluetoothOn = true
     private var isPhoneOn = true
+    /** Android has ended the app and does not start it again. The alarm that it had asked for is still there. */
+    private var isAppDead = false
+    private var leftAlarm: Instant? = null
     private var wasConnected = true
 
     val told = mutableListOf<String>()
@@ -100,7 +103,7 @@ internal class PretendedNight(
     fun world() = NightWorld(true, isConnected, zone, settings, bluetoothOn, trouble)
 
     private fun hears(vararg messages: Message) = messages.forEach {
-        if (!isConnected || isDumb) return
+        if (!isConnected || isDumb || isAppDead) return
         rules.onMessage(it)
         gaps.onMessage(it)
         look()
@@ -117,6 +120,7 @@ internal class PretendedNight(
     private fun pumpStirs() = hears(NonControlIQIOBResponse(0, 0, 0))
 
     fun look() {
+        if (isAppDead) return
         for (move in rules.check(world())) when (move) {
             is NightMove.Ring -> { ringing = move.words; write("ALARM ${move.words.title}. ${move.words.text}") }
             NightMove.StopRinging -> { ringing = null; write("alarm over") }
@@ -147,7 +151,7 @@ internal class PretendedNight(
         val target = nextTimeItIs(LocalTime.parse(time), wall, zone).minus(clockIsAhead)
         while (true) {
             val next = rules.next(world())
-            val alarms = if (isPhoneOn) listOfNotNull(next.onTheClock, next.fromNow, gaps.nextCheck()).map { it.minus(clockIsAhead) } else emptyList()
+            val alarms = if (isAppDead) listOfNotNull(leftAlarm) else if (isPhoneOn) listOfNotNull(next.onTheClock, next.fromNow, gaps.nextCheck()).map { it.minus(clockIsAhead) } else emptyList()
             val alarm = alarms.minOrNull()
             val off = offAt?.takeIf { it > now }
             val event = listOfNotNull(alarm, speaksAt, off, soon.minOfOrNull { it.first }).min()
@@ -167,7 +171,7 @@ internal class PretendedNight(
             }
             if (alarm != null && now >= alarm) {
                 wakeUps++
-                look()
+                if (isAppDead) appStartsAgain() else look()
             }
         }
         now = target
@@ -191,7 +195,21 @@ internal class PretendedNight(
     fun changes(to: NightSettings) { settings = to; look() }
 
     /** Android has ended the app and starts it again. */
-    fun appStartsAgain() = begins()
+    fun appStartsAgain() {
+        isAppDead = false
+        begins()
+        if (isConnected) pumpSays()
+    }
+
+    fun appDies() {
+        leftAlarm = rules.next(world()).run { listOfNotNull(onTheClock, fromNow).minOrNull() }?.minus(clockIsAhead)
+        isAppDead = true
+    }
+
+    /** The phone's clock is set while the app is not there. */
+    fun setsClockUnseen(by: Duration) { clockIsAhead = clockIsAhead.plus(by) }
+
+    fun otherNoticeAsks() = contact.asked(wall)
 
     fun phoneOff() { isPhoneOn = false; wasConnected = false }
     fun phoneOn() {

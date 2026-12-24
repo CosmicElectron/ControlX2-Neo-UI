@@ -120,6 +120,15 @@ class NightAlertsPageTest {
         assertEquals(Settings.Panel.ACTION_VOLUME, shadowOf(context as android.app.Application).nextStartedActivity.action)
     }
 
+    /** The keys beside the screen turn it down while the page is open. */
+    @Test
+    fun whoTriesASilentAlarmIsToldWhyItIsSilent() {
+        show()
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, 0, 0)
+        tap(NightText.TRY)
+        rule.onNodeWithText(AlarmObstacle.NO_VOLUME.words).assertExists()
+    }
+
     @Test
     fun theNoticeIsSaidOnceAfterAnUpdateAndNeverToSomebodyNew() {
         assertTrue(nightNoticeIsDue(false, 1, 2))

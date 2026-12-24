@@ -4,15 +4,18 @@
    file: only the debug logs and their zip files are kept there. They are large, and older ones hold the pump's keys.
    PumpState.xml: the pairing code and the keys to the pump. They may go straight to the owner's new phone, not to a cloud.
    bolus_under_way.xml: the bolus that is running at this moment. Another phone must not follow it, or stop it.
+   night_alerts.xml: what this phone last heard of the pump. Another one would take its silence for a pump that is off.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="." />
         <exclude domain="sharedpref" path="PumpState.xml" />
         <exclude domain="sharedpref" path="bolus_under_way.xml" />
+        <exclude domain="sharedpref" path="night_alerts.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="." />
         <exclude domain="sharedpref" path="bolus_under_way.xml" />
+        <exclude domain="sharedpref" path="night_alerts.xml" />
     </device-transfer>
 </data-extraction-rules>

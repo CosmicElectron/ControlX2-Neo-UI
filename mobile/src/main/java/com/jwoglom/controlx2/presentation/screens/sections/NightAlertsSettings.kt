@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,11 +54,11 @@ import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.profiles.timeText
 
-/** Read again whenever somebody comes back from Android's settings. */
+/** Read again whenever somebody comes back from Android's settings, and with every one of the [tries]: the keys beside the screen change the volume too. */
 @Composable
-private fun rememberAlarmObstacle(): AlarmObstacle? {
+private fun rememberAlarmObstacle(tries: Int = 0): AlarmObstacle? {
     val context = LocalContext.current
-    var obstacle by remember { mutableStateOf(alarmObstacle(context)) }
+    var obstacle by remember(tries) { mutableStateOf(alarmObstacle(context)) }
     LifecycleStateObserver(onStop = {}) { obstacle = alarmObstacle(context) }
     return obstacle
 }
@@ -76,7 +77,8 @@ fun NightAlertsSettings(
     val is24h = DateFormat.is24HourFormat(context)
     var settings by remember { mutableStateOf(nightSettings(prefs)) }
     var picking by rememberSaveable { mutableStateOf<NightTime?>(null) }
-    val obstacle = rememberAlarmObstacle()
+    var tries by remember { mutableIntStateOf(0) }
+    val obstacle = rememberAlarmObstacle(tries)
 
     fun change(save: Prefs.() -> Unit) {
         prefs.save()
@@ -131,7 +133,10 @@ fun NightAlertsSettings(
 
         item {
             CxRowCard {
-                CxRow(NightText.TRY, subtitle = NightText.TRY_LINE, icon = Icons.Rounded.Alarm, tone = CxTone.ACCENT, onClick = { tryAlarm(context) }, chevron = false)
+                CxRow(NightText.TRY, subtitle = NightText.TRY_LINE, icon = Icons.Rounded.Alarm, tone = CxTone.ACCENT, onClick = {
+                    tryAlarm(context)
+                    tries++
+                }, chevron = false)
             }
             Text(NightText.NEEDS, style = MaterialTheme.typography.bodySmall, color = Cx.colors.textMuted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp))
         }
