@@ -139,6 +139,11 @@ class BolusGallery : GalleryTest() {
         page("confirm-large-font") { session(meal, cgm = 182, iob = 850) { deliver(); onPumpMessage(BolusPermissionResponse(1, 0, 3)) } }
     }
 
+    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun confirmTightest() {
+        RuntimeEnvironment.setFontScale(2f)
+        page("confirm-tightest") { session(meal, cgm = 182, iob = 850) { deliver(); granted() } }
+    }
+
     /** The finger is asked for before a bolus, and the phone has lost its screen lock. */
     private fun withoutLock(name: String) = shoot("bolus-$name", act = { onAllNodes(hasText("Deliver", substring = true) and hasClickAction()).onLast().performClick() }) {
         setUpPreviewState(dataStore)

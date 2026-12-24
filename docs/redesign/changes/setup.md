@@ -7,7 +7,7 @@ The pairing machine (`PumpSetupStage` and its transitions, every message and eve
 
 - SET-D03: "Continue" finished the setup without a glucose unit, and the app then read everything as mg/dL. "Done" now asks for a unit first.
 - SET-D05: "Back" on the app setup marked the setup as not done. It no longer does. Opened from the running app, the page also puts the flag back that Settings clears.
-- SET-D06: the amount from which a bolus is approved took any text; a typo became "always", 100 meant "never". Now only 0.05 to 25.00 units are taken, with the reason in words, a decimal comma works, and "Every bolus" is a choice of its own. The text says "from", as the check does, and warns when the amount is above the pump's own largest bolus.
+- SET-D06: the amount from which a bolus is approved took any text; a typo became "always", 100 meant "never". Now only 0.05 to 25.00 units are taken, with the reason in words, a decimal comma works, and "Every bolus" is a choice of its own. The text says "from", as the check does, and warns when the amount is above the pump's own largest bolus. It is about boluses of the watch only, and says so.
 - SET-D07: after a restart no code boxes were drawn. The kind of code is read from the preference, and asked for when none is saved. "Start over" is on that page too.
 - SET-D08: troubleshooting appeared after 15 seconds even while the user was typing. The clock now runs only while the app waits: 15 s for its own service, 20 s for the chosen pump, 60 s for any pump. A link that comes and goes keeps one clock.
 - SET-D09: what the update check sends is said on its switch and on the first page.
