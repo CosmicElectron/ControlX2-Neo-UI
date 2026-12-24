@@ -98,7 +98,7 @@ class SettingsGallery : GalleryTest() {
         FeatureFlag.set(context, FeatureFlag.BTHostSwitch, true)
     })
 
-    @Test fun dialogClock() = tab("dialog-clock", act = { tap("Set the pump's clock") })
+    @Test fun dialogClock() = tab("dialog-clock", act = { tap("Set the pump's clock") }, change = { dataStore.setupDeviceName.value = "Tandem Mobi 789" })
     private fun pumpClockBehind(seconds: Long) {
         val face = com.jwoglom.controlx2.presentation.screens.sections.components.settings.PumpClock
             .requestInstant(Instant.now(), java.time.ZoneId.systemDefault())
@@ -106,19 +106,33 @@ class SettingsGallery : GalleryTest() {
             com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse(face.epochSecond - 1199145600L - seconds, 4_000_000L)
     }
 
-    @Test fun dialogClockSmallGap() = tab("dialog-clock-small", act = { tap("Set the pump's clock") }, change = { pumpClockBehind(185) })
-    @Test fun dialogClockBigGap() = tab("dialog-clock-big", act = { tap("Set the pump's clock") }, change = { pumpClockBehind(8 * 3600L) })
+    @Test fun dialogClockSmallGap() = tab("dialog-clock-small", act = { tap("Set the pump's clock") }, change = { dataStore.setupDeviceName.value = "Tandem Mobi 789"; pumpClockBehind(185) })
+    @Test fun dialogClockBigGap() = tab("dialog-clock-big", act = { tap("Set the pump's clock") }, change = { dataStore.setupDeviceName.value = "Tandem Mobi 789"; pumpClockBehind(8 * 3600L) })
     @Test fun dialogClockLargeFont() {
         RuntimeEnvironment.setFontScale(1.6f)
         shoot("settings-dialog-clock-large-font", act = { tap("Set the pump's clock"); onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeUp() } }) {
             clean()
             setUpPreviewState(dataStore)
+            dataStore.setupDeviceName.value = "Tandem Mobi 789"
             pumpClockBehind(8 * 3600L)
             return@shoot { LandingForPreview(section = LandingSection.SETTINGS) }
         }
     }
 
-    @Test fun dialogBeep() = tab("dialog-beep", act = { tap("Make the pump beep") })
+    @Test fun dialogBeep() = tab("dialog-beep", act = { tap("Make the pump beep") }, change = { dataStore.setupDeviceName.value = "Tandem Mobi 789" })
+
+    // A t:slim X2 takes neither the clock nor a beep from a phone: the clock row only tells, and there is no beep row.
+    @Test fun tabPumpMobi() = tab("pump-mobi", change = { dataStore.setupDeviceName.value = "Tandem Mobi 789" })
+    @Test fun tabPumpX2ClockOff() = tab("pump-x2-clock-off", change = { pumpClockBehind(185) })
+    @Test fun tabPumpX2ClockExact() = tab("pump-x2-clock-exact", change = { pumpClockBehind(0) })
+    @Test fun tabPumpX2NotConnected() = tab("pump-x2-not-connected", change = {
+        dataStore.pumpConnected.value = false
+        dataStore.pumpLastMessageTimestamp.value = Instant.now().minusSeconds(7 * 60)
+    })
+    @Test fun tabPumpX2LargeFont() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        tab("pump-x2-large", change = { pumpClockBehind(8 * 3600L) })
+    }
     @Test fun dialogPairAgain() = tab("dialog-pair-again", act = { scrollTo("Pair again"); tap("Pair again") })
     @Test fun dialogLinkOff() = tab("dialog-link-off", act = { tap("Talk to the pump") })
 

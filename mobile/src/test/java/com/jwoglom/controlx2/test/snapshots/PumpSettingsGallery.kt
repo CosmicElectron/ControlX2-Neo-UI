@@ -35,8 +35,8 @@ import org.robolectric.RuntimeEnvironment
 class PumpSettingsGallery : GalleryTest() {
     private val nothing: (SendType, List<Message>) -> Unit = { _, _ -> }
 
-    /** A calm, connected t:slim X2 with delivery actions on, and nothing read yet from the settings pages. */
-    private fun reset(mobi: Boolean = false, connected: Boolean = true, deliveryActions: Boolean = true) {
+    /** A calm, connected Tandem Mobi (it takes changes; a t:slim X2 only shows, see the X2 pictures) with delivery actions on, and nothing read yet from the settings pages. */
+    private fun reset(mobi: Boolean = true, connected: Boolean = true, deliveryActions: Boolean = true) {
         setUpPreviewState(dataStore)
         val prefs = Prefs(RuntimeEnvironment.getApplication())
         prefs.setServiceEnabled(true)
@@ -138,6 +138,42 @@ class PumpSettingsGallery : GalleryTest() {
 
     @Test fun ciqMobi() = shoot("ps-ciq-mobi") { reset(mobi = true); ciq(); return@shoot { CiqPage() } }
 
+    // --- A t:slim X2 takes none of it from a phone: the values, and the way on the pump ----------------------------------
+
+    @Test fun ciqX2() = shoot("ps-ciq-x2") { reset(mobi = false); ciq(); return@shoot { CiqPage() } }
+
+    @Test fun ciqX2Large() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        shoot("ps-ciq-x2-large", act = { scrollTo(4) }) { reset(mobi = false); ciq(); return@shoot { CiqPage() } }
+    }
+
+    @Test fun ciqX2Disconnected() = shoot("ps-ciq-x2-disconnected") { reset(mobi = false, connected = false); ciq(); return@shoot { CiqPage() } }
+
+    @Test fun safetyX2() = shoot("ps-safety-x2") { reset(mobi = false); limits(); return@shoot { SafetyPage() } }
+
+    @Test fun safetyX2Large() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        shoot("ps-safety-x2-large", act = { scrollTo(2) }) { reset(mobi = false); limits(); return@shoot { SafetyPage() } }
+    }
+
+    @Test fun safetyX2Disconnected() = shoot("ps-safety-x2-disconnected") { reset(mobi = false, connected = false); limits(); return@shoot { SafetyPage() } }
+
+    @Test fun quickX2Off() = shoot("ps-quick-x2-off") { reset(mobi = false); globals(enabled = 0); return@shoot { QuickPage() } }
+
+    @Test fun quickX2Units() = shoot("ps-quick-x2-units") { reset(mobi = false); globals(enabled = 1, units = 1000); return@shoot { QuickPage() } }
+
+    @Test fun quickX2Large() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        shoot("ps-quick-x2-large", act = { scrollTo(1) }) { reset(mobi = false); globals(enabled = 1, units = 1000); return@shoot { QuickPage() } }
+    }
+
+    @Test fun soundsX2() = shoot("ps-sounds-x2") { reset(mobi = false); globals(); return@shoot { SoundsPage() } }
+
+    @Test fun soundsX2Large() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        shoot("ps-sounds-x2-large", act = { scrollTo(2) }) { reset(mobi = false); globals(); return@shoot { SoundsPage() } }
+    }
+
     @Test fun ciqSwitchOffDialog() = shoot("ps-ciq-dialog-off", act = { onNode(isToggleable()).performClick(); waitForIdle() }) {
         reset(); ciq(); return@shoot { CiqPage() }
     }
@@ -233,31 +269,6 @@ class PumpSettingsGallery : GalleryTest() {
         return@shoot {
             SafetyPage { _, messages -> messages.forEach { if (it is SetMaxBasalLimitRequest) PumpAnswers.deliver(SetMaxBasalLimitResponse(1)) } }
         }
-    }
-
-    /** What the pump says when it does not take the change from a phone at all: a general error without a name. */
-    private fun generalError() = com.jwoglom.controlx2.pump.ErrorPresentation(
-        severity = com.jwoglom.controlx2.pump.Severity.FATAL, name = "ERROR_RESPONSE", headline = "", body = "", rawMessage = "", extra = "",
-        actions = emptyList(), occurrenceThreshold = 1, timeThresholdMs = 0, errorCodeId = 0, requestCodeId = 0,
-    )
-
-    @Test fun safetyBasalNotTakenFromAPhone() = shoot(
-        "ps-safety-dialog-not-taken",
-        act = { tap("Maximum basal rate"); type("6"); tap("Set to 6.00 units per hour") },
-    ) {
-        reset(); limits()
-        return@shoot {
-            SafetyPage { _, messages -> messages.forEach { if (it is SetMaxBasalLimitRequest) PumpAnswers.deliver(generalError()) } }
-        }
-    }
-
-    @Test fun safetyBasalToldBeforehand() = shoot(
-        "ps-safety-dialog-told-before",
-        act = { tap("Maximum basal rate"); type("6"); tap("Set to 6.00 units per hour") },
-    ) {
-        reset(); limits()
-        Prefs(RuntimeEnvironment.getApplication()).prefs().edit().putStringSet("refused-changes-tslim X2 ***789", setOf("LIMITS@?")).commit()
-        return@shoot { SafetyPage() }
     }
 
     @Test fun safetyLargeFont() {

@@ -168,10 +168,10 @@ class PumpTabFlowTest {
     @Test
     fun aTslimX2GetsNoTempRateForm() {
         dataStore.setupDeviceName.value = "tslim X2 ***789"
-        rule.setContent { CxPreview { TempRateWindow(::send, TempRateInputPrefill("150", "1", "0"), closeWindow = {}) } }
+        var closed = 0
+        rule.setContent { CxPreview { TempRateWindow(::send, TempRateInputPrefill("150", "1", "0"), closeWindow = { closed++ }) } }
         rule.waitForIdle()
-        assertTrue(shows("Set it on the pump itself"))
-        assertTrue("what was asked for is not lost", shows("Asked for: 150 % for 1 h"))
+        assertEquals("nothing opens it there, and if it is shown it goes at once", 1, closed)
         assertFalse(shows("Set temp rate"))
         assertTrue(changes().isEmpty())
     }

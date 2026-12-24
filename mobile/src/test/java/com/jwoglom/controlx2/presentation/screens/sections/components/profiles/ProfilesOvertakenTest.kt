@@ -49,7 +49,7 @@ class ProfilesOvertakenTest {
 
     private lateinit var thePump: FakeProfilePump
 
-    private fun page(pump: FakeProfilePump = FakeProfilePump(), deliveryActions: Boolean = true, mobi: Boolean = false) {
+    private fun page(pump: FakeProfilePump = FakeProfilePump(), deliveryActions: Boolean = true, mobi: Boolean = true) {
         thePump = pump
         val prefs = Prefs(ApplicationProvider.getApplicationContext())
         prefs.setServiceEnabled(true)

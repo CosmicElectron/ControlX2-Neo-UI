@@ -69,10 +69,11 @@ class PumpNotificationTest {
     @Test
     fun aButtonThatWouldLeadNowhereIsLeftOut() {
         fun buttons() = NotificationButtons(app, pumpNotification(app, pumpNotificationContent(app, true, PumpNumbers(1.25, 142, 85), heard))).inOpen
-        assertEquals(listOf("Temp rate", "Bolus"), buttons())
+        assertEquals("nothing is known of the pump yet, so nothing that depends on it", listOf("Bolus"), buttons())
         Prefs(app).setPumpModelName("t:slim X2")
         assertEquals("a t:slim X2 takes no temporary rate from an app", listOf("Bolus"), buttons())
         Prefs(app).setPumpModelName("Tandem Mobi")
+        assertEquals(listOf("Temp rate", "Bolus"), buttons())
         Prefs(app).setShowBolusNotificationButton(false)
         assertEquals(listOf("Temp rate"), buttons())
         Prefs(app).setShowTempRateNotificationButton(false)

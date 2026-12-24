@@ -227,9 +227,10 @@ class PumpChangeTest {
 
     @Test
     fun nothingGoesOutWithoutALink() {
-        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), link = PumpLink.RECONNECTING))
-        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), link = PumpLink.OFF))
-        assertEquals(ChangeBlocker.NO_PHONE, blocker(PlaySoundRequest(), link = PumpLink.NO_PHONE))
+        val mobi = KnownDeviceModel.MOBI
+        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), model = mobi, link = PumpLink.RECONNECTING))
+        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), model = mobi, link = PumpLink.OFF))
+        assertEquals(ChangeBlocker.NO_PHONE, blocker(PlaySoundRequest(), model = mobi, link = PumpLink.NO_PHONE))
         assertEquals("what can never work is said first", ChangeBlocker.NOT_ON_THIS_PUMP, blocker(SuspendPumpingRequest(), link = PumpLink.NO_PHONE))
     }
 
