@@ -51,6 +51,19 @@ class RestartMorningTest {
             assertDrawnRight(read(MadeUpMorning(end, clockSetAt = at, movedBy = by).records()).readings)
     }
 
+    @Test
+    fun theClockSetAtAnyMoment() {
+        val wrong = mutableListOf<String>()
+        for (at in listOf(252L, 212L, 168L, 152L, 82L, 28L, 24L, 12L, 7L, 3L)) for (by in listOf(7L, -7L, 60L, -60L, 180L, -180L)) for (kind in listOf(1, 2)) {
+            try {
+                assertDrawnRight(read(MadeUpMorning(end, clockSetAt = at, movedBy = by).records(kind)).readings)
+            } catch (e: AssertionError) {
+                wrong += "$at $by $kind: ${e.message}"
+            }
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
     /** The newest records come first, and a chart may be drawn before the live ones of the past are there. */
     @Test
     fun whileTheHistoryIsStillBeingRead() {

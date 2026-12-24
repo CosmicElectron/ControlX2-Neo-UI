@@ -28,12 +28,10 @@ import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.design.CxBanner
-import com.jwoglom.controlx2.presentation.design.CxButton
-import com.jwoglom.controlx2.presentation.design.CxButtonStyle
+import com.jwoglom.controlx2.presentation.design.CxNote
 import com.jwoglom.controlx2.presentation.design.CxCard
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
-import com.jwoglom.controlx2.presentation.design.onSoft
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.pump.rememberChecksThatAreOff
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -54,9 +52,7 @@ internal fun SettingCheckCards(checks: List<SettingCheck>, modifier: Modifier = 
 
 @Composable
 private fun OffCard(check: SettingCheck) {
-    CxBanner(check.saysOff, text = listOfNotNull(check.source, check.aside).joinToString(". ") + ".", tone = CxTone.WARNING) {
-        Text(check.todo, style = MaterialTheme.typography.bodySmall, color = CxTone.WARNING.onSoft(), modifier = Modifier.padding(top = 3.dp))
-    }
+    CxBanner(check.saysOff, text = "${check.source}. ${check.todo}", tone = CxTone.WARNING)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -75,7 +71,7 @@ private fun QuietCard(check: SettingCheck) {
 internal fun settingChecksWords(checks: List<SettingCheck>): Pair<String, String> =
     (if (checks.size == 1) "${checks.single().title} looks off" else "Control-IQ's settings look off") to checks.joinToString("\n") { "${it.saysOff}." }
 
-/** On the home page: one notice for everything that is off and has not been put away. A tap leads to the page. */
+/** On the home page: one low row for everything that is off and has not been put away. A tap leads to the page. */
 @Composable
 internal fun SettingCheckNotice(history: HistoryLogViewModel?, open: () -> Unit) {
     val context = LocalContext.current
@@ -86,16 +82,14 @@ internal fun SettingCheckNotice(history: HistoryLogViewModel?, open: () -> Unit)
     val news = remember(checks, putAway) { checks.filter { it.isNews(prefs.settingCheckPutAway(it.id)) } }
     if (news.isEmpty()) return
     val (title, text) = settingChecksWords(news)
-    CxBanner(title, text = text, tone = CxTone.WARNING, icon = Icons.Rounded.AutoMode, onClick = open) {
-        CxButton(
-            "Leave it",
-            onClick = {
-                news.forEach { prefs.setSettingCheckPutAway(it.id, PutAway(it.set ?: 0.0, it.real)) }
-                putAway++
-            },
-            style = CxButtonStyle.TEXT,
-        )
-    }
+    CxNote(
+        title, text, CxTone.WARNING, Icons.Rounded.AutoMode,
+        onPutAway = {
+            news.forEach { prefs.setSettingCheckPutAway(it.id, PutAway(it.set ?: 0.0, it.real)) }
+            putAway++
+        },
+        onClick = open,
+    )
 }
 
 /** At the end of the row that leads to the page: a small amber sign before the arrow. */

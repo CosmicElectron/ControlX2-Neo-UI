@@ -66,6 +66,8 @@ internal data class WidgetFace(
     val tone: Tone = Tone.MUTED,
     /** The last three hours, for a large widget. Null when there is no line to draw. */
     val chart: CardChart? = null,
+    /** What stands in place of all of it at a size that has no room for [under]: an old number is never without its age. */
+    val inPlace: WidgetFace? = null,
     val unit: GlucoseUnit = GlucoseUnit.MGDL,
     /** All of it in words, for TalkBack. */
     val spoken: String = "",
@@ -105,11 +107,12 @@ internal fun widgetFace(card: PumpCard, chart: CardChart?, unit: GlucoseUnit): W
     }
 
     val (under, tone) = when {
-        trouble != null -> listOf(trouble.title) to Tone.ALARM
+        trouble != null -> listOf(if (glucose.isCurrent) trouble.title else "${trouble.title}, ${glucose.age ?: glucose.state}") to Tone.ALARM
         glucose.isCurrent -> listOf(glucose.age ?: glucose.state) to Tone.MUTED
         glucose.isUnclear -> listOf(glucose.state) to Tone.OLD
         else -> listOfNotNull(listOfNotNull(glucose.state, glucose.age).joinToString(", "), glucose.age) to if (glucose.isStale) Tone.OLD else Tone.MUTED
     }
+    val spoken = listOfNotNull(glucose.spoken, trouble?.let { listOfNotNull(it.title, it.line).joinToString(", ") }, spokenOnBoard).joinToString(". ")
     return WidgetFace(
         Kind.READING,
         figure = glucose.text,
@@ -121,7 +124,8 @@ internal fun widgetFace(card: PumpCard, chart: CardChart?, unit: GlucoseUnit): W
         onBoardLabels = if (onBoard == null) emptyList() else listOf("on board$at", "on board").distinct(),
         onBoardIsOld = card.areNumbersOld,
         chart = chart?.takeIf { it.readings.size > 1 },
+        inPlace = trouble?.takeIf { !glucose.isCurrent }?.let { notice(it.title, it.line, Tone.ALARM).copy(spoken = spoken) },
         unit = unit,
-        spoken = listOfNotNull(glucose.spoken, trouble?.let { listOfNotNull(it.title, it.line).joinToString(", ") }, spokenOnBoard).joinToString(". "),
+        spoken = spoken,
     )
 }

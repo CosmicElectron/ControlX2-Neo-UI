@@ -126,16 +126,17 @@ class PumpTabFlowTest {
 
     private fun shows(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** What works comes first. Only while insulin is stopped is the way through the pump's menus the answer. */
+    /** What works comes first. While insulin is stopped the red card says how to start it, once, and the line is not there. */
     @Test
     fun whatATslimX2DoesNotTakeStandsLast() {
         dataStore.setupDeviceName.value = "tslim X2 ***789"
         showTab()
         fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
-        assertTrue(top("On the pump itself") > top("Cartridge"))
+        assertTrue(top("Stop insulin on the pump: Options, Stop Insulin. Temp rate, exercise and sleep: Options, Activity.") > top("Cartridge"))
         rule.runOnUiThread { dataStore.basalStatus.value = com.jwoglom.controlx2.shared.enums.BasalStatus.PUMP_SUSPENDED }
         rule.waitForIdle()
-        assertTrue(top("On the pump itself") < top("Profiles"))
+        assertFalse(shows("Options, Activity"))
+        assertEquals(1, rule.onAllNodesWithText("Options, Resume Insulin.", substring = true).fetchSemanticsNodes().size)
     }
 
     /** The reading back runs on the phone's clock and not on the one Compose draws by. */
@@ -150,7 +151,7 @@ class PumpTabFlowTest {
     fun aTslimX2HasNothingToTapThatChangesInsulin() {
         dataStore.setupDeviceName.value = "tslim X2 ***789"
         showTab()
-        assertTrue(shows("On the pump itself"))
+        assertTrue(shows("Stop insulin on the pump: Options"))
         assertFalse(shows("Change from here"))
         assertEquals(0, rule.onAllNodesWithText("Stop insulin").fetchSemanticsNodes().size)
         assertTrue(changes().isEmpty())

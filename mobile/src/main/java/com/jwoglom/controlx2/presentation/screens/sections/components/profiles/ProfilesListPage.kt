@@ -2,6 +2,8 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.profiles
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -167,6 +169,7 @@ internal fun NoAnswer(old: String?, onRetry: () -> Unit) {
 }
 
 /** The profile that is running, with the shape of its day. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveProfileCard(profile: PumpProfile, now: Int, is24h: Boolean, unit: GlucoseUnit, onClick: () -> Unit) {
     CxCard(onClick = onClick) {
@@ -181,14 +184,15 @@ private fun ActiveProfileCard(profile: PumpProfile, now: Int, is24h: Boolean, un
         Spacer(Modifier.height(18.dp))
         ProfileDayChart(profile, now, is24h, height = 64.dp, labels = false)
         Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+        // With large text the count goes below. The figure never breaks: "23." over "70 u" reads as 70 units.
+        FlowRow(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             Text(
                 ProfileText(null, unitsText(profile.basalPerDay), "u basal a day").styled(), style = CxNumbers.Medium,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.padding(end = 12.dp),
             )
             Text(
                 segmentCountText(profile.segments.size), style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textMuted,
-                modifier = Modifier.padding(start = 12.dp, bottom = 3.dp),
+                modifier = Modifier.align(Alignment.Bottom).padding(bottom = 3.dp),
             )
         }
         if (profile.segments.isNotEmpty()) {

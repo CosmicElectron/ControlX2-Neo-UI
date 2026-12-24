@@ -7,9 +7,9 @@ import com.jwoglom.controlx2.pump.PumpNotificationContent
 /**
  * Keeps the widget as true as the notification of the pump. It belongs to the service, like [com.jwoglom.controlx2.pump.PumpCardKeeper].
  *
- * Whenever the content of the notification is made, it is said here too. What it says is drawn when it differs from what was drawn, and
- * the minutes that go by are only drawn while the screen is on: nobody reads the widget otherwise, and the screen coming on says it
- * again at once. With no widget on a home screen it does nothing but remember what was said, which costs a few bytes.
+ * Whenever the content of the notification is made, it is said here too. What it says is drawn when it differs from what was drawn. While the screen
+ * is off nobody reads it: the minutes that go by are not drawn then, and news without the chart, which is ten pictures. So there is never an old number to
+ * be seen when the screen comes on, which says it again at once, with the chart. With no widget on a home screen it does nothing but remember what was said, which costs a few bytes.
  *
  * @param ask makes the service say it again (the pump's notification does, and with it this)
  */
@@ -38,11 +38,13 @@ internal class WidgetKeeper(
             WidgetBoard.isOwed = false
             return
         }
-        val key = face to setting()
         val isOwed = WidgetBoard.isOwed
-        if (!isOwed && onlyTime && !screenIsOn()) return
+        val isRead = screenIsOn()
+        if (!isOwed && onlyTime && !isRead) return
+        val shown = if (isRead) face else face.copy(chart = null)
+        val key = shown to setting()
         if (isOwed || key != drawn) {
-            surface.draw(face)
+            surface.draw(shown)
             drawn = key
             WidgetBoard.isOwed = false
         }

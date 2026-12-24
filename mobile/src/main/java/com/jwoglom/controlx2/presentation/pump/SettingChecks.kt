@@ -124,7 +124,7 @@ private fun rememberSetDailyInsulin(): Int? {
 }
 
 /**
- * The checks that are off, for the notice and the mark. None while the pump is out of reach, since somebody may have put it right, and none
+ * The checks that are off, for the notice and the mark. None while the pump is out of reach for longer than a moment, since somebody may have put it right, and none
  * while Control-IQ is off and uses none of these numbers.
  */
 @Composable
@@ -132,6 +132,6 @@ internal fun rememberChecksThatAreOff(history: HistoryLogViewModel?): List<Setti
     val ds = LocalDataStore.current
     val connected by ds.pumpConnected.observeAsState()
     val enabled by ds.controlIQEnabled.observeAsState()
-    val own = dailyInsulinCheck(rememberSetDailyInsulin(), rememberDailyInsulin(history), isTapped = false)
-    return if (connected == true && enabled == true) (listOfNotNull(own) + SettingChecks.more).filter { it.isOff } else emptyList()
+    val own = dailyInsulinCheck(rememberSetDailyInsulin(), rememberDailyInsulin(history))
+    return if (rememberIsThereOrWasJustNow(connected == true) && enabled == true) (listOfNotNull(own) + SettingChecks.more).filter { it.isOff } else emptyList()
 }

@@ -3,6 +3,7 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.settings
 import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.PumpLink
+import com.jwoglom.controlx2.shared.util.PUMP_CLOCK_IS_OFF
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.util.prettyPumpName
@@ -78,12 +79,11 @@ object SettingsText {
     val CLOCK_READING_FRESH: java.time.Duration = java.time.Duration.ofMinutes(15)
 
     /**
-     * What the row about the clock of a t:slim X2 says: how far it is off, when that is known, and where it is set on the
-     * pump. [ahead] is how far the pump is ahead of the phone.
+     * What the row about the clock of a t:slim X2 says: how far it is off, and where it is set on the pump. Null, and no row, when it is
+     * right or not known. [ahead] is how far the pump is ahead of the phone.
      */
-    fun clockOnPump(ahead: java.time.Duration?): String =
-        (ahead?.let { PumpClock.gapWords(it.negated()).replaceFirstChar(Char::uppercase) + ". " } ?: "") +
-            "Set it on the pump: ${ChangeGroup.CLOCK.place}."
+    fun clockOnPump(ahead: java.time.Duration?): String? = ahead?.takeIf { it.abs() >= PUMP_CLOCK_IS_OFF }
+        ?.let { PumpClock.gapWords(it.negated()).replaceFirstChar(Char::uppercase) + ". Set it on the pump: ${ChangeGroup.CLOCK.place}." }
 
     fun clockConfirmText(newFace: String): String = "Set the pump to $newFace"
 

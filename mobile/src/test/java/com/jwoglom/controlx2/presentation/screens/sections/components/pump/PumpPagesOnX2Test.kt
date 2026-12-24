@@ -34,6 +34,8 @@ import com.jwoglom.controlx2.shared.forecast.DailyInsulin
 import com.jwoglom.controlx2.shared.forecast.DailyUse
 import com.jwoglom.controlx2.shared.profiles.idpManagerAfter
 import com.jwoglom.controlx2.shared.util.SendType
+import com.jwoglom.controlx2.shared.util.PumpTime
+import com.jwoglom.controlx2.shared.util.shows
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.builders.IDPManager
@@ -56,6 +58,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 
 /**
  * A t:slim X2 takes nothing but a bolus from a phone, so none of its pages offers a way to change the pump: no switch,
@@ -105,6 +108,7 @@ class PumpPagesOnX2Test {
     @After
     fun cleanUp() {
         PumpState.setPumpAPIVersion(null)
+        dataStore.pumpTime.value = null
         dataStore.idpManager.value = IDPManager()
         dataStore.controlIQWeight.value = null
         dataStore.controlIQWeightUnit.value = null
@@ -168,7 +172,7 @@ class PumpPagesOnX2Test {
     @Test
     fun quickBolus() {
         show { QuickBolusSettingsActions(sendMessage = { _, _ -> }, sendPumpCommands = send, navigateBack = {}) }
-        assertLine("Change these on the pump: Options, My Pump, Personal Profiles, Pump Settings, Quick Bolus.")
+        assertLine("Change it on the pump: Options, My Pump, Personal Profiles, Pump Settings, Quick Bolus.")
         assertNothingToChange("Quick bolus", null)
     }
 
@@ -189,7 +193,6 @@ class PumpPagesOnX2Test {
         }
         rule.onNodeWithText("Set to 45 u, you use about 62 u", substring = true).assertExists()
         assertLine("Change these on the pump: Options, My Pump, Control-IQ.")
-        rule.onNodeWithText("Tap the number above", substring = true).assertDoesNotExist()
         assertNothingToChange("Control-IQ, daily insulin off", null)
     }
 
@@ -204,7 +207,6 @@ class PumpPagesOnX2Test {
         }
         rule.onNodeWithText("Set to 45 u, you use about 62 u", substring = true).assertExists()
         rule.onNodeWithText("On the pump", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Tap the number above", substring = true).assertDoesNotExist()
         assertNothingToChange("Control-IQ, pump not known", null)
     }
 
@@ -225,19 +227,24 @@ class PumpPagesOnX2Test {
     @Test
     fun sensor() {
         show { CGMActions(sendMessage = { _, _ -> }, sendPumpCommands = send, navigateBack = {}) }
-        assertLine("Change these on the pump: Options, My CGM.")
+        assertLine("Start and stop a sensor on the pump: Options, My CGM.")
         assertNothingToChange("Sensor", null)
     }
 
     @Test
     fun cartridge() {
         show { CartridgeActions(sendPumpCommands = send, navigateBack = {}) }
+        assertLine("Change it on the pump: Options, Load.")
+        rule.onNodeWithText("Change the cartridge").assertDoesNotExist()
+        rule.onNodeWithText("How to change it").performClick()
+        rule.onNodeWithText("Change the cartridge").assertExists()
         assertNothingToChange("Cartridge", null)
     }
 
     @Test
     fun pumpTab() {
         show { PumpTab(PaddingValues(), send, null, {}, {}) }
+        assertLine("Stop insulin on the pump: Options, Stop Insulin. Temp rate, exercise and sleep: Options, Activity.")
         assertNothingToChange("Pump", null)
     }
 
@@ -247,8 +254,10 @@ class PumpPagesOnX2Test {
         assertEquals(0, rule.onAllNodesWithText("Set the pump's clock").fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodesWithText("Make the pump beep").fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodesWithText("Find my pump").fetchSemanticsNodes().size)
-        assertEquals("the clock is only told", 1, rule.onAllNodesWithText("The pump's clock").fetchSemanticsNodes().size)
-        assertTrue(rule.onAllNodesWithText("Set it on the pump: Options, Device Settings, Time and Date.", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals("a clock that is right has nothing to say", 0, rule.onAllNodesWithText("The pump's clock").fetchSemanticsNodes().size)
+        rule.runOnUiThread { dataStore.pumpTime.value = PumpTime((null as PumpTime?).shows(Instant.now().minusSeconds(14 * 60)), Instant.now()) }
+        rule.waitForIdle()
+        rule.onNodeWithText("14 min behind the phone. Set it on the pump: Options, Device Settings, Time and Date.").assertExists()
         assertTrue(sent.none { it is SetMaxBasalLimitRequest })
     }
 }

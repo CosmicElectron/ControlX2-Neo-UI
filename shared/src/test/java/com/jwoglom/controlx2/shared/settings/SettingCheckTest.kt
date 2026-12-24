@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingCheckTest {
-    private fun check(set: Int?, perDay: Double, days: Int = 14, estimate: Int? = null, isTapped: Boolean = false) =
-        dailyInsulinCheck(set, DailyInsulin(DailyUse(perDay, days), estimate), isTapped)!!
+    private fun check(set: Int?, perDay: Double, days: Int = 14, estimate: Int? = null) =
+        dailyInsulinCheck(set, DailyInsulin(DailyUse(perDay, days), estimate))!!
 
     @Test
     fun itSaysBothNumbers() {
@@ -18,12 +18,11 @@ class SettingCheckTest {
         assertTrue(c.isOff)
         assertEquals("Set to 40 u, you use about 51 u", c.saysOff)
         assertEquals("You use about 51 u a day", c.says)
-        assertEquals("14 days", c.source)
-        assertEquals("The pump reckons with 50 u", c.aside)
-        assertEquals("9 days", check(40, 51.2, days = 9).source)
+        assertEquals("Over 14 days", c.source)
+        assertEquals("The pump's own estimate: 50 u", c.aside)
+        assertEquals("Over 9 days", check(40, 51.2, days = 9).source)
         assertNull(check(40, 51.2).aside)
-        assertTrue(check(40, 51.2, isTapped = true).todo.endsWith("Tap the number above."))
-        assertTrue("no way that is not there", c.todo.endsWith("after a word with your diabetes team."))
+        assertEquals("Control-IQ starts from the set number after a restart. Ask your diabetes team.", c.todo)
     }
 
     @Test
@@ -37,9 +36,9 @@ class SettingCheckTest {
 
     @Test
     fun whatIsNotKnownIsNotClaimed() {
-        assertNull(dailyInsulinCheck(40, null, false))
-        assertNull(dailyInsulinCheck(40, DailyInsulin(null, 50), false))
-        assertNull(dailyInsulinCheck(40, DailyInsulin(DailyUse(0.0, 14), 50), false))
+        assertNull(dailyInsulinCheck(40, null))
+        assertNull(dailyInsulinCheck(40, DailyInsulin(null, 50)))
+        assertNull(dailyInsulinCheck(40, DailyInsulin(DailyUse(0.0, 14), 50)))
         assertFalse("the pump has not said what is set", check(null, 51.0).isOff)
         assertFalse(check(0, 51.0).isOff)
     }

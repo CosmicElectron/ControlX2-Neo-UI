@@ -2,14 +2,18 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.home
 
 import android.content.Context
 import android.os.Looper
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -23,7 +27,10 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.DataStore
 import com.jwoglom.controlx2.presentation.screens.CxPreview
+import com.jwoglom.controlx2.presentation.pump.LocalDailyInsulin
+import com.jwoglom.controlx2.presentation.pump.SettingChecks
 import com.jwoglom.controlx2.presentation.screens.LandingForPreview
+import com.jwoglom.controlx2.presentation.screens.previewDay
 import com.jwoglom.controlx2.presentation.screens.sections.components.GlucoseChartData
 import com.jwoglom.controlx2.presentation.screens.sections.components.TimeRange
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.controlIqWords
@@ -33,6 +40,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.dashboardCommands
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.presentation.takePumpTime
 import com.jwoglom.controlx2.presentation.takeReadingTime
+import com.jwoglom.controlx2.shared.forecast.DailyInsulin
+import com.jwoglom.controlx2.shared.forecast.DailyUse
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.models.KnownApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
@@ -139,21 +148,21 @@ class HomePageTest {
         dataStore.setupDeviceName.value = "Tandem Mobi 789"
         clockIs(Duration.ofHours(-3))
         var settings = 0
-        rule.setContent { CxPreview { PumpClockNotice { settings++ } } }
+        rule.setContent { CxPreview { PumpClockNotice({ settings++ }) } }
         rule.onNodeWithText("The pump's clock is 3 h behind").assertExists()
-        rule.onNodeWithText("Open Settings").performClick()
+        rule.onNodeWithText("Set it in Settings.").performClick()
         assertEquals(1, settings)
-        rule.onNodeWithText("Leave it").performClick()
-        rule.onNodeWithText("Open Settings").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Leave it").performClick()
+        rule.onNodeWithText("Set it in Settings.").assertDoesNotExist()
         rule.runOnUiThread { clockIs(Duration.ofHours(-3).minusMinutes(2)) }
         rule.waitForIdle()
-        rule.onNodeWithText("Open Settings").assertDoesNotExist()
+        rule.onNodeWithText("Set it in Settings.").assertDoesNotExist()
         // Put right, and off again: that is a new matter.
         rule.runOnUiThread { clockIs(Duration.ZERO) }
         rule.waitForIdle()
         rule.runOnUiThread { clockIs(Duration.ofHours(-3)) }
         rule.waitForIdle()
-        assertEquals(1, rule.onAllNodesWithText("Open Settings").fetchSemanticsNodes().size)
+        assertEquals(1, rule.onAllNodesWithText("Set it in Settings.").fetchSemanticsNodes().size)
     }
 
     /** A t:slim X2 does not take its clock from a phone: the notice says where it is set on the pump and leads to no page. */
@@ -161,10 +170,42 @@ class HomePageTest {
     fun aClockThatIsOffOnATslimX2SaysWhereItIsSet() {
         dataStore.setupDeviceName.value = "tslim X2 ***789"
         clockIs(Duration.ofHours(-3))
-        rule.setContent { CxPreview { PumpClockNotice { } } }
+        rule.setContent { CxPreview { PumpClockNotice({}) } }
         rule.onNodeWithText("The pump's clock is 3 h behind").assertExists()
         rule.onNodeWithText("Set it on the pump: Options, Device Settings, Time and Date.", substring = true).assertExists()
-        rule.onNodeWithText("Open Settings").assertDoesNotExist()
+        rule.onNodeWithText("Set it in Settings.").assertDoesNotExist()
+    }
+
+    /** The numbers come first. What can wait is one low row below the chart, and a drop of the link that heals moves nothing. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w412dp-h1400dp")
+    fun aNoticeThatCanWaitIsUnderTheChartAndOutlastsAShortDrop() {
+        SettingChecks.told = null
+        Prefs(context).setServiceEnabled(true)
+        val home = @Composable {
+            CompositionLocalProvider(LocalDailyInsulin provides DailyInsulin(DailyUse(51.2, 14), 50)) { LandingForPreview(chart = previewDay()) }
+        }
+        rule.setContent { CxPreview { home() } }
+        rule.waitForIdle()
+        rule.runOnUiThread { dataStore.controlIQTotalDailyInsulin.value = 40 }
+        rule.waitForIdle()
+        val note = "Total daily insulin looks off"
+        fun top(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().positionInRoot.y
+        fun glucose() = top(rule.onAllNodesWithContentDescription("7.2", substring = true)[0])
+        val before = glucose() to top(rule.onNodeWithText(note))
+        assertTrue(before.first < before.second)
+        rule.runOnUiThread { dataStore.pumpConnected.value = false }
+        rule.waitForIdle()
+        assertEquals(before, glucose() to top(rule.onNodeWithText(note)))
+        rule.runOnUiThread { dataStore.pumpConnected.value = true }
+        rule.waitForIdle()
+        assertEquals(before, glucose() to top(rule.onNodeWithText(note)))
+        rule.runOnUiThread { clockIs(Duration.ofHours(-3)) }
+        rule.waitForIdle()
+        rule.onNodeWithText("The pump's clock is 3 h behind").assertExists()
+        rule.onNodeWithText(note).assertDoesNotExist() // one at a time
+        dataStore.controlIQTotalDailyInsulin.value = null
+        SettingChecks.told = null
     }
 
     /** An old answer in the present tense looks like a new one. */

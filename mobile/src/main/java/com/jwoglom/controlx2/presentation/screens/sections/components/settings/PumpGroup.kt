@@ -163,13 +163,12 @@ fun PumpGroup(
                 onClick = { askFind = true },
             )
         } else if (offers.saysWhereOnPump) {
-            // A t:slim X2 does not take its clock from a phone: the row says how far it is off and where it is set on the pump.
-            CxDivider(inset = CxRowTextInset)
-            CxRow(
-                title = SettingsText.CLOCK_X2_TITLE,
-                subtitle = SettingsText.clockOnPump(if (connected) pumpTime?.takeIf { java.time.Duration.between(it.at, now()) < SettingsText.CLOCK_READING_FRESH }?.ahead(zone) else null),
-                icon = Icons.Rounded.Schedule,
-            )
+            // A t:slim X2 does not take its clock from a phone: when it is off, the row says by how much and where it is set on the pump.
+            val heard = pumpTime?.takeIf { connected && java.time.Duration.between(it.at, now()) < SettingsText.CLOCK_READING_FRESH }
+            SettingsText.clockOnPump(heard?.ahead(zone))?.let {
+                CxDivider(inset = CxRowTextInset)
+                CxRow(title = SettingsText.CLOCK_X2_TITLE, subtitle = it, icon = Icons.Rounded.Schedule)
+            }
         }
         CxDivider(inset = CxRowTextInset)
         CxRow(

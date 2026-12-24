@@ -63,6 +63,8 @@ internal data class WidgetLook(
     val under: String? = null,
     val underSize: Float = 0f,
     val underLines: Int = 1,
+    /** The words under the figure are as large as they have to be to be read. */
+    val isUnderReadable: Boolean = true,
     val onBoardSize: Float = 0f,
     val onBoardLabel: String? = null,
     val labelSize: Float = 0f,
@@ -72,6 +74,10 @@ internal data class WidgetLook(
 )
 
 private fun CardSpace.fit(text: String, dp: Float, room: Float, isBold: Boolean = false): Float = width(text, dp, isBold).let { if (it <= room) dp else dp * room / it }
+
+/** What is shown of [face] at this size. */
+internal fun shownAt(face: WidgetFace, size: WidgetSize, space: CardSpace): WidgetFace =
+    face.inPlace?.takeIf { !look(face, size, space).isUnderReadable } ?: face
 
 internal fun look(face: WidgetFace, size: WidgetSize, space: CardSpace): WidgetLook =
     if (face.kind == Kind.NOTICE) noticeLook(face, size, space) else readingLook(face, size, space)
@@ -143,6 +149,7 @@ private fun readingLook(face: WidgetFace, size: WidgetSize, space: CardSpace): W
     var under: String? = null
     var underSize = 0f
     var underLines = 1
+    var isUnderReadable = true
     for ((i, candidate) in face.under.withIndex()) {
         val oneLine = space.fit(candidate, wantedUnder, room)
         val twoLines = space.fit(candidate, wantedUnder, room * 2f / 1.1f)
@@ -150,7 +157,7 @@ private fun readingLook(face: WidgetFace, size: WidgetSize, space: CardSpace): W
         when {
             oneLine >= MIN_UNDER -> { under = candidate; underSize = oneLine }
             maxLines == 2 && twoLines >= MIN_UNDER -> { under = candidate; underSize = twoLines; underLines = 2 }
-            isLast -> { under = candidate; underSize = max(if (maxLines == 2) twoLines else oneLine, MIN_UNDER_FLOOR); underLines = maxLines }
+            isLast -> { under = candidate; underSize = max(if (maxLines == 2) twoLines else oneLine, MIN_UNDER_FLOOR); underLines = maxLines; isUnderReadable = false }
         }
         if (under != null) break
     }
@@ -168,7 +175,7 @@ private fun readingLook(face: WidgetFace, size: WidgetSize, space: CardSpace): W
     // In two lines it breaks where the words do: "Old reading" and "27 min ago"
     if (underLines == 2) under = under?.replace(", ", "\n")
     return WidgetLook(
-        size, figure = figureSize, arrow = arrowSize, under = under, underSize = underSize, underLines = underLines,
+        size, figure = figureSize, arrow = arrowSize, under = under, underSize = underSize, underLines = underLines, isUnderReadable = isUnderReadable,
         onBoardSize = besideSize, onBoardLabel = onBoardLabel, labelSize = labelSize, note = note, hasChart = hasChart,
     )
 }

@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.presentation.screens.sections
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -59,6 +60,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.home.HISTO
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.PumpClockNotice
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.alertNotice
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.pumpAlerts
+import com.jwoglom.controlx2.presentation.pump.rememberIsThereOrWasJustNow
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseHero
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HistoryLossBanner
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.HomeConnectionHelp
@@ -136,7 +138,7 @@ fun Dashboard(
             ),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item { HomeNotices(sendMessage, openAlerts, openPump, openSettings, openControlIq, historyLogViewModel, isPicture = chartPreview != null) }
+            item { HomeNotices(sendMessage, openAlerts, openPump, isPicture = chartPreview != null) }
 
             item {
                 val now = rememberGlucoseNow()
@@ -145,6 +147,13 @@ fun Dashboard(
             }
 
             item { HomeChart(historyLogViewModel, connected, chartPreview) }
+
+            // Neither is urgent, so the numbers come first, and one of them is enough.
+            item {
+                Box(Modifier.padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp)) {
+                    PumpClockNotice(openSettings) { SettingCheckNotice(historyLogViewModel, openControlIq) }
+                }
+            }
 
             item {
                 HomeTiles(
@@ -175,9 +184,6 @@ private fun HomeNotices(
     sendMessage: (String, ByteArray) -> Unit,
     openAlerts: () -> Unit,
     openPump: () -> Unit,
-    openSettings: () -> Unit,
-    openControlIq: () -> Unit,
-    historyLogViewModel: HistoryLogViewModel?,
     /** Time does not pass in a picture, so what appears after a wait is there from the start. */
     isPicture: Boolean,
 ) {
@@ -218,8 +224,6 @@ private fun HomeNotices(
             CxBanner(it.title, text = it.text, tone = it.tone, icon = Icons.Rounded.NotificationsActive, onClick = openAlerts)
         }
 
-        PumpClockNotice(openSettings)
-        SettingCheckNotice(historyLogViewModel, openControlIq)
         HistoryLossBanner()
         // While the watch talks to the pump the watch asks about its boluses itself.
         if (linkOn && blocked == null && !phone.notificationsAllowed) {
@@ -266,12 +270,14 @@ private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, connected: Bool
     val chartData = rememberGlucoseChartData(historyLogViewModel, range, preview)
     // Control-IQ's own forecast: for the short views only, while it is on, the pump is there and the reading is of now.
     val controlIq by ds.controlIQEnabled.observeAsState()
+    // Its end is the end of the time axis, which would jump with every short drop of the link.
+    val isThere = rememberIsThereOrWasJustNow(connected)
     val minute = intervalOf(60)
-    val data = remember(chartData, controlIq, connected, glucose, range, minute) {
+    val data = remember(chartData, controlIq, isThere, glucose, range, minute) {
         val now = Instant.now()
         chartData.copy(
             forecast = chartData.takeIf { range.hours <= TimeRange.SIX_HOURS.hours }?.let {
-                controlIqForecast(it.cycle, it.readings.lastLive(), controlIq, connected, !glucose.isStale(now), now.epochSecond)
+                controlIqForecast(it.cycle, it.readings.lastLive(), controlIq, isThere, !glucose.isStale(now), now.epochSecond)
             },
         )
     }

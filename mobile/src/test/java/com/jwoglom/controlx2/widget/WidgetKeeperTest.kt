@@ -12,6 +12,7 @@ import com.jwoglom.controlx2.pump.PumpNotificationContent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,9 +82,11 @@ class WidgetKeeperTest {
         assertEquals("nobody reads it", 1, surface.drawn.size)
         keeper.onContent(content("old reading"), onlyTime = false)
         assertEquals("but news are drawn at once", 2, surface.drawn.size)
+        assertNull("without the ten pictures of the chart", surface.drawn.last().chart)
         screenIsOn = true
         keeper.onContent(content("in range"), onlyTime = true)
         assertEquals("and the screen coming on says it again", 3, surface.drawn.size)
+        assertNotNull("with the chart", surface.drawn.last().chart)
     }
 
     @Test

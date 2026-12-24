@@ -30,7 +30,7 @@ import java.time.ZoneOffset
  *
  * What the sensor sends again after a gap or a restart of the pump goes out with the time it was taken ([TimedLog.at]) and with
  * `backfill`, and only when it is not in the history already: a site knows an entry only by its time, to the second, and the
- * two times of one reading are some seconds apart.
+ * two times of one reading are some seconds apart. One whose own time cannot be used is not sent at all.
  */
 class ProcessCGMReading(
     nightscoutApi: NightscoutApi,
@@ -55,7 +55,10 @@ class ProcessCGMReading(
         val readings = logs.mapNotNull { item ->
             val log = item.parseOrNull() ?: return@mapNotNull null
             val mgdl = log.recordedGlucose() ?: return@mapNotNull null
-            val isSentAgain = log.sentAgain() != null
+            val again = log.sentAgain()
+            val isSentAgain = again != null
+            // Nobody knows when it was. With the time of writing a site would take it for the reading of now, so it is left out for good.
+            if (again?.lateBy == 0L) return@mapNotNull null
             if (isSentAgain && here != null) {
                 // The history is read newest first, so the reading as it came the first time may be on its way.
                 val before = here.lastOrNull { !it.isSentAgain && it.at < item.at.epochSecond - WELL_BEFORE_SECONDS && it.seqId < item.seqId }?.seqId ?: 0

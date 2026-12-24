@@ -138,7 +138,7 @@ fun ControlIQSettingsActions(
     val slots: List<SleepSlot>? = sleep?.let { listOf(it.schedule0, it.schedule1, it.schedule2, it.schedule3).map(::sleepSlotOf) }
 
     // Out of reach the set number is one of before, and nothing is said against it.
-    val daily = dailyInsulinCheck(tdi?.takeIf { connected }?.let(::tdiFromPump), rememberDailyInsulin(historyLogViewModel), isTapped = canChange)
+    val daily = dailyInsulinCheck(tdi?.takeIf { connected }?.let(::tdiFromPump), rememberDailyInsulin(historyLogViewModel))
     val checks = listOfNotNull(daily) + moreChecks
 
     CxPage(

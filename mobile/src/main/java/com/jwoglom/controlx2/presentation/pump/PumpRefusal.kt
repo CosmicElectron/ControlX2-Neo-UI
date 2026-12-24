@@ -26,7 +26,11 @@ internal enum class ChangeGroup(val label: String, val place: String) {
 
     /** The one quiet line at the end of a page. */
     val line: String
-        get() = "Change these on the pump: $place."
+        get() = when (this) {
+            SENSOR -> "Start and stop a sensor on the pump: $place."
+            QUICK_BOLUS, CARTRIDGE -> "Change it on the pump: $place."
+            else -> "Change these on the pump: $place."
+        }
 }
 
 /** The pump's general error codes that mean "this request is not for me", as against "busy" or "wrong code". */

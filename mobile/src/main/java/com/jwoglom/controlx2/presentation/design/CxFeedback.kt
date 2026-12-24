@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
@@ -97,6 +99,25 @@ fun CxBanner(
     } else {
         Surface(m, shape = CxSpace.CardShape, color = color, contentColor = tone.onSoft(), border = border, content = body)
     }
+}
+
+/** A notice that can wait: one low row, with a cross that puts it away. With [onClick] it leads somewhere, and says so with an arrow. */
+@Composable
+fun CxNote(title: String, text: String?, tone: CxTone, icon: ImageVector, onPutAway: () -> Unit, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val body: @Composable () -> Unit = {
+        Row(Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = tone.strong(), modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = tone.onSoft())
+                if (!text.isNullOrEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = tone.onSoft())
+            }
+            if (onClick != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = tone.onSoft(), modifier = Modifier.padding(start = 6.dp).size(20.dp))
+            CxIconButton(Icons.Rounded.Close, "Leave it", onPutAway, tint = tone.onSoft())
+        }
+    }
+    val m = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+    if (onClick != null) Surface(onClick, m, shape = CxSpace.CardShape, color = tone.soft(), contentColor = tone.onSoft(), content = body)
+    else Surface(m, shape = CxSpace.CardShape, color = tone.soft(), contentColor = tone.onSoft(), content = body)
 }
 
 /** Shown where a list would be, when there is nothing in it. */

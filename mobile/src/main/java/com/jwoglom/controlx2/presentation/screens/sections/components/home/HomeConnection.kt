@@ -25,6 +25,7 @@ import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.MOMENT_WITHOUT_PUMP_SECONDS
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.PairAgainDialog
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.isPairedWithMobi
@@ -37,7 +38,7 @@ import com.jwoglom.controlx2.shared.util.determinePumpModel
 import kotlinx.coroutines.delay
 
 /** Dropping out for a few seconds is normal, so help is only offered after this long without the pump. */
-internal const val LINK_HELP_AFTER_SECONDS = 15
+internal const val LINK_HELP_AFTER_SECONDS = MOMENT_WITHOUT_PUMP_SECONDS
 
 /** What the app is doing about the link right now, for the line at the top of the page. */
 internal fun linkWords(stage: PumpSetupStage?, codeMissing: Boolean = false, link: LinkState? = null): String = when {

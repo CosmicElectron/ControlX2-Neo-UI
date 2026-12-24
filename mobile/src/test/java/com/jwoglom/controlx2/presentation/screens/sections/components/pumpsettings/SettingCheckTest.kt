@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +18,7 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.pump.LocalDailyInsulin
+import com.jwoglom.controlx2.presentation.pump.MOMENT_WITHOUT_PUMP_SECONDS
 import com.jwoglom.controlx2.presentation.pump.SettingChecks
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.sections.ControlIQSettingsActions
@@ -50,7 +52,7 @@ class SettingCheckTest {
     val rule = createComposeRule()
     private val prefs = Prefs(ApplicationProvider.getApplicationContext<Context>())
 
-    private val title = "Control-IQ's daily insulin looks off"
+    private val title = "Total daily insulin looks off"
     private val known = DailyInsulin(DailyUse(51.2, 14), 50)
 
     @Before
@@ -94,7 +96,7 @@ class SettingCheckTest {
         isNoticed(true)
         rule.onNodeWithText("Set to 40 u, you use about 51 u.").assertExists().performClick()
         assertEquals(1, opened)
-        rule.onNodeWithText("Leave it").performClick()
+        rule.onNodeWithContentDescription("Leave it").performClick()
         isNoticed(false)
         pumpSays(39)
         isNoticed(false)
@@ -108,7 +110,7 @@ class SettingCheckTest {
     fun whatWasPutAwayIsStillPutAwayAfterARestart() {
         show { SettingCheckNotice(null) {} }
         pumpSays(40)
-        rule.onNodeWithText("Leave it").performClick()
+        rule.onNodeWithContentDescription("Leave it").performClick()
         val kept = Prefs(ApplicationProvider.getApplicationContext()).settingCheckPutAway("daily-insulin")!!
         assertEquals(40.0, kept.set, 0.0)
         assertEquals(51.2, kept.real, 0.0)
@@ -124,6 +126,8 @@ class SettingCheckTest {
         isNoticed(true)
         rule.runOnUiThread { dataStore.pumpConnected.value = false }
         rule.waitForIdle()
+        isNoticed(true) // most drops of the link last some seconds
+        rule.mainClock.advanceTimeBy(MOMENT_WITHOUT_PUMP_SECONDS * 1000L + 500)
         isNoticed(false)
     }
 
@@ -144,7 +148,7 @@ class SettingCheckTest {
         pumpSays(40)
         isNoticed(false)
         rule.onNode(hasText("you use", substring = true, ignoreCase = true)).assertDoesNotExist()
-        rule.onNode(hasText("reckons", substring = true)).assertDoesNotExist()
+        rule.onNode(hasText("own estimate", substring = true)).assertDoesNotExist()
     }
 
     @Test
@@ -169,7 +173,7 @@ class SettingCheckTest {
         rule.onNodeWithText("You use about 51 u a day").assertExists()
         pumpSays(40)
         rule.onNodeWithText("Set to 40 u, you use about 51 u").assertExists()
-        rule.onNodeWithText("14 days. The pump reckons with 50 u.").assertExists()
+        rule.onNodeWithText("Over 14 days. Control-IQ starts from the set number after a restart. Ask your diabetes team.").assertExists()
         rule.onNode(hasText("Change these on the pump: Options, My Pump, Control-IQ.", substring = true)).assertExists()
         rule.runOnUiThread { dataStore.pumpConnected.value = false }
         rule.waitForIdle()
@@ -195,8 +199,8 @@ class SettingCheckTest {
         pumpSays(40)
         rule.onNodeWithText("Control-IQ's settings look off").assertExists()
         rule.onNodeWithText("Set to 40 u, you use about 51 u.\nSet to 80 kg, it is 60 kg.").assertExists()
-        rule.onNodeWithText("Leave it").performClick()
-        rule.onNodeWithText("Leave it").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Leave it").performClick()
+        rule.onNodeWithContentDescription("Leave it").assertDoesNotExist()
         rule.runOnUiThread { SettingChecks.more = listOf(other.copy(real = 50.0)) }
         rule.waitForIdle()
         rule.onNodeWithText("Control-IQ's other number looks off").assertExists()
@@ -223,6 +227,6 @@ class SettingCheckTest {
         show(insulin = null, content = page(history = HistoryLogViewModel(HistoryLogRepo(HistoryLogDummyDao(rows)), 5)))
         pumpSays(30)
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("Set to 30 u, you use about 48 u")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("6 days. The pump reckons with 47 u.").assertExists()
+        rule.onNodeWithText("Over 6 days. Control-IQ starts from the set number after a restart. Ask your diabetes team.").assertExists()
     }
 }

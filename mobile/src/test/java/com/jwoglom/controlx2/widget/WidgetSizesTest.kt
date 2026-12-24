@@ -6,6 +6,7 @@ import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.pump.cards.CardSpace
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -89,8 +90,9 @@ class WidgetSizesTest {
     @Test
     fun aNoticeHasNoNumberNoInsulinAndNoChartAtAnySize() {
         for ((name, make) in states.all) for (size in WidgetSize.entries) {
-            val face = make()
-            val v = room(size, face)
+            val whole = make()
+            val face = shownAt(whole, size, CardSpace(shade.app))
+            val v = room(size, whole)
             assertEquals("$name $size", face.kind == Kind.NOTICE, v.isShown(R.id.notice_title))
             assertEquals("$name $size", face.kind != Kind.NOTICE, v.isShown(R.id.reading))
             if (face.kind == Kind.NOTICE) assertTrue("$name $size", !v.isShown(R.id.figure) && !v.isShown(R.id.on_board_group) && !v.isShown(R.id.chart))

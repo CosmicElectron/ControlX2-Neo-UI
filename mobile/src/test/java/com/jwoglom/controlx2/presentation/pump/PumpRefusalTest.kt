@@ -199,7 +199,7 @@ class PumpRefusalTest {
     fun everyPlaceHasWordsWithoutDashes() {
         for (g in ChangeGroup.values()) {
             assertFalse(g.line, g.line.contains('\u2014') || g.line.contains('\u2013'))
-            assertTrue(g.line, g.line.startsWith("Change these on the pump: Options"))
+            assertTrue(g.line, g.line.contains(" on the pump: Options"))
         }
     }
 }

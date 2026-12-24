@@ -1,8 +1,5 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.home
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Schedule
@@ -21,11 +18,13 @@ import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.db.historylog.HistoryLoss
 import com.jwoglom.controlx2.db.historylog.HistoryLossNews
 import com.jwoglom.controlx2.presentation.design.CxBanner
+import com.jwoglom.controlx2.presentation.design.CxNote
 import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.pump.changeBlocker
+import com.jwoglom.controlx2.presentation.pump.rememberIsThereOrWasJustNow
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.PumpClock
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.SettingsText
 import com.jwoglom.controlx2.pump.toldApiVersion
@@ -100,18 +99,17 @@ internal fun clockNoticeIsDue(ahead: Duration?, seen: Int?): Boolean = when {
  */
 internal fun clockNotice(ahead: Duration, canSet: Boolean, onPump: ChangeGroup? = null): Notice = Notice(
     title = "The pump's clock is ${PumpClock.gapWords(ahead.negated()).removeSuffix(" the phone").removeSuffix(" of")}",
-    text = "The times in this app are corrected for it. The pump's basal profile still follows the pump's clock. " +
-        when {
-            canSet -> "\"${SettingsText.CLOCK_TITLE}\" is in Settings."
-            onPump != null -> "Set it on the pump: ${onPump.place}."
-            else -> "It can be set on the pump."
-        },
+    text = when {
+        canSet -> "Set it in Settings."
+        onPump != null -> "Set it on the pump: ${onPump.place}."
+        else -> "It can be set on the pump."
+    },
     tone = CxTone.ACCENT,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+/** [otherwise]: what may stand in its place when it has nothing to say. One notice that can wait is enough at a time. */
 @Composable
-internal fun PumpClockNotice(openSettings: () -> Unit) {
+internal fun PumpClockNotice(openSettings: () -> Unit, otherwise: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val ds = LocalDataStore.current
     val pumpTime by ds.pumpTime.observeAsState()
@@ -128,24 +126,19 @@ internal fun PumpClockNotice(openSettings: () -> Unit) {
             prefs.setPumpClockNoticeSeen(null)
         }
     }
-    if (connected != true || ahead == null || !clockNoticeIsDue(ahead, seen)) return
+    if (!rememberIsThereOrWasJustNow(connected == true) || ahead == null || !clockNoticeIsDue(ahead, seen)) return otherwise()
 
     val model = name?.let(::determinePumpModel)
     val canSet = changeBlocker(listOf(ChangeTimeDateRequest()), true, model, true, toldApiVersion()) == null
     val notice = clockNotice(ahead, canSet, ChangeGroup.CLOCK.takeIf { model == KnownDeviceModel.TSLIM_X2 })
-    CxBanner(notice.title, text = notice.text, tone = notice.tone, icon = Icons.Rounded.Schedule) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (canSet) CxButton("Open Settings", openSettings, style = CxButtonStyle.TONAL)
-            CxButton(
-                "Leave it",
-                onClick = {
-                    seen = ahead.toMinutes().toInt()
-                    prefs.setPumpClockNoticeSeen(seen)
-                },
-                style = CxButtonStyle.TEXT,
-            )
-        }
-    }
+    CxNote(
+        notice.title, notice.text, notice.tone, Icons.Rounded.Schedule,
+        onPutAway = {
+            seen = ahead.toMinutes().toInt()
+            prefs.setPumpClockNoticeSeen(seen)
+        },
+        onClick = openSettings.takeIf { canSet },
+    )
 }
 
 /** [isRead]: the app copies the history from the pump, which can be switched off. */

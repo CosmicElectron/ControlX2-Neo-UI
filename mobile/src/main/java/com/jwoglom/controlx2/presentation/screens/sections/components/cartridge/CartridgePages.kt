@@ -17,6 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Cable
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.PauseCircle
@@ -25,11 +28,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButton
@@ -47,6 +55,8 @@ import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxPill
 import com.jwoglom.controlx2.presentation.design.soft
 import com.jwoglom.controlx2.presentation.design.strong
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.OnThePumpLine
 import com.jwoglom.controlx2.presentation.theme.Cx
 import java.time.Instant
 
@@ -54,7 +64,7 @@ import java.time.Instant
 
 /**
  * The page for a pump that does its cartridge work on its own screen. Nothing here can start anything: it shows the
- * insulin left, when things were last filled, and the steps to do on the pump.
+ * insulin left, when things were last filled, and the way on the pump. The steps are there for whoever opens them.
  */
 @Composable
 fun CartridgeGuide(
@@ -67,7 +77,9 @@ fun CartridgeGuide(
     onRefresh: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    startsOpen: Boolean = false,
 ) {
+    var isOpen by rememberSaveable { mutableStateOf(startsOpen) }
     CxPage(
         title = "Cartridge",
         modifier = modifier,
@@ -78,12 +90,23 @@ fun CartridgeGuide(
     ) {
         item { InsulinCard(connected, fills, now) }
         if (insulin == Insulin.STOPPED) {
-            item { CxBanner(STOPPED_TITLE, text = "$STOPPED_TEXT Start it on the pump.", tone = CxTone.DANGER, icon = Icons.Rounded.PauseCircle) }
+            item { CxBanner(STOPPED_TITLE, text = "$STOPPED_TEXT Start it on the pump: Options, Resume Insulin.", tone = CxTone.DANGER, icon = Icons.Rounded.PauseCircle) }
         }
         item { CxBanner(DISCONNECT_TITLE, text = DISCONNECT_TEXT, tone = CxTone.DANGER, icon = Icons.Rounded.LinkOff) }
-        item { CxSectionTitle("Change it on the pump", place = CxTitlePlace.OWN_ITEM) }
-        item { Text(TSLIM_GUIDE_FIRST, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) }
-        item { GuideSteps(tslimGuide) }
+        item {
+            CxRowCard {
+                CxRow(
+                    "How to change it", icon = Icons.Rounded.FormatListNumbered, onClick = { isOpen = !isOpen },
+                    modifier = Modifier.semantics { stateDescription = if (isOpen) "Open" else "Closed" },
+                    trailing = { Icon(if (isOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Cx.colors.textMuted, modifier = Modifier.size(24.dp)) },
+                )
+            }
+        }
+        if (isOpen) {
+            item { Text(TSLIM_GUIDE_FIRST, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) }
+            item { GuideSteps(tslimGuide) }
+        }
+        item { OnThePumpLine(ChangeGroup.CARTRIDGE) }
     }
 }
 

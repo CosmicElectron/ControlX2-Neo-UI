@@ -35,7 +35,7 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.LandingSection
 import com.jwoglom.controlx2.presentation.screens.TempRatePreview
-import com.jwoglom.controlx2.presentation.screens.sections.components.pump.OnThePumpCard
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.StopAndModesLine
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.PumpChangeRows
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.PumpNowCard
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.PumpQuestion
@@ -149,8 +149,6 @@ internal fun PumpTab(
                 )
             }
             when {
-                // While insulin is stopped, how to start it again is the answer. Otherwise what works comes first.
-                model == KnownDeviceModel.TSLIM_X2 -> if (stopped) item { OnThePumpCard(true) }
                 fromHere -> item {
                     PumpChangeRows(insulin, connected, ask = { question = it }, openTempRate = openTempRateWindow)
                 }
@@ -162,11 +160,12 @@ internal fun PumpTab(
                         icon = Icons.Rounded.Lock,
                     )
                 }
-                // Which pump this is comes with the first connection. Until then nothing is promised.
+                // A t:slim X2 takes none of it. Which pump this is comes with the first connection, and until then nothing is promised.
                 else -> {}
             }
             item { PumpSettingsRows(navigateToSection, historyLogViewModel = historyLogViewModel) }
-            if (model == KnownDeviceModel.TSLIM_X2 && !stopped) item { OnThePumpCard(false, Modifier.padding(top = 14.dp)) }
+            // While insulin is stopped, the card above says how it is started again, and that is enough.
+            if (model == KnownDeviceModel.TSLIM_X2 && !stopped) item { StopAndModesLine() }
         }
     }
 

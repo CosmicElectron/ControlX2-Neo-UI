@@ -232,7 +232,7 @@ private fun Stopped(live: Boolean, since: Instant?, now: Instant, startsOnPump: 
     Spacer(Modifier.height(10.dp))
     Text(
         "No basal, no bolus and nothing from Control-IQ until it is started again." +
-            if (startsOnPump) " Start it on the pump: Options, then Resume Insulin." else "",
+            if (startsOnPump) " Start it on the pump: Options, Resume Insulin." else "",
         style = MaterialTheme.typography.bodyMedium,
         color = c.onDangerSoft,
     )

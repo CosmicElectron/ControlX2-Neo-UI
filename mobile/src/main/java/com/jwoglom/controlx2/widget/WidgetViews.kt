@@ -54,8 +54,9 @@ internal fun widgetViews(context: Context, face: WidgetFace, room: SizeF? = null
     return widgetViews(context, face, size, open)
 }
 
-internal fun widgetViews(context: Context, face: WidgetFace, size: WidgetSize, open: PendingIntent = openApp(context)): RemoteViews {
+internal fun widgetViews(context: Context, whole: WidgetFace, size: WidgetSize, open: PendingIntent = openApp(context)): RemoteViews {
     val space = CardSpace(context)
+    val face = shownAt(whole, size, space)
     val look = look(face, size, space)
     val v = RemoteViews(context.packageName, R.layout.widget_glucose)
     v.setOnClickPendingIntent(android.R.id.background, open)

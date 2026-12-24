@@ -786,6 +786,39 @@ class NightscoutUploadTest {
         assertMorningIsOnSite()
     }
 
+    /** The clock was set at another moment of that morning: before the restart, between the two lots, and after them. */
+    private fun morningWithClock(at: Long, by: Long) {
+        val records = MadeUpMorning(Instant.now(), clockSetAt = at, movedBy = by).records()
+        clockShows(ahead = -by, minutesAgo = 300)
+        clockShows(ahead = -by, minutesAgo = at + 2)
+        clockShows(ahead = 0, minutesAgo = at - 1)
+        clockShows(ahead = 0)
+        for (some in records.chunked(30)) {
+            pumpHas(*some.toTypedArray())
+            clockShows(ahead = 0)
+            upload()
+        }
+        clockShows(ahead = 0)
+        upload()
+        assertMorningIsOnSite()
+    }
+
+    @Test fun `the clock set forward before the restart`() = morningWithClock(82, 60)
+    @Test fun `the clock set back before the restart`() = morningWithClock(82, -60)
+    @Test fun `the clock set back three hours in the gap`() = morningWithClock(168, -180)
+    @Test fun `the clock set forward between the lots`() = morningWithClock(12, 60)
+    @Test fun `the clock set back between the lots`() = morningWithClock(12, -60)
+    @Test fun `the clock set forward after the lots`() = morningWithClock(3, 180)
+    @Test fun `the clock set back after the lots`() = morningWithClock(3, -60)
+
+    /** An old 45 whose own time the pump did not keep. A site takes the newest `date` for the present reading. */
+    @Test
+    fun `a reading whose time nobody knows is not sent as one of now`() {
+        pumpHas(reading(11, 30), DexcomG6CGMHistoryLog(pumpSeconds(1), 12, 0, 2, 0, 6, -89, 45, 0, 2530, 1))
+        upload()
+        assertEquals("nothing says when it was, so there is no right time to send it with", listOf(112 to 30L), entries.map { it.getInt("sgv") to ago(it) })
+    }
+
     /** The look-back of a new pump is a day. Hours that were sent again count by when they were. */
     @Test
     fun `what is older than the look-back stays out also when it was sent again`() {

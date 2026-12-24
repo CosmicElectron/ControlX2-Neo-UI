@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.widget
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.jwoglom.controlx2.pump.cards.CardSpace
 import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import org.junit.Assert.assertEquals
@@ -113,6 +114,24 @@ class WidgetFaceTest {
         assertEquals(listOf("Insulin is stopped"), face("insulin stopped").under)
     }
 
+    /** Grey alone does not say that a number is old. */
+    @Test
+    fun anOldNumberBesideAnAlarmHasItsAgeOrIsNotThere() {
+        val old = face("an alarm, old reading")
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            val shade = WidgetShade(true, scale)
+            shade.set()
+            val space = CardSpace(shade.app)
+            for (size in WidgetSize.entries) {
+                val shown = shownAt(old, size, space)
+                if (shown.kind == Kind.NOTICE) assertEquals("Occlusion", shown.title)
+                else assertEquals("x$scale $size", "Occlusion, 27 min ago", look(shown, size, space).under!!.replace("\n", ", "))
+                assertEquals("a current one stays", Kind.READING, shownAt(face("an alarm"), size, space).kind)
+            }
+            assertEquals("x$scale", Kind.READING, shownAt(old, WidgetSize.CHART_350, space).kind)
+        }
+    }
+
     @Test
     fun beforeTheServiceHasSpokenAndAfterItEndedThereIsNoNumber() {
         val waiting = face("no reading yet (after a restart)")
@@ -158,7 +177,7 @@ class WidgetFaceTest {
                     assertEquals("$name: the zone is that of the card, grey when it is not of now", glucose.range, f.range)
                     assertEquals(name, glucose.trend, f.trend)
                     assertEquals(name, card.onBoard, f.onBoard)
-                    assertEquals("$name: its age", card.trouble == null, f.under.any { it.endsWith(glucose.age.orEmpty()) || it == glucose.state })
+                    assertEquals("$name: its age", card.trouble == null || !glucose.isCurrent, f.under.any { it.endsWith(glucose.age.orEmpty()) || it == glucose.state })
                 }
                 else -> {
                     assertEquals(name, Kind.ON_BOARD, f.kind)

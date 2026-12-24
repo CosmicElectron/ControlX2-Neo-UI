@@ -198,15 +198,6 @@ class PumpWordsTest {
         }
     }
 
-    // --- On a t:slim X2 ---
-
-    @Test
-    fun theWayOnThePump() {
-        assertEquals("Stop insulin: Options, then Stop Insulin", pumpPlaces(false).first().spoken)
-        assertEquals("Start insulin: Options, then Resume Insulin", pumpPlaces(true).first().spoken)
-        assertEquals("Temp rate: Options, then Activity, then Temp Rate", pumpPlaces(false)[1].spoken)
-    }
-
     // --- Rows ---
 
     @Test

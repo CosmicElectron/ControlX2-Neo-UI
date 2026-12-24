@@ -1,6 +1,9 @@
-package com.jwoglom.controlx2.widget
+package com.jwoglom.controlx2.test.snapshots
 
-import com.jwoglom.controlx2.test.snapshots.NotificationShade
+import com.jwoglom.controlx2.widget.Room
+import com.jwoglom.controlx2.widget.WidgetFace
+import com.jwoglom.controlx2.widget.WidgetShade
+import com.jwoglom.controlx2.widget.WidgetStates
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
