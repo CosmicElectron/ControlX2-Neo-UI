@@ -230,7 +230,7 @@ class WearAppNavigationTest {
         startForBolus()
         assertEquals(listOf("Landing", "Bolus"), stack())
         phone { bridge.setCarbs("45") }
-        tap("Deliver 4.50 u")
+        tap("Review 4.50 u")
         rule.onNodeWithText("Asking the pump").assertExists()
         phone { moment() }
         rule.onNodeWithText("Deliver 4.50 units?").assertExists()
@@ -239,7 +239,7 @@ class WearAppNavigationTest {
         assertEquals("from the question back to the form, not home", listOf("Landing", "Bolus"), stack())
         rule.onNodeWithText("Deliver 4.50 units?").assertDoesNotExist()
         phone { moment() } // the form asks the pump again first
-        tap("Deliver 4.50 u")
+        tap("Review 4.50 u")
         phone { moment() }
         rule.mainClock.advanceTimeBy(1000)
         tap("Deliver 4.50 u")
@@ -267,7 +267,7 @@ class WearAppNavigationTest {
         startForBolus()
         phone { bridge.setCarbs("45") }
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithText("Deliver 4.50 u").performClick()
+        rule.onNodeWithText("Review 4.50 u").performClick()
         phone { moment() }
         rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithText("Deliver 4.50 u").performClick()
@@ -288,7 +288,7 @@ class WearAppNavigationTest {
         assertEquals(listOf("Landing", "Bolus", "BolusSelectCarbs"), stack())
         tap("Keep 45 g")
         assertEquals("back in the form with what was in it", listOf("Landing", "Bolus"), stack())
-        rule.onNodeWithText("Deliver 4.50 u").assertExists()
+        rule.onNodeWithText("Review 4.50 u").assertExists()
         swipeBack()
         tap("Bolus")
         phone { wait(1) }

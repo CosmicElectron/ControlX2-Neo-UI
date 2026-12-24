@@ -405,7 +405,10 @@ private fun SumCard(plan: BolusPlan, snapshot: BolusCalcDataSnapshotResponse, un
 
 private val UNREADABLE = setOf(BolusProblem.CARBS_UNREADABLE, BolusProblem.GLUCOSE_UNREADABLE, BolusProblem.UNITS_UNREADABLE)
 
-/** The one button, and right above it, in words, why it cannot be pressed. */
+/**
+ * The one button, and right above it, in words, why it cannot be pressed. It only opens the question, so it says "Review":
+ * "Deliver" is what the button in the question says, and that one gives the insulin.
+ */
 @Composable
 private fun DeliverBar(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusCalcDataSnapshotResponse?, unit: GlucoseUnit, onDeliver: () -> Unit) {
     val c = Cx.colors
@@ -424,8 +427,8 @@ private fun DeliverBar(plan: BolusPlan?, problem: BolusProblem?, snapshot: Bolus
         when {
             waiting -> "Asking the pump"
             // With a field that cannot be read there is no dose to name.
-            plan == null || plan.units <= 0.0 || problem in UNREADABLE -> "Deliver"
-            else -> "Deliver ${unitsWords(plan.units)}"
+            plan == null || plan.units <= 0.0 || problem in UNREADABLE -> "Review"
+            else -> "Review ${unitsWords(plan.units)}"
         },
         onClick = onDeliver,
         enabled = problem == null,
