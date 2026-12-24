@@ -133,7 +133,8 @@ internal fun BolusForm(bridge: WatchBolusBridge, link: PumpLink, gate: BolusGate
                     onChoose = onChoose,
                 )
                 WxEdgeButton(
-                    if (plan == null || plan.units <= 0.0) "Deliver" else "Deliver ${unitsText(plan.units)} u",
+                    // It only opens the question. The button in the question says "Deliver" and gives the insulin.
+                    if (plan == null || plan.units <= 0.0) "Review" else "Review ${unitsText(plan.units)} u",
                     onClick = { session.deliver(plan) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                     enabled = problem == null,

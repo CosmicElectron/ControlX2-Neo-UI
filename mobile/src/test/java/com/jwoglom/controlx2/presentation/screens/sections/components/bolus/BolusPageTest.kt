@@ -3,6 +3,7 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -82,6 +83,25 @@ class BolusPageTest {
         }
         rule.onAllNodesWithText("Deliver 5.06 units").onLast().performClick()
         rule.waitForIdle()
+    }
+
+    /** The button on the form only opens the question. "Deliver" is the one in the question, which gives the insulin. */
+    @Test
+    fun theFirstButtonReviewsAndTheSecondDelivers() {
+        setUpPreviewState(dataStore)
+        dataStore.pumpConnected.value = true
+        session.open(BolusInput(carbs = "45"))
+        session.onPumpMessage(BolusCalcDataSnapshotResponse(false, 130, 0, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true))
+        session.onPumpMessage(LastBGResponse(0, 0, 0))
+        session.onPumpMessage(TimeSinceResetResponse(1000, 1000))
+        rule.setContent { CxPreview(dark = true) { BolusScreen(session, onClose = {}, openSettings = {}, gate = gate, asked = asked, asksHere = true) } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Review 5.06 units").assertIsDisplayed()
+        rule.onAllNodesWithText("Deliver 5.06 units").assertCountEquals(0)
+        rule.onNodeWithText("Review 5.06 units").performClick()
+        rule.runOnIdle { session.onPumpMessage(BolusPermissionResponse(0, 77, 0)) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Deliver 5.06 units").assertIsDisplayed()
     }
 
     private fun theServiceAsks() {

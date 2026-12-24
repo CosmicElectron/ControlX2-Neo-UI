@@ -166,6 +166,24 @@ class WatchBolusGallery : WatchGalleryTest() {
     @Test fun refused() { ready(); phone.pump.takesBolus = false; phone.request(); phone.approve(); phone.wait(1); page("refused") }
     @Test fun unknown() { ready(); phone.request(); phone.pumpIsThere = false; phone.approve(); phone.wait(1); phone.pumpIsThere = true; phone.wait(25 * 60); page("unknown") }
 
+    // --- The README: the moment of the home page of the gallery (7.2 mmol/L, 1.85 u on board) ----------------------------------
+
+    @Test fun readmeForm() { ready(cgm = 130, iob = 1850); phone.form(carbs = "45"); page("readme-form") }
+    @Test fun readmeQuestion() { ready(cgm = 130, iob = 1850); phone.question(); page("readme-question") }
+    @Test fun readmeDelivering() { ready(cgm = 130, iob = 1850); phone.running(); phone.wait(50); page("readme-delivering") }
+    @Test fun readmeDelivered() { ready(cgm = 130, iob = 1850); phone.running(); phone.wait(130); page("readme-delivered") }
+
+    // --- 216 dp (40 mm) ------------------------------------------------------------------------------------------------------------
+
+    private fun mid(name: String, link: PumpLink = PumpLink.CONNECTED, act: ComposeContentTestRule.() -> Unit = {}) = page("mid-$name", link, act = act)
+    @Test @Config(qualifiers = MID_WATCH) fun midForm() { ready(); phone.form(carbs = "45"); mid("form") }
+    @Test @Config(qualifiers = MID_WATCH) fun midFormProblem() { ready(); phone.form(carbs = "112"); mid("form-too-large") }
+    @Test @Config(qualifiers = MID_WATCH) fun midQuestion() { ready(); phone.question(); mid("question") }
+    @Test @Config(qualifiers = MID_WATCH) fun midApprove() { ready(); phone.request(); phone.wait(8); mid("approve") }
+    @Test @Config(qualifiers = MID_WATCH) fun midDelivering() { ready(); phone.running(); phone.wait(50); mid("delivering") }
+    @Test @Config(qualifiers = MID_WATCH) fun midDelivered() { ready(); phone.running(); phone.wait(130); mid("delivered") }
+    @Test @Config(qualifiers = MID_WATCH) fun midUnknown() { ready(); phone.request(); phone.pumpIsThere = false; phone.approve(); phone.wait(1); phone.pumpIsThere = true; phone.wait(60); mid("unknown") }
+
     // --- 192 dp, large text -------------------------------------------------------------------------------------------------------------
 
     @Test @Config(qualifiers = SMALL_WATCH) fun smallForm() { ready(); phone.form(carbs = "45"); small("form") }

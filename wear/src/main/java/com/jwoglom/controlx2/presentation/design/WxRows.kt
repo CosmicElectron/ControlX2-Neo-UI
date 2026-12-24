@@ -162,10 +162,11 @@ fun WxSwitchRow(
             if (note != null) Text(note, style = WxType.Note, color = c.textMuted)
         }
         Spacer(Modifier.width(10.dp))
-        val track by animateColorAsState(if (checked && enabled) c.accent else c.surfaceInput, label = "track")
+        // On but fixed: the blue stays, dimmed, so that it still reads as on.
+        val track by animateColorAsState(if (checked) c.accent.copy(alpha = if (enabled) 1f else 0.45f) else c.surfaceInput, label = "track")
         val at by animateDpAsState(if (checked) 16.dp else 0.dp, label = "thumb")
         Box(Modifier.size(width = 38.dp, height = 22.dp).clip(CircleShape).background(track).padding(3.dp)) {
-            Box(Modifier.offset(x = at).size(16.dp).clip(CircleShape).background(if (checked && enabled) c.onAccent else c.textMuted))
+            Box(Modifier.offset(x = at).size(16.dp).clip(CircleShape).background(if (checked) c.onAccent.copy(alpha = if (enabled) 1f else 0.85f) else c.textMuted))
         }
     }
 }

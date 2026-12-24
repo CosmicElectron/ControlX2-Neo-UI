@@ -143,7 +143,10 @@ fun CxSwitchRow(
     )
 }
 
-/** The drawn switch. The row around it takes the taps. */
+/**
+ * The drawn switch. The row around it takes the taps. One that is on but cannot be moved stays blue, dimmed: Material's own
+ * colour for it is nearly the colour of the page, and the setting would look as if it were not there.
+ */
 @Composable
 fun CxSwitch(checked: Boolean, enabled: Boolean = true, onCheckedChange: ((Boolean) -> Unit)? = null) {
     Switch(
@@ -157,6 +160,9 @@ fun CxSwitch(checked: Boolean, enabled: Boolean = true, onCheckedChange: ((Boole
             uncheckedThumbColor = Cx.colors.textMuted,
             uncheckedTrackColor = Cx.colors.surfaceInput,
             uncheckedBorderColor = Cx.colors.outline,
+            disabledCheckedThumbColor = Cx.colors.onAccent.copy(alpha = 0.85f),
+            disabledCheckedTrackColor = Cx.colors.accent.copy(alpha = 0.45f),
+            disabledCheckedBorderColor = Color.Transparent,
         ),
     )
 }

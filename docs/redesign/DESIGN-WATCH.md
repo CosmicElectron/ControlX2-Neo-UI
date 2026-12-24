@@ -9,7 +9,8 @@ different on the wrist. The example to follow is `wear/.../presentation/ui/home/
 - **Pure black.** `Wx.colors` are the phone's dark colours on black. There is no light theme. Glucose is the only large
   coloured thing.
 - **Round.** Nothing important in the corners. `WxList` and `WxStill` keep the space free. Look at every page at 240 dp and at
-  192 dp (`isSmallScreen()`).
+  192 dp (`isSmallScreen()`), and at 216 dp, the 40 mm watch. Nothing written comes nearer to the round edge than `WxEdgeMargin`
+  (measured at the corner of its box); `edgeInset` gives the distance from the screen's side for a thing that stands at a given height.
 - **Sizes.** `WxType` for words, `WxNumbers` for figures, nothing under 12 sp, 48 dp for every target. Lists grow with the text
   size the user has chosen. Only a view that must fit the screen whole may stop it, with `CapFontScale`.
 - **Crown.** Every list turns with it. `WxList` and `WxStill` bring that; do not add focus requesters.
