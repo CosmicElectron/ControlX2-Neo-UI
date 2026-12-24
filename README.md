@@ -11,7 +11,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 > It is not made or approved by Tandem, Dexcom or anybody else.
 
 > **Note**\
-> The new apps pass more than 1,700 automated tests and were used on an emulator with a pretended pump. Release 3 was used with a real t:slim X2 and a watch, boluses included. What is new since then was tried with the pretended pump only.
+> The new apps pass more than 2,000 automated tests and were used on an emulator with a pretended pump. Release 3 was used with a real t:slim X2 and a watch, boluses included. What is new since then was tried with the pretended pump only.
 > Compare what they say with your pump's own screen until you trust them.
 
 <img src="docs/images/phone.png" alt="Home, the bolus page, a bolus under way as a drop that fills, and a bolus that is delivered" />
@@ -33,6 +33,10 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 * A bolus is followed to its end, in the app, in a bar above the tabs and in a notification, and can be stopped from each of them
 * The pump's alerts and alarms in plain words, with what to do about them
 * How long the insulin and the battery will last: once from the basal rate alone, once from your own past boluses and when they happen
+* A widget with glucose, its arrow and age, insulin on board and the last three hours
+* The change since the last reading, and Control-IQ's own forecast in the chart
+* A notice when nothing has come from the pump or the sensor for 30 minutes and, if you want it, a quiet one when Control-IQ gives a bolus
+* If you want it, your fingerprint or screen lock before a bolus
 * Insulin profiles, Control-IQ, limits, quick bolus and sounds of the pump
 * Data for [xDrip+](https://github.com/NightscoutFoundation/xDrip) on the same phone, and uploads to Nightscout
 * Glucose in mmol/L or mg/dL everywhere, a dark and a light theme, large text and TalkBack
