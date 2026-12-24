@@ -38,7 +38,7 @@ import timber.log.Timber
 import java.time.Duration
 import java.time.Instant
 
-/** A bolus that waits for the second yes. It comes from this phone or from the watch. */
+/** A bolus that waits for a yes: one from the watch, or one that nobody has said yes to on the bolus page of this phone. */
 class BolusApproval(
     val request: InitiateBolusRequest,
     val fromWatch: Boolean,
@@ -46,10 +46,6 @@ class BolusApproval(
     val autoApproveSeconds: Int,
     val validSeconds: Int,
     val since: Instant = Instant.now(),
-    /** The bolus of the page in this app, and not one from the watch or from elsewhere. */
-    val isOwn: Boolean = false,
-    /** Its user was looking at the app when it was asked. */
-    val isAskedOnPage: Boolean = false,
 ) {
     val units: Double get() = InsulinUnit.from1000To1(request.totalVolume)
     fun secondsLeft(now: Instant): Int = (validSeconds - Duration.between(since, now).seconds).toInt()
@@ -107,11 +103,8 @@ object PhoneBolus {
         override fun askCurrent() = send(SendType.BUST_CACHE, CurrentBolusStatusRequest())
         override fun askLast() = send(SendType.STANDARD, LastBolusStatusRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()))
 
-        // The same rules as BolusManager and BolusNotificationBroadcastReceiver have.
-        override fun needsApproval(units: Double): Boolean {
-            val threshold = context?.let { Prefs(it).bolusConfirmationInsulinThreshold() } ?: 0.0
-            return threshold == 0.0 || units >= threshold
-        }
+        // "Deliver" on the page is the one yes. Only a watch that holds the connection wants to hear it once more, and gets it by [askApproval].
+        override fun needsApproval(units: Double): Boolean = !isGate
         override val approvalSeconds: Int get() = context?.let(::approvalSeconds) ?: 60
         override fun isRequestWaiting(): Boolean? = isWaiting(session.flow.bolusId)
 
@@ -136,12 +129,6 @@ object PhoneBolus {
 
     /** The bolus page says what is still to come of an extended bolus that runs. This only asks, and is not part of the dose. */
     fun askExtended() = send(SendType.STANDARD, ExtendedBolusStatusRequest())
-
-    /** The second question is put by the service of this phone. When the watch holds the connection, the watch asks. */
-    val asksHere: Boolean get() = service != null
-
-    /** Whether this phone will put the second question about a bolus of so many units. */
-    fun asksAgain(units: Double): Boolean = asksHere && port.needsApproval(units)
 
     /**
      * A bolus is under way and can be stopped over this link, so the app must not be restarted now. Without a link a restart
@@ -177,11 +164,11 @@ object PhoneBolus {
 
     /**
      * Whether a question has to be put into a notification: only for someone who is not looking at the app, such as the owner of
-     * the watch with the phone in a pocket. A bolus of the app itself is approved in the app and nowhere else. The notification cannot
-     * ask for a finger, so with that switched on it never asks about a bolus of this phone.
+     * the watch with the phone in a pocket. The notification cannot ask for a finger, so with that switched on it never asks about a
+     * bolus that is not from the watch.
      */
     fun asksInNotification(question: BolusApproval): Boolean =
-        !isInSight && !question.isAskedOnPage && (question.fromWatch || context?.let { Prefs(it).ownerCheckBeforeBolus() } != true)
+        !isInSight && (question.fromWatch || context?.let { Prefs(it).ownerCheckBeforeBolus() } != true)
 
     // --- Who reaches the pump ---------------------------------------------------------------------------------------------------
 
@@ -270,18 +257,20 @@ object PhoneBolus {
         port.askLast()
     }
 
-    // --- The second yes -----------------------------------------------------------------------------------------------------------
+    // --- The yes ------------------------------------------------------------------------------------------------------------------
 
-    /** The user went back before the question was even put. It gets its "no" as soon as it comes. */
-    private var declined: Int? = null
+    /** Exactly this was on the card of the bolus page, and "Deliver" was tapped there. So nobody has to be asked about it again. */
+    fun wasConfirmed(request: InitiateBolusRequest): Boolean {
+        val sending = session.flow.stage as? BolusStage.Sending ?: return false
+        return !sending.approved && sending.bolusId == request.bolusID && sending.order.toRequests(sending.bolusId).bolus.cargo.contentEquals(request.cargo)
+    }
 
     fun askApproval(request: InitiateBolusRequest, fromWatch: Boolean, autoApproveSeconds: Int) {
         if (approval?.request?.cargo?.contentEquals(request.cargo) == true) return
-        val isOwn = !fromWatch && session.flow.bolusId == request.bolusID
-        approval = BolusApproval(request, fromWatch, autoApproveSeconds, port.approvalSeconds, isOwn = isOwn, isAskedOnPage = isOwn && isInSight)
+        if (!fromWatch && wasConfirmed(request)) return answer(request, yes = true)
+        approval = BolusApproval(request, fromWatch, autoApproveSeconds, port.approvalSeconds)
         // One answer of the pump can reach both devices, and then both use the same number for different doses.
         if (fromWatch) session.flow.replacedBy(request.bolusID)
-        if (isOwn && declined == request.bolusID) answerApproval(false)
         tellNotification()
     }
 
@@ -290,19 +279,20 @@ object PhoneBolus {
 
     /** The answer given in the app. It takes the same way as the buttons of the notification, with the same checks. */
     fun answerApproval(yes: Boolean) {
-        val asked = approval
-        declined = if (asked == null && !yes) session.flow.bolusId else null
-        if (asked == null) return
+        val asked = approval ?: return
         approval = null
-        val context = context ?: return
         Timber.i("bolus approval in the app: %s for %s u", yes, asked.units)
-        context.sendBroadcast(BolusNotificationBroadcastReceiver.answer(context, asked.request, yes))
+        answer(asked.request, yes)
+    }
+
+    private fun answer(request: InitiateBolusRequest, yes: Boolean) {
+        val context = context ?: return
+        context.sendBroadcast(BolusNotificationBroadcastReceiver.answer(context, request, yes))
     }
 
     /** The question has been settled elsewhere, or has run out. */
     fun isApprovalOver(asked: BolusApproval, now: Instant = Instant.now()): Boolean =
-        asked.secondsLeft(now) <= 0 || isWaiting(asked.request.bolusID) == false ||
-            (asked.isOwn && session.flow.stage !is BolusStage.Sending)
+        asked.secondsLeft(now) <= 0 || isWaiting(asked.request.bolusID) == false
 
     /** The question that stands at this moment, on the screen or in the notification. */
     fun openQuestion(now: Instant = Instant.now()): BolusApproval? = approval?.takeUnless { isApprovalOver(it, now) }

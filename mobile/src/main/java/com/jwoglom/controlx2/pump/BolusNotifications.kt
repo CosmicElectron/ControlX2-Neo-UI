@@ -214,7 +214,7 @@ private fun BolusOutcome.isExpected(): Boolean = when (this) {
     is BolusOutcome.Delivered -> true
     is BolusOutcome.StoppedEarly -> status == BolusStatus.STOPPED_USER_TERMINATED || status == BolusStatus.STOPPED_WIRELESS
     is BolusOutcome.NotGiven -> reason != NotGivenReason.REFUSED_BY_PUMP && reason != NotGivenReason.OUT_OF_REACH && reason != NotGivenReason.WATCH_SILENT &&
-        reason != NotGivenReason.OUTDATED
+        reason != NotGivenReason.OUTDATED && reason != NotGivenReason.NOT_SENT
     is BolusOutcome.Unknown -> false
 }
 

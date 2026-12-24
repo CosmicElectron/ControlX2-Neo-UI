@@ -120,7 +120,8 @@ class Prefs(val context: Context) {
     }
 
     /**
-     * Boluses above this threshold (in milliunits) will require phone confirmation in a notification.
+     * From how many units on (stored in milliunits) a bolus of the watch has to be approved on the phone. 0: every one. A bolus
+     * of the phone's own page does not look at this: its question on the page is all there is.
      */
     fun bolusConfirmationInsulinThreshold(): Double {
         return InsulinUnit.from1000To1(prefs().getLong("bolus-confirmation-insulin-threshold", 0))

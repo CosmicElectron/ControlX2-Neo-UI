@@ -17,8 +17,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -75,7 +73,6 @@ class BolusOwnerCheckTest {
 
     private val sent = mutableListOf<Double>()
     private var time = Instant.parse("2027-03-01T10:00:00Z")
-    private var asksTwice = false
 
     private val port = object : BolusPort {
         override val approvalSeconds = 60
@@ -87,13 +84,12 @@ class BolusOwnerCheckTest {
         override fun forgetRequest(bolusId: Int) {}
         override fun askCurrent() {}
         override fun askLast() {}
-        override fun needsApproval(units: Double) = asksTwice
+        override fun needsApproval(units: Double) = false
         override fun isRequestWaiting() = true
     }
 
     private val gate = BolusGate(connected = true, deliveryActions = true)
     private val session = BolusSession(MainScope(), port, now = { time }) {}
-    private var asked by mutableStateOf<BolusApproval?>(null)
     private var isThere by mutableStateOf(true)
     private var orientation by mutableStateOf(Configuration.ORIENTATION_PORTRAIT)
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
@@ -133,7 +129,7 @@ class BolusOwnerCheckTest {
                     LocalLifecycleOwner provides life,
                     LocalConfiguration provides Configuration(LocalConfiguration.current).also { it.orientation = orientation },
                 ) {
-                    BolusScreen(session, onClose = {}, openSettings = {}, gate = gate, asked = asked, asksHere = true, asksAgain = { asksTwice }, ownerCheck = check)
+                    BolusScreen(session, onClose = {}, openSettings = {}, gate = gate, ownerCheck = check)
                 }
             }
         }
@@ -155,7 +151,7 @@ class BolusOwnerCheckTest {
     }
 
     private fun yes() {
-        rule.onAllNodesWithText("Deliver 5.06 units").onLast().performClick()
+        rule.onNodeWithText("Deliver 5.06 units").performClick()
         rule.waitForIdle()
     }
 
@@ -179,6 +175,9 @@ class BolusOwnerCheckTest {
         assertTrue("nothing goes out while the sheet is open", sent.isEmpty())
         check.says(true)
         assertEquals(listOf(5.06), sent)
+        assertEquals("once is enough", 1, check.titles.size)
+        rule.onNodeWithText("Sending to the pump").assertIsDisplayed()
+        rule.onNodeWithText("Approve", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -309,63 +308,6 @@ class BolusOwnerCheckTest {
         rule.onNodeWithText(OwnerText.NO_LOCK).assertIsDisplayed()
         assertTrue(sent.isEmpty())
         assertTrue(check.titles.isEmpty())
-    }
-
-    // --- With "Ask again before a bolus" ----------------------------------------------------------------------------------------
-
-    private fun approval(id: Int = 77) =
-        BolusApproval(InitiateBolusRequest(5060, id, 1, 4500, 560, 45, 130, 0), false, 0, 60, Instant.now(), isOwn = true, isAskedOnPage = true)
-
-    @Test
-    fun theFingerComesAfterTheSecondQuestionAndOnlyThere() {
-        asksTwice = true
-        val check = FakeOwnerCheck()
-        question(check)
-        yes()
-        assertTrue("not at the first one", check.titles.isEmpty())
-        rule.runOnIdle { asked = approval() }
-        rule.waitForIdle()
-        rule.onNodeWithText("Approve 5.06 units").performClick()
-        rule.waitForIdle()
-        assertEquals(listOf("Deliver 5.06 u"), check.titles)
-        rule.onNodeWithText("Approve this bolus?").assertIsDisplayed()
-        check.says(true)
-        rule.onNodeWithText("Sending to the pump").assertIsDisplayed()
-    }
-
-    @Test
-    fun aSecondQuestionThatRanOutTakesTheSheetAway() {
-        asksTwice = true
-        val check = FakeOwnerCheck()
-        question(check)
-        yes()
-        rule.runOnIdle { asked = approval() }
-        rule.waitForIdle()
-        rule.onNodeWithText("Approve 5.06 units").performClick()
-        rule.runOnIdle { asked = null }
-        rule.waitForIdle()
-        assertFalse(check.isOpen)
-        rule.onNodeWithText("Sending to the pump").assertDoesNotExist()
-    }
-
-    /** Two boluses, one finger. It was for the one of this phone. */
-    @Test
-    fun aBolusOfTheWatchThatTakesItsPlaceIsNotApprovedByIt() {
-        asksTwice = true
-        val check = FakeOwnerCheck()
-        question(check)
-        yes()
-        rule.runOnIdle { asked = approval(); PhoneBolus.approval = asked }
-        rule.waitForIdle()
-        PhoneBolus.connect(context, line)
-        rule.onNodeWithText("Approve 5.06 units").performClick()
-        rule.waitForIdle()
-        rule.runOnIdle {
-            PhoneBolus.approval = BolusApproval(InitiateBolusRequest(9000, 80, 0, 0, 0, 0, 0, 0), true, 0, 60)
-            check.answer(true)
-        }
-        rule.waitForIdle()
-        assertTrue(answered.isEmpty())
     }
 
     // --- The question without its page ----------------------------------------------------------------------------------------------

@@ -19,7 +19,10 @@ import com.jwoglom.pumpx2.shared.Hex
 import timber.log.Timber
 import java.time.Instant
 
-/** Keeps a bolus back until it is approved. Only the latest request counts. */
+/**
+ * Keeps a bolus back until it is approved. Only the latest request counts. One of the bolus page of this phone has its yes already, given
+ * in the question there. Everything else is asked about, but for small ones of the watch, when the user wants it so.
+ */
 class BolusManager(
     private val context: Context,
     private val sendWearCommMessage: (String, ByteArray) -> Unit,
@@ -48,8 +51,9 @@ class BolusManager(
         sendWearCommMessage(MessagePaths.TO_CLIENT_BOLUS_MIN_NOTIFY_THRESHOLD, "$threshold".toByteArray())
         sendWearCommMessage(MessagePaths.TO_CLIENT_WEAR_AUTO_APPROVE_TIMEOUT, "$autoApproveSeconds".toByteArray())
 
-        if (threshold != 0.0 && units < threshold) {
-            Timber.i("no approval needed: %s u is less than %s", units, threshold)
+        val isSmall = source == BolusRequestSource.WEAR && threshold != 0.0 && units < threshold
+        if (isSmall || source == BolusRequestSource.PHONE && PhoneBolus.wasConfirmed(request)) {
+            Timber.i("nobody is asked: %s", if (isSmall) "$units u is less than $threshold" else "it was confirmed on the page")
             approve(request)
             return
         }

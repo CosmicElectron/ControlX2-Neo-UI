@@ -5,12 +5,12 @@ phone or a pump: `BolusPlanner` (what would be given), `BolusFlow` (one bolus fr
 `BolusSession` (what is typed and what the pump has answered) and `BolusWords` (everything that is said about it).
 
 The rules that protect the user are the same as before: no bolus without a permission the pump has just given, the
-signature, the option "Insulin delivery actions", the pump's own limit, and the second question for a bolus above the
-threshold from Settings.
+signature, the option "Insulin delivery actions" and the pump's own limit. A bolus of the phone's own page takes two taps, see
+below. One of the watch is approved on the phone.
 
 ## The dose
 
-- The dose on the button, in both questions and in the request is always the same number. It could differ: the request was
+- The dose on the button, in the question and in the request is always the same number. It could differ: the request was
   worked out again after the question, and 2.01 u was sent as 2.00.
 - A glucose typed in mmol/L counts. It was read as a whole number of mg/dL, or ignored.
 - An empty or impossible glucose is never taken for 0. A field that cannot be read stops the bolus and says so.
@@ -19,7 +19,7 @@ threshold from Settings.
 - A dose typed by hand stands next to what the calculator says, also in the question.
 - Every reason why a dose cannot be given is written on the page. The button was grey without a word.
 - The pump is asked for insulin on board, glucose and settings again whenever the page opens or comes back, every minute
-  while it is open, and once more with the tap on Deliver. After 100 seconds without an answer the dose disappears: it
+  while it is open, and once more with the tap on Review. After 100 seconds without an answer the dose disappears: it
   could be typed into the pump by hand. If insulin was given while the question was open, the question says so and has no
   "yes" any more.
 - When the pump refuses, or does not answer, the way on is back to the form, which works the dose out anew. The refusal
@@ -29,20 +29,28 @@ threshold from Settings.
   ended. One the calculator does not take (above 400 or below 40 mg/dL) no longer looks like a fault of the profile.
 - "No insulin is suggested" gives the true reason: below target, covered by insulin on board, or left out by the user.
 - The keyboard's Done key only closes the keyboard. It started the bolus.
-- Insulin that is given while a bolus waits for the second yes, by Control-IQ or on the pump, takes the question away: "This
+- Insulin that is given while the question stands, by Control-IQ or on the pump, takes the question away: "This
   dose no longer holds". The dose was worked out without it.
 - What was typed is kept for five minutes when the app is left. It was thrown away, except for the dose.
 - A comma works as a decimal sign, in the fields and in links that open the page with numbers. "1,5" became 15.
 - 12.5 g of carbs can be typed, and the field says that it counts as 13. In every field for whole numbers a point ends the
   number, so that it can never become ten times as large.
 
-## The two questions, and the page that follows the bolus
+## Two taps, and the page that follows the bolus
 
-- Both questions stand on one card. The dose stays where it is, and only the words and the button under it change. "Approve" fills
-  for four tenths of a second before it can be tapped, so a double tap never answers both.
-- "Go back" leads to the form from either question. Nobody has to be told what they have just said themselves.
-- After the approval the page changes at once. It waited for the service, and said "Waiting for your approval" to someone who had
-  just given it.
+- "Review 1.50 units" on the page opens the question, "Deliver 1.50 units" in the question gives the bolus. It took a third tap,
+  "Approve". Nothing on the phone asks once more after "Deliver", neither the page nor the notification.
+- That holds only for exactly what stood on the card (`PhoneBolus.wasConfirmed`, byte by byte). `BolusManager` asks about every other
+  request, whoever says it is from. Numbers from another app fill in the form and need both taps.
+- One slip gives nothing. "Deliver" fills for half a second before it takes a tap, and a finger that came down before that does not count when it
+  goes up. The time is counted, not animated, so it is as long with the animations of the phone switched off. In its first half
+  second the card is not closed by a tap either: a double tap on "Review" opened it and closed it again.
+- "Deliver" keeps out of the place where "Review" was tapped. With the keyboard up that is the middle of the screen, and the card moves up or down
+  for it. Only when there is no room for that does it stay in the middle.
+- "Ask again before a bolus" is gone from Settings. Its amount held for boluses of the watch too, and only that is left, as "Ask about
+  watch boluses" with the same stored value. The page of the phone does not read it.
+- A bolus that could not be passed on after "Deliver" says "The bolus was not sent". It said "Not approved" or "The watch did not answer".
+- After "Deliver" the page changes at once. It does not wait for the service.
 - A drop fills while the pump delivers. The pump only says that it delivers, not how far it is, so the level follows the time such a
   bolus usually takes on a t:slim X2 (Tandem's user guide), and the page says "About 2 min left". There is no percentage and no count
   of units, because nobody knows them. A Mobi's pace is not published: there the drop stands half full and no time is given.
@@ -84,7 +92,7 @@ threshold from Settings.
 - The pump's answers name no question, and the phone and the watch hear the same ones. They are matched in the order the
   questions were asked, so a late answer no longer counts for the next question, and the watch keeps the permission it asked for.
   Should both use one number, only the latest request counts, and the other device says that it was replaced.
-- Carbs and glucose are written into the pump's log together with the bolus they belong to, after the second question. They
+- Carbs and glucose are written into the pump's log together with the bolus they belong to, after the yes. They
   went out before it, so a bolus that was turned down left its carbs in the log, and in everything that is fed from it.
 
 ## Service and notification
@@ -100,8 +108,8 @@ threshold from Settings.
 - There is one bolus notification. It asks, follows, stops, and gives the result. It makes a sound only for a question or
   when something did not go as planned. A question goes away by itself when a yes would come too late.
 - While a bolus runs, its notification stands open with the Stop button, and Android 16 shows the dose in the status bar.
-- A bolus from the app is approved in the app and nowhere else. The question no longer pops up over the page that asks it. From
-  the approval on, the notification is there to follow the bolus and to stop it. What the open page says does not pop up either.
+- While the question stands on the page the notification says nothing, also when the app is left: that closes the question. From
+  "Deliver" on it is there to follow the bolus and to stop it. What the open page says does not pop up either.
 - A bolus from the watch asks in a notification while the app is out of sight, and in the app while it is open.
 - "Approve" while the pump is out of reach says that nothing was sent. It said that the bolus "will be delivered".
 - Approving twice, in the app and in the notification, sends the bolus once.
@@ -113,16 +121,15 @@ threshold from Settings.
 
 ## Fingerprint before a bolus
 
-- A switch in Settings, under "Ask again before a bolus". Off from the start. The phone's own sheet asks for the finger, the face or the
+- A switch in Settings. Off from the start. The phone's own sheet asks for the finger, the face or the
   screen lock (Android 11 and later; on an older one the switch is not there), with the dose on it: "Deliver 3.60 u".
-- It comes after the last yes on the bolus page: after "Deliver", or after "Approve" when "Ask again before a bolus" asks for this dose.
-  Until then nothing has been handed over. No sheet stands between the two questions.
+- It comes right after "Deliver" in the question, once. Until then nothing has been handed over, and closing the sheet delivers nothing.
 - The finger counts for the one question it was asked for. When the pump says something that changes it, when it runs out, when the
   phone is turned or the app leaves the screen, the sheet goes away and nothing goes out. A yes that comes in the same moment counts for
   nothing (`OwnerQuestion`, and the check in `BolusScreen`). One minute after "Deliver" the dose is worked out again, finger or not.
 - Not for a bolus of the watch. `PhoneBolus.requestBolus` and what lies below know nothing of it.
-- The notification cannot ask for a finger. So with the switch on it never asks about a bolus of this phone; the app does when it is
-  opened again, or the question runs out.
+- The notification cannot ask for a finger. So with the switch on it never asks about a request that is not from the watch, should one come
+  that was not confirmed on the page; the app does when it is opened, or the question runs out.
 - Switching it off asks for the finger too. Without a screen lock it cannot be switched on. When the lock was taken away later, a bolus is
   not sent, the page says why, and the switch can be switched off without asking: taking the lock away needed the lock.
 - `OwnerCheck` is the interface, `LocalOwnerCheck` puts another one in its place in tests and pictures.

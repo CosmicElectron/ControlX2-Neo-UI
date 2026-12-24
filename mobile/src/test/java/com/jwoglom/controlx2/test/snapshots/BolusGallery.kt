@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 
 class BolusGallery : GalleryTest() {
-    private class Port(val approval: Boolean) : BolusPort {
+    private object Port : BolusPort {
         override val approvalSeconds = 60
         override fun isConnected() = true
         override fun askPermission() {}
@@ -49,16 +49,16 @@ class BolusGallery : GalleryTest() {
         override fun forgetRequest(bolusId: Int) {}
         override fun askCurrent() {}
         override fun askLast() {}
-        override fun needsApproval(units: Double) = approval
+        override fun needsApproval(units: Double) = false
         override fun isRequestWaiting() = true
     }
 
     private val open = BolusGate(connected = true, deliveryActions = true)
 
     private fun session(
-        input: BolusInput = BolusInput(), cgm: Int = 130, iob: Long = 0, answered: Boolean = true, approval: Boolean = false, carbs: Boolean = true,
+        input: BolusInput = BolusInput(), cgm: Int = 130, iob: Long = 0, answered: Boolean = true, carbs: Boolean = true,
         then: BolusSession.() -> Unit = {},
-    ): BolusSession = BolusSession(MainScope(), Port(approval)) {}.apply {
+    ): BolusSession = BolusSession(MainScope(), Port) {}.apply {
         open(input)
         if (answered) {
             onPumpMessage(BolusCalcDataSnapshotResponse(false, cgm, iob, 142, 110, 36, carbs, 10_000, 10_000, 0, false, false, true))
@@ -79,11 +79,11 @@ class BolusGallery : GalleryTest() {
     private fun BolusSession.result(given: Long, status: BolusStatus) =
         onPumpMessage(LastBolusStatusResponse(1, 77, 100, given, status.id(), 0, 0, 0, byteArrayOf(0, 0)))
 
-    private fun page(name: String, gate: BolusGate = open, asked: BolusApproval? = null, make: () -> BolusSession) = shoot("bolus-$name") {
+    private fun page(name: String, gate: BolusGate = open, make: () -> BolusSession) = shoot("bolus-$name") {
         setUpPreviewState(dataStore)
         dataStore.pumpConnected.value = gate.connected
         val session = make()
-        val screen: @Composable () -> Unit = { BolusScreen(session, onClose = {}, openSettings = {}, gate = gate, asked = asked) }
+        val screen: @Composable () -> Unit = { BolusScreen(session, onClose = {}, openSettings = {}, gate = gate) }
         return@shoot screen
     }
 
@@ -146,13 +146,18 @@ class BolusGallery : GalleryTest() {
         page("confirm-large-font") { session(meal, cgm = 182, iob = 850) { deliver(); onPumpMessage(BolusPermissionResponse(1, 0, 3)) } }
     }
 
+    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun confirmTightest() {
+        RuntimeEnvironment.setFontScale(2f)
+        page("confirm-tightest") { session(meal, cgm = 182, iob = 850) { deliver(); granted() } }
+    }
+
     /** The finger is asked for before a bolus, and the phone has lost its screen lock. */
     private fun withoutLock(name: String) = shoot("bolus-$name", act = { onAllNodes(hasText("Deliver", substring = true) and hasClickAction()).onLast().performClick() }) {
         setUpPreviewState(dataStore)
         dataStore.pumpConnected.value = true
         val session = session(meal, cgm = 182, iob = 850) { deliver(); granted() }
         val check = FakeOwnerCheck(OwnerCheck.State.NO_SCREEN_LOCK)
-        return@shoot { BolusScreen(session, onClose = {}, openSettings = {}, gate = open, asksAgain = { false }, ownerCheck = check) }
+        return@shoot { BolusScreen(session, onClose = {}, openSettings = {}, gate = open, ownerCheck = check) }
     }
     @Test fun confirmWithoutLock() = withoutLock("confirm-without-lock")
     @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun confirmWithoutLockLargeFont() {
@@ -175,11 +180,7 @@ class BolusGallery : GalleryTest() {
 
     // --- Under way ----------------------------------------------------------------------------------------------------------------
 
-    private fun second(secondsAgo: Long) =
-        BolusApproval(InitiateBolusRequest(4100, 77, 1, 4100, 0, 45, 130, 0), false, 0, 60, Instant.now().minusSeconds(secondsAgo), isOwn = true, isAskedOnPage = true)
-    @Test fun secondQuestion() = page("confirm-second", asked = second(17)) { session(meal, cgm = 182, iob = 850, approval = true) { deliver(); granted(); flow.confirm() } }
-    @Test fun secondQuestionInAHurry() = page("confirm-second-hurry", asked = second(53)) { session(meal, approval = true) { deliver(); granted(); flow.confirm() } }
-    @Test fun sending() = page("sending") { session(meal, approval = true) { deliver(); granted(); flow.confirm(); flow.approved() } }
+    @Test fun sending() = page("sending") { session(meal) { deliver(); granted(); flow.confirm(); flow.approved() } }
     @Test fun resumed() = page("resumed") { session(meal) { close(); flow.follow(4.1, 77, resumed = true) } }
     @Test fun runningLargeFont() {
         RuntimeEnvironment.setFontScale(1.6f)

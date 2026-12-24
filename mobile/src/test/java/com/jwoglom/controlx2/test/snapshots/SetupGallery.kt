@@ -229,13 +229,13 @@ class SetupGallery : GalleryTest() {
     }
     @Test fun appDeliveryDialog() = app("delivery-dialog", act = { onNodeWithText("Insulin delivery actions").performClick() })
     @Test fun appAskFrom() = app("ask-from-dialog", act = {
-        scrollTo("Ask again before a bolus")
-        onNodeWithText("Ask again before a bolus").performClick()
+        scrollTo("Ask about watch boluses")
+        onNodeWithText("Ask about watch boluses").performClick()
         onNodeWithContentDescription("Ask from, units").performTextReplacement("3.5")
     }) { setInsulinDeliveryActions(true); setBolusConfirmationInsulinThreshold(2.0) }
     @Test fun appAskFromProblem() = app("ask-from-problem", act = {
-        scrollTo("Ask again before a bolus")
-        onNodeWithText("Ask again before a bolus").performClick()
+        scrollTo("Ask about watch boluses")
+        onNodeWithText("Ask about watch boluses").performClick()
         onNodeWithContentDescription("Ask from, units").performTextReplacement("100")
     }) { setInsulinDeliveryActions(true); setBolusConfirmationInsulinThreshold(2.0) }
     @Test fun appWatchWait() = app("watch-wait-dialog", act = {

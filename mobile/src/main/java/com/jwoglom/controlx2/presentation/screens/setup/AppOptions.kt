@@ -146,7 +146,7 @@ fun GlucoseUnitOption(sendMessage: (String, ByteArray) -> Unit, askNow: Boolean 
 
 private enum class DeliveryDialog { TURN_ON, ASK_FROM, WATCH_WAIT }
 
-/** Whether insulin can be given from the phone and the watch at all, and what has to be approved first. */
+/** Whether insulin can be given from the phone and the watch at all, and what has to be in order first. */
 @Composable
 fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
     val context = LocalContext.current
@@ -182,15 +182,15 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
             },
         )
         if (allowed) {
+            OwnerCheckOption()
             CxDivider(inset = CxRowTextInset)
             CxRow(
-                title = "Ask again before a bolus",
+                title = ASK_ABOUT_WATCH,
                 subtitle = askFromSubtitle(askFrom),
                 icon = Icons.Rounded.HowToReg,
                 value = askFromValue(askFrom),
                 onClick = { dialog = DeliveryDialog.ASK_FROM },
             )
-            OwnerCheckOption()
             CxDivider(inset = CxRowTextInset)
             CxRow(
                 title = "Auto-approve watch boluses",
@@ -308,8 +308,8 @@ private fun AskFromDialog(now: Double, pumpMaxUnits: Double?, onSave: (Double) -
 
     CxDialog(
         onDismissRequest = onClose,
-        title = "Ask again before a bolus",
-        text = "The phone shows the amount once more, and nothing is given until you approve it there.",
+        title = ASK_ABOUT_WATCH,
+        text = "The phone shows the amount, and nothing is given until you approve it there.",
         icon = Icons.Rounded.HowToReg,
         content = {
             CxSegmented(
