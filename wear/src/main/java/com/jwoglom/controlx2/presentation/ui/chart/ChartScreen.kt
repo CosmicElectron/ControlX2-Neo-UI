@@ -57,7 +57,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.wear.compose.material.Text
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.LocalHistoryLogRepo
-import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModelFactory
 import com.jwoglom.controlx2.presentation.design.CapFontScale
@@ -76,9 +75,10 @@ import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.pump.watchHoldsLink
 import com.jwoglom.controlx2.shared.cgm.CgmReadingHistoryLogs
-import com.jwoglom.controlx2.shared.cgm.recordedGlucose
+import com.jwoglom.controlx2.shared.cgm.recordedReadings
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.design.GlucoseRange
+import com.jwoglom.controlx2.shared.design.lastLive
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.SendType
@@ -89,16 +89,17 @@ import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CGMStatusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentEGVGuiDataRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.TimeSinceResetRequest
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLog
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
+/** What half a day can hold: each reading, and after a restart of the pump all of them once more. */
+private const val READINGS_READ = 400
+
 /** The readings in the pump's history log, which only a watch that holds the pump link has. Times are real moments. */
-private fun HistoryLogItem.toPoint(clock: PumpTime?): CgmDataPoint? {
-    val log = parse()
-    val mgdl = log.recordedGlucose() ?: return null
-    return CgmDataPoint(clock.real(Dates.fromJan12008EpochSecondsToDate(log.pumpTimeSec)).epochSecond, mgdl.toFloat())
-}
+internal fun pointsOf(logs: List<HistoryLog>, clock: PumpTime?): List<CgmDataPoint> =
+    recordedReadings(logs.map { it to clock.real(Dates.fromJan12008EpochSecondsToDate(it.pumpTimeSec)).epochSecond }).map { it.point }
 
 @Composable
 private fun rememberHostPoints(active: Boolean): List<CgmDataPoint> {
@@ -111,9 +112,9 @@ private fun rememberHostPoints(active: Boolean): List<CgmDataPoint> {
         key = "chart-pump-$pumpSid",
         factory = HistoryLogViewModelFactory(repo, pumpSid.coerceAtLeast(0)),
     )
-    val items by remember(viewModel) { viewModel.latestItemsForTypes(CgmReadingHistoryLogs, 200) }.observeAsState(emptyList())
+    val items by remember(viewModel) { viewModel.latestItemsForTypes(CgmReadingHistoryLogs, READINGS_READ) }.observeAsState(emptyList())
     val clock by ds.pumpTime.observeAsState()
-    return remember(items, pumpSid, clock) { if (pumpSid < 0) emptyList() else items.mapNotNull { it.toPoint(clock) } }
+    return remember(items, pumpSid, clock) { if (pumpSid < 0) emptyList() else pointsOf(items.map { it.parse() }, clock) }
 }
 
 /**
@@ -187,7 +188,7 @@ internal fun ChartContent(
     val offered = windowsOffered(points, now)
     val window = windowToShow(asked, offered)
     val data = chartData(points, window, now, zone)
-    val headline = chartHeadline(data.latest ?: points.maxByOrNull { it.timestamp }, unit, now)
+    val headline = chartHeadline(data.latest ?: points.lastLive(), unit, now)
     val coverage = coverageWords(data, points, now, zone)
     val more = offered.firstOrNull { it.hours > window.hours }
     val small = isSmallScreen()

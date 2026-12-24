@@ -55,6 +55,8 @@ class HistoryTextTest {
             )
         )
         assertEquals(listOf("Bolus 2.00 u", "Carbs 15 g"), rows.map { it.words })
+        val givenUp = listOf(CarbEnteredHistoryLog(sec, 1, 57f), TempRateActivatedHistoryLog(sec + 7200, 2, 150f, 60f, 1))
+        assertEquals("carbs whose bolus never came", listOf("Temp rate started, 150 %"), historyEventsOf(givenUp).map { it.words })
     }
 
     @Test

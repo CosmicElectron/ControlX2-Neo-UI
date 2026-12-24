@@ -4,7 +4,7 @@ import com.jwoglom.controlx2.presentation.design.WxTone
 import com.jwoglom.controlx2.shared.alerts.alarmText
 import com.jwoglom.controlx2.shared.alerts.alertText
 import com.jwoglom.controlx2.shared.history.CarbLogs
-import com.jwoglom.controlx2.shared.history.correctedCarbs
+import com.jwoglom.controlx2.shared.history.eatenCarbs
 import com.jwoglom.controlx2.shared.history.extendedBoluses
 import com.jwoglom.controlx2.shared.history.isExtended
 import com.jwoglom.controlx2.shared.pump.clockWords
@@ -43,11 +43,11 @@ data class HistoryEvent(val words: String, val topic: HistoryTopic, val at: Inst
 
 private fun units(thousandths: Long) = twoDecimalPlaces1000Unit(thousandths)
 
-/** The rows for what the pump wrote. Carbs that were corrected before the bolus are left out, and an extended bolus is one row. */
+/** The rows for what the pump wrote. Carbs are left out until their bolus has given insulin, and an extended bolus is one row. */
 fun historyEventsOf(logs: List<HistoryLog>, clock: PumpTime? = null): List<HistoryEvent> {
-    val corrected = correctedCarbs(logs)
+    val eaten = eatenCarbs(logs)
     val newestOfExtended = extendedBoluses(logs.filterIsInstance<BolusDeliveryHistoryLog>()).map { it.last.sequenceNum }.toSet()
-    return historyEvents(logs.filter { it.sequenceNum !in corrected && !(it is BolusDeliveryHistoryLog && it.isExtended && it.sequenceNum !in newestOfExtended) }
+    return historyEvents(logs.filter { !(it is CarbEnteredHistoryLog && it.sequenceNum !in eaten) && !(it is BolusDeliveryHistoryLog && it.isExtended && it.sequenceNum !in newestOfExtended) }
         .mapNotNull { log -> runCatching { historyEventOf(log, clock) }.getOrNull() })
 }
 
@@ -80,10 +80,8 @@ fun historyEventOf(log: HistoryLog, clock: PumpTime? = null): HistoryEvent? {
     }
 }
 
-/** The classes this page reads. Anything else is not asked for from the database. */
+/** The classes this page reads. Anything else is not asked for from the database. The boluses are among [CarbLogs]. */
 val HistoryLogClasses: List<Class<out HistoryLog>> = CarbLogs + listOf(
-    BolusDeliveryHistoryLog::class.java,
-    BolusCompletedHistoryLog::class.java,
     TempRateActivatedHistoryLog::class.java,
     TempRateCompletedHistoryLog::class.java,
     PumpingSuspendedHistoryLog::class.java,

@@ -1,6 +1,7 @@
 # What goes to xDrip+ and to Nightscout: what behaves differently
 
-Preference keys are unchanged. What is uploaded to Nightscout has the same fields as before. Different are the time when the pump's
+Preference keys are unchanged. What is uploaded to Nightscout has the same fields as before, and one more for
+readings that were sent again. Different are the time when the pump's
 clock is off, and what is sent about boluses and carbs (see below). What xDrip+ does with a
 message is taken from its public source (`NSClientReceiver`, `Treatments`, `BgReading`, `ExternalStatusService`).
 
@@ -77,8 +78,17 @@ How a site adds up is taken from its public source (`treatment-fallback-key.js`,
   knows that it is the same entry. So the first time is when the part at once is complete.
 - When its start is not on the phone and may still come from the pump, it waits. Else it is sent at its end, and when it began is
   worked out from what it gave.
-- Carbs that were corrected on the pump before the bolus are not sent (`shared/history/Carbs.kt`). A site is never told to forget an
-  entry, so carbs wait until a bolus was asked for with them, or until the pump's records go on for ten minutes without a new entry.
+- Carbs are sent once the bolus they belong to has given insulin, and never when it did not come: typed on the pump and given up, or
+  a bolus from the pump or the app that ended with 0 units. The pump writes them down before the bolus, and a site is never told to
+  forget an entry. A bolus that was stopped after some insulin keeps its carbs (`shared/history/Carbs.kt`).
+- What a sensor sends again after a gap or a restart of the pump (`shared/cgm/SentAgain.kt`) goes out with `date` as the reading's own
+  time and with `"backfill": true`. Live readings are as before: the time the pump wrote them, and no such field. A receiver that
+  looks for the present reading can pass over those with the mark.
+  - A reading that went out live does not go out once more. While older records may still come from the pump, a reading that was sent
+    again waits, because the live one may be among them. The two times are some seconds apart, and a site would keep both.
+  - The look-back goes by when the reading was taken.
+  - What went out at a wrong time before stays: a site knows an entry by its time and type (`lib/server/entries.js`), so a right one
+    would stand beside it and not take its place. It can be deleted on the site.
 - The notes about stopping and starting insulin said "IOB" for the insulin left in the cartridge, and a thousandth of it.
 - What was sent wrongly before stays on the site. Records that got back their right kind (see below) are not sent again: what was
   sent is remembered by the numbers of the records, whatever kind they are.

@@ -8,6 +8,7 @@ import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.controlx2.shared.design.hourTicks
+import com.jwoglom.controlx2.shared.design.lastLive
 import com.jwoglom.controlx2.shared.design.splitAtGaps
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.pump.clockWords
@@ -99,7 +100,7 @@ fun chartData(points: List<CgmDataPoint>, window: ChartWindow, now: Instant, zon
         segments = splitAtGaps(inside),
         yMin = yMin,
         yMax = yMax,
-        latest = inside.lastOrNull(),
+        latest = inside.lastLive(),
         ticks = hourTicks(start, end, zone),
         readings = inside.size,
     )
@@ -164,7 +165,7 @@ fun chartEmptyWords(reason: ChartEmpty): Pair<String, String> = when (reason) {
 
 /** What TalkBack says for the chart: the newest reading, and the range of the others. */
 fun spokenChart(data: ChartData, unit: GlucoseUnit, headline: ChartHeadline?): String {
-    headline ?: return "Glucose chart, no readings"
+    headline ?: return if (data.readings == 0) "Glucose chart, no readings" else "Glucose chart, last ${data.window.words}. No reading of now."
     val all = data.segments.flatten()
     val low = all.minBy { it.value }.reading
     val high = all.maxBy { it.value }.reading

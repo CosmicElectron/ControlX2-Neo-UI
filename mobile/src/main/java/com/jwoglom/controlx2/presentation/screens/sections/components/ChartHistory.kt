@@ -21,12 +21,12 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.db.historylog.clockMovedBy
 import com.jwoglom.controlx2.shared.cgm.CgmReadingHistoryLogs
-import com.jwoglom.controlx2.shared.cgm.recordedGlucose
+import com.jwoglom.controlx2.shared.cgm.recordedReadings
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.forecast.CycleGuess
 import com.jwoglom.controlx2.shared.forecast.PumpRecords
 import com.jwoglom.controlx2.shared.history.CarbLogs
-import com.jwoglom.controlx2.shared.history.correctedCarbs
+import com.jwoglom.controlx2.shared.history.eatenCarbs
 import com.jwoglom.controlx2.shared.history.extendedBoluses
 import com.jwoglom.controlx2.shared.history.isExtended
 import com.jwoglom.controlx2.shared.presentation.intervalOf
@@ -69,7 +69,7 @@ internal fun HistoryLog.toChartTimestampSeconds(pumpTime: PumpTime? = null): Lon
 internal fun HistoryLogItem.toCgmDataPoint(): CgmDataPoint? = parse().toCgmDataPoint()
 
 internal fun HistoryLog.toCgmDataPoint(): CgmDataPoint? =
-    recordedGlucose()?.let { CgmDataPoint(timestamp = toChartTimestampSeconds(), value = it.toFloat()) }
+    recordedReadings(listOf(this to toChartTimestampSeconds())).firstOrNull()?.point
 
 data class BolusEvent(
     val timestamp: Long,       // Seconds since 1970, the real moment
@@ -175,9 +175,8 @@ internal fun String.toTimeRangeOrNull(): TimeRange? {
 
 // --- Reading ----------------------------------------------------------------------------------------------------------
 
-/** Everything the chart draws from, as the pump writes it. */
+/** Everything the chart draws from, as the pump writes it. The boluses are among [CarbLogs]. */
 private val ChartLogs: List<Class<out HistoryLog>> = CgmReadingHistoryLogs + CarbLogs + listOf(
-    BolusDeliveryHistoryLog::class.java,
     BasalDeliveryHistoryLog::class.java,
     BasalRateChangeHistoryLog::class.java,
     TempRateActivatedHistoryLog::class.java,
@@ -265,7 +264,7 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
         for (row in rows) logs[row.seqId] = if (row.seqId in known) known[row.seqId] else parse(row)
         known = logs
 
-        val readings = mutableListOf<CgmDataPoint>()
+        val written = mutableListOf<Pair<HistoryLog, Long>>()
         val boluses = mutableListOf<BolusEvent>()
         val carbs = mutableListOf<CarbEvent>()
         val basal = mutableListOf<BasalDataPoint>()
@@ -274,7 +273,7 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
         var cycle: CycleGuess? = null
         val inOrder = logs.values.filterNotNull().sortedBy { it.sequenceNum }
         val moved = clockMovedAfter(inOrder)
-        val corrected = correctedCarbs(inOrder)
+        val eaten = eatenCarbs(inOrder)
         // An extended bolus is one bar where it began, with all it has given. The pump writes that down every few minutes anew.
         val extended = extendedBoluses(inOrder.filterIsInstance<BolusDeliveryHistoryLog>()).associateBy { it.id }.toMutableMap()
         inOrder.forEachIndexed { i, log ->
@@ -290,7 +289,7 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
                         bolusType = log.bolusTypes.toString(),
                     )
                 }
-                is CarbEnteredHistoryLog -> log.carbs.toInt().let { if (it > 0 && log.sequenceNum !in corrected) carbs += CarbEvent(at, it) }
+                is CarbEnteredHistoryLog -> log.carbs.toInt().let { if (it > 0 && log.sequenceNum in eaten) carbs += CarbEvent(at, it) }
                 is BasalDeliveryHistoryLog -> log.toBasalDataPoint()?.let { basal += it.copy(timestamp = at) }
                 is BasalRateChangeHistoryLog -> log.toBasalDataPoint()?.let { basal += it.copy(timestamp = at) }
                 // Changes back to standard are kept: they are what ends a sleep or exercise stretch.
@@ -305,11 +304,11 @@ internal class ChartReader(private val parse: (HistoryLogItem) -> HistoryLog? = 
                     seqId = log.sequenceNum,
                 )
                 is ControlIQCycleHistoryLog -> cycle = CycleGuess(at, log.predictedGlucoseX100)
-                else -> log.toCgmDataPoint()?.let { readings += it.copy(timestamp = at) }
+                else -> written += log to at
             }
         }
         return ChartRecords(
-            readings = readings.sortedBy { it.timestamp },
+            readings = recordedReadings(written).map { it.point },
             boluses = boluses.sortedBy { it.timestamp },
             carbs = carbs.sortedBy { it.timestamp },
             basal = basal.distinctBy { Triple(it.timestamp, it.rate, it.isTemp) }.sortedBy { it.timestamp },
@@ -370,10 +369,15 @@ private fun rememberRecords(history: HistoryLogViewModel, since: Long, query: ()
 
 private fun momentOf(pumpSeconds: Long, pumpTime: PumpTime?): Long = pumpTime.real(Dates.fromJan12008EpochSecondsToDate(pumpSeconds)).epochSecond
 
+/** What a day can hold: each reading, and after a restart of the pump all of them once more, maybe twice. */
+private const val DAY_OF_READINGS = 900
+
 /** The sensor readings of the last day, for the time in range. */
 @Composable
 internal fun rememberDayOfReadings(history: HistoryLogViewModel?): List<CgmDataPoint> =
-    if (history == null) emptyList() else rememberRecords(history, 0) { listOf(history.latestItemsForTypes(CgmReadingHistoryLogs, 300)) }.readings
+    if (history == null) emptyList() else rememberRecords(history, 0) {
+        listOf(history.latestItemsForTypes(CgmReadingHistoryLogs, DAY_OF_READINGS), history.latestItemsForTypes(ClockChangeLogs, 10))
+    }.readings
 
 /** The history is asked from a round time on, so that it is the same question for a while. */
 private const val ASK_AGAIN_SECONDS = 600L

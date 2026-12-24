@@ -58,6 +58,8 @@ import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.RemoteCarbEntryRequest
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusDeliveryHistoryLog
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.BolusRequestedMsg1HistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DailyBasalHistoryLog
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.DexcomG6CGMHistoryLog
@@ -219,7 +221,12 @@ internal class Wanderer(private val rule: ComposeTestRule, private val setting: 
             val at = now - i * 300L - 60
             logs += DexcomG6CGMHistoryLog(at, seq++, 0, 1, 0, 6, -80, (130 + 60 * sin(i / 20.0)).toInt(), at, 481, 5)
             if (i % 12 == 0) logs += DailyBasalHistoryLog(at, seq++, (24 - i / 12) * 0.85f, 0.85f, 1.2f, false, 90 - (288 - i) / 20, 3900)
-            if (i % 70 == 0) logs += CarbEnteredHistoryLog(at, seq++, 30f)
+            if (i % 70 == 0) {
+                val id = i + 1
+                logs += CarbEnteredHistoryLog(at, seq++, 30f)
+                logs += BolusRequestedMsg1HistoryLog(at, seq++, id, 1, false, 30, 0, 0f, 10_000)
+                logs += BolusDeliveryHistoryLog(at + 60, seq++, id, 0, setOf(), BolusDeliveryHistoryLog.BolusSource.GUI, id and 255, 3000, 0, 0, 0, 3000)
+            }
         }
         runBlocking {
             logs.forEach { l ->

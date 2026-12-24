@@ -32,13 +32,18 @@ data class NightscoutEntry(
 
     @SerializedName("identifier")
     val identifier: String? = null,  // Our unique identifier (seqId)
+
+    /** True for a reading that was sent again, which is never the present one. Not there for a live reading. */
+    @SerializedName("backfill")
+    val backfill: Boolean? = null,
 ) {
     companion object {
         fun fromTimestamp(
             timestamp: Instant,
             sgv: Int,
             direction: String? = null,
-            seqId: Long
+            seqId: Long,
+            isSentAgain: Boolean = false,
         ): NightscoutEntry {
             // Keep date + dateString from the same instant for Nightscout consistency.
             val nightscoutTimestamp = toNightscoutTimestamp(timestamp, sampleContext = "entry")
@@ -47,7 +52,8 @@ data class NightscoutEntry(
                 direction = direction,
                 date = nightscoutTimestamp.epochMillis,
                 dateString = nightscoutTimestamp.isoInstant,
-                identifier = seqId.toString()
+                identifier = seqId.toString(),
+                backfill = true.takeIf { isSentAgain },
             )
         }
     }

@@ -15,6 +15,7 @@ import androidx.core.graphics.withClip
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.design.CxColors
 import com.jwoglom.controlx2.shared.design.GlucoseRange
+import com.jwoglom.controlx2.shared.design.lastLive
 import com.jwoglom.controlx2.shared.design.splitAtGaps
 import kotlin.math.max
 import kotlin.math.min
@@ -114,7 +115,7 @@ internal fun drawChart(chart: CardChart, look: ChartLook): Bitmap {
         canvas.drawPath(path, line)
     }
 
-    readings.maxByOrNull { it.timestamp }?.let {
+    readings.lastLive()?.let {
         val color = if (look.isCurrent) c.glucose(look.range).toArgb() else old
         val cx = x(it.timestamp)
         val cy = y(it.value)
