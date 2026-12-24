@@ -74,8 +74,11 @@ that nobody "repairs" it.
 - `presentation/pump` holds what every page needs to talk to the pump:
   - `rememberPumpRefresh` asks for what a page shows, on opening, every minute, on pull, and after a reconnect.
   - `rememberPumpChange` + `CxChangeDialog` send one change and wait for the pump's yes, no or silence. A page never says that something worked before the pump did.
-    A general error of the pump without the request's name is the answer to the one change that waits (`PumpAnswers.deliver(error)`), never with two waiting and never to a bolus. A t:slim X2 that answers a setting
-    that way (`ChangeGroup` in `PumpRefusal.kt`) gets words with the place on the pump and no "Try again", and is remembered per pump and software version (`RefusalMemory`): the next send of that kind says it first (`ChangeState.Doubtful`) and still goes out when asked.
+    A general error of the pump without the request's name is the answer to the one change that waits (`PumpAnswers.deliver(error)`), never with two waiting and never to a bolus. A plain refusal keeps its words and its "Try again".
+  - What a pump takes from a phone is one rule, `PhoneChanges` (`shared/pump`): a bolus goes to every pump, everything else only to a Tandem Mobi, and nothing else while the model is not known. `changeBlocker` (phone and watch) asks it,
+    and a page offers a change only where `rememberPumpOffers().changes` says so. A t:slim X2 is **not offered** what it does not take (no disabled button, no switch, no "Send it anyway"): its pages show the values and end with
+    `OnThePumpLine(ChangeGroup.X)`, the way on the pump. Nothing is remembered about refusals any more. The temp rate has no button in the notification (`takesTempRates`), no shortcut (`PhoneShortcuts` publishes it only for a Mobi)
+    and no link that opens it. The developer commands under Settings, Debug stay as they are.
   - A Control-IQ request marks exactly what differs from the pump (switch, weight, total daily insulin), and a sleep schedule request what differs from the schedule it replaces. Never send an unmarked change: the pump ignores it.
   - `rememberOvertaken` closes the way of a question whose ground has changed while it was open.
   - `toldApiVersion` (in `pumpcomm`) is what the pump has said about its protocol, or null. `PumpState.getPumpAPIVersion()` guesses as long as it does not know: good for choosing a request, wrong for
@@ -90,7 +93,7 @@ that nobody "repairs" it.
   - **Home** `Dashboard.kt`, `components/home`: glucose, chart, tiles, what is wrong with the link, and "How long it lasts" (`ForecastPage`, arithmetic in `shared/forecast`).
   - **Alerts** `Notifications.kt`, `components/alerts`. Words for all alerts are in `shared/alerts`.
   - **Pump** `Actions.kt`, `components/pump`, and from there `CGMActions`, `CartridgeActions`, `ProfileActions`, `ControlIQSettingsActions`, `SafetyLimitsActions`, `QuickBolusSettingsActions`, `SoundSettingsActions`
-    with their folders. What a t:slim X2 does not take from a phone is not offered there.
+    with their folders. What a t:slim X2 does not take from a phone is not offered there: the pages show the values and the way on the pump.
   - **Settings** `Settings.kt`, `components/settings`, and from there `NightscoutSettings`, `XdripSettings`, `Debug`, `FeatureFlags`.
   - **Bolus** `components/bolus`: `BolusScreen` (form → question → the page that follows the bolus), `BolusForm`, `BolusDialogs`, `BolusProgress`, `BolusDrop`. All logic is in `shared/bolus`: `BolusPlanner`
     (the dose), `BolusSession` (what is typed and answered), `BolusFlow` (one bolus from the tap to the pump's last word), `BolusWords`. Change it there, with a test, and never in a page.

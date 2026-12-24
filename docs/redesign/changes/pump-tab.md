@@ -10,8 +10,8 @@
 - ACT-D04: a change was dropped without a word while the pump was away. The rows do nothing then, and say so.
 - ACT-D05: an emptied percent field became 0 %. It is empty now, and nothing can be sent from it.
 - ACT-D06: a number too long to hold was read as nothing. It is out of range now.
-- ACT-D07: the temp rate form opened on a t:slim X2, from the notification and from other apps. It now says at once that this
-  is done on the pump and how. What another app asked for is shown.
+- ACT-D07: the temp rate form opened on a t:slim X2, from the notification and from other apps. It no longer opens there at all
+  (round 5): see pump-settings.md.
 - ACT-D08: units per hour were worked out from the rate that ran right now. They are worked out from the profile's rate. If
   that is not known, that way in is not offered.
 - ACT-D09: after the app had been in the background, stopping a temp rate and pulling to refresh did nothing.

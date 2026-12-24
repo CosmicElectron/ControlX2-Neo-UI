@@ -14,6 +14,7 @@ import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.WearPrefs
 import com.jwoglom.controlx2.pump.toldApiVersion
 import com.jwoglom.controlx2.shared.enums.DeviceRole
+import com.jwoglom.controlx2.shared.pump.PhoneChanges
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.util.StatePrefs
 import com.jwoglom.pumpx2.pump.messages.Message
@@ -29,6 +30,7 @@ internal const val ANSWER_TIMEOUT_MS = 12_000L
 /** Why a change cannot be sent at all right now. */
 enum class ChangeBlocker(val words: String) {
     NOT_ON_THIS_PUMP("A t:slim X2 does not take this from a watch or phone. Do it on the pump itself."),
+    MODEL_NOT_KNOWN("The watch does not know yet which pump this is, so nothing can be changed."),
     NOT_IN_THIS_SOFTWARE("The software on this pump does not take this from a watch or phone. Do it on the pump itself."),
     DELIVERY_ACTIONS_OFF("Insulin delivery actions are turned off on this watch."),
     NO_PHONE("The phone does not answer. Bring it closer and open ControlX2 on it."),
@@ -49,7 +51,8 @@ internal fun changeBlocker(
     deliveryActions: Boolean?,
     api: ApiVersion? = null,
 ): ChangeBlocker? = when {
-    requests.any { !it.props().supportedDevices.supports(model ?: KnownDeviceModel.TSLIM_X2) } -> ChangeBlocker.NOT_ON_THIS_PUMP
+    requests.any { PhoneChanges.refusal(it, model) == PhoneChanges.Why.NOT_ON_THIS_PUMP } -> ChangeBlocker.NOT_ON_THIS_PUMP
+    requests.any { PhoneChanges.refusal(it, model) == PhoneChanges.Why.MODEL_NOT_KNOWN } -> ChangeBlocker.MODEL_NOT_KNOWN
     api != null && requests.any { it.props().minApi.get().greaterThan(api) } -> ChangeBlocker.NOT_IN_THIS_SOFTWARE
     deliveryActions == false && requests.any { it.props().modifiesInsulinDelivery } -> ChangeBlocker.DELIVERY_ACTIONS_OFF
     link == PumpLink.NO_PHONE -> ChangeBlocker.NO_PHONE

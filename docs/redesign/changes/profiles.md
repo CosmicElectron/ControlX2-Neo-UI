@@ -51,7 +51,7 @@ Also different
 - With large text the unit of every field of a segment is in its label. The carb ratio kept its own at the side.
 
 Not fixed here
-- PST-Q02: whether a t:slim X2 takes a segment change from a phone at all is not known. The form says so, and the pump's answer shows.
+- PST-Q02: a t:slim X2 takes no segment change from a phone: its profile pages show the values and the way on the pump, and have no form (round 5).
 - A basal rate of 0 can be kept but not entered: the app never sent a zero, and this rule was kept. The pump itself allows it.
 - The pump's own basal limit is not checked in the app. The pump refuses a rate above it.
 - Segments still cannot be removed. The app never offered it.

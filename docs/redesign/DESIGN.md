@@ -120,12 +120,12 @@ Rules:
 - Glucose in and out in the user's unit (`ds.glucoseUnitPreference`), one decimal for mmol/L. A value the user did not
   touch goes back to the pump exactly as it came, never converted there and back.
 
-**A t:slim X2 takes only boluses and some settings from a phone.** `isMobi()` tells. What it does not take is shown as
-unavailable with the reason and where on the pump it is done. It must never look as if it worked.
+**A t:slim X2 takes a bolus from a phone, and nothing else.** One rule decides (`PhoneChanges` in `shared/pump`, asked by `changeBlocker` and by the pages through `rememberPumpOffers()`): a bolus (permission, request, carb and
+glucose entries, release, cancel) goes to every pump; everything else goes only to a Tandem Mobi; while the model is not known nothing else is offered. What a t:slim X2 does not take is **not offered at all**: no greyed button, no switch that
+cannot be moved, no pencil, no "Change", no "Send it anyway". Its pages show the values, and the last item of the page is one quiet line with the way on the pump ("Change these on the pump: Options, My Pump, Personal Profiles, Pump
+Settings."), from `ChangeGroup` in `PumpRefusal.kt`. What only explained the changing is left out. A pump of unknown model gets the values and no line.
 
-What a t:slim X2 takes of the settings is known only in part: reports of X2 with software 4.1 say it refuses the maximum bolus, a profile segment, a temp rate, modes and a new profile with a general error, and the library does not
-mark these as Mobi only. So those pages are offered, and nothing here claims more than that. After such a refusal the dialog says that this pump does not take this change from a phone and where to do it on the pump, and offers no "Try again";
-the pump is remembered (per pump and software version) and the next send of that kind says it first, with "Send it anyway".
+A plain refusal by a Mobi keeps its words ("The pump did not accept this. Look at the pump's screen to see why.") and its "Try again". The app no longer remembers refusals per pump.
 
 ## Words
 
@@ -145,7 +145,7 @@ the pump is remembered (per pump and software version) and the next send of that
 
 ## Every page has all of these
 
-Loading, nothing to show, disconnected (old values stay, greyed or marked, and nothing looks as if it could be changed), not possible on this pump, delivery actions
+Loading, nothing to show, disconnected (old values stay, greyed or marked, and nothing looks as if it could be changed), on a t:slim X2 (values and the one line, nothing to press), delivery actions
 off, refused by the pump, no answer, and the longest text at a font size of 200 %. Touch targets are at least 48 dp.
 TalkBack reads a row as one thing.
 
