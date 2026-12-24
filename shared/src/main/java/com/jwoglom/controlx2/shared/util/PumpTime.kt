@@ -18,8 +18,15 @@ import java.time.ZoneOffset
 data class PumpTime(val shown: Instant, val at: Instant) {
     constructor(answer: TimeSinceResetResponse, at: Instant = Instant.now()) : this(answer.currentTimeInstant, at)
 
-    /** How far the pump's clock is ahead of the phone's. Negative when it is behind. */
-    fun ahead(zone: ZoneId = ZoneId.systemDefault()): Duration = Duration.between(at, pumpTimeToLocalTz(shown, zone))
+    /**
+     * How far the pump's clock is ahead of the phone's. Negative when it is behind. In the hour that comes twice in autumn
+     * the clock shows the same in both passes, so the one that is closer counts.
+     */
+    fun ahead(zone: ZoneId = ZoneId.systemDefault()): Duration {
+        val local = LocalDateTime.ofInstant(shown, ZoneOffset.UTC).atZone(zone)
+        return listOf(local.withEarlierOffsetAtOverlap(), local.withLaterOffsetAtOverlap())
+            .map { Duration.between(at, it.toInstant()) }.minBy { it.abs() }
+    }
 }
 
 /** The real moment of a time the pump sent. As long as the pump has not said what its clock shows, it is taken to be right. */
@@ -81,8 +88,8 @@ class PumpMoments(known: PumpTime? = null, knownConfirmed: Instant? = known?.at)
         for (m in moments.values) {
             val again = answer.real(m.sent)
             // The clock was set after it was last asked. What came in since then may be from before or after that; only
-            // one of the two gives a moment that lies in this time.
-            val isNew = m.heard >= confirmed && again >= confirmed.minus(SAME_CLOCK) && again <= answer.at.plus(SAME_CLOCK)
+            // one of the two gives a moment that lies in this time, and not after it was heard of.
+            val isNew = m.heard >= confirmed && again >= confirmed.minus(SAME_CLOCK) && again <= m.heard.plus(SAME_CLOCK)
             if (before == null || isNew) m.real = again
         }
         time = answer

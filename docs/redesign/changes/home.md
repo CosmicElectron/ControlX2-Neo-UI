@@ -101,3 +101,9 @@
 - Not tried on a pump: what the numbers of `ExtendedBolusStatusResponse` mean. The duration is taken as seconds (as for its V2 answer), the volume as
   the part that comes later, and the time as the start. If the history of the pump has a newer record of the same bolus, what that says is used.
 - At 320 dp wide and text of 200 %, the tile "Extended bolus" cuts its name there as the other tiles cut theirs.
+
+## The hour that comes twice in autumn
+
+- The clock shows the same in both passes of that hour. The pump's clock counts as right in both. In the second one the app said that it was an hour behind.
+- A reading from that hour whose moment is not settled counts as the older one. An old number may look old for a moment longer, but never new.
+- After a clock that was set back while the pump was out of reach, a reading that was heard before it keeps its time. It could move an hour on and look like one of now.

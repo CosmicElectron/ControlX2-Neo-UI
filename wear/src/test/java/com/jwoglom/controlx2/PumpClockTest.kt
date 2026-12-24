@@ -111,6 +111,29 @@ class PumpClockTest {
         assertEquals(places, GlucoseTrace.load(context, now).map { it.timestamp })
     }
 
+    /** New York on 1 November 2026: the clock goes from 01:59 back to 01:00, at 06:00 UTC. */
+    @Test
+    fun inTheHourThatComesTwiceNothingIsNewerThanItIs() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+        val silent = Instant.parse("2026-11-01T05:30:00Z")
+        kept.remember(reading(silent, Duration.ZERO), silent.plusSeconds(120))
+        val anHourOn = silent.plusSeconds(3720)
+        kept.remember(reading(silent, Duration.ZERO), anHourOn)
+        assertEquals("the sensor's last word stays where it was", silent, kept.glucose().at)
+        assertFalse(kept.glucose().isOfNow(anHourOn))
+
+        // Heard in the second pass, and before the pump has said its time: it may look old, but never the other way round.
+        clean()
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+        val taken = anHourOn.minusSeconds(60)
+        kept.remember(reading(taken, Duration.ZERO), anHourOn)
+        assertFalse(kept.glucose().isOfNow(anHourOn))
+        kept.remember(clock(anHourOn, Duration.ZERO), anHourOn)
+        assertEquals(taken, kept.glucose().at)
+        assertTrue(kept.glucose().isOfNow(anHourOn))
+        assertEquals("in the chart too", listOf(taken.epochSecond), GlucoseTrace.load(context, anHourOn).map { it.timestamp })
+    }
+
     @Test
     fun aReadingWithoutATimeHasNone() {
         kept.updateGlucoseUnit(GlucoseUnit.MMOL)

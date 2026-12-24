@@ -25,6 +25,53 @@ class PumpTimeTest {
         assertEquals(Instant.parse("2026-07-10T02:00:00Z"), pumpTimeToLocalTz(clockShows("2026-07-10T12:00:00"), sydney))
     }
 
+    private val newYork = ZoneId.of("America/New_York")
+    private val berlin = ZoneId.of("Europe/Berlin")
+
+    @Test
+    fun theHoursAroundAClockChangeAreRight() {
+        fun check(zone: ZoneId, clock: String, real: String) = assertEquals("$clock $zone", Instant.parse(real), pumpTimeToLocalTz(clockShows(clock), zone))
+        check(newYork, "2026-03-08T01:59:00", "2026-03-08T06:59:00Z")
+        check(newYork, "2026-03-08T03:00:00", "2026-03-08T07:00:00Z")
+        check(newYork, "2026-03-08T05:30:00", "2026-03-08T09:30:00Z")
+        check(newYork, "2026-11-01T00:59:00", "2026-11-01T04:59:00Z")
+        check(newYork, "2026-11-01T02:00:00", "2026-11-01T07:00:00Z")
+        check(newYork, "2026-11-01T04:30:00", "2026-11-01T09:30:00Z")
+        check(berlin, "2026-03-29T01:59:00", "2026-03-29T00:59:00Z")
+        check(berlin, "2026-03-29T03:00:00", "2026-03-29T01:00:00Z")
+        check(berlin, "2026-10-25T01:59:00", "2026-10-24T23:59:00Z")
+        check(berlin, "2026-10-25T03:00:00", "2026-10-25T02:00:00Z")
+        // A clock that shows the hour that is left out in spring moves on by what was left out.
+        check(newYork, "2026-03-08T02:30:00", "2026-03-08T07:30:00Z")
+    }
+
+    /** At half past one the pump shows the same at 05:30 and at 06:30 UTC. It is right both times. */
+    @Test
+    fun inTheHourThatComesTwice_aClockThatIsRightIsNotAnHourBehind() {
+        for (at in listOf("2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z").map(Instant::parse)) {
+            val time = PumpTime(clockShows("2026-11-01T01:30:00"), at)
+            assertEquals("$at", Duration.ZERO, time.ahead(newYork))
+            assertEquals("$at", newYork, time.clockZone(newYork))
+            assertEquals("a reading of two minutes ago", at.minusSeconds(120), time.real(clockShows("2026-11-01T01:28:00"), newYork))
+            assertEquals(Duration.ofMinutes(20), PumpTime(clockShows("2026-11-01T01:50:00"), at).ahead(newYork))
+        }
+        assertEquals("not set back yet", Duration.ofHours(1), PumpTime(clockShows("2026-11-01T02:30:00"), Instant.parse("2026-11-01T06:30:00Z")).ahead(newYork))
+    }
+
+    /** The sensor fell silent an hour ago, the clock was put back, and the pump repeats its last reading. */
+    @Test
+    fun inTheHourThatComesTwice_anOldReadingStaysOld() {
+        val taken = Instant.parse("2026-11-01T05:30:00Z")
+        assertEquals("before the pump has said its time", taken, null.real(clockShows("2026-11-01T01:30:00"), newYork))
+        val before = PumpTime(clockShows("2026-11-01T01:32:00"), taken.plusSeconds(120))
+        val moments = PumpMoments(before)
+        assertEquals(taken, moments.put("reading", clockShows("2026-11-01T01:30:00"), taken.plusSeconds(120)))
+        moments.clockShows(PumpTime(clockShows("2026-11-01T01:32:00"), taken.plusSeconds(3720)))
+        assertEquals(taken, moments.put("reading", clockShows("2026-11-01T01:30:00"), taken.plusSeconds(3720)))
+        val next = clockShows("2026-11-01T01:35:00")
+        assertEquals(taken.plusSeconds(3900), moments.put("reading", next, taken.plusSeconds(4020)))
+    }
+
     private val singapore = ZoneId.of("Asia/Singapore")
     private val noonInSingapore = Instant.parse("2026-01-10T04:00:00Z")
 

@@ -16,9 +16,12 @@ import kotlin.time.DurationUnit
 /**
  * The pump keeps the time on its own clock face and sends it as if it were UTC. This gives the real moment: the same
  * clock reading in the phone's time zone, with the daylight saving that held on that day and not the one that holds now.
+ *
+ * A reading from the hour that comes twice in autumn has two moments, and nothing in it says which. It is the earlier one:
+ * an old number must not look new. As soon as the pump has said what its clock shows, [PumpTime] knows better.
  */
 fun pumpTimeToLocalTz(time: Instant, zone: ZoneId = ZoneId.systemDefault()): Instant =
-    LocalDateTime.ofInstant(time, ZoneOffset.UTC).atZone(zone).toInstant()
+    LocalDateTime.ofInstant(time, ZoneOffset.UTC).atZone(zone).withEarlierOffsetAtOverlap().toInstant()
 
 fun shortTimeAgo(
     time: Instant,

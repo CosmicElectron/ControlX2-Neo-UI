@@ -13,6 +13,7 @@ import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.util.PumpMoments
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.READING_TIME
+import com.jwoglom.controlx2.shared.util.pumpTimeToLocalTz
 import com.jwoglom.controlx2.shared.util.sentTime
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
@@ -166,7 +167,7 @@ class StatePrefs(val context: Context) : ClientStateStore {
             .putLong(CLOCK_SHOWN, time.shown.toEpochMilli()).putLong(CLOCK_AT, time.at.toEpochMilli())
             .putLong(CLOCK_CONFIRMED, moments.confirmed.toEpochMilli()).commit()
         // The readings of the chart were kept as if the clock were right.
-        if (before == null) GlucoseTrace.shift(context, clock.ahead().negated())
+        if (before == null) GlucoseTrace.shift(context, Duration.between(pumpTimeToLocalTz(clock.shown), clock.at))
         val at = moments[READING_TIME] ?: return false
         if (reading == null || at == reading.second) return false
         if (before != null) GlucoseTrace.move(context, reading.second, at)
