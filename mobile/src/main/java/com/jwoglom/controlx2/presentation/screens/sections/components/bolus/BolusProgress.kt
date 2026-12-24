@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +74,9 @@ import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxIconButton
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.LessTextWhile
 import com.jwoglom.controlx2.presentation.design.isLowAndWide
+import com.jwoglom.controlx2.presentation.design.isVeryLow
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -184,6 +187,9 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
         timeLeft = stage.usualTimeLeft(now), text = words.text, aloud = words.title,
     )
 
+    // It has another place when the phone is turned, and goes on there instead of growing up again.
+    val drop = remember { movableContentOf<BolusStage, Float?> { s, share -> BolusDrop(s, share) } }
+
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -198,11 +204,9 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
                 said, contentKey = { it.title }, contentAlignment = Alignment.TopCenter, label = "said",
                 transitionSpec = { (fadeIn(tween(200, delayMillis = 70)) togetherWith fadeOut(tween(100))) using SizeTransform(clip = false) },
             ) { Words(it) }
-            stage.advice(connected, now)?.let {
-                Spacer(Modifier.height(if (isLow) 12.dp else 24.dp))
-                CxBanner(it.title, text = it.text, tone = if (it.isSerious) CxTone.DANGER else CxTone.WARNING)
-            }
         }
+        val advice = stage.advice(connected, now)
+        val adviceCard: @Composable () -> Unit = { advice?.let { CxBanner(it.title, text = it.text, tone = if (it.isSerious) CxTone.DANGER else CxTone.WARNING) } }
         val buttons: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth().padding(bottom = if (isLow) 6.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val wide = Modifier.fillMaxWidth()
@@ -226,9 +230,12 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
             }
         }
 
-        // On its side: the drop at the left, and beside it everything there is to read, over the buttons.
-        if (isLow) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(CxSpace.Screen)) {
-            Box(Modifier.weight(0.42f).fillMaxHeight(), contentAlignment = Alignment.Center) { BolusDrop(stage, stage.usualShare(now)) }
+        // On its side: the drop at the left, and beside it the number and the words, over the buttons. Advice must be read whole, so the drop makes room for it.
+        if (isLow) LessTextWhile(isVeryLow()) { Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(CxSpace.Screen)) {
+            Column(Modifier.weight(0.42f).fillMaxHeight()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { drop(stage, stage.usualShare(now)) }
+                if (advice != null) Box(Modifier.padding(bottom = 6.dp).verticalScroll(rememberScrollState())) { adviceCard() }
+            }
             Column(Modifier.weight(0.58f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -237,15 +244,17 @@ internal fun BolusProgress(stage: BolusStage, connected: Boolean, onStop: () -> 
                 Spacer(Modifier.height(8.dp))
                 buttons()
             }
-        } else {
+        } } else {
             // The drop stands still from the first moment to the last, whatever comes and goes below it.
             val above = ((maxHeight - 560.dp) * 0.4f).coerceAtLeast(4.dp)
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     Spacer(Modifier.height(above))
-                    BolusDrop(stage, stage.usualShare(now))
+                    drop(stage, stage.usualShare(now))
                     Spacer(Modifier.height(14.dp))
                     figureAndWords()
+                    if (advice != null) Spacer(Modifier.height(24.dp))
+                    adviceCard()
                     Spacer(Modifier.height(24.dp))
                 }
                 buttons()

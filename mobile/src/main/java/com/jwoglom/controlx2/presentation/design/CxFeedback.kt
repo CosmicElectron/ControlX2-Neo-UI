@@ -37,16 +37,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -165,7 +168,8 @@ fun CxRefreshLine(modifier: Modifier = Modifier) {
     )
     val color = Cx.colors.accent
     Box(
-        modifier.fillMaxWidth().height(2.dp).drawBehind {
+        // It comes in from beyond its ends, and on a phone on its side there is something to see beyond them.
+        modifier.fillMaxWidth().height(2.dp).clipToBounds().drawBehind {
             drawRoundRect(color, Offset(x * size.width, 0f), Size(size.width * 0.35f, size.height), CornerRadius(size.height))
         }
     )
@@ -204,6 +208,7 @@ fun CxDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null,
     buttons: @Composable ColumnScope.() -> Unit,
 ) {
+    KeepRowWhileOpen()
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
@@ -212,6 +217,19 @@ fun CxDialog(
             usePlatformDefaultWidth = false,
         ),
     ) { CxDialogCard(title, modifier, text, icon, tone, content, buttons) }
+}
+
+/**
+ * For a dialog that belongs to a row of a list. A list drops the rows that are out of sight, and with one of them its dialog and what was typed there.
+ * That happens when the phone is turned, because fewer rows can be seen then.
+ */
+@Composable
+internal fun KeepRowWhileOpen() {
+    val row = LocalPinnableContainer.current
+    DisposableEffect(row) {
+        val pin = row?.pin()
+        onDispose { pin?.release() }
+    }
 }
 
 /**
@@ -228,7 +246,7 @@ fun CxDialogCard(
     tone: CxTone = CxTone.ACCENT,
     content: (@Composable ColumnScope.() -> Unit)? = null,
     buttons: @Composable ColumnScope.() -> Unit,
-) {
+) = LessTextWhile(isVeryLow()) {
     val isLow = isLowAndWide()
     val scroll = rememberScrollState()
     Surface(

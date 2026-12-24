@@ -43,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +58,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.pump.PumpLinkPill
@@ -192,13 +190,20 @@ fun CxPage(
     // Title and button at the left, the list at the right with all of the height
     val isSplit = isLow && bottomBar != null
     // On its side the title makes room for what is being typed.
-    val hasTitle = !(isLow && isKeyboardUp())
+    // Asked before the "&&": a composable that is only called at times made the list anew when the phone was turned, and the finger was out of its field.
+    val isKeyboardUp = isKeyboardUp()
+    val isVeryLow = isVeryLow()
+    val hasTitle = !(isLow && isKeyboardUp)
+    // Dose and button are seen together there, beside the keyboard and on a small phone too.
+    val isTight = isSplit && (!hasTitle || isVeryLow)
     val edges = WindowInsets.safeDrawing.only(if (isLow) WindowInsetsSides.Top + WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal)
 
     val head: @Composable () -> Unit = {
-        if (hasTitle) CxTopBar(title, onBack = onBack, closes = closes) {
-            if (showsLink) PumpLinkPill(Modifier.padding(end = 8.dp))
-            actions()
+        if (hasTitle) LessTextWhile(isTight) {
+            CxTopBar(title, onBack = onBack, closes = closes) {
+                if (showsLink) PumpLinkPill(Modifier.padding(end = 8.dp))
+                actions()
+            }
         }
     }
     val list: @Composable () -> Unit = {
@@ -226,7 +231,7 @@ fun CxPage(
             val ground = Cx.colors.surface
             // The button is what has to be seen, should there be no room for all of it.
             val scroll = rememberScrollState(Int.MAX_VALUE)
-            LessTextWhile(isSplit && !hasTitle) {
+            LessTextWhile(isTight) {
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -246,7 +251,7 @@ fun CxPage(
         }
     }
     val extra: @Composable () -> Unit = {
-        if (isSplit && beside != null) LessTextWhile(!hasTitle) { Box(Modifier.padding(start = CxSpace.Screen), contentAlignment = Alignment.Center) { beside() } }
+        if (isSplit && beside != null) LessTextWhile(isTight) { Box(Modifier.padding(start = CxSpace.Screen), contentAlignment = Alignment.Center) { beside() } }
     }
     val share = if (LocalDensity.current.fontScale > 1.25f) 0.46f else 0.42f
 
@@ -277,11 +282,4 @@ fun CxPage(
             foot.forEach { it.place(0, height - it.height) }
         }
     }
-}
-
-/** Beside the keyboard there is no room for the largest letters. They come back with the rest of the page. */
-@Composable
-private fun LessTextWhile(isTight: Boolean, content: @Composable () -> Unit) {
-    val now = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides if (isTight) Density(now.density, now.fontScale.coerceAtMost(1.3f)) else now, content = content)
 }

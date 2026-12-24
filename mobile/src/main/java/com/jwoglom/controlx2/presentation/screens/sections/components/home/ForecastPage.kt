@@ -47,6 +47,7 @@ import com.jwoglom.controlx2.presentation.design.CxIconTile
 import com.jwoglom.controlx2.presentation.design.CxLoading
 import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.KeepRowWhileOpen
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.design.ReadingAge
@@ -109,6 +110,7 @@ internal fun Urgency.tone(): CxTone = when (this) {
 /** The page on top of everything, with the back button and the cross to leave it. */
 @Composable
 fun ForecastDialog(forecast: PumpForecast?, connected: Boolean, isMobi: Boolean, words: ForecastWords, now: Instant, is24h: Boolean, batteryFirst: Boolean, onClose: () -> Unit) {
+    KeepRowWhileOpen()
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val view = LocalView.current
         val dark = Cx.colors.isDark

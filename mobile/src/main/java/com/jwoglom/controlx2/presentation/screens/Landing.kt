@@ -57,6 +57,7 @@ import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxNoticeHost
 import com.jwoglom.controlx2.presentation.design.isLowAndWide
+import com.jwoglom.controlx2.presentation.design.isVeryLow
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchRequest
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchTarget
 import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
@@ -169,7 +170,7 @@ fun Landing(
     val tabs: @Composable (Boolean) -> Unit = { upright ->
         // Five names side by side have no room for larger letters than this. They would be cut off.
         val density = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f))) {
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(if (isVeryLow()) 1.2f else 1.5f))) {
             val alertCount = pumpAlerts(notificationBundle.value).size
             if (upright) LandingRail(selectedItem, alertCount, onSelect = { selectedItem = it }, onBolus = { openBolus() })
             else LandingBottomBar(selectedItem, alertCount, onSelect = { selectedItem = it }, onBolus = { openBolus() })

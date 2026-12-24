@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.test.snapshots
 
+import android.content.res.Configuration
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -7,14 +8,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -30,6 +35,15 @@ val ON_ITS_SIDE = Edges(camera = 46.dp)
 
 /** The keyboard for numbers takes more than half of a phone on its side. */
 fun Edges.typing(keyboard: Dp) = copy(keyboard = keyboard)
+
+/** [content] in a window whose size can change while it is open, as when the phone is turned. */
+@Composable
+fun TurnableWindow(width: Int, height: Int, scale: Float = 1f, content: @Composable () -> Unit) {
+    val turned = Configuration(LocalConfiguration.current).apply { screenWidthDp = width; screenHeightDp = height }
+    CompositionLocalProvider(LocalConfiguration provides turned, LocalDensity provides Density(LocalDensity.current.density, scale)) {
+        Box(Modifier.requiredSize(width.dp, height.dp)) { content() }
+    }
+}
 
 /** [content] in a window that has these edges, with what covers them drawn as plain areas. */
 @Composable

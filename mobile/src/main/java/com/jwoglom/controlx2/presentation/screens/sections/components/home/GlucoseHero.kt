@@ -186,10 +186,16 @@ fun GlucoseHero(
 
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }) {
+        // On a small phone on its side it has less than half of the width. Cut off, the number would read as another one, so it gets smaller, and leaves the arrow its room.
+        val numberWidth = with(LocalDensity.current) { measurer.measure(value, CxNumbers.Hero, maxLines = 1, softWrap = false).size.width.toDp() }
+        val arrowRoom = if (now.trend != null) SMALLEST_ARROW else 0.dp
+        val share = ((maxWidth - arrowRoom) / numberWidth).coerceIn(0.3f, 1f)
+        // A little less than fits, because letters do not shrink evenly.
+        val number = if (share < 1f) CxNumbers.Hero.copy(fontSize = CxNumbers.Hero.fontSize * share * 0.97f) else CxNumbers.Hero
         val glucosePart: @Composable (Modifier) -> Unit = { place ->
             Column(place) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(value, style = CxNumbers.Hero, color = color, maxLines = 1, softWrap = false)
+                    Text(value, style = number, color = color, maxLines = 1, softWrap = false)
                     if (now.trend != null) {
                         Spacer(Modifier.width(12.dp))
                         Box(
@@ -245,9 +251,8 @@ fun GlucoseHero(
         }
         // Side by side only where the whole number has room. Cut off, it would read as another one.
         val needed = with(LocalDensity.current) {
-            (measurer.measure(value, CxNumbers.Hero, maxLines = 1, softWrap = false).size.width +
-                measurer.measure(ON_BOARD, MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false).size.width).toDp()
-        } + BETWEEN + if (now.trend != null) SMALLEST_ARROW else 0.dp
+            measurer.measure(ON_BOARD, MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false).size.width.toDp()
+        } + numberWidth + BETWEEN + arrowRoom
         if (needed <= maxWidth) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             glucosePart(Modifier.weight(1f))
             iobPart(Modifier.padding(start = BETWEEN), Alignment.End)
