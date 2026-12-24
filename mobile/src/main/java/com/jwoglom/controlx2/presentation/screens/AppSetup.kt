@@ -87,7 +87,7 @@ fun AppSetup(
         item("delivery") { InsulinDeliveryOptions(sendMessage) }
         item("link-title") { CxSectionTitle("Pump link", place = CxTitlePlace.OWN_ITEM) }
         item("link") { PumpLinkOptions(sendMessage) }
-        item("app-title") { CxSectionTitle("Notification and updates", place = CxTitlePlace.OWN_ITEM) }
+        item("app-title") { CxSectionTitle("Notifications and updates", place = CxTitlePlace.OWN_ITEM) }
         item("app") { AppOptions(sendMessage) }
     }
 }

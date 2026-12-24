@@ -23,7 +23,7 @@ import com.jwoglom.pumpx2.pump.messages.Message
 
 /**
  * The Settings tab. The frame draws its title. Groups, in the order a person looks for things: the pump, what the app
- * may do to it, how glucose is shown, how the app talks to the pump, how it looks, where it sends data, and about.
+ * may do to it, how glucose is shown, how the app talks to the pump, what it says by itself, how it looks, where it sends data, and about.
  */
 @Composable
 fun Settings(
@@ -61,7 +61,7 @@ fun Settings(
             PumpLinkOptions(sendMessage, withRestart = true)
         }
         item {
-            CxSectionTitle("App")
+            CxSectionTitle("Notifications and updates")
             AppOptions(sendMessage)
         }
         item {

@@ -65,4 +65,12 @@ internal const val UPDATE_CHECK_TEXT =
 
 /** The two notices of the phone, on their switches. */
 internal const val DATA_STOPS_TEXT = "After 30 minutes without the pump or a sensor reading."
-internal const val CONTROL_IQ_BOLUS_TEXT = "A quiet note, without a sound."
+internal const val CONTROL_IQ_BOLUS_TEXT = "Without a sound."
+
+/** [changesSettings]: the pump takes changes of its insulin settings from a phone (`PhoneChanges`). A t:slim X2 takes only a bolus, and more is not promised. */
+internal fun deliveryOnText(changesSettings: Boolean): String =
+    "On. ${if (changesSettings) "Boluses and insulin settings" else "Boluses"} can be sent from this phone and your watch. Turning it off restarts the app."
+
+internal fun turnOnDeliveryText(changesSettings: Boolean): String =
+    "This software is unofficial and experimental. With this on, your phone and your watch can send boluses to your pump from a distance" +
+        if (changesSettings) ", and change its insulin settings." else "."

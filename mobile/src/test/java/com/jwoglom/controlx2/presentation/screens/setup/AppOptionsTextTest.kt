@@ -47,6 +47,14 @@ class AppOptionsTextTest {
     }
 
     @Test
+    fun onlyAPumpThatTakesSettingsIsPromisedThem() {
+        assertTrue(deliveryOnText(true).contains("Boluses and insulin settings can be sent"))
+        assertTrue(deliveryOnText(false).startsWith("On. Boluses can be sent"))
+        assertTrue(turnOnDeliveryText(true).endsWith("from a distance, and change its insulin settings."))
+        assertTrue(turnOnDeliveryText(false).endsWith("from a distance."))
+    }
+
+    @Test
     fun theUpdateCheckSaysWhatItSends() {
         listOf("GitHub", "Nothing about you").forEach { assertTrue(UPDATE_CHECK_TEXT.contains(it)) }
     }

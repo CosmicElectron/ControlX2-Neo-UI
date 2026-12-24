@@ -90,7 +90,7 @@ internal class PhoneOwnerCheck(private val context: Context) : OwnerCheck {
 /** The words, the same in Settings and on the bolus page. */
 internal object OwnerText {
     const val TITLE = "Fingerprint before a bolus"
-    const val HOW = "Or your screen lock. Asked each time, right before it goes to the pump."
+    const val HOW = "Or your screen lock. Asked right after \"Deliver\"."
     const val NO_LOCK = "Set a screen lock on your phone first"
     const val NO_LOCK_ON_PAGE = "Or switch off \"$TITLE\" in Settings. Nothing was sent."
 

@@ -170,7 +170,7 @@ class SettingCheckTest {
         pumpSays(40)
         rule.onNodeWithText("Set to 40 u, you use about 51 u").assertExists()
         rule.onNodeWithText("14 days. The pump reckons with 50 u.").assertExists()
-        rule.onNode(hasText("Options, My Pump, Control-IQ.", substring = true)).assertExists()
+        rule.onNode(hasText("diabetes team. On the pump: Options, My Pump, Control-IQ.", substring = true)).assertExists()
         rule.runOnUiThread { dataStore.pumpConnected.value = false }
         rule.waitForIdle()
         rule.onNodeWithText("You use about 51 u a day").assertExists()

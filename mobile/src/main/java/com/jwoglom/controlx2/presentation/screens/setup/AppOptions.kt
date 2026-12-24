@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Bloodtype
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -57,6 +58,7 @@ import com.jwoglom.controlx2.presentation.pump.OwnerCheck
 import com.jwoglom.controlx2.presentation.pump.OwnerQuestion
 import com.jwoglom.controlx2.presentation.pump.OwnerText
 import com.jwoglom.controlx2.presentation.pump.rememberOwnerCheck
+import com.jwoglom.controlx2.presentation.pump.rememberPumpOffers
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.pump.takesTempRates
@@ -157,13 +159,14 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
     var watchWait by remember { mutableStateOf(Prefs(context).wearBolusAutoApproveTimeoutSeconds()) }
     var dialog by remember { mutableStateOf<DeliveryDialog?>(null) }
     val bolusLimit by ds.globalMaxBolusSettingsResponse.observeAsState()
+    val changesSettings = rememberPumpOffers().changes
 
     CxRowCard {
         CxSwitchRow(
             title = "Insulin delivery actions",
             subtitle = when {
                 restarting -> if (isAppReloadWaiting) "Off. The app restarts when the bolus is over." else "Off. The app restarts now."
-                allowed -> "On. Boluses and insulin settings can be sent from this phone and your watch. Turning it off restarts the app."
+                allowed -> deliveryOnText(changesSettings)
                 else -> "Off. No bolus can be sent from this phone or your watch."
             },
             icon = CxIcons.Drop,
@@ -204,6 +207,7 @@ fun InsulinDeliveryOptions(sendMessage: (String, ByteArray) -> Unit) {
 
     when (dialog) {
         DeliveryDialog.TURN_ON -> TurnOnDeliveryDialog(
+            changesSettings,
             onTurnOn = {
                 allowed = true
                 Prefs(context).setInsulinDeliveryActions(true)
@@ -269,12 +273,11 @@ private fun OwnerCheckOption() {
 }
 
 @Composable
-private fun TurnOnDeliveryDialog(onTurnOn: () -> Unit, onClose: () -> Unit) {
+private fun TurnOnDeliveryDialog(changesSettings: Boolean, onTurnOn: () -> Unit, onClose: () -> Unit) {
     CxDialog(
         onDismissRequest = onClose,
         title = "Allow insulin from here?",
-        text = "This software is unofficial and experimental. With this on, your phone and your watch can send boluses to " +
-            "your pump from a distance, and change its insulin settings.",
+        text = turnOnDeliveryText(changesSettings),
         icon = CxIcons.Drop,
         tone = CxTone.WARNING,
         content = {
@@ -430,7 +433,7 @@ fun PumpLinkOptions(sendMessage: (String, ByteArray) -> Unit, withRestart: Boole
     }
 }
 
-/** The notification's shortcuts and the update check. */
+/** What the app says by itself, the buttons in its notification, and the update check. */
 @Composable
 fun AppOptions(sendMessage: (String, ByteArray) -> Unit) {
     val context = LocalContext.current
@@ -442,6 +445,30 @@ fun AppOptions(sendMessage: (String, ByteArray) -> Unit) {
     var turningUpdatesOff by remember { mutableStateOf(false) }
 
     CxRowCard {
+        CxSwitchRow(
+            title = "Warn when data stops",
+            subtitle = DATA_STOPS_TEXT,
+            icon = Icons.Rounded.BluetoothDisabled,
+            checked = dataStops,
+            onCheckedChange = {
+                dataStops = it
+                Prefs(context).setWarnWhenDataStops(it)
+                sendMessage(MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS, "".toByteArray())
+            },
+        )
+        CxDivider(inset = CxRowTextInset)
+        CxSwitchRow(
+            title = "Tell me when Control-IQ gives a bolus",
+            subtitle = CONTROL_IQ_BOLUS_TEXT,
+            icon = Icons.Rounded.AutoMode,
+            checked = controlIqBoluses,
+            onCheckedChange = {
+                controlIqBoluses = it
+                Prefs(context).setTellAboutControlIqBoluses(it)
+                sendMessage(MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS, "".toByteArray())
+            },
+        )
+        CxDivider(inset = CxRowTextInset)
         CxSwitchRow(
             title = "Bolus button",
             subtitle = "In the app's notification. Opens the bolus page.",
@@ -468,30 +495,6 @@ fun AppOptions(sendMessage: (String, ByteArray) -> Unit) {
                 },
             )
         }
-        CxDivider(inset = CxRowTextInset)
-        CxSwitchRow(
-            title = "Warn when data stops",
-            subtitle = DATA_STOPS_TEXT,
-            icon = Icons.Rounded.BluetoothDisabled,
-            checked = dataStops,
-            onCheckedChange = {
-                dataStops = it
-                Prefs(context).setWarnWhenDataStops(it)
-                sendMessage(MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS, "".toByteArray())
-            },
-        )
-        CxDivider(inset = CxRowTextInset)
-        CxSwitchRow(
-            title = "Tell me when Control-IQ gives a bolus",
-            subtitle = CONTROL_IQ_BOLUS_TEXT,
-            icon = CxIcons.Drop,
-            checked = controlIqBoluses,
-            onCheckedChange = {
-                controlIqBoluses = it
-                Prefs(context).setTellAboutControlIqBoluses(it)
-                sendMessage(MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS, "".toByteArray())
-            },
-        )
         CxDivider(inset = CxRowTextInset)
         CxSwitchRow(
             title = "Look for updates",
