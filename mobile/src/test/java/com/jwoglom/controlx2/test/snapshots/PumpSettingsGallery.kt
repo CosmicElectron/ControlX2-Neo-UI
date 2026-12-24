@@ -199,11 +199,16 @@ class PumpSettingsGallery : GalleryTest() {
         reset(); ciq(); return@shoot { CiqPage() }
     }
 
+    /** Nothing was ever set on this pump: it cannot be turned on before both values are. */
+    @Test fun ciqSwitchOnUnsetDialog() = shoot("ps-ciq-dialog-on-unset", act = { onNode(isToggleable()).performClick(); waitForIdle() }) {
+        reset(); ciq(enabled = false, weight = 0, tdi = 0); return@shoot { CiqPage() }
+    }
+
     @Test fun ciqWeightDialog() = shoot("ps-ciq-dialog-weight", act = { tap("Weight"); type("180") }) {
         reset(); ciq(); return@shoot { CiqPage() }
     }
 
-    @Test fun ciqWeightDialogTooLow() = shoot("ps-ciq-dialog-weight-bad", act = { tap("Weight"); type("20") }) {
+    @Test fun ciqWeightDialogTooLow() = shoot("ps-ciq-dialog-weight-bad", act = { tap("Weight"); type("15") }) {
         reset(); ciq(); return@shoot { CiqPage() }
     }
 
