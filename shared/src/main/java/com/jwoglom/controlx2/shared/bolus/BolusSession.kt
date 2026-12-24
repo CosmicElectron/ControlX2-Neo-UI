@@ -49,7 +49,9 @@ class BolusSession(
     val flow = BolusFlow(scope, port, now, realTime = { pumpTime.real(it) }, askNumbers = { askPump(true) }).also { it.onEditing = ::onEditing }
 
     /** What the dose of the question was worked out from. The answers are those of now: it stands also while the page is gone. */
-    private class Basis(val input: BolusInput, val unit: GlucoseUnit, val declined: Set<CorrectionKind>, var answers: BolusAnswers)
+    private class Basis(val input: BolusInput, val unit: GlucoseUnit, val declined: Set<CorrectionKind>, val first: BolusAnswers) {
+        var answers = first
+    }
     private var basis: Basis? = null
 
     var isOpen by mutableStateOf(false)
@@ -189,7 +191,7 @@ class BolusSession(
             else -> return
         }
         val new = basis.answers.snapshot ?: return
-        if (new.iob - order.snapshot.iob > MORE_ON_BOARD) return flow.otherInsulin(new)
+        if (new.iob - order.snapshot.iob > MORE_ON_BOARD) return flow.otherInsulin(order.snapshot.with(iob = new.iob, left = new.cartridgeRemainingInsulin))
         if (order.isTyped) return
 
         fun sum(answers: BolusAnswers) =
@@ -197,19 +199,42 @@ class BolusSession(
         fun isAnother(plan: BolusPlan?) = plan != null && abs(plan.units - order.units) > MIN_BOLUS_UNITS - 0.001
         val now = sum(basis.answers)
         if (now == null || !isAnother(now)) return
-        if (new.iob < order.snapshot.iob && !isAnother(sum(basis.answers.copy(snapshot = new.withIob(order.snapshot.iob))))) return
-        flow.changed(
-            when {
-                now.glucose?.mgdl != order.glucose?.mgdl -> DoseChange.Why.GLUCOSE
-                new.iob != order.snapshot.iob -> DoseChange.Why.ON_BOARD
-                else -> DoseChange.Why.PROFILE
-            }
-        )
+        if (new.iob < order.snapshot.iob && !isAnother(sum(basis.answers.copy(snapshot = new.with(iob = order.snapshot.iob))))) return
+        flow.changed(whatMoved(basis.first, basis.answers, order, now, ::sum))
     }
 
-    private fun BolusCalcDataSnapshotResponse.withIob(iob: Long) = BolusCalcDataSnapshotResponse(
-        isUnacked, correctionFactor, iob, cartridgeRemainingInsulin, targetBg, isf, carbEntryEnabled, carbRatio, maxBolusAmount, maxBolusHourlyTotal,
-        maxBolusEventsExceeded, maxIobEventsExceeded, isAutopopAllowed,
+    /**
+     * What the user is told. Insulin on board is never the same twice, and a glucose moves by a little with every reading, so that something is
+     * another number says nothing: it is the one that alone moves the dose the most.
+     */
+    private fun whatMoved(first: BolusAnswers, last: BolusAnswers, order: BolusOrder, now: BolusPlan, sum: (BolusAnswers) -> BolusPlan?): DoseChange.Why {
+        val old = first.snapshot
+        val new = last.snapshot
+        if (old != null && new != null) {
+            fun units(answers: BolusAnswers) = sum(answers)?.units ?: order.units
+            // Time has gone by, and with it perhaps a glucose that was entered earlier.
+            val before = units(first)
+            val moved = listOf(
+                DoseChange.Why.GLUCOSE to units(last.copy(snapshot = old.with(glucose = new.correctionFactor, fills = new.isAutopopAllowed))) - order.units,
+                DoseChange.Why.ON_BOARD to units(first.copy(snapshot = old.with(iob = new.iob))) - before,
+                DoseChange.Why.PROFILE to units(first.copy(snapshot = new.with(iob = old.iob, glucose = old.correctionFactor, fills = old.isAutopopAllowed))) - before,
+            ).maxBy { abs(it.second) }
+            if (abs(moved.second) > 0.001) return moved.first
+        }
+        // None of them alone, but two together
+        return when {
+            now.glucose?.mgdl != order.glucose?.mgdl -> DoseChange.Why.GLUCOSE
+            new?.iob != order.snapshot.iob -> DoseChange.Why.ON_BOARD
+            else -> DoseChange.Why.PROFILE
+        }
+    }
+
+    /** The same numbers of the pump but for these. [fills]: it takes its sensor's [glucose] by itself. */
+    private fun BolusCalcDataSnapshotResponse.with(
+        iob: Long = this.iob, glucose: Int = correctionFactor, fills: Boolean = isAutopopAllowed, left: Int = cartridgeRemainingInsulin,
+    ) = BolusCalcDataSnapshotResponse(
+        isUnacked, glucose, iob, left, targetBg, isf, carbEntryEnabled, carbRatio, maxBolusAmount, maxBolusHourlyTotal,
+        maxBolusEventsExceeded, maxIobEventsExceeded, fills,
     )
 
     /** Something the dose depends on has changed. Asks again behind the scenes; the numbers on screen stay until then. */

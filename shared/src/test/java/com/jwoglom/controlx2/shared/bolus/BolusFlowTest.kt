@@ -250,6 +250,36 @@ class BolusFlowTest {
         assertEquals("request 77 4.1", port.log.last())
     }
 
+    /** One is in the record already and the next one runs. Each answer named the other one, and "Deliver" was new again every five seconds. */
+    @Test
+    fun twoOtherBolusesAreSaidOnceEach() = test {
+        flow.deliver(order())
+        flow.onPermission(granted(77))
+        repeat(4) {
+            flow.onCurrent(running(id = 79, source = 7))
+            flow.onLast(last(id = 78, given = 600))
+        }
+        assertEquals(1, (flow.stage as BolusStage.Confirming).otherInsulin)
+        flow.onCurrent(running(id = 80, source = 7))
+        assertEquals(2, (flow.stage as BolusStage.Confirming).otherInsulin)
+    }
+
+    /** Whatever happened while the link was gone has to be known before the next tap, and not up to five seconds after it. */
+    @Test
+    fun thePumpIsAskedAsSoonAsItIsBack() = test {
+        for (approval in listOf(false, true)) {
+            if (approval) toSending(approval = true) else { flow.deliver(order()); flow.onPermission(granted(77)) }
+            wait(1)
+            port.connected = false
+            wait(5)
+            val before = numbersAsked
+            port.connected = true
+            wait(1)
+            assertEquals("waits for approval: $approval", before + 1, numbersAsked)
+            if (approval) flow.rejected() else flow.backToEditing()
+        }
+    }
+
     @Test
     fun thePumpIsAskedOnWhileTheQuestionStands() = test {
         flow.deliver(order())

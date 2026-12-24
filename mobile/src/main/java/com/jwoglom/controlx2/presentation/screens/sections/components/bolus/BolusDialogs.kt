@@ -191,8 +191,8 @@ internal fun BolusQuestionCard(
             }
             when (permission) {
                 BolusPermission.Asking -> DeliverAndBack(places, { CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide) }, back)
-                // Something new stands on the card, so a finger that was on its way does not count.
-                is BolusPermission.Granted -> DeliverAndBack(places, { key(otherInsulin) { SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide) } }, back)
+                // Something new stands on the card, or a question about a bolus of the watch lay over it until now. So a finger that was on its way does not count.
+                is BolusPermission.Granted -> DeliverAndBack(places, { key(otherInsulin, PhoneBolus.approval) { SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide) } }, back)
                 else -> back()
             }
         }

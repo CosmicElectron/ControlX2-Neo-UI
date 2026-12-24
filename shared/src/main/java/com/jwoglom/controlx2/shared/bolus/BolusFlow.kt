@@ -228,6 +228,9 @@ class BolusFlow(
     /** Seconds the question has been open, whatever the pump has answered to it. */
     private var questionTicks = 0
 
+    /** The pump was out of reach in the last second. What was asked then has gone nowhere. */
+    private var wasAway = false
+
     /** The pump has shown in one way or another that it took this bolus. */
     private var started = false
 
@@ -304,6 +307,7 @@ class BolusFlow(
     fun deliver(order: BolusOrder) {
         if (stage != BolusStage.Editing || order.units < MIN_BOLUS_UNITS) return
         questionTicks = 0
+        wasAway = false
         change = null
         question++
         asked += Ask(now(), question)
@@ -361,10 +365,10 @@ class BolusFlow(
         onStage(stage)
     }
 
-    /** A bolus with a later number than the one this question has its permission for. */
+    /** A bolus with a later number than the one this question has its permission for, and than the last one it was told about. */
     private fun heardOf(bolus: Int, s: BolusStage.Confirming) {
         val own = (s.permission as? BolusPermission.Granted)?.bolusId ?: return
-        if (isNewer(bolus, than = own) && bolus != s.otherBolus) otherInsulin(bolus = bolus)
+        if (isNewer(bolus, than = s.otherBolus?.takeIf { isNewer(it, than = own) } ?: own)) otherInsulin(bolus = bolus)
     }
 
     /** Insulin on board and glucose move on while the question stands open. */
@@ -688,18 +692,20 @@ class BolusFlow(
     private fun tick() {
         ticks++
         if (port.isConnected()) connectedTicks++
+        val isBack = wasAway && port.isConnected()
+        wasAway = !port.isConnected()
         when (val s = stage) {
             is BolusStage.Confirming -> {
                 questionTicks++
                 if (!port.isConnected()) asked.clear() // what is on its way then gets lost, and so do the answers
-                if (questionTicks % LOOK_EVERY_SECONDS == 0) lookAgain()
+                if (isBack || questionTicks % LOOK_EVERY_SECONDS == 0) lookAgain()
                 when {
                     isTooOld(s) -> backToEditing()
                     s.permission == BolusPermission.Asking && ticks >= PERMISSION_SECONDS -> enter(s.copy(permission = BolusPermission.NoAnswer))
                 }
             }
 
-            is BolusStage.Sending -> if (s.approved) waitForPump() else waitForApproval(s)
+            is BolusStage.Sending -> if (s.approved) waitForPump() else waitForApproval(s, isBack)
 
             is BolusStage.Running -> {
                 val often = ticks <= 10
@@ -732,7 +738,7 @@ class BolusFlow(
         }
     }
 
-    private fun waitForApproval(s: BolusStage.Sending) {
+    private fun waitForApproval(s: BolusStage.Sending, isBack: Boolean) {
         // Gone while nobody here answered: turned down in the notification, or no longer valid. The pump may have
         // refused it in the same moment, so its answer gets a chance to come first.
         requestGoneFor = if (port.isRequestWaiting() == false) requestGoneFor + 1 else 0
@@ -749,7 +755,7 @@ class BolusFlow(
                 port.askLast()
             }
             // The dose has to hold until it goes out. And the "yes" may have been given elsewhere, and the pump's answer been missed.
-            ticks % LOOK_EVERY_SECONDS == 0 -> if (s.needsApproval) lookAgain() else port.askCurrent()
+            isBack || ticks % LOOK_EVERY_SECONDS == 0 -> if (s.needsApproval) lookAgain() else port.askCurrent()
         }
     }
 

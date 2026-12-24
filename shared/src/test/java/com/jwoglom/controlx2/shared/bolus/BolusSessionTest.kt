@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.shared.bolus
 
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
@@ -49,8 +50,7 @@ class BolusSessionTest {
         val scope = CoroutineScope(coroutineContext + Job())
         val start = Instant.parse("2026-12-22T04:00:00Z")
         session = BolusSession(scope, NoPort, { start.plusMillis(currentTime) }) { asked += it }
-        body()
-        scope.cancel()
+        try { body() } finally { scope.cancel() } // else a failing test never ends
     }
 
     private fun TestScope.wait(seconds: Double) {
@@ -284,6 +284,67 @@ class BolusSessionTest {
         question()
         session.onPumpMessage(BolusCalcDataSnapshotResponse(false, 180, 1000, 180, 110, 36, true, 8_000, 10_000, 0, false, false, true))
         assertEquals(DoseChange.Why.PROFILE, session.flow.change?.why)
+    }
+
+    /** Between two answers the pump's insulin on board is nearly always another number, and the glucose moves by a little. That is not what closes it. */
+    @Test
+    fun whatIsSaidIsWhatMovedTheDose() = test {
+        question()
+        session.onPumpMessage(BolusCalcDataSnapshotResponse(false, 180, 996, 180, 110, 36, true, 8_000, 10_000, 0, false, false, true))
+        assertEquals(DoseChange.Why.PROFILE, session.flow.change?.why)
+        session.close()
+        question()
+        answer(cgm = 181, iob = 1190)
+        assertEquals(DoseChange.Why.ON_BOARD, session.flow.change?.why)
+        session.close()
+        question()
+        answer(cgm = 162, iob = 1010)
+        assertEquals(DoseChange.Why.GLUCOSE, session.flow.change?.why)
+        session.close()
+        question()
+        answer(cgm = 0, iob = 1010)
+        assertEquals("the sensor has none any more", DoseChange.Why.GLUCOSE, session.flow.change?.why)
+    }
+
+    /** The reading was taken for one from a finger once the sensor had moved on, and the pump counts such a one for a quarter of an hour. */
+    @Test
+    fun aReadingOfTheSensorStaysOneAfterOtherInsulin() = test {
+        question(BolusInput(carbs = "50", units = "3"), cgm = 180)
+        fun reading() = session.flow.stage.order()!!.toRequests(77).entries.filterIsInstance<RemoteBgEntryRequest>().single()
+        val before = reading().cargo.toList()
+        answer(cgm = 171, iob = 1900)
+        assertEquals(1, (session.flow.stage as BolusStage.Confirming).otherInsulin)
+        assertEquals(before, reading().cargo.toList())
+        assertEquals("with the insulin on board of now", 1900L, session.flow.stage.order()!!.toRequests(77).bolus.bolusIOB)
+    }
+
+    /** A reading every minute, insulin on board that goes up and down, and somebody who needs eight seconds from "Review" to "Deliver". */
+    @Test
+    fun whoeverNeedsInsulinGetsIt() = test {
+        for (start in 0..59 step 7) {
+            val r = kotlin.random.Random(start)
+            var cgm = 180
+            var iob = 1000L
+            var tries = 0
+            session.open(BolusInput(carbs = "50"))
+            wait(start / 10.0)
+            var second = start
+            while (session.flow.stage !is BolusStage.Sending && tries < 10) {
+                answer(cgm, iob)
+                session.deliver(plan())
+                session.onPumpMessage(BolusPermissionResponse(0, 77 + tries, 0))
+                tries++
+                repeat(8) {
+                    wait(1.0)
+                    if (++second % 60 == 0) cgm += r.nextInt(-6, 7)
+                    if (second % 5 == 0) { iob += r.nextInt(-20, 21); answer(cgm, iob) }
+                }
+                session.flow.confirm()
+            }
+            assertTrue("from second $start: $tries tries", tries <= 3)
+            session.flow.rejected()
+            session.close()
+        }
     }
 
     /** A glucose from a finger counts for a quarter of an hour, and that can end while the question stands. */

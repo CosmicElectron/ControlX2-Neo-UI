@@ -93,13 +93,17 @@ class BolusTapsTest {
         RuntimeEnvironment.setFontScale(1f)
     }
 
+    private fun answer(glucose: Int) {
+        session.onPumpMessage(BolusCalcDataSnapshotResponse(false, glucose, 0, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true))
+        session.onPumpMessage(LastBGResponse(0, 0, 0))
+        session.onPumpMessage(TimeSinceResetResponse(1000, 1000))
+    }
+
     private fun page(input: BolusInput, withHost: Boolean = false) {
         setUpPreviewState(dataStore)
         dataStore.pumpConnected.value = true
         session.open(input)
-        session.onPumpMessage(BolusCalcDataSnapshotResponse(false, 130, 0, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true))
-        session.onPumpMessage(LastBGResponse(0, 0, 0))
-        session.onPumpMessage(TimeSinceResetResponse(1000, 1000))
+        answer(130)
         rule.setContent {
             CxPreview(dark = true) {
                 Box(Modifier.fillMaxSize()) {
@@ -190,6 +194,62 @@ class BolusTapsTest {
         rule.onNodeWithText("Approve 7.00 units").performTouchInput { click() }
         repeat(8) { rule.mainClock.advanceTimeByFrame() }
         assertEquals("a moment later it counts", 1, yes())
+    }
+
+    /** The dose has changed, and the card goes away under the finger that was on its way to "Deliver". The form lies below it. */
+    @Test
+    fun aTapMeantForDeliverChangesNothingInTheForm() {
+        var hit = 0
+        for (after in listOf(0L, 100L, 200L, 300L, 450L)) for (y in 100..800 step 50) {
+            if (after == 0L && y == 100) page(BolusInput(carbs = "45")) else rule.runOnIdle { session.open(BolusInput(carbs = "45")); answer(130) }
+            rule.waitForIdle()
+            tap(at("Review 5.06 units"))
+            rule.runOnIdle { session.onPumpMessage(BolusPermissionResponse(0, 77, 0)) }
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(1000)
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread { answer(180); Snapshot.sendApplyNotifications() }
+            assertEquals(BolusStage.Editing, session.flow.stage)
+            rule.mainClock.advanceTimeBy(after)
+            // Right, where the switch of the correction is
+            for (x in listOf(206, 360)) rule.onRoot().performTouchInput { click(Offset(x.dp.toPx(), y.dp.toPx())) }
+            rule.mainClock.advanceTimeBy(100)
+            if (session.declined.isNotEmpty() || session.flow.change == null || session.flow.stage != BolusStage.Editing) hit++
+            rule.mainClock.autoAdvance = true
+            rule.mainClock.advanceTimeBy(1000)
+            rule.runOnIdle { session.close() }
+        }
+        assertEquals("taps that changed the form or its note", 0, hit)
+        rule.runOnIdle { session.open(BolusInput(carbs = "45")); answer(130) }
+        rule.onNodeWithText("Correct down to target").performTouchInput { click() }
+        rule.runOnIdle { assertEquals("and the form works as ever", 1, session.declined.size) }
+    }
+
+    /** The question about a bolus of the watch lay over "Deliver", and the watch took it back in the moment of the "Approve". */
+    @Test
+    fun aTapMeantForApproveDoesNotDeliverWhatLiesBelow() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        PhoneBolus.connect(app, line)
+        page(short, withHost = true)
+        tap(at("Review 1.50 units"))
+        rule.runOnIdle { session.onPumpMessage(BolusPermissionResponse(0, 77, 0)) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1000)
+        val deliver = at("Deliver 1.50 units")
+        rule.runOnIdle { PhoneBolus.approval = BolusApproval(InitiateBolusRequest(6000, 78, 0, 0, 0, 0, 0, 0), true, 0, 60) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(2000)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { PhoneBolus.withdrawn(78); Snapshot.sendApplyNotifications() }
+        repeat(4) { rule.mainClock.advanceTimeByFrame() }
+        fun tapDeliver() = rule.onRoot().performTouchInput { click(Offset(((deliver.left + deliver.right) / 2).toPx(), deliver.mid.toPx())) }
+        tapDeliver()
+        repeat(8) { rule.mainClock.advanceTimeByFrame() }
+        assertEquals("delivered by a tap for another bolus", emptyList<Double>(), sent)
+        rule.mainClock.advanceTimeBy(NEW_FOR_MS)
+        tapDeliver()
+        repeat(8) { rule.mainClock.advanceTimeByFrame() }
+        assertEquals("a moment later it counts", listOf(1.5), sent)
     }
 
     /** With the keyboard up, "Review" of a Pixel 9 stands at about 480 to 600 dp. Every kind of question, with larger text. */

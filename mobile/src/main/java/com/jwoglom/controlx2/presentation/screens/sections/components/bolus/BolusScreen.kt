@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -70,6 +71,11 @@ private fun rememberBolusGate(): BolusGate {
 
 /** What stands in front. The form lies below the other two. */
 private enum class Front { FORM, QUESTION, FOLLOWS }
+
+/** Nothing that lies below gets a touch. */
+private fun Modifier.takingEveryTouch() = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+}
 
 /** On the sheet that asks for the finger. */
 internal fun ownerTitle(units: Double): String = "Deliver ${unitsText(units)} u"
@@ -123,6 +129,10 @@ fun BolusScreen(
     // Where the finger was when it asked for the question.
     var reviewButton by remember(orientation) { mutableStateOf<Rect?>(null) }
 
+    // Whoever was about to tap in a question that goes away by itself must not tap in the form that lies below it.
+    var isLeftByHand by remember { mutableStateOf(true) }
+    LaunchedEffect(front) { if (front == Front.QUESTION) isLeftByHand = false }
+
     // The finger is for exactly the question in front of it. A new state, or a turned phone, takes the sheet away.
     LaunchedEffect(stage, orientation) { owner.close() }
     /** "Deliver" was tapped in [question]. It goes out when it is the owner, and everything about it is still as it was. */
@@ -130,6 +140,7 @@ fun BolusScreen(
         if (session.flow.stage !== question) return
         owner.ask(ownerCheck, ownerTitle(question.order.units)) {
             if (session.flow.stage !== question) return@ask
+            isLeftByHand = true
             session.flow.confirm()
             if (session.flow.stage is BolusStage.Sending) view.feel(isGood = true)
         }
@@ -159,7 +170,7 @@ fun BolusScreen(
         ) { shown ->
             val dose = Modifier.sharedElement(rememberSharedContentState("dose"), this, boundsTransform = { _, _ -> tween(280, easing = FastOutSlowInEasing) })
             when (shown) {
-                Front.FORM -> Box(Modifier.fillMaxSize())
+                Front.FORM -> Box(Modifier.fillMaxSize().then(if (!rememberAfterAMoment() && !isLeftByHand) Modifier.takingEveryTouch() else Modifier))
                 Front.QUESTION -> {
                     val view = LocalView.current
                     // On its way out the card keeps its look.
@@ -175,6 +186,7 @@ fun BolusScreen(
                             onConfirm = { deliver(it, view) },
                             lacksLock = owner.lacksLock,
                             onBack = {
+                                isLeftByHand = true
                                 owner.close()
                                 session.flow.backToEditing()
                             },

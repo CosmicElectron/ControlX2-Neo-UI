@@ -47,6 +47,13 @@ below. One of the watch is approved on the phone.
   as soon as it runs, or by 0.2 u more on board.
 - A dose typed by hand is the user's and stands. If other insulin was given, the question says so with the new number on board, "Deliver" fills
   once more, and a finger that was on its way counts for nothing.
+- The reason that is given is what moved the dose the most by itself (`whatMoved`). Insulin on board is another number with nearly every answer, so
+  "has it changed" would name it also when it was the profile.
+- For half a second after the question has closed by itself the page takes no touch. A finger on its way to "Deliver" could switch the correction off
+  there. In the same way "Deliver" is new again when a question about a bolus of the watch, which lay over it, goes away.
+- When the link was gone while the question stood, the pump is asked as soon as it is back.
+- What the pump gets with a typed dose after other insulin has the insulin on board of now. The glucose stays the one on the card, and stays the
+  sensor's: with a newer reading beside it, it went into the pump's log as one from a finger.
 - A bolus of the watch that waits for the yes on the phone is looked after by the watch in the same way, also with its page closed, because only the
   watch knows what the dose was made of. It takes the question on the phone back and says "This dose no longer holds". There other insulin ends a
   typed dose too: who approves it on the phone does not see what is on board.
