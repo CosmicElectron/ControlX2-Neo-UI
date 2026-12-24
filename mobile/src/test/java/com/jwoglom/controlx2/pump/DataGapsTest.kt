@@ -17,7 +17,7 @@ import java.time.Instant
 class DataGapsTest {
     private val start: Instant = Instant.ofEpochSecond(1_790_000_000)
     private var now = start
-    private var gaps = DataGaps { now }
+    private var gaps = DataGaps(::written) { now }
     private val near = GapWorld(isWatching = true, isConnected = false, bluetoothOn = true)
     private val linked = near.copy(isConnected = true)
 
@@ -35,6 +35,9 @@ class DataGapsTest {
     private fun battery() = gaps.onMessage(CurrentBatteryV2Response(50, 50, 0, 0, 0, 0, 0))
     private val running = 2
     private val startingUp = 1
+
+    /** The minute since [start], as this test writes a time. */
+    private fun written(moment: Instant): String = "minute ${Duration.between(start, moment).toMinutes()}"
 
     private fun gapOf(move: GapMove) = (move as? GapMove.Show)?.gap
 
@@ -57,7 +60,7 @@ class DataGapsTest {
         assertEquals(GapMove.Keep, gaps.check(near))
         at(30)
         val gap = gapOf(gaps.check(near))!!
-        assertEquals(Gap(GapKind.PUMP, "No contact with the pump", "For 30 minutes. Keep the phone near it."), gap)
+        assertEquals(Gap(GapKind.PUMP, "Pump out of reach", "Since minute 0. Keep the phone near it."), gap)
         for (minute in listOf(31L, 45L, 120L)) {
             at(minute)
             assertEquals("once is enough", GapMove.Keep, gaps.check(near))
@@ -72,7 +75,7 @@ class DataGapsTest {
     @Test
     fun withBluetoothOffItSaysSo() {
         at(30)
-        assertEquals("For 30 minutes. Bluetooth is off.", gapOf(gaps.check(near.copy(bluetoothOn = false)))?.text)
+        assertEquals("Since minute 0. Bluetooth is off.", gapOf(gaps.check(near.copy(bluetoothOn = false)))?.text)
     }
 
     @Test
@@ -92,7 +95,7 @@ class DataGapsTest {
         at(40)
         assertEquals(GapKind.PUMP, gapOf(gaps.check(near))?.kind)
         // The service is begun again at minute 40, and the pump says what it knows: a reading that is 40 minutes old.
-        gaps = DataGaps { now }
+        gaps = DataGaps(::written) { now }
         clock()
         session(running)
         gaps.onMessage(CurrentEGVGuiDataResponse(onPump(start), 120, 1, 0))
@@ -120,7 +123,7 @@ class DataGapsTest {
         assertEquals(GapMove.Keep, gaps.check(linked))
         at(31)
         assertEquals(
-            Gap(GapKind.READINGS, "No sensor readings", "For 30 minutes."),
+            Gap(GapKind.READINGS, "No sensor readings", "Since minute 0."),
             gapOf(gaps.check(linked)),
         )
         at(45); battery()
@@ -138,7 +141,7 @@ class DataGapsTest {
         gaps.onMessage(ControlIQInfoV2Response(true, 70, 1, 40, 0, 0, 0, 0, 0, 0, 0, 0))
         at(30); battery(); gaps.check(linked)
         at(31)
-        assertEquals("For 30 minutes. Control-IQ cannot adjust.", gapOf(gaps.check(linked))?.text)
+        assertEquals("Since minute 0. Control-IQ cannot adjust.", gapOf(gaps.check(linked))?.text)
     }
 
     @Test
@@ -152,7 +155,12 @@ class DataGapsTest {
         session(0)
         assertEquals(GapMove.Keep, gaps.check(linked))
         session(running)
-        assertEquals("a session that has begun since has the old reading, and asks first", GapMove.Ask, gaps.check(linked))
+        assertEquals("a session that has just begun has only the old reading", GapMove.Keep, gaps.check(linked))
+        at(60); battery(); session(running)
+        at(74); battery()
+        assertEquals(GapMove.Keep, gaps.check(linked))
+        at(75)
+        assertEquals("30 minutes without its first one are a gap, asked first", GapMove.Ask, gaps.check(linked))
     }
 
     @Test
@@ -204,15 +212,7 @@ class DataGapsTest {
     }
 
     @Test
-    fun aPumpWithAClockThatIsOffOrUnknownGivesNoGap() {
-        // Two hours ahead.
-        clock(hoursOff = 2)
-        session(running)
-        reading(hoursOff = 2)
-        at(10); battery(); at(20); battery(); at(40); battery()
-        assertEquals(GapMove.Keep, gaps.check(linked))
-        // Its clock is not known at all.
-        gaps = DataGaps { now }
+    fun aPumpWhoseClockIsNotKnownGivesNoGap() {
         session(running)
         reading()
         at(50); battery(); at(80); battery()
@@ -288,5 +288,68 @@ class DataGapsTest {
         assertEquals("taken back once", 1, cancelled)
         plan.plan(start.plus(Duration.ofMinutes(40)))
         assertEquals(4, set.size)
+    }
+
+    // --- A pump that goes on speaking, minute by minute --------------------------------------------------------------------------------
+
+    /** The regular round of the service: the pump says its time, the last reading and the state of the session, and the rules look each minute. */
+    private fun live(minutes: LongRange, off: Duration = Duration.ZERO, session: (Long) -> Int = { running }, reading: (Long) -> Long): List<String> {
+        val said = mutableListOf<String>()
+        for (m in minutes) {
+            at(m)
+            if (m % 5 == 0L) {
+                gaps.onMessage(TimeSinceResetResponse(onPump(now) + off.seconds, 1000))
+                gaps.onMessage(CurrentEGVGuiDataResponse(onPump(start.plus(Duration.ofMinutes(reading(m)))) + off.seconds, 120, 1, 0))
+                session(session(m))
+            }
+            when (val move = gaps.check(linked)) {
+                is GapMove.Show -> said += "$m: ${move.gap.title}. ${move.gap.text}"
+                GapMove.Clear -> said += "$m: gone"
+                else -> {}
+            }
+        }
+        return said
+    }
+
+    /** The pump's clock is set by hand. Every other age in the app is right with such a clock, and so is this one. */
+    @Test
+    fun aClockThatIsOffHidesNoGap() {
+        for (off in listOf(0L, 4, 6, 60, -60, 480)) {
+            at(0)
+            gaps = DataGaps(::written) { now }
+            assertEquals("off by $off minutes", listOf("51: No sensor readings. Since minute 20."), live(0L..140L, Duration.ofMinutes(off)) { minOf(it, 20) })
+        }
+    }
+
+    /** The old sensor ends at 30, the new one starts up until 100, and its first reading comes four minutes later. */
+    @Test
+    fun aNewSensorIsNotCalledSilentTheMinuteItBegins() {
+        assertEquals(
+            emptyList<String>(),
+            live(0L..130L, session = { if (it in 30 until 100) startingUp else running }) { if (it < 30) it else if (it < 104) 29 else it },
+        )
+    }
+
+    /** Whatever is said must stay true as long as it stands. */
+    @Test
+    fun aPumpThatComesBackAfterHoursNamesTheRealLastReading() {
+        live(0L..20L) { it }
+        at(50); gaps.check(near)
+        at(200); clock(); reading(minutesAgo = 180); gaps.check(linked); gaps.check(linked)
+        at(201, 1)
+        assertEquals("Since minute 20.", gapOf(gaps.check(linked))?.text)
+    }
+
+    @Test
+    fun theWordsFollowWhatIsTrueWithoutANewNotice() {
+        at(31)
+        assertEquals("Since minute 0. Bluetooth is off.", gapOf(gaps.check(near.copy(bluetoothOn = false)))?.text)
+        at(36)
+        val on = Gap(GapKind.PUMP, "Pump out of reach", "Since minute 0. Keep the phone near it.")
+        assertEquals(GapMove.Reword(on), gaps.check(near))
+        assertEquals(GapMove.Keep, gaps.check(near))
+        assertEquals("the link is up again: asked first", GapMove.Ask, gaps.check(linked))
+        at(37, 1)
+        assertEquals(GapMove.Reword(Gap(GapKind.PUMP, "The pump does not answer", "Since minute 0.")), gaps.check(linked))
     }
 }

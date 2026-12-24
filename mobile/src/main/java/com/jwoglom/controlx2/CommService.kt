@@ -178,7 +178,10 @@ class CommService : Service(), CommServiceCallbacks {
     }
 
     // BleChangeReceiver and BondState extracted to pump/BleChangeReceiver.kt
-    private val bleChangeReceiver = BleChangeReceiver { isOn -> pumpCommHandler?.onBluetooth(isOn) }
+    private val bleChangeReceiver = BleChangeReceiver { isOn ->
+        pumpCommHandler?.onBluetooth(isOn)
+        mainHandler.post { if (!isOver && started) notices.lookAgain() }
+    }
 
     private val periodicUpdateIntervalMs: Long = 1000 * 60 * 5 // 5 minutes
     private var periodicUpdateTask: Runnable = Runnable {}
@@ -610,7 +613,11 @@ class CommService : Service(), CommServiceCallbacks {
 
     override fun onLinkState(state: LinkState) {
         linkState = state
-        mainHandler.post { if (!isOver && started) showPumpNotification(Because.NEWS) }
+        mainHandler.post {
+            if (isOver || !started) return@post
+            showPumpNotification(Because.NEWS)
+            notices.lookAgain()
+        }
     }
 
     override fun markConnectionTime() {

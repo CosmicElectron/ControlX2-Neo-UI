@@ -76,17 +76,17 @@ class PhoneNoticesTest {
 
     @Test
     fun theNoticeHasAChannelOfItsOwnWithTheNormalSoundAndNoPopUp() {
-        val n = dataGapNotification(app, gapWords(GapKind.PUMP, true, null), asCard = false)
+        val n = dataGapNotification(app, gapWords(GapKind.PUMP, "12:51 am", GapWorld(true, false, true), null), asCard = false)
         val channel = manager.getNotificationChannel(DATA_GAP_CHANNEL)
         assertEquals("Data has stopped", channel.name.toString())
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
         assertNotNull("the phone's normal sound", channel.sound)
-        assertEquals("No contact with the pump", title(n))
-        assertEquals("For 30 minutes. Keep the phone near it.", text(n))
+        assertEquals("Pump out of reach", title(n))
+        assertEquals("Since 12:51 am. Keep the phone near it.", text(n))
         assertNotNull("a tap opens the app", n.contentIntent)
         assertEquals("a watch gets it from Android", 0, n.flags and Notification.FLAG_LOCAL_ONLY)
         assertTrue(n.flags and Notification.FLAG_AUTO_CANCEL != 0)
-        val card = dataGapNotification(app, gapWords(GapKind.READINGS, true, true), asCard = true)
+        val card = dataGapNotification(app, gapWords(GapKind.READINGS, "12:51 am", GapWorld(true, true, true), true), asCard = true)
         assertNotNull("a card of the app's own kind, as the others", card.contentView ?: card.bigContentView)
     }
 
@@ -123,13 +123,35 @@ class PhoneNoticesTest {
         later(1)
         alarmWentOff()
         val n = shown(DATA_GAP_NOTIFICATION_ID)!!
-        assertEquals("No contact with the pump", title(n))
+        assertEquals("Pump out of reach", title(n))
         later(30)
         alarmWentOff()
-        assertEquals("not again", 1, shadowOf(manager).allNotifications.count { title(it) == "No contact with the pump" })
+        assertEquals("not again", 1, shadowOf(manager).allNotifications.count { title(it) == "Pump out of reach" })
         keeper.onMessage(battery())
         assertNull("gone by itself", shown(DATA_GAP_NOTIFICATION_ID))
         assertEquals("and the next one waits", 1, shadowOf(alarms).scheduledAlarms.size)
+    }
+
+    /** Its words follow what is true, without a sound, and only while it is there. */
+    @Test
+    fun bluetoothTurnedOffAndOnAgainChangesTheWords() {
+        val bluetooth = shadowOf(app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter)
+        keeper.start()
+        later(31)
+        bluetooth.setEnabled(false)
+        alarmWentOff()
+        val first = shown(DATA_GAP_NOTIFICATION_ID)!!
+        assertTrue(text(first)!!, "Bluetooth is off" in text(first)!!)
+        assertEquals("it is heard", 0, first.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        bluetooth.setEnabled(true)
+        keeper.lookAgain()
+        val second = shown(DATA_GAP_NOTIFICATION_ID)!!
+        assertFalse(text(second)!!, "Bluetooth" in text(second)!!)
+        assertTrue("without a sound", second.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        manager.cancel(DATA_GAP_NOTIFICATION_ID)
+        bluetooth.setEnabled(false)
+        keeper.lookAgain()
+        assertNull("swiped away is swiped away", shown(DATA_GAP_NOTIFICATION_ID))
     }
 
     @Test

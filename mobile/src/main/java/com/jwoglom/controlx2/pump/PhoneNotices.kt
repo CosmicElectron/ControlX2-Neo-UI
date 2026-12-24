@@ -48,7 +48,7 @@ private fun open(context: Context, code: Int): PendingIntent {
 }
 
 /** Importance DEFAULT: Android's own sound, and no pop-up over another app. */
-internal fun dataGapNotification(context: Context, gap: Gap, asCard: Boolean = cardsAreDrawn(context)): Notification {
+internal fun dataGapNotification(context: Context, gap: Gap, asCard: Boolean = cardsAreDrawn(context), isNews: Boolean = true): Notification {
     manager(context).createNotificationChannel(
         NotificationChannel(DATA_GAP_CHANNEL, "Data has stopped", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Tells you when the pump or the sensor has sent nothing for 30 minutes"
@@ -64,6 +64,7 @@ internal fun dataGapNotification(context: Context, gap: Gap, asCard: Boolean = c
         .setMessage(context, MessageLook.DATA_STOPPED, gap.title, gap.text)
         .setCategory(NotificationCompat.CATEGORY_STATUS)
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .setOnlyAlertOnce(!isNews)
         .setContentIntent(open(context, 2030))
         .setAutoCancel(true)
         .buildCard(context, asCard = asCard)
@@ -112,7 +113,7 @@ internal class PhoneNoticeKeeper(
     private val now: () -> Instant = Instant::now,
 ) {
     private val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    private val gaps = DataGaps(now)
+    private val gaps = DataGaps({ phoneClock(context)(it) }, now)
     private val told = object : ToldBoluses {
         override fun last() = Prefs(context).lastToldControlIqBolus()
         override fun remember(key: String) = Prefs(context).setLastToldControlIqBolus(key)
@@ -187,6 +188,10 @@ internal class PhoneNoticeKeeper(
                 val move = gaps.check(GapWorld(watching, isConnected(), bluetooth))
                 when (move) {
                     is GapMove.Show -> manager(context).notify(DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap))
+                    // What was swiped away does not come back for other words.
+                    is GapMove.Reword -> if (manager(context).activeNotifications.any { it.id == DATA_GAP_NOTIFICATION_ID }) {
+                        manager(context).notify(DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap, isNews = false))
+                    }
                     GapMove.Clear -> manager(context).cancel(DATA_GAP_NOTIFICATION_ID)
                     GapMove.Ask -> ask()
                     GapMove.Keep -> {}

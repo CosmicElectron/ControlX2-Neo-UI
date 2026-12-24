@@ -21,6 +21,8 @@ internal fun messageViews(context: Context, look: MessageLook, title: String, te
         MessageLook.CONTROL_IQ_GAVE -> CardTone.ACCENT to R.drawable.nt_drop
     }
     val isSerious = tone == CardTone.DANGER
+    // Android's own icon is the same sign.
+    val isAlone = look == MessageLook.DATA_STOPPED || look == MessageLook.CONTROL_IQ_GAVE
     // A bolus that was not given: the drop of the bolus page, empty.
     if (look == MessageLook.NOTHING_GIVEN) {
         v.setViewPadding(R.id.emblem, 0, 0, 0, 0)
@@ -36,11 +38,11 @@ internal fun messageViews(context: Context, look: MessageLook, title: String, te
     }
     val full = (if (form == MessageForm.OPEN) space.openDp else space.closedDp) - (if (isSerious) 28f else 0f)
     // Android's own icon beside the panel is the mark of what is serious.
-    val picture = if (isSerious) 0f else if (space.isLow) 54f else 58f
+    val picture = if (isSerious || isAlone) 0f else if (space.isLow) 54f else 58f
 
     if (form == MessageForm.OPEN) {
         val scale = space.fontScale.coerceAtMost(1.5f)
-        v.show(R.id.emblem, !isSerious && scale <= 1.35f)
+        v.show(R.id.emblem, !isSerious && !isAlone && scale <= 1.35f)
         v.text(R.id.title, short?.title ?: title, 16f * scale)
         v.text(R.id.text, text, 14f * scale)
         return v
@@ -53,7 +55,7 @@ internal fun messageViews(context: Context, look: MessageLook, title: String, te
     val height = if (form == MessageForm.CLOSED) space.closedHeight - (if (isSerious) 4f else 0f) else space.headsUpHeight - (if (isSerious) 12f else 0f)
     val fit = fit(space, heading, words, full - picture, height) ?: fit(space, heading, words, full, height, least = 11f) ?: Fit(14f, 11f, 9)
     val hasPicture = fit(space, heading, words, full - picture, height) != null
-    v.show(R.id.emblem, !isSerious && hasPicture)
+    v.show(R.id.emblem, !isSerious && !isAlone && hasPicture)
     v.text(R.id.title, heading, fit.title)
     v.setInt(R.id.title, "setMaxLines", 1)
     v.text(R.id.text, words, fit.text)
