@@ -53,6 +53,7 @@ import com.jwoglom.controlx2.pump.tryAlarm
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.profiles.timeText
+import java.time.LocalTime
 
 /** Read again whenever somebody comes back from Android's settings, and with every one of the [tries]: the keys beside the screen change the volume too. */
 @Composable
@@ -64,6 +65,8 @@ private fun rememberAlarmObstacle(tries: Int = 0): AlarmObstacle? {
 }
 
 private enum class NightTime { START, END, BEDTIME }
+
+private val LocalTime.minutes: Int get() = toSecondOfDay() / 60
 
 /** The alerts for the night: when the night is, three switches, the alarm to try, and what keeps it quiet on this phone. */
 @Composable
@@ -102,9 +105,9 @@ fun NightAlertsSettings(
 
         item {
             CxRowCard {
-                CxRow("Night begins", icon = Icons.Rounded.Bedtime, value = timeText(prefs.nightStart(), is24h), onClick = { picking = NightTime.START })
+                CxRow("Night begins", icon = Icons.Rounded.Bedtime, value = timeText(settings.start.minutes, is24h), onClick = { picking = NightTime.START })
                 CxDivider(inset = CxRowTextInset)
-                CxRow("Night ends", icon = Icons.Rounded.WbSunny, value = timeText(prefs.nightEnd(), is24h), onClick = { picking = NightTime.END })
+                CxRow("Night ends", icon = Icons.Rounded.WbSunny, value = timeText(settings.end.minutes, is24h), onClick = { picking = NightTime.END })
             }
         }
 
@@ -116,7 +119,7 @@ fun NightAlertsSettings(
                 )
                 if (settings.checksAtBedtime) {
                     CxDivider(inset = CxRowTextInset)
-                    CxRow(NightText.BEDTIME_AT, icon = Icons.Rounded.Schedule, value = timeText(prefs.bedtimeCheckTime(), is24h), onClick = { picking = NightTime.BEDTIME })
+                    CxRow(NightText.BEDTIME_AT, icon = Icons.Rounded.Schedule, value = timeText(settings.bedtime.minutes, is24h), onClick = { picking = NightTime.BEDTIME })
                 }
                 CxDivider(inset = CxRowTextInset)
                 CxSwitchRow(
@@ -146,15 +149,15 @@ fun NightAlertsSettings(
         null -> {}
         else -> TimeDialog(
             start = when (which) {
-                NightTime.START -> prefs.nightStart()
-                NightTime.END -> prefs.nightEnd()
-                NightTime.BEDTIME -> prefs.bedtimeCheckTime()
+                NightTime.START -> settings.start.minutes
+                NightTime.END -> settings.end.minutes
+                NightTime.BEDTIME -> settings.bedtime.minutes
             },
             is24h = is24h,
             problem = {
                 val other = when (which) {
-                    NightTime.START -> prefs.nightEnd()
-                    NightTime.END -> prefs.nightStart()
+                    NightTime.START -> settings.end.minutes
+                    NightTime.END -> settings.start.minutes
                     NightTime.BEDTIME -> null
                 }
                 NightText.SAME_TIME.takeIf { _ -> it == other }
