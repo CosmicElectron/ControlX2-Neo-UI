@@ -51,13 +51,15 @@ class NightAlertsTest {
         assertEquals(1, night.alarms.size)
         assertTrue(night.alarms.single(), night.alarms.single().startsWith("02:10 ALARM The pump may be off. Battery was "))
         assertTrue(night.ringing!!.text, night.ringing!!.text.endsWith("% at 01:5" + night.ringing!!.text.substringAfter("01:5").first() + ". Charge it now."))
-        // Nobody hears it. It begins again every three minutes, and "Data has stopped" has nothing to add.
+        // Nobody hears it. It rings again and again, and "Data has stopped" has nothing to add.
         night.until("02:45")
-        assertEquals(12, night.alarms.size)
+        assertEquals(listOf("02:10-02:20", "02:25-02:35", "02:40-"), night.rang)
+        assertEquals(3, night.alarms.size)
         assertNull(night.dataStopped)
         night.ok()
+        assertEquals("02:40-02:45", night.rang.last())
         night.until("06:59")
-        assertEquals("up is up", 12, night.alarms.size)
+        assertEquals("up is up", 3, night.alarms.size)
         assertNull("and the notice of the day says nothing about it either", night.dataStopped)
     }
 
@@ -183,6 +185,117 @@ class NightAlertsTest {
         night.does {}
         night.does { bluetoothOn = false }.until("23:12")
         assertEquals("Battery was 8 % at 23:00. Bluetooth is off.", night.ringing?.text)
+    }
+
+    // --- From when to when it rings -------------------------------------------------------------------------------------------------
+
+    private fun lost(at: String = "23:00") = PretendedNight(start = at).apply {
+        percent = { 8 }
+        does {}
+        does { isInReach = false }
+    }
+
+    @Test
+    fun everyWayOutEndsTheBell() {
+        val ways = mapOf<String, PretendedNight.() -> Unit>(
+            "OK, a swipe or a tap" to { ok() },
+            "10 minutes" to { later() },
+            "contact is back" to { does { isInReach = true } },
+            "the switch" to { changes(NightSettings(warnsWhenOff = false)) },
+            "another pump" to { rules.onPump(1); rules.onPump(2); look() },
+        )
+        for ((why, way) in ways) {
+            val night = lost().until("23:12")
+            assertEquals(why, listOf("23:10-"), night.rang)
+            night.way()
+            assertEquals(why, listOf("23:10-23:12"), night.rang)
+            assertNull("$why: and nothing silent is left", night.ringing)
+        }
+        val stop = PretendedNight(start = "23:00")
+        stop.does { icon = BasalStatusIcon.SUSPEND }.until("23:22")
+        stop.does { icon = BasalStatusIcon.BASAL }
+        assertEquals("insulin runs again", listOf("23:20-23:22"), stop.rang)
+        assertNull(stop.ringing)
+    }
+
+    @Test
+    fun itRingsAgainAfterFiveQuietMinutesUntilTheNightIsOver() {
+        val night = lost("04:48").until("06:59")
+        assertEquals(listOf("04:58-05:08", "05:13-05:23", "05:28-05:38", "05:43-05:53", "05:58-06:08", "06:13-06:23", "06:28-06:38", "06:43-06:53", "06:58-"), night.rang)
+        night.until("07:01")
+        assertEquals("06:58-07:00", night.rang.last())
+        assertNull("no alarm stands there silently", night.ringing)
+        assertEquals("what nobody has heard is still told", "The pump may be off", night.saysStopped?.title)
+        assertNull("and by one only", night.dataStopped)
+        val rounds = night.rang.size
+        night.until("21:59")
+        assertEquals(rounds, night.rang.size)
+        night.until("22:05")
+        assertEquals("the next night", "22:00-", night.rang.last())
+        assertNull(night.saysStopped)
+    }
+
+    @Test
+    fun theNoticeOfTheMorningGoesWhenThePumpIsBack() {
+        val night = lost("06:40").until("07:30")
+        assertEquals(listOf("06:50-07:00"), night.rang)
+        night.does { isInReach = true }
+        assertNull(night.saysStopped)
+        assertEquals("notice over", night.told.last().substringAfter(' '))
+    }
+
+    @Test
+    fun insulinThatIsStillStoppedInTheMorningIsSaidOnceMoreAsByDay() {
+        val night = PretendedNight(start = "06:30")
+        night.does { icon = BasalStatusIcon.SUSPEND }.until("07:02")
+        assertEquals(listOf("06:50-07:00"), night.rang)
+        assertNull(night.ringing)
+        assertEquals("No insulin for 30 minutes", night.saysStopped?.title)
+        night.until("08:00")
+        assertEquals("once", 1, night.told.count { "30 minutes" in it })
+        night.does { icon = BasalStatusIcon.BASAL }
+        assertNull(night.saysStopped)
+    }
+
+    /** Asked for with "10 minutes" shortly before seven. */
+    @Test
+    fun whatSomebodyAskedForRingsAfterTheNightTooForOneRound() {
+        val night = lost("06:40").until("06:55")
+        night.later()
+        night.until("08:00")
+        assertEquals(listOf("06:50-06:55", "07:05-07:15"), night.rang)
+        assertNull(night.ringing)
+        assertEquals("The pump may be off", night.saysStopped?.title)
+    }
+
+    @Test
+    fun afterTheAppWasKilledTheBellGoesOnWithinMinutes() {
+        val night = lost().until("23:12")
+        night.appDies()
+        night.until("23:30")
+        assertEquals("three minutes at most, then as before", listOf("23:10-23:12", "23:15-23:20", "23:25-"), night.rang)
+        assertEquals("the words stand where they stood", 3, night.alarms.size)
+    }
+
+    @Test
+    fun anAppThatIsKilledWhileItIsQuietDoesNotWakeAnybodySooner() {
+        val night = lost().until("23:21")
+        night.appStartsAgain()
+        assertNotNull(night.ringing)
+        night.until("23:30")
+        assertEquals(listOf("23:10-23:20", "23:25-"), night.rang)
+    }
+
+    /** Asked first after a start, because the pump is there. The bell must not wait for its next round. */
+    @Test
+    fun afterAStartWithThePumpInReachItRingsAsSoonAsThePumpHasAnswered() {
+        val night = PretendedNight(start = "23:00")
+        night.does { icon = BasalStatusIcon.SUSPEND }.until("23:22")
+        night.phoneOff()
+        night.until("23:26")
+        night.phoneOn()
+        night.until("23:28")
+        assertEquals(listOf("23:20-23:22", "23:26-"), night.rang)
     }
 
     // --- Insulin that is stopped ---------------------------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.pump
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.bluetooth.BluetoothManager
@@ -8,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.PowerManager
 import android.os.SystemClock
 import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
@@ -53,32 +53,14 @@ private class PrefsMemory(context: Context) : NightMemory {
     override fun save(all: Map<String, String>) = prefs.edit().clear().apply { all.forEach { (k, v) -> putString(k, v) } }.apply()
 }
 
-/** Keeps the phone awake for the few seconds in which something is decided, and never while it only waits. */
-private class Awake(context: Context, name: String) {
-    private var isMade = false
-    private val lock by lazy {
-        isMade = true
-        context.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ControlX2:$name")?.apply { setReferenceCounted(false) }
-    }
-
-    @Synchronized
-    fun hold(atMost: Duration) {
-        lock?.acquire(atMost.toMillis())
-    }
-
-    @Synchronized
-    fun release() {
-        if (isMade) lock?.let { if (it.isHeld) it.release() }
-    }
-}
-
 /**
  * The alerts for the night, on the phone: belongs to the service, sees every answer of the pump, shows what [NightAlerts] says and wakes the phone for it.
  *
- * The phone sleeps. So whatever is due later is an alarm of Android's own that goes off on the minute, also in deep sleep ([AlarmManager.setExactAndAllowWhileIdle]),
- * and there are never more than two: one for a time on the wall (the bedtime check, the beginning of the night) and one for a time from now. Each is taken back
- * when nothing waits for it. They come to a receiver of the manifest ([NightAlertReceiver]), which starts the service when Android has ended the app meanwhile.
- * A link that is lost wakes the phone by itself.
+ * The phone sleeps. So whatever is due later is an alarm of Android's own that goes off on the minute, also in deep sleep ([wakeUpAt]), and there are never
+ * more than two: one for a time on the wall (the bedtime check, the beginning of the night) and one for a time from now. Each is taken back when nothing waits for it.
+ * They come to a receiver of the manifest ([NightAlertReceiver]), which starts the service when Android has ended the app meanwhile. A link that is lost wakes the phone by itself.
+ *
+ * The alarm is a notification and a bell ([NightBell]). Whenever the rules are looked at, the bell is made to do what they say, so nothing can leave it ringing.
  *
  * @param contact shared with "Data has stopped"
  * @param isConnected the link to the pump is up
@@ -97,12 +79,20 @@ internal class NightAlertKeeper(
     private val onTold: () -> Unit = {},
     private val now: () -> Instant = Instant::now,
     private val elapsed: () -> Long = SystemClock::elapsedRealtime,
+    newBell: ((isSilent: Boolean) -> Unit) -> NightBell = { NightBell(context, show = it) },
 ) {
     private val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val rules = nightAlerts(context, contact, now)
     private val asking = Awake(context, "night")
     private val working = Awake(context, "night-estimate")
+
+    private val bell = newBell(::showAlarm)
+    /** The words of the alarm that stands. */
+    @Volatile private var alarm: NightWords? = null
+    /** When its notification was last shown with a sound of its own. Null: it is silent. */
+    @Volatile private var loudSince: Long? = null
+    val isBellOn: Boolean get() = bell.isOn
 
     private val onTheClock = AlarmPlan(now, set = { at -> set(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), NightAlertReceiver.ON_THE_CLOCK) }, cancel = { cancel(NightAlertReceiver.ON_THE_CLOCK) })
     private val fromNow = AlarmPlan(
@@ -111,16 +101,7 @@ internal class NightAlertKeeper(
         cancel = { cancel(NightAlertReceiver.FROM_NOW) },
     )
 
-    private fun set(type: Int, at: Long, action: String) {
-        val intent = NightAlertReceiver.intent(context, action)
-        try {
-            if (mayBeExact(context)) return alarms.setExactAndAllowWhileIdle(type, at, intent)
-        } catch (e: SecurityException) {
-            Timber.w(e, "no exact alarm for the night")
-        }
-        // Late is better than not at all. The page of the night alerts says so.
-        alarms.setAndAllowWhileIdle(type, at, intent)
-    }
+    private fun set(type: Int, at: Long, action: String) = wakeUpAt(context, type, at, NightAlertReceiver.intent(context, action))
 
     private fun cancel(action: String) = alarms.cancel(NightAlertReceiver.intent(context, action))
 
@@ -166,6 +147,8 @@ internal class NightAlertKeeper(
             if (running === this) running = null
             onTheClock.off()
             fromNow.off()
+            alarm = null
+            bell.stop()
         }
         context.unregisterReceiver(clockChanged)
         listOf(NIGHT_ALARM_NOTIFICATION_ID, STOPPED_NOTIFICATION_ID, BEDTIME_NOTIFICATION_ID).forEach(manager::cancel)
@@ -174,7 +157,7 @@ internal class NightAlertKeeper(
     }
 
     /** The alarm has spoken about a pump that is out of reach, and can be seen. */
-    val hasToldOfThePump: Boolean get() = isRunning && rules.hasToldOfThePump && isAlarmShown(context)
+    val hasToldOfThePump: Boolean get() = isRunning && rules.hasToldOfThePump && (rules.hasSaidPumpOff || isAlarmShown(context))
 
     /** The pump has said something. */
     fun onMessage(message: Message) {
@@ -199,7 +182,11 @@ internal class NightAlertKeeper(
         when (action) {
             NightAlertReceiver.ON_THE_CLOCK -> onTheClock.fired()
             NightAlertReceiver.FROM_NOW -> fromNow.fired()
-            else -> take(context, rules, action)
+            // It is quiet at once, whatever comes after.
+            else -> synchronized(this) {
+                if (action != NightAlertReceiver.LEAVE_IT) stopBell()
+                take(context, rules, action)
+            }
         }
         evaluate()
     }
@@ -242,6 +229,7 @@ internal class NightAlertKeeper(
             } catch (e: RuntimeException) {
                 Timber.e(e, "night alert: %s", move)
             }
+            ringAsTheRulesSay(rules.ringsUntil(world), isNew = moves.any { it is NightMove.Ring })
             val next = rules.next(world)
             onTheClock.plan(next.onTheClock)
             fromNow.plan(next.fromNow)
@@ -250,20 +238,54 @@ internal class NightAlertKeeper(
         if (hadTold != rules.hasToldOfThePump) onTold()
     }
 
+    private fun stopBell() {
+        alarm = null
+        bell.stop()
+    }
+
+    /** The bell rings when, and only when, the rules say so. The notification stands in the pauses too, without a sound. */
+    private fun ringAsTheRulesSay(until: Instant?, isNew: Boolean) {
+        val since = loudSince
+        when {
+            alarm == null -> bell.stop()
+            until == null -> if (bell.isOn || isNew) {
+                bell.stop()
+                showAlarm(isSilent = true)
+            }
+            // The rules end it on the minute. By itself it only ends when they are not asked any more.
+            !bell.isOn || isNew -> bell.ring(Duration.between(now(), until).plus(ENDS_BY_ITSELF_AFTER))
+            // The next message of any other app has ended its sound.
+            bell.isLeftToNotification && since != null && elapsed() - since >= STILL_RINGS.toMillis() -> showAlarm(isSilent = false)
+        }
+        // Gone without a word: nobody could put it away.
+        if (alarm != null && !isNew && !bell.isLeftToNotification && manager.activeNotifications.none { it.id == NIGHT_ALARM_NOTIFICATION_ID }) showAlarm(isSilent = true)
+    }
+
+    /** Also called by the bell, on its thread. */
+    private fun showAlarm(isSilent: Boolean) {
+        val words = alarm ?: return
+        // Taken away first, so that a sound is heard from the beginning, and is not heard any more.
+        if (!isSilent || loudSince != null) manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+        loudSince = if (isSilent) null else elapsed()
+        try {
+            manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, words, isSilent))
+        } catch (e: RuntimeException) {
+            Timber.e(e, "the card of the alarm cannot be drawn")
+            manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, words, isSilent, asCard = false))
+        }
+    }
+
     private fun act(move: NightMove) {
         if (move !is NightMove.Ask) Timber.i("night alert: %s", move)
         when (move) {
             is NightMove.Ring -> {
-                // Taken away first, so that it is heard from the beginning.
-                manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
-                try {
-                    manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, move.words))
-                } catch (e: RuntimeException) {
-                    Timber.e(e, "the card of the alarm cannot be drawn")
-                    manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, move.words, asCard = false))
-                }
+                tryIsOver(context)
+                alarm = move.words
             }
-            NightMove.StopRinging -> manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+            NightMove.StopRinging -> {
+                stopBell()
+                manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+            }
             is NightMove.Say -> manager.notify(STOPPED_NOTIFICATION_ID, stoppedNotification(context, move.words))
             NightMove.Unsay -> manager.cancel(STOPPED_NOTIFICATION_ID)
             is NightMove.Bedtime -> {
@@ -292,6 +314,7 @@ internal class NightAlertKeeper(
         @Volatile internal var running: NightAlertKeeper? = null
             private set
 
+        private val ENDS_BY_ITSELF_AFTER: Duration = Duration.ofSeconds(5)
         private val CLOCK_WAS_SET: Duration = Duration.ofSeconds(5)
         private val DECIDES_WITHIN: Duration = Duration.ofSeconds(5)
         private val ANSWERS_WITHIN: Duration = Duration.ofSeconds(10)
@@ -325,6 +348,18 @@ internal class NightAlertKeeper(
         /** Somebody has tapped the alarm, and the app is open. Whoever does that is up. Android takes the notification away, and says nothing about it. */
         fun wasTapped(context: Context) = running?.on(NightAlertReceiver.OK) ?: withoutService(context, NightAlertReceiver.OK)
 
+        /** The bell has ended with the service, and that does not come back. The alarm that still stands was silent beside it, so now it rings itself. */
+        internal fun leaveToNotification(context: Context) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val extras = manager.activeNotifications.firstOrNull { it.id == NIGHT_ALARM_NOTIFICATION_ID }?.notification?.extras ?: return
+            fun words(key: String) = extras.getCharSequence(key)?.toString().orEmpty()
+            manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+            manager.notify(
+                NIGHT_ALARM_NOTIFICATION_ID,
+                nightAlarmNotification(context, NightWords(words(Notification.EXTRA_TITLE), words(Notification.EXTRA_TEXT)), isSilent = false),
+            )
+        }
+
         /** Android has ended the app, and its notifications still stand. */
         internal fun withoutService(context: Context, action: String) = take(context, nightAlerts(context, PumpContact(Instant.now()), Instant::now), action)
     }
@@ -335,7 +370,7 @@ class NightAlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action == TRY_OVER) {
-            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NIGHT_TRY_NOTIFICATION_ID)
+            tryIsOver(context)
             return
         }
         NightAlertKeeper.running?.let {
@@ -343,12 +378,14 @@ class NightAlertReceiver : BroadcastReceiver() {
             return
         }
         NightAlertKeeper.withoutService(context, action)
-        // The service goes on with it. Android lets one start in the background for an exact alarm and for a button of a notification.
-        try {
-            if (PumpServiceStart.isSetUp(context)) PumpServiceStart.intent(context)?.let { context.applicationContext.startForegroundService(it) }
+        // The service goes on with it, and with the bell. Android lets one start in the background for an exact alarm and for a button of a notification.
+        val isStarted = try {
+            PumpServiceStart.isSetUp(context) && PumpServiceStart.intent(context)?.let { context.applicationContext.startForegroundService(it) } != null
         } catch (e: Exception) {
             Timber.e(e, "night alert: the service could not be started")
+            false
         }
+        if (!isStarted) NightAlertKeeper.leaveToNotification(context)
     }
 
     companion object {

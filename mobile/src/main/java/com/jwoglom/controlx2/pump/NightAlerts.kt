@@ -27,11 +27,12 @@ internal val STOPPED_BEFORE_ALARM: Duration = Duration.ofMinutes(20)
 /** "10 minutes" on the alarm. */
 internal val RINGS_LATER: Duration = Duration.ofMinutes(10)
 
-/**
- * Android plays one notification sound at a time, so the next message of any other app ends the alarm's for good, and so does the shade when it is pulled
- * down. An alarm that nobody has put away begins again after this. Not longer: it is how long somebody can sleep on after that message.
- */
-internal val RINGS_AGAIN: Duration = Duration.ofMinutes(3)
+/** An alarm that nobody puts away: it rings, is quiet, and rings again until the night is over. It wakes a deep sleeper, and an empty bedroom is not rung at for hours. */
+internal val RINGS_FOR: Duration = Duration.ofMinutes(10)
+internal val QUIET_FOR: Duration = Duration.ofMinutes(5)
+
+/** While an alarm stands, one of Android's is never further ahead than this. If the app has ended, that one starts it again, and the bell with it. */
+internal val STILL_RINGS: Duration = Duration.ofMinutes(3)
 
 /**
  * At night there is always an alarm of Android's this far ahead, and whatever the pump says pushes it on. It only goes off when nothing has been looked at for
@@ -121,10 +122,10 @@ internal const val BEFORE_YOU_SLEEP = " before you sleep"
 internal const val CHARGE_AND_CHANGE = "Charge the pump, change the cartridge"
 
 internal sealed interface NightMove {
-    /** The alarm, from the beginning of its sound. There is one, and it takes the place of the last. */
+    /** The alarm, with new words. There is one, and it takes the place of the last. For how long its bell rings: [NightAlerts.ringsUntil]. */
     data class Ring(val words: NightWords) : NightMove
     data object StopRinging : NightMove
-    /** Insulin has been stopped for a while, by day: an ordinary notification. */
+    /** By day: an ordinary notification that insulin has been stopped for a while, or that the pump may be off after a night in which nobody has heard the alarm. */
     data class Say(val words: NightWords) : NightMove
     data object Unsay : NightMove
     /** @param isNews with a sound. Otherwise only one of two things has been seen to. */
@@ -171,6 +172,8 @@ private enum class Alarm {
     LATER,
     /** "OK, I'm up": not again for the same reason. */
     OVER,
+    /** The night went by and nobody has put it away. It stands as an ordinary notification, until the next night or until it is not true any more. */
+    BY_DAY,
 }
 
 /**
@@ -225,7 +228,7 @@ internal class NightAlerts(
 
     private inner class Slot(name: String) {
         var state by Kept(all, name, { s -> Alarm.entries.firstOrNull { it.name == s } }, { it.name })
-        /** When it rings the next time. */
+        /** When it rings the next time, also while it rings. */
         var at by moment("$name-at")
         fun clear() {
             state = null
@@ -250,7 +253,8 @@ internal class NightAlerts(
 
     // Only while the app runs.
     private var alerts = PumpAlerts()
-    private var isFirst = true
+    /** An alarm stands on the screen. After a start of the app it has to be shown again. */
+    private var isShown = false
     /** When the pump was asked because of something that is about to be told here. "Data has stopped" asks for other things. */
     private var askedAt: Instant? = null
     private var isAnotherPump = false
@@ -288,7 +292,8 @@ internal class NightAlerts(
 
     /** What stands, or should. For a service that begins. */
     val isRinging: Boolean @Synchronized get() = off.state == Alarm.RINGS || stopped.state == Alarm.RINGS
-    val hasSaidStopped: Boolean @Synchronized get() = toldByDay != null
+    val hasSaidStopped: Boolean @Synchronized get() = toldByDay != null || hasSaidPumpOff
+    val hasSaidPumpOff: Boolean @Synchronized get() = off.state == Alarm.BY_DAY
 
     /** An estimate is being worked out, and something waits for it. */
     @Synchronized
@@ -323,7 +328,7 @@ internal class NightAlerts(
                 // It was away long enough for an alarm. If insulin is stopped now, that counts from now on, whatever was put away before.
                 stoppedSince = null
                 if (stopped.state != Alarm.RINGS) stopped.clear()
-                if (off.state != Alarm.RINGS) off.clear()
+                if (off.state != Alarm.RINGS && off.state != Alarm.BY_DAY) off.clear()
             }
         }
         when {
@@ -431,7 +436,10 @@ internal class NightAlerts(
     fun check(world: NightWorld): List<NightMove> {
         val at = now()
         val moves = mutableListOf<NightMove>()
-        if (isAnotherPump) moves += listOf(NightMove.StopRinging, NightMove.Unsay, NightMove.BedtimeOver)
+        if (isAnotherPump) {
+            stopRinging(moves)
+            moves += listOf(NightMove.Unsay, NightMove.BedtimeOver)
+        }
         isAnotherPump = false
         if (!world.isWatching) {
             nothing(moves)
@@ -447,14 +455,13 @@ internal class NightAlerts(
             bedtime(at, world, moves)
             keepLevelsNew(at, world, moves)
         }
-        isFirst = false
         save()
         return moves
     }
 
     private fun nothing(moves: MutableList<NightMove>) {
-        if (isRinging) moves += NightMove.StopRinging
-        if (toldByDay != null) moves += NightMove.Unsay
+        if (isRinging) stopRinging(moves)
+        if (hasSaidStopped) moves += NightMove.Unsay
         if (hasBedtime()) moves += NightMove.BedtimeOver
         off.clear()
         stopped.clear()
@@ -492,8 +499,33 @@ internal class NightAlerts(
 
     private fun ring(slot: Slot, at: Instant, moves: MutableList<NightMove>, words: NightWords) {
         slot.state = Alarm.RINGS
-        slot.at = at.plus(RINGS_AGAIN)
+        // Of an app that was gone for a moment the bell goes on, and does not begin its ten minutes anew.
+        if (isDue(slot, at)) slot.at = at.plus(RINGS_FOR).plus(QUIET_FOR)
+        isShown = true
         moves += NightMove.Ring(words)
+    }
+
+    private fun stopRinging(moves: MutableList<NightMove>) {
+        isShown = false
+        moves += NightMove.StopRinging
+    }
+
+    /** Whether an alarm has to be shown, or shown again. */
+    private fun begins(slot: Slot, at: Instant) = !isShown || isDue(slot, at)
+
+    /** The night is over. An alarm that was asked for with "10 minutes" and began by day rings its ten minutes. */
+    private fun isNightOver(slot: Slot, at: Instant, world: NightWorld): Boolean {
+        if (slot.state != Alarm.RINGS || world.settings.isNight(at, world.zone)) return false
+        val quietFrom = slot.at?.minus(QUIET_FOR) ?: return true
+        return at >= quietFrom || world.settings.isNight(quietFrom.minus(RINGS_FOR), world.zone)
+    }
+
+    /** Until when the bell rings now, or null when it is quiet. */
+    @Synchronized
+    fun ringsUntil(world: NightWorld): Instant? {
+        val slot = listOf(off, stopped).firstOrNull { it.state == Alarm.RINGS } ?: return null
+        if (!isShown || !world.isWatching || isNightOver(slot, now(), world)) return null
+        return slot.at?.minus(QUIET_FOR)?.takeIf { it > now() }
     }
 
     // --- The pump may be off
@@ -518,23 +550,36 @@ internal class NightAlerts(
         val flat = flatFrom(at)
         if (isOn && since != null && flat == null && isBatteryKnown(at) && endsFor != percentAt && !isWorkingOut()) workOut(at, moves)
         if (!isOn || since == null || flat == null || flat > at || Duration.between(since, at) > LONGEST_LOSS) {
-            if (off.state == Alarm.RINGS) moves += NightMove.StopRinging
+            if (off.state == Alarm.RINGS) stopRinging(moves)
+            if (off.state == Alarm.BY_DAY) moves += NightMove.Unsay
             off.clear()
             return
         }
+        fun words() = NightWords(
+            "The pump may be off",
+            "Battery was $percent % at ${clock(percentAt ?: at)}. " + if (world.bluetoothOn) "Charge it now." else "Bluetooth is off.",
+        )
         val isNight = world.settings.isNight(at, world.zone)
+        if (isNightOver(off, at, world)) {
+            stopRinging(moves)
+            off.clear()
+            off.state = Alarm.BY_DAY
+            // There is one such notification, and this says more.
+            toldByDay = null
+            moves += NightMove.Say(words())
+            return
+        }
         val rings = when (off.state) {
             null -> isNight && at >= since.plus(LOST_BEFORE_ALARM)
-            Alarm.RINGS -> isFirst || isNight && isDue(off, at)
+            Alarm.RINGS -> begins(off, at)
             Alarm.LATER -> isDue(off, at)
+            Alarm.BY_DAY -> isNight
             Alarm.OVER -> false
         }
         // While the link is up the pump gets the chance to answer.
         if (!rings || world.isConnected && asks(at, moves)) return
-        ring(off, at, moves, NightWords(
-            "The pump may be off",
-            "Battery was $percent % at ${clock(percentAt ?: at)}. " + if (world.bluetoothOn) "Charge it now." else "Bluetooth is off.",
-        ))
+        if (off.state == Alarm.BY_DAY) moves += NightMove.Unsay
+        ring(off, at, moves, words())
     }
 
     // --- Insulin is stopped
@@ -542,7 +587,7 @@ internal class NightAlerts(
     private fun insulinStopped(at: Instant, world: NightWorld, moves: MutableList<NightMove>) {
         val since = stoppedSince
         if (since == null || !world.settings.warnsWhenStopped) {
-            if (stopped.state == Alarm.RINGS && off.state != Alarm.RINGS) moves += NightMove.StopRinging
+            if (stopped.state == Alarm.RINGS && off.state != Alarm.RINGS) stopRinging(moves)
             if (toldByDay != null) moves += NightMove.Unsay
             stopped.clear()
             toldByDay = null
@@ -551,24 +596,27 @@ internal class NightAlerts(
         // The other alarm says more: without a battery there is no insulin.
         if (off.state != null || at < since.plus(STOPPED_BEFORE_ALARM)) return
         val isNight = world.settings.isNight(at, world.zone)
+        val isNightOver = isNightOver(stopped, at, world)
         val isDone = when (stopped.state) {
             // By day it is said once. When the night begins and it still is so, that was not enough.
             null -> !isNight && toldByDay == true
-            Alarm.RINGS -> !(isFirst || isNight && isDue(stopped, at))
+            Alarm.RINGS -> !isNightOver && !begins(stopped, at)
             Alarm.LATER -> !isDue(stopped, at)
-            Alarm.OVER -> true
+            Alarm.OVER, Alarm.BY_DAY -> true
         }
         if (isDone) return
         val isAway = lostAt != null
         val isOld = stoppedHeard?.let { Duration.between(it, at) > OF_NOW } != false
-        if (isAway || isOld) {
+        val words = if (isAway || isOld) {
             if (!isAway && asks(at, moves)) return
             // Nobody knows. Only who has heard of it before hears of it again, and in other words.
             if (stopped.state == null) return
-            ring(stopped, at, moves, NightWords("Insulin was stopped", "As last heard at ${clock(stoppedHeard ?: since)}. Look at the pump."))
-            return
+            NightWords("Insulin was stopped", "As last heard at ${clock(stoppedHeard ?: since)}. Look at the pump.")
+        } else stoppedWords(since, at, world)
+        if (isNightOver) {
+            stopRinging(moves)
+            stopped.clear()
         }
-        val words = stoppedWords(since, at, world)
         if (isNight || stopped.state != null) {
             if (toldByDay != null) moves += NightMove.Unsay
             toldByDay = null
@@ -741,6 +789,11 @@ internal class NightAlerts(
         val answer = listOf(askedAt?.plus(ANSWER_WITHIN), askedAt?.plus(ASK_EVERY))
         if (settings.warnsWhenOff || settings.warnsWhenStopped) atNight(at.plus(STILL_THERE))
 
+        for (slot in listOf(off, stopped)) if (slot.state == Alarm.RINGS) {
+            fromNow += listOf(at.plus(STILL_RINGS), slot.at?.minus(QUIET_FOR), slot.at)
+            onTheClock += nextTimeItIs(settings.end, at, zone)
+            if (world.isConnected) fromNow += answer
+        }
         if (settings.checksAtBedtime) {
             onTheClock += nextTimeItIs(settings.bedtime, at, zone)
             look?.let {
@@ -762,11 +815,11 @@ internal class NightAlerts(
                     // The link can seem to stand after the pump has switched itself off.
                     contact.lastHeard?.let { atNight(it.plus(LOST_BEFORE_ALARM)) }
                 }
-                Alarm.RINGS -> fromNow += off.at?.takeIf { isNight(it) }
                 Alarm.LATER -> fromNow += off.at
-                Alarm.OVER -> {}
+                Alarm.BY_DAY -> onTheClock += nextTimeItIs(settings.start, at, zone)
+                Alarm.RINGS, Alarm.OVER -> {}
             }
-            if (off.state != null && off.state != Alarm.OVER && isDue(off, at) && world.isConnected) fromNow += answer
+            if (off.state == Alarm.LATER && isDue(off, at) && world.isConnected) fromNow += answer
         }
         val stoppedAt = stoppedSince
         if (settings.warnsWhenStopped && stoppedAt != null && off.state == null) {
@@ -777,11 +830,11 @@ internal class NightAlerts(
                     toldByDay == true && !isNight(at) -> onTheClock += nextTimeItIs(settings.start, at, zone)
                     lostAt == null -> fromNow += answer
                 }
-                Alarm.RINGS, Alarm.LATER -> {
-                    fromNow += stopped.at?.takeIf { stopped.state == Alarm.LATER || isNight(it) }
+                Alarm.LATER -> {
+                    fromNow += stopped.at
                     if (isDue(stopped, at)) fromNow += answer
                 }
-                Alarm.OVER -> {}
+                Alarm.RINGS, Alarm.OVER, Alarm.BY_DAY -> {}
             }
         }
         return NightTimes(onTheClock.filterNotNull().filter { it > at }.minOrNull(), fromNow.filterNotNull().filter { it > at }.minOrNull())

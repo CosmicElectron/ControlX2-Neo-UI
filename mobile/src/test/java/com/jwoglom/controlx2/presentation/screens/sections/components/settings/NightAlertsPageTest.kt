@@ -108,7 +108,7 @@ class NightAlertsPageTest {
         val n = shadowOf(manager).getNotification(NIGHT_TRY_NOTIFICATION_ID)
         assertNotNull(n)
         assertEquals(NIGHT_ALARM_CHANNEL, n.channelId)
-        assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals("the bell rings, see NightBellTest", "This is the alarm", n.extras.getString(Notification.EXTRA_TITLE))
     }
 
     @Test

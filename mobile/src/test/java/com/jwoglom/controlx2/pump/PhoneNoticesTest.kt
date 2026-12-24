@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
 import java.time.Duration
 import java.time.Instant
 
@@ -46,6 +47,7 @@ class PhoneNoticesTest {
 
     @Before
     fun setUp() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         Prefs(app).setPumpSetupComplete(true)
         Prefs(app).setServiceEnabled(true)
     }
@@ -103,12 +105,13 @@ class PhoneNoticesTest {
     }
 
     @Test
-    fun oneAlarmWithoutAnExactTimeAndNoWakeLock() {
+    fun oneAlarmOnTheMinuteAndNoWakeLock() {
         keeper.start()
         assertEquals("one", 1, shadowOf(alarms).scheduledAlarms.size)
         val alarm = shadowOf(alarms).scheduledAlarms.single()
         assertEquals(AlarmManager.ELAPSED_REALTIME_WAKEUP, alarm.type)
         assertTrue("not repeating, and allowed while idle", alarm.interval == 0L && alarm.allowWhileIdle)
+        assertEquals("on the minute, also in deep sleep", 0L, alarm.windowLengthMs)
         val inMs = alarm.triggerAtTime - SystemClock.elapsedRealtime()
         assertTrue("30 minutes from the start: $inMs", inMs in Duration.ofMinutes(29).toMillis()..Duration.ofMinutes(31).toMillis())
         assertNull("the phone is not held awake", org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock())

@@ -203,7 +203,7 @@ class NotificationStates {
 
     /** The alerts for the night: the alarm, the notice by day, and the check at bedtime. */
     val nights: List<Pair<String, () -> Notification>> get() {
-        fun alarm(title: String, text: String) = { nightAlarmNotification(app, NightWords(title, text), asCard = true) }
+        fun alarm(title: String, text: String) = { nightAlarmNotification(app, NightWords(title, text), isSilent = true, asCard = true) }
         fun bedtime(title: String, text: String) = { bedtimeNotification(app, NightWords(title, text), Duration.ofHours(9), asCard = true) }
         return listOf(
             "alarm, the pump may be off" to alarm("The pump may be off", "Battery was 4 % at 1:40 am. Charge it now."),
@@ -213,7 +213,7 @@ class NotificationStates {
             "bedtime, battery" to bedtime("Charge the pump before you sleep", "22 %, lasts until about 3 am"),
             "bedtime, cartridge" to bedtime("Change the cartridge before you sleep", "31 u, lasts until about 4 am"),
             "bedtime, both" to bedtime("Charge the pump, change the cartridge", "22 %, lasts until about 3 am. 31 u, lasts until about 4 am."),
-            "plain, alarm" to { nightAlarmNotification(app, NightWords("The pump may be off", "Battery was 4 % at 1:40 am. Charge it now."), asCard = false) },
+            "plain, alarm" to { nightAlarmNotification(app, NightWords("The pump may be off", "Battery was 4 % at 1:40 am. Charge it now."), isSilent = true, asCard = false) },
         )
     }
 

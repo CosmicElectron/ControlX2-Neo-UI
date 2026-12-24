@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Looper
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.CommService
@@ -41,7 +43,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.ShadowPowerManager
+import org.robolectric.shadows.util.DataSource
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -69,6 +73,8 @@ class NightAlertKeeperTest {
     private fun wall(time: String): Instant = LocalDate.of(2026, 11, 10).atTime(LocalTime.parse(time)).atZone(zone).toInstant()
     private fun keeper() = NightAlertKeeper(
         app, PumpContact(now), { connected }, { asked++ }, { done -> ends?.let(done) ?: run { waiting = done } }, { null }, { told++ }, { now }, { elapsed },
+        // On the thread of the test, so that its time can be moved on.
+        { show -> NightBell(app, Looper::getMainLooper, show) },
     )
 
     @Before
@@ -79,14 +85,32 @@ class NightAlertKeeperTest {
         app.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         ShadowPowerManager.reset()
+        ShadowMediaPlayer.setCreateListener { p, _ -> players += p }
+        canPlay(true)
         keeper = keeper()
     }
 
     @After
     fun cleanUp() {
         keeper.stop()
+        tryIsOver(app)
         clear()
+        ShadowMediaPlayer.resetStaticState()
     }
+
+    private val players = mutableListOf<MediaPlayer>()
+    /** An hour long: the pretended player hangs when it begins again. */
+    private fun canPlay(yes: Boolean) = listOf(Settings.System.DEFAULT_ALARM_ALERT_URI, Settings.System.DEFAULT_RINGTONE_URI, ownSound(app)).forEach {
+        val source = DataSource.toDataSource(app, it)
+        if (yes) ShadowMediaPlayer.addMediaInfo(source, ShadowMediaPlayer.MediaInfo(3_600_000, 0)) else ShadowMediaPlayer.addException(source, java.io.IOException("gone"))
+    }
+    private val rings: Boolean get() {
+        shadowOf(Looper.getMainLooper()).idle()
+        val on = players.count { shadowOf(it).state == ShadowMediaPlayer.State.STARTED }
+        assertTrue("never two", on <= 1)
+        return on == 1
+    }
+    private fun ringsByItself(n: Notification?) = n != null && n.flags and Notification.FLAG_INSISTENT != 0
 
     private fun clear() = listOf("WearX2", "night_alerts").forEach { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
 
@@ -185,6 +209,8 @@ class NightAlertKeeperTest {
         keeper.stop()
         assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
         assertEquals(0, shadowOf(alarms).scheduledAlarms.size)
+        assertFalse(rings)
+        assertTrue("no player is left", players.all { shadowOf(it).state == ShadowMediaPlayer.State.END })
         assertFalse(ShadowPowerManager.getLatestWakeLock()?.isHeld == true)
     }
 
@@ -283,7 +309,9 @@ class NightAlertKeeperTest {
         ringsForALostPump()
         val n = shown(NIGHT_ALARM_NOTIFICATION_ID)!!
         assertEquals("The pump may be off", title(n))
-        assertTrue("it repeats", n.flags and Notification.FLAG_INSISTENT != 0)
+        assertTrue("the app rings by itself", rings)
+        assertFalse("and never both", ringsByItself(n))
+        assertEquals("setSilent", NotificationCompat.GROUP_ALERT_SUMMARY, n.groupAlertBehavior)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertEquals("readable on the lock screen", Notification.VISIBILITY_PUBLIC, n.visibility)
         assertEquals(listOf("OK, I'm up", "10 minutes"), n.actions.map { it.title.toString() })
@@ -331,24 +359,129 @@ class NightAlertKeeperTest {
 
     /** Android has dropped it, or could not show it. Nobody has seen it, so nobody has put it away. */
     @Test
-    fun anAlarmThatIsNotThereWithoutAWordRingsAgain() {
+    fun anAlarmThatIsNotThereWithoutAWordIsShownAgain() {
         ringsForALostPump()
         manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
-        later(RINGS_AGAIN)
+        later(STILL_RINGS)
         goesOff(NightAlertReceiver.FROM_NOW)
         assertNotNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertTrue(rings)
+        assertEquals("the bell has rung on all the time", 1, players.size)
     }
 
-    /** The sound of any other app's message ends that of the alarm. */
+    // --- The bell -----------------------------------------------------------------------------------------------------------------------
+
     @Test
-    fun whatAMessageHasSilencedBeginsAgainWithinMinutes() {
+    fun whateverEndsTheAlarmEndsTheBell() {
+        val ways = mapOf<String, () -> Unit>(
+            "OK" to { press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("OK, I'm up")) },
+            "a swipe" to { press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.deleteIntent) },
+            "a tap" to { NightAlertKeeper.wasTapped(app) },
+            "10 minutes" to { press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("10 minutes")) },
+            "contact" to { connected = true; battery(4) },
+            "the switch" to { Prefs(app).setAlarmWhenPumpIsOff(false); keeper.lookAgain() },
+            "the app's link" to { Prefs(app).setServiceEnabled(false); keeper.lookAgain() },
+            "the morning" to { later(Duration.ofHours(8)); keeper.on(NightAlertReceiver.ON_THE_CLOCK) },
+            "the end of the service" to { keeper.stop() },
+        )
+        for ((why, way) in ways) {
+            ringsForALostPump()
+            assertTrue(why, rings)
+            way()
+            assertFalse(why, rings)
+            assertNull("$why: nothing silent is left on the screen", shown(NIGHT_ALARM_NOTIFICATION_ID))
+            assertTrue("$why: no player is left", players.all { shadowOf(it).state == ShadowMediaPlayer.State.END })
+            assertFalse("$why: no lock is left", ShadowPowerManager.getLatestWakeLock()?.isHeld == true)
+            keeper.stop()
+            clear()
+            Prefs(app).setPumpSetupComplete(true)
+            Prefs(app).setServiceEnabled(true)
+            connected = true
+            now = wall("23:00")
+            keeper = keeper()
+        }
+    }
+
+    @Test
+    fun itRingsForTenMinutesIsQuietForFiveAndRingsAgain() {
         ringsForALostPump()
-        assertTrue(waiting(NightAlertReceiver.FROM_NOW).single().triggerAtTime - elapsed <= Duration.ofMinutes(3).toMillis())
-        val first = shown(NIGHT_ALARM_NOTIFICATION_ID)
-        later(RINGS_AGAIN)
+        repeat(3) {
+            assertTrue(rings)
+            assertTrue("the next look is close", waiting(NightAlertReceiver.FROM_NOW).single().triggerAtTime - elapsed <= STILL_RINGS.toMillis())
+            later(STILL_RINGS)
+            goesOff(NightAlertReceiver.FROM_NOW)
+        }
+        assertEquals("one player for all of it", 1, players.size)
+        later(Duration.ofMinutes(1))
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertFalse(rings)
+        val quiet = shown(NIGHT_ALARM_NOTIFICATION_ID)
+        assertNotNull("its words stand in the pause too", quiet)
+        assertFalse(ringsByItself(quiet))
+        assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+        later(STILL_RINGS)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertFalse(rings)
+        later(Duration.ofMinutes(2))
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertTrue(rings)
+    }
+
+    /** Android has ended the app without a word: its bell is gone, its notification stands, and its alarm goes off. */
+    @Test
+    fun afterTheProcessWasKilledTheBellGoesOn() {
+        ringsForALostPump()
+        later(Duration.ofMinutes(2))
+        val kept = app.getSharedPreferences("night_alerts", Context.MODE_PRIVATE).all.toMap()
+        keeper.stop()
+        app.getSharedPreferences("night_alerts", Context.MODE_PRIVATE).edit().apply { kept.forEach { (k, v) -> putString(k, v as String) } }.commit()
+        assertFalse(rings)
+        keeper = keeper()
+        keeper.start()
+        assertTrue(rings)
+        assertEquals("The pump may be off", title(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+        assertFalse(ringsByItself(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+    }
+
+    /** No player works. Then the notification rings, begins again every three minutes, because any message ends its sound, and is quiet in the pause. */
+    @Test
+    fun whereTheBellCannotRingTheNotificationDoes() {
+        canPlay(false)
+        ringsForALostPump()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertFalse(rings)
+        val first = shown(NIGHT_ALARM_NOTIFICATION_ID)!!
+        assertTrue(ringsByItself(first))
+        assertEquals("with its sound", NotificationCompat.GROUP_ALERT_ALL, first.groupAlertBehavior)
+        assertEquals("not as an update without a sound", 0, first.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        later(STILL_RINGS)
         goesOff(NightAlertReceiver.FROM_NOW)
         assertNotSame("a new one, with its sound from the beginning", first, shown(NIGHT_ALARM_NOTIFICATION_ID))
-        assertEquals("not as an update without a sound", 0, shown(NIGHT_ALARM_NOTIFICATION_ID)!!.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        assertTrue(ringsByItself(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+        later(Duration.ofMinutes(7))
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertFalse("quiet for five minutes", ringsByItself(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+        // The next round tries the bell again.
+        ShadowMediaPlayer.resetStaticState()
+        ShadowMediaPlayer.setCreateListener { p, _ -> players += p }
+        canPlay(true)
+        later(Duration.ofMinutes(5))
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertTrue(rings)
+        assertFalse(ringsByItself(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+        press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("OK, I'm up"))
+        assertFalse(rings)
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+    }
+
+    /** The bell gives up in the very moment in which somebody has put the alarm away. */
+    @Test
+    fun whatWasPutAwayDoesNotComeBackThroughTheBell() {
+        canPlay(false)
+        ringsForALostPump()
+        press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("OK, I'm up"))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(20))
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
     }
 
     @Test
@@ -356,7 +489,7 @@ class NightAlertKeeperTest {
         ringsForALostPump()
         val ok = shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("OK, I'm up")
         keeper.stop() // the service is not there
-        manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(app, NightWords("The pump may be off", "")))
+        manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(app, NightWords("The pump may be off", ""), isSilent = true))
         Prefs(app).apply { setTosAccepted(true); setAppSetupComplete(true) }
         shadowOf(app).grantPermissions(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE)
         press(ok)
@@ -366,6 +499,23 @@ class NightAlertKeeperTest {
         keeper.start()
         assertNull("put away is put away", shown(NIGHT_ALARM_NOTIFICATION_ID))
         assertNothingWaits()
+    }
+
+    /** Its bell went with the service, and the notification beside it is silent. */
+    @Test
+    fun whereAndroidDoesNotLetTheServiceStartAgainTheNotificationRings() {
+        ringsForALostPump()
+        val alarm = waiting(NightAlertReceiver.FROM_NOW).single().operation!!
+        val silent = shown(NIGHT_ALARM_NOTIFICATION_ID)!!
+        keeper.stop()
+        press(alarm)
+        assertNull("nothing stood there, so nothing rings", shown(NIGHT_ALARM_NOTIFICATION_ID))
+        manager.notify(NIGHT_ALARM_NOTIFICATION_ID, silent)
+        press(alarm)
+        assertNull("its permissions are gone", shadowOf(app).nextStartedService)
+        val n = shown(NIGHT_ALARM_NOTIFICATION_ID)
+        assertTrue(ringsByItself(n))
+        assertEquals("The pump may be off", title(n))
     }
 
     @Test
@@ -379,15 +529,42 @@ class NightAlertKeeperTest {
         assertEquals(CommService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
     }
 
+    private fun tryIt() = tryAlarm(app) { show -> NightBell(app, Looper::getMainLooper, show) }
+
     @Test
-    fun tryTheAlarmRingsOnTheSameChannelAndEndsByItself() {
-        tryAlarm(app)
+    fun tryTheAlarmIsTheSameBellAndEndsByItself() {
+        tryIt()
+        assertTrue(rings)
         val n = shown(NIGHT_TRY_NOTIFICATION_ID)!!
         assertEquals(NIGHT_ALARM_CHANNEL, n.channelId)
-        assertTrue(n.flags and Notification.FLAG_INSISTENT != 0)
+        assertFalse(ringsByItself(n))
         assertEquals("Android ends it, whatever the app does", TRY_LASTS.toMillis(), n.timeoutAfter)
-        press(n.button("OK, I'm up"))
+        shadowOf(Looper.getMainLooper()).idleFor(TRY_LASTS)
+        assertFalse(rings)
+        for (end in listOf<(Notification) -> PendingIntent>({ it.button("OK, I'm up") }, { it.deleteIntent })) {
+            tryIt()
+            assertTrue(rings)
+            press(end(shown(NIGHT_TRY_NOTIFICATION_ID)!!))
+            assertFalse(rings)
+            assertNull(shown(NIGHT_TRY_NOTIFICATION_ID))
+        }
+    }
+
+    @Test
+    fun theRealAlarmTakesThePlaceOfTheOneThatIsTried() {
+        keeper.start()
+        battery(4)
+        connected = false
+        keeper.lookAgain()
+        later(LOST_BEFORE_ALARM)
+        tryIt()
+        assertTrue(rings)
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertTrue(rings) // and not two, see there
         assertNull(shown(NIGHT_TRY_NOTIFICATION_ID))
+        tryIt()
+        assertTrue(rings)
+        assertNull("it rings already", shown(NIGHT_TRY_NOTIFICATION_ID))
     }
 
     // --- The others ------------------------------------------------------------------------------------------------------------------------
@@ -430,6 +607,13 @@ class NightAlertKeeperTest {
         audio.setStreamVolume(AudioManager.STREAM_ALARM, 0, 0)
         assertEquals(AlarmObstacle.NO_VOLUME, alarmObstacle(app))
         assertEquals(Settings.Panel.ACTION_VOLUME, obstacleIntent(app, AlarmObstacle.NO_VOLUME)?.action)
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        assertEquals("said for", 7, max)
+        for (volume in 1..max) {
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, volume, 0)
+            assertEquals("$volume of $max", AlarmObstacle.LOW_VOLUME.takeIf { volume <= 2 }, alarmObstacle(app))
+        }
+        assertEquals(Settings.Panel.ACTION_VOLUME, obstacleIntent(app, AlarmObstacle.LOW_VOLUME)?.action)
         audio.setStreamVolume(AudioManager.STREAM_ALARM, 5, 0)
         manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE)
         assertEquals(AlarmObstacle.NO_ALARMS_GET_THROUGH, alarmObstacle(app))
@@ -459,16 +643,16 @@ class NightAlertKeeperTest {
         assertNull("only alarms", alarmObstacle(app))
     }
 
-    /** The channel is made once, and plays whatever is the phone's alarm sound at that moment. */
+    /** The channel is made once, and names whatever is the phone's alarm sound. The bell then rings with another (NightBellTest). */
     @Test
-    fun anAlarmSoundThatWasSetToNoneLaterIsSaid() {
+    fun anAlarmSoundThatWasSetToNoneLaterIsNoObstacle() {
         fun set(sound: String?) = Settings.System.putString(app.contentResolver, Settings.System.ALARM_ALERT, sound)
         manager.deleteNotificationChannel(NIGHT_ALARM_CHANNEL)
         set("content://media/internal/audio/media/7")
         assertNull(alarmObstacle(app))
         assertEquals(Settings.System.DEFAULT_ALARM_ALERT_URI, manager.getNotificationChannel(NIGHT_ALARM_CHANNEL).sound)
         set(null)
-        assertEquals(AlarmObstacle.NO_SOUND, alarmObstacle(app))
+        assertNull(alarmObstacle(app))
     }
 
     @Test

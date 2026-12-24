@@ -69,6 +69,9 @@ internal class PretendedNight(
     val told = mutableListOf<String>()
     /** What stands on the lock screen now. */
     var ringing: NightWords? = null
+    /** From when to when the bell rang: "02:10-02:20". While it rings there is no end yet. */
+    val rang = mutableListOf<String>()
+    private var isBellOn = false
     var saysStopped: NightWords? = null
     var bedtime: NightWords? = null
     var dataStopped: Gap? = null
@@ -119,6 +122,14 @@ internal class PretendedNight(
     /** Something else than its levels: a new reading. */
     private fun pumpStirs() = hears(NonControlIQIOBResponse(0, 0, 0))
 
+    /** As NightAlertKeeper does it: after every look the bell does what the rules say. It ends with the app too. */
+    private fun bell() {
+        val isOn = isPhoneOn && !isAppDead && ringing != null && rules.ringsUntil(world()) != null
+        if (isOn && !isBellOn) rang += "${written(wall)}-"
+        if (!isOn && isBellOn) rang[rang.lastIndex] += written(wall)
+        isBellOn = isOn
+    }
+
     fun look() {
         if (isAppDead) return
         for (move in rules.check(world())) when (move) {
@@ -131,6 +142,7 @@ internal class PretendedNight(
             is NightMove.Ask -> { questions++; soon += now.plusSeconds(2) to { pumpSays() } }
             NightMove.WorkOut -> soon += now.plusSeconds(3) to { rules.onWorkedOut(ends(now)); look() }
         }
+        bell()
         for (round in 1..3) {
             val move = gaps.check(GapWorld(warnsWhenDataStops, isConnected, bluetoothOn, rules.hasToldOfThePump))
             when (move) {
@@ -204,6 +216,7 @@ internal class PretendedNight(
     fun appDies() {
         leftAlarm = rules.next(world()).run { listOfNotNull(onTheClock, fromNow).minOrNull() }?.minus(clockIsAhead)
         isAppDead = true
+        bell()
     }
 
     /** The phone's clock is set while the app is not there. */
@@ -211,7 +224,7 @@ internal class PretendedNight(
 
     fun otherNoticeAsks() = contact.asked(wall)
 
-    fun phoneOff() { isPhoneOn = false; wasConnected = false }
+    fun phoneOff() { isPhoneOn = false; wasConnected = false; bell() }
     fun phoneOn() {
         isPhoneOn = true
         ringing = null

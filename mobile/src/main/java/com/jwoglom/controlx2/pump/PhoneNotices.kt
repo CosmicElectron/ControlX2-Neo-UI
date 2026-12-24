@@ -99,8 +99,7 @@ internal fun controlIqNotification(context: Context, bolus: AutoBolus, clock: (I
 /**
  * Belongs to the service: sees every answer of the pump, shows and takes back the notices, and sees to it that the phone looks again when nothing is coming.
  *
- * The phone sleeps, and a timer of the process sleeps with it. So there is one alarm of Android's own ([AlarmManager.setAndAllowWhileIdle], inexact, so
- * without the permission for exact alarms), for the moment when a gap would be 30 minutes old. It is set again when something new came in, and at most once a minute.
+ * The phone sleeps, and a timer of the process sleeps with it. So there is one alarm of Android's own ([wakeUpAt], on the minute) for the moment when a gap would be 30 minutes old. It is set again when something new came in, and at most once a minute.
  * It is taken back when the service ends or the switch goes off. The phone is not held awake.
  *
  * @param isConnected the link to the pump is up
@@ -131,7 +130,7 @@ internal class PhoneNoticeKeeper(
         now,
         set = { at ->
             val wait = Duration.between(now(), at).coerceAtLeast(Duration.ZERO).toMillis()
-            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + wait, wakeUp)
+            wakeUpAt(context, AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + wait, wakeUp)
         },
         cancel = { alarms.cancel(wakeUp) },
     )

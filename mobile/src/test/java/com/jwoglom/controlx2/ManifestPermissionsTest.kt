@@ -50,6 +50,7 @@ class ManifestPermissionsTest {
             "android.permission.POST_NOTIFICATIONS",
             "android.permission.USE_FULL_SCREEN_INTENT",
             "android.permission.WAKE_LOCK",
+            "android.permission.VIBRATE", // the bell of the alarm for the night
             "android.permission.USE_BIOMETRIC", // the finger before a bolus, if wanted
             "android.permission.RECEIVE_BOOT_COMPLETED",
             "android.permission.INTERNET",

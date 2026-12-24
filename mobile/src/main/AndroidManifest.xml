@@ -22,6 +22,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The bell of the alarm for the night. Nobody is asked for it. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!--
         The alarms for the night have to ring on the minute, also while the phone sleeps deeply. From Android 13 on an app whose purpose is that has the
         permission by itself. Android 12 has another name for it.

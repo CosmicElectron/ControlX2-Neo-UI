@@ -50,7 +50,7 @@ class NightAlarmTappedTest {
     /** One test, because Compose lets only one with a rule run in a sandbox. */
     @Test
     fun theTapPutsItAwayAndOpeningTheAppDoesNot() {
-        val tap = shadowOf(nightAlarmNotification(context, NightWords("The pump may be off", "")).contentIntent).savedIntent
+        val tap = shadowOf(nightAlarmNotification(context, NightWords("The pump may be off", ""), isSilent = true).contentIntent).savedIntent
         open(tap)
         assertEquals("OVER", memory.getString("off", null))
         open(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
