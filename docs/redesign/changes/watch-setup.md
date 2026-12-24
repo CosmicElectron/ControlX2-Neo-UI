@@ -35,4 +35,3 @@ The pages are the watch's role page, the pump finder, the pairing code, the "sti
 - The Nightscout kinds of data, interval and look-back cannot be changed on the watch. That needs a settings change in the sync code, which this work leaves alone.
 - "Start over" after a refused code, and "I forgot it", rely on the service restarting. Not tried on a real watch.
 - `MainActivity` still mentions the old package of the pairing screen in a comment. It is a shared file and is left alone.
-- A release has no preview page of Compose any more (`ui-tooling`, which horologist brought along too). Any app on the watch could open it. The phone's release never had one.

@@ -143,3 +143,7 @@
   change since the reading before as its title ("+0.3"). The watch keeps its own short trace of readings (`GlucoseTrace`) to tell it. With no
   second reading four to seven minutes before, or an old one, there is no title. A round slot has no room for the arrow beside a title, so the name does not promise it. It is not set for a face by itself.
 - Not tried on a watch: whether a Samsung face shows a title above the number.
+
+## In the release
+
+- A release has no preview page of Compose any more (`ui-tooling`, which horologist brought along too). Any app on the watch could open it. The phone's release never had one.
