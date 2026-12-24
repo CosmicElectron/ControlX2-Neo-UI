@@ -75,7 +75,12 @@ class HomeChartGallery : GalleryTest() {
     @Test fun forecastTouched() = home("forecast-touched", act = { touch(0.965f) }, day = { withForecast(140.5) })
     @Test fun forecastLow() = home("forecast-low", act = { touch(0.965f) }, day = { withForecast(66.0) })
     @Test fun forecastLarge() = home("forecast-large", 1.3f, act = { touch(0.965f) }, day = { withForecast(140.5) })
-    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun forecastTightest() = home("forecast-tightest", 2f, down = 1, act = { touch(0.95f) }, day = { withForecast(140.5) })
+    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun forecastTightest() = home("forecast-tightest", 2f, act = {
+        // The chart lies below the tab bar here.
+        onNode(hasScrollAction() and hasScrollToIndexAction()).performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.45f) }
+        waitForIdle()
+        touch(0.95f)
+    }, day = { withForecast(140.5) })
 
     /** Out of the view of 12 hours it is not drawn, and the chart does not reach further. */
     @Test fun forecastNotForTwelveHours() = home("forecast-12h", day = { withForecast(140.5) }) {
