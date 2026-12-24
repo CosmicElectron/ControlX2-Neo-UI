@@ -12,9 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
@@ -40,9 +44,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -50,6 +56,7 @@ import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxNoticeHost
+import com.jwoglom.controlx2.presentation.design.isLowAndWide
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchRequest
 import com.jwoglom.controlx2.presentation.navigation.SheetLaunchTarget
 import com.jwoglom.controlx2.presentation.navigation.TempRateInputPrefill
@@ -157,8 +164,20 @@ fun Landing(
     val glow = if (selectedItem == LandingSection.DASHBOARD) glucoseGlow(rememberGlucoseNow(), pumpConnected.value == true) else null
     val glowStrength = if (Cx.colors.isDark) 0.17f else 0.13f
 
+    // On its side a phone has no height for a bar of tabs, so they stand one above the other at the edge.
+    val isLow = isLowAndWide()
+    val tabs: @Composable (Boolean) -> Unit = { upright ->
+        // Five names side by side have no room for larger letters than this. They would be cut off.
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f))) {
+            val alertCount = pumpAlerts(notificationBundle.value).size
+            if (upright) LandingRail(selectedItem, alertCount, onSelect = { selectedItem = it }, onBolus = { openBolus() })
+            else LandingBottomBar(selectedItem, alertCount, onSelect = { selectedItem = it }, onBolus = { openBolus() })
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Cx.colors.background)) {
-        Scaffold(
+        BesideTabs(isLow, tabs = { tabs(true) }) { Scaffold(
             // The home page takes a breath of colour from the glucose, so its state is felt before it is read.
             modifier = Modifier.drawBehind { if (glow != null) drawGlow(glow, glowStrength, GLOW_HEIGHT.toPx()) },
             containerColor = Color.Transparent,
@@ -180,21 +199,13 @@ fun Landing(
             bottomBar = {
                 Column {
                     // A bolus that goes on after its page was closed stays in sight, and in reach, on every tab.
-                    BolusMiniBar(bolus, visible = sheet != BottomScaffoldState.BOLUS_WINDOW, onOpen = { openBolus() })
-                    // Five names side by side have no room for larger letters than this. They would be cut off.
-                    val density = LocalDensity.current
-                    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f))) {
-                        LandingBottomBar(
-                            selected = selectedItem,
-                            alertCount = pumpAlerts(notificationBundle.value).size,
-                            onSelect = { selectedItem = it },
-                            onBolus = { openBolus() },
-                        )
-                    }
+                    BolusMiniBar(bolus, visible = sheet != BottomScaffoldState.BOLUS_WINDOW, isLowest = isLow, onOpen = { openBolus() })
+                    if (!isLow) tabs(false)
                 }
             },
         ) { innerPadding ->
-            Box(Modifier.fillMaxSize()) {
+            // Beside the camera, and beside the buttons of Android on some phones
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 when (selectedItem) {
                     LandingSection.DASHBOARD -> {
                         Dashboard(
@@ -377,13 +388,13 @@ fun Landing(
                     }
                 }
             }
-        }
+        } }
 
         CxNoticeHost(
             Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = 88.dp)
+                .padding(bottom = if (isLow) 16.dp else 88.dp)
         )
 
         AnimatedContent(
@@ -420,6 +431,24 @@ fun Landing(
                 ) }
             }
         }
+    }
+}
+
+/** The pages, and at their start edge the tabs where they stand there. One layout for both, so that a page keeps what was typed when the phone is turned. */
+@Composable
+private fun BesideTabs(isBeside: Boolean, tabs: @Composable () -> Unit, pages: @Composable () -> Unit) = Layout(
+    contents = listOf(
+        { if (isBeside) tabs() },
+        { Box(if (isBeside) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier) { pages() } },
+    ),
+    modifier = Modifier.fillMaxSize(),
+) { (rail, rest), constraints ->
+    val edge = rail.map { it.measure(constraints.copy(minWidth = 0)) }
+    val used = edge.sumOf { it.width }
+    val page = rest.map { it.measure(Constraints.fixed(constraints.maxWidth - used, constraints.maxHeight)) }
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        page.forEach { it.placeRelative(used, 0) }
+        edge.forEach { it.placeRelative(0, 0) }
     }
 }
 

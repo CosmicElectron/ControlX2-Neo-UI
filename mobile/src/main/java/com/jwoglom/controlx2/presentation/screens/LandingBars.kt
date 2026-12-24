@@ -7,16 +7,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -180,6 +183,33 @@ internal fun LandingBottomBar(
     }
 }
 
+/** The same on a phone on its side, one above the other at the edge of the screen. They stand closer where the window is very low. */
+@Composable
+internal fun LandingRail(
+    selected: LandingSection,
+    alertCount: Int,
+    onSelect: (LandingSection) -> Unit,
+    onBolus: () -> Unit,
+) {
+    val c = Cx.colors
+    val tabs = LandingSection.values().filter { it.showInNav }
+    Row(Modifier.fillMaxHeight().background(c.surface)) {
+        Column(
+            Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime).only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+                .fillMaxHeight()
+                .width(84.dp)
+                .selectableGroup(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            tabs.take(2).forEach { RailTab(it, it == selected.tab, if (it == LandingSection.NOTIFICATIONS) alertCount else 0) { onSelect(it) } }
+            BolusButton(onBolus)
+            tabs.drop(2).forEach { RailTab(it, it == selected.tab, 0) { onSelect(it) } }
+        }
+        Box(Modifier.fillMaxHeight().width(1.dp).background(c.hairline))
+    }
+}
+
 @Composable
 private fun BolusButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = Cx.colors
@@ -201,13 +231,17 @@ private fun BolusButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RowScope.BarTab(section: LandingSection, on: Boolean, badge: Int, onClick: () -> Unit) {
+private fun RowScope.BarTab(section: LandingSection, on: Boolean, badge: Int, onClick: () -> Unit) = Tab(section, on, badge, Modifier.weight(1f).fillMaxHeight(), onClick)
+
+@Composable
+private fun ColumnScope.RailTab(section: LandingSection, on: Boolean, badge: Int, onClick: () -> Unit) = Tab(section, on, badge, Modifier.weight(1f).fillMaxWidth(), onClick)
+
+@Composable
+private fun Tab(section: LandingSection, on: Boolean, badge: Int, modifier: Modifier, onClick: () -> Unit) {
     val c = Cx.colors
     val color = if (on) c.text else c.textMuted
     Column(
-        Modifier
-            .weight(1f)
-            .fillMaxHeight()
+        modifier
             .selectable(
                 selected = on, role = Role.Tab, onClick = onClick,
                 interactionSource = remember { MutableInteractionSource() }, indication = ripple(bounded = false, radius = 36.dp),

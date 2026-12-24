@@ -85,6 +85,19 @@ fun CxChangeDialog(
         onClose()
     }
 
+    val problem: Triple<String, String, CxTone>? = when (state) {
+        is ChangeState.Blocked -> Triple("Nothing was sent", state.blocker.words, CxTone.WARNING)
+        is ChangeState.Refused -> Triple("Not changed", state.words, CxTone.DANGER)
+        ChangeState.Silence -> Triple(
+            "No answer from the pump",
+            "It may have made the change or not. Look at the pump before you do anything else.",
+            CxTone.WARNING,
+        )
+        else -> null
+    }
+    // On a phone on its side the end of the words may be out of sight, and what the pump has said must not be.
+    val isOverButtons = isLowAndWide()
+
     CxDialog(
         onDismissRequest = { close() },
         title = title,
@@ -93,20 +106,10 @@ fun CxChangeDialog(
         tone = tone,
         dismissible = !change.busy,
         modifier = modifier,
-        content = if (content == null && state in setOf(ChangeState.Idle, ChangeState.Sending, ChangeState.Done)) null else {
+        content = if (content == null && (problem == null || isOverButtons)) null else {
             {
                 content?.invoke(this)
-                val problem: Triple<String, String, CxTone>? = when (state) {
-                    is ChangeState.Blocked -> Triple("Nothing was sent", state.blocker.words, CxTone.WARNING)
-                    is ChangeState.Refused -> Triple("Not changed", state.words, CxTone.DANGER)
-                    ChangeState.Silence -> Triple(
-                        "No answer from the pump",
-                        "It may have made the change or not. Look at the pump before you do anything else.",
-                        CxTone.WARNING,
-                    )
-                    else -> null
-                }
-                if (problem != null) {
+                if (problem != null && !isOverButtons) {
                     if (content != null) Spacer(Modifier.height(14.dp))
                     CxBanner(problem.first, text = problem.second, tone = problem.third)
                 }
@@ -114,6 +117,7 @@ fun CxChangeDialog(
         },
     ) {
         val wide = Modifier.fillMaxWidth()
+        if (problem != null && isOverButtons) CxBanner(problem.first, text = problem.second, tone = problem.third)
         when (state) {
             ChangeState.Idle, ChangeState.Sending, ChangeState.Done -> {
                 CxButton(

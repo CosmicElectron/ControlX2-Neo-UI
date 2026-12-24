@@ -46,10 +46,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -212,7 +214,11 @@ fun CxDialog(
     ) { CxDialogCard(title, modifier, text, icon, tone, content, buttons) }
 }
 
-/** The card of [CxDialog] on its own, for a question that has to stay in the window of the page it belongs to. */
+/**
+ * The card of [CxDialog] on its own, for a question that has to stay in the window of the page it belongs to.
+ *
+ * On a phone on its side the buttons stand beside the words, in the same order, and stay there when the words have to be scrolled.
+ */
 @Composable
 fun CxDialogCard(
     title: String,
@@ -223,32 +229,55 @@ fun CxDialogCard(
     content: (@Composable ColumnScope.() -> Unit)? = null,
     buttons: @Composable ColumnScope.() -> Unit,
 ) {
+    val isLow = isLowAndWide()
+    val scroll = rememberScrollState()
     Surface(
-        modifier.padding(horizontal = 24.dp, vertical = 32.dp).widthIn(max = 420.dp).fillMaxWidth(),
+        modifier.padding(horizontal = 24.dp, vertical = if (isLow) 12.dp else 32.dp).widthIn(max = if (isLow) 660.dp else 420.dp).fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         color = Cx.colors.surfaceRaised,
         contentColor = Cx.colors.text,
         border = BorderStroke(1.dp, Cx.colors.hairline),
     ) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (icon != null) {
-                CxIconTile(icon, tone = tone, size = 52.dp)
-                Spacer(Modifier.height(14.dp))
+        val words: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                // It only says once more what the title says, and here it would push the words out.
+                if (icon != null && !isLow) {
+                    CxIconTile(icon, tone = tone, size = 52.dp)
+                    Spacer(Modifier.height(14.dp))
+                }
+                Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                if (!text.isNullOrEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(text, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, textAlign = TextAlign.Center)
+                }
+                if (content != null) {
+                    Spacer(Modifier.height(if (isLow) 10.dp else 16.dp))
+                    content()
+                }
             }
-            Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            if (!text.isNullOrEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, textAlign = TextAlign.Center)
+        }
+        val answers: @Composable () -> Unit = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = buttons) }
+        // One layout for both, so that nothing typed is lost when the phone is turned.
+        Layout(contents = listOf(words, answers), modifier = Modifier.verticalScroll(scroll).padding(if (isLow) 18.dp else 22.dp)) { (above, below), constraints ->
+            val width = constraints.maxWidth
+            val between = 22.dp.roundToPx()
+            val side = if (isLow) (width * 0.44f).toInt() else width
+            val said = above.map { it.measure(Constraints.fixedWidth(if (isLow) width - side - between else width)) }
+            val asked = below.map { it.measure(Constraints.fixedWidth(side)) }
+            val saidHeight = said.sumOf { it.height }
+            val askedHeight = asked.sumOf { it.height }
+            val height = if (isLow) maxOf(saidHeight, askedHeight) else saidHeight + between + askedHeight
+            layout(width, height) {
+                if (isLow) {
+                    // In the middle of what can be seen of the card, however far the words are scrolled
+                    val seen = minOf(height, scroll.viewportSize - 2 * 18.dp.roundToPx())
+                    said.forEach { it.place(0, (height - saidHeight) / 2) }
+                    asked.forEach { it.place(width - side, (scroll.value + (seen - askedHeight).coerceAtLeast(0) / 2).coerceAtMost(height - askedHeight)) }
+                } else {
+                    said.forEach { it.place(0, 0) }
+                    asked.forEach { it.place(0, saidHeight + between) }
+                }
             }
-            if (content != null) {
-                Spacer(Modifier.height(16.dp))
-                content()
-            }
-            Spacer(Modifier.height(22.dp))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
         }
     }
 }

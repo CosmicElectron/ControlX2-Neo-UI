@@ -46,7 +46,7 @@ below. One of the watch is approved on the phone.
   goes up. The time is counted, not animated, so it is as long with the animations of the phone switched off. In its first half
   second the card is not closed by a tap either: a double tap on "Review" opened it and closed it again.
 - "Deliver" keeps out of the place where "Review" was tapped. With the keyboard up that is the middle of the screen, and the card moves up or down
-  for it. Where the window is too low for that (a phone on its side), "Deliver" becomes the lower button and "Go back" the upper one (`placeOfQuestion`).
+  for it. On a phone on its side the two stand beside each other and nothing has to move. Where the window is too low and they do not, "Deliver" becomes the lower button and "Go back" the upper one (`placeOfQuestion`).
   The place is found once. A card that is too high for the window can be scrolled, and then its buttons go where the finger moves them.
 - "Cancel the bolus" ignores a tap in the first half second of its page: on a phone on its side it comes up where "Deliver" was, and a double tap there
   cancelled the bolus. "Stop the bolus" works from the first moment, on the page and in the notification.

@@ -74,6 +74,7 @@ import com.jwoglom.controlx2.presentation.design.CxDialog
 import com.jwoglom.controlx2.presentation.design.CxDialogCard
 import com.jwoglom.controlx2.presentation.design.CxIcons
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.isLowAndWide
 import com.jwoglom.controlx2.presentation.pump.BolusApproval
 import com.jwoglom.controlx2.presentation.pump.OwnerQuestion
 import com.jwoglom.controlx2.presentation.pump.OwnerText
@@ -155,6 +156,7 @@ internal fun BolusQuestionCard(
     val isNew = !rememberAfterAMoment()
     val goBack by rememberUpdatedState { if (!isNew) onBack() }
     val places = remember { QuestionPlaces() }
+    val isLow = isLowAndWide()
     Box(
         Modifier
             .fillMaxSize()
@@ -166,15 +168,18 @@ internal fun BolusQuestionCard(
     ) {
         CxDialogCard(
             title = title,
-            modifier = Modifier.placedAwayFrom(reviewButton, places).pointerInput(Unit) { detectTapGestures {} },
+            modifier = Modifier.placedAwayFrom(reviewButton, places, spare = if (isLow) 6.dp else 24.dp).pointerInput(Unit) { detectTapGestures {} },
             icon = CxIcons.Drop,
             content = {
                 DoseFigure(order.units, doseModifier)
                 Spacer(Modifier.height(14.dp))
-                Facts(order, permission, unit, calculated)
+                Facts(order, unit)
+                if (!isLow) Warnings(order, permission, calculated, Modifier.padding(top = 10.dp))
             },
         ) {
             val wide = Modifier.fillMaxWidth()
+            // Under the facts they would be out of sight there.
+            if (isLow) Warnings(order, permission, calculated)
             if (lacksLock) CxBanner(OwnerText.NO_LOCK, text = OwnerText.NO_LOCK_ON_PAGE, tone = CxTone.WARNING)
             val back: @Composable () -> Unit = {
                 CxButton("Go back", onClick = { goBack() }, style = if (permission.trouble() == null) CxButtonStyle.TEXT else CxButtonStyle.TONAL, modifier = wide)
@@ -203,11 +208,9 @@ internal fun rememberAfterAMoment(): Boolean {
     return isAfter
 }
 
-/** All figures are the frozen ones that will be sent. If the pump does not allow a bolus now, it says why. */
+/** All figures are the frozen ones that will be sent. */
 @Composable
-private fun Facts(order: BolusOrder, permission: BolusPermission, unit: GlucoseUnit, calculated: Double?) {
-    val trouble = permission.trouble()
-    val left = order.snapshot.cartridgeRemainingInsulin
+private fun Facts(order: BolusOrder, unit: GlucoseUnit) {
     Column(Modifier.fillMaxWidth()) {
         order.parameters.carbsGrams?.takeIf { it > 0 }?.let { Fact("Carbs", "$it g") }
         order.glucose?.let {
@@ -221,19 +224,23 @@ private fun Facts(order: BolusOrder, permission: BolusPermission, unit: GlucoseU
             )
         }
         Fact("Insulin on board", "${unitsText(InsulinUnit.from1000To1(order.snapshot.iob))} u")
-        val warning = when {
-            order.units > left -> "Only $left units are left in the cartridge."
-            calculated != null && abs(calculated - order.units) >= 0.005 -> "You typed this dose. The calculator says ${unitsWords(calculated)}."
-            else -> null
-        }
-        if (warning != null) {
-            Spacer(Modifier.height(10.dp))
-            CxBanner(warning, tone = CxTone.WARNING)
-        }
-        if (trouble != null) {
-            Spacer(Modifier.height(10.dp))
-            CxBanner(trouble.title, text = trouble.text, tone = if (permission == BolusPermission.Outdated) CxTone.WARNING else CxTone.DANGER)
-        }
+    }
+}
+
+/** What to know about this dose before the yes. If the pump does not allow a bolus now, it says why. Usually nothing. */
+@Composable
+private fun Warnings(order: BolusOrder, permission: BolusPermission, calculated: Double?, modifier: Modifier = Modifier) {
+    val trouble = permission.trouble()
+    val left = order.snapshot.cartridgeRemainingInsulin
+    val warning = when {
+        order.units > left -> "Only $left units are left in the cartridge."
+        calculated != null && abs(calculated - order.units) >= 0.005 -> "You typed this dose. The calculator says ${unitsWords(calculated)}."
+        else -> null
+    }
+    if (warning == null && trouble == null) return
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (warning != null) CxBanner(warning, tone = CxTone.WARNING)
+        if (trouble != null) CxBanner(trouble.title, text = trouble.text, tone = if (permission == BolusPermission.Outdated) CxTone.WARNING else CxTone.DANGER)
     }
 }
 

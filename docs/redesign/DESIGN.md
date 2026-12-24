@@ -64,6 +64,11 @@ All in `presentation/design` unless noted. Use them as they are; do not restyle 
 
 Icons: `Icons.Rounded.*`, and `CxIcons.Drop`, `.Pump`, `.Basal`. An icon stands next to a word, except in a title line.
 
+## A phone on its side
+
+`CxPage` and `CxDialogCard` put the button beside the content by themselves where the window is low and wide (`isLowAndWide()`). A page of its own that stacks things has to do the same. Look at every page
+at 923 x 412 dp too, and at a page with a field also with the keyboard (`PhoneEdges`). A part that holds input is moved there, never composed anew. See `changes/sideways.md`.
+
 ## Motion
 
 Motion shows where something went, or that something is done. It never makes anyone wait.
