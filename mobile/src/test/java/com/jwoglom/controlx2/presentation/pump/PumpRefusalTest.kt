@@ -9,7 +9,6 @@ import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetMaxBasalLimitRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetMaxBolusLimitRequest
-import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SuspendPumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.LastBolusStatusV2Request
@@ -28,8 +27,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * A t:slim X2 can refuse a change with a general error that does not say which request it is about. And when it does
- * refuse, the page says where to do it on the pump instead of inviting to try again and again.
+ * A Mobi can refuse a change with a general error that does not say which request it is about. Whose answer that is
+ * depends on what is waiting, and a plain refusal keeps its words.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PumpRefusalTest {
@@ -46,13 +45,8 @@ class PumpRefusalTest {
         errorCodeId = code?.id(), requestCodeId = requestCode, initiatingMessageClass = initiating,
     )
 
-    private class Memory(override val tslimX2: Boolean = true, val kinds: MutableSet<ChangeGroup> = mutableSetOf()) : RefusalMemory {
-        override fun has(group: ChangeGroup) = group in kinds
-        override fun add(group: ChangeGroup) { kinds += group }
-    }
-
-    private fun TestScope.change(memory: RefusalMemory = RefusalMemory.None) =
-        PumpChange(this, { _: SendType, messages: List<Message> -> sent += messages }, { null }, memory = memory)
+    private fun TestScope.change() =
+        PumpChange(this, { _: SendType, messages: List<Message> -> sent += messages }, { null })
 
     // --- A refusal without a name --------------------------------------------------------------------------------------------
 
@@ -138,8 +132,7 @@ class PumpRefusalTest {
     /** The question for the last bolus has the number of the start of a temp rate, and is asked all the time. */
     @Test
     fun aQuestionWithTheSameNumber_isNotTheChange() = runTest(StandardTestDispatcher()) {
-        val memory = Memory()
-        val change = change(memory)
+        val change = change()
         val request = SetTempRateRequest(30, 50)
         val question = LastBolusStatusV2Request()
         assertEquals("the trap", request.opCode(), question.opCode())
@@ -147,7 +140,6 @@ class PumpRefusalTest {
         runCurrent()
         assertFalse(PumpAnswers.deliver(error(requestCode = question.opCode().toInt(), initiating = "LastBolusStatusV2Request")))
         assertEquals(ChangeState.Sending, change.state)
-        assertTrue(memory.kinds.isEmpty())
         assertTrue(PumpAnswers.deliver(error(requestCode = request.opCode().toInt(), initiating = "SetTempRateRequest")))
         advanceUntilIdle()
         assertTrue(change.state is ChangeState.Refused)
@@ -177,104 +169,37 @@ class PumpRefusalTest {
         assertFalse(words, words.any { it.isDigit() })
     }
 
-    // --- After a refusal on a t:slim X2 --------------------------------------------------------------------------------------
-
     @Test
-    fun x2_saysWhereToDoItOnThePump_andDoesNotInviteToTryAgain() = runTest(StandardTestDispatcher()) {
-        val memory = Memory()
-        val change = change(memory)
-        change.send(SetMaxBolusLimitRequest(15_000))
-        runCurrent()
-        assertTrue(PumpAnswers.deliver(error()))
-        advanceUntilIdle()
-        val state = change.state as ChangeState.Refused
-        assertTrue(state.final)
-        assertEquals(
-            "This pump does not take this change from a phone. Do it on the pump: Options, My Pump, Personal Profiles, Pump Settings.",
-            state.words,
-        )
-        assertFalse(state.words.contains("try again", ignoreCase = true))
-        assertEquals(setOf(ChangeGroup.LIMITS), memory.kinds)
-    }
-
-    @Test
-    fun x2_theNextTimeItIsSaidBeforehand_andTheChangeStaysPossible() = runTest(StandardTestDispatcher()) {
-        val memory = Memory(kinds = mutableSetOf(ChangeGroup.LIMITS))
-        val change = change(memory)
-        change.send(SetMaxBasalLimitRequest(4_000))
-        runCurrent()
-        val told = change.state as ChangeState.Doubtful
-        assertTrue(told.words, told.words.contains("Options, My Pump, Personal Profiles, Pump Settings"))
-        assertTrue("nothing was sent", sent.isEmpty())
-
-        change.send(SetMaxBasalLimitRequest(4_000)) // the user sends it anyway
-        runCurrent()
-        assertEquals(ChangeState.Sending, change.state)
-        assertEquals(1, sent.size)
-        PumpAnswers.deliver(SetMaxBasalLimitResponse(0))
-        advanceUntilIdle()
-        assertEquals(ChangeState.Done, change.state)
-
-        // the next visit says it again
-        change.reset()
-        change.send(SetMaxBasalLimitRequest(5_000))
-        runCurrent()
-        assertTrue(change.state is ChangeState.Doubtful)
-    }
-
-    @Test
-    fun x2_aKindThatWasNotRefusedIsNotWarnedAbout() = runTest(StandardTestDispatcher()) {
-        val change = change(Memory(kinds = mutableSetOf(ChangeGroup.LIMITS)))
-        change.send(SetQuickBolusSettingsRequest(SetQuickBolusSettingsRequest.QuickBolusIncrement.UNITS_1_0))
-        runCurrent()
-        assertEquals(ChangeState.Sending, change.state)
-        advanceUntilIdle()
-    }
-
-    @Test
-    fun aPumpThatTakesThemIsNeverToldItDoesNot() = runTest(StandardTestDispatcher()) {
-        val memory = Memory(tslimX2 = false, kinds = mutableSetOf(ChangeGroup.LIMITS))
-        val change = change(memory)
-        change.send(SetMaxBolusLimitRequest(15_000))
-        runCurrent()
-        assertEquals("no warning on a Mobi", ChangeState.Sending, change.state)
-        assertTrue(PumpAnswers.deliver(error()))
-        advanceUntilIdle()
-        assertEquals(ChangeState.Refused(REFUSED_WORDS), change.state)
-        assertEquals(setOf(ChangeGroup.LIMITS), memory.kinds) // nothing new learned
-    }
-
-    @Test
-    fun aNoToTheValuesIsNotTakenForANoToTheKindOfChange() = runTest(StandardTestDispatcher()) {
-        val memory = Memory()
-        val change = change(memory)
+    fun aNoToTheValuesIsAPlainRefusal() = runTest(StandardTestDispatcher()) {
+        val change = change()
         change.send(SetMaxBasalLimitRequest(4_000))
         runCurrent()
         assertTrue(PumpAnswers.deliver(SetMaxBasalLimitResponse(1)))
         advanceUntilIdle()
         assertEquals(ChangeState.Refused(REFUSED_WORDS), change.state)
-        assertTrue(memory.kinds.isEmpty())
     }
 
     @Test
-    fun whatIsNotASettingKeepsTheGeneralWords() = runTest(StandardTestDispatcher()) {
-        val memory = Memory()
-        val change = change(memory)
-        change.send(SuspendPumpingRequest())
+    fun aSettingRefusedWithoutANameKeepsTheGeneralWords_andNothingIsRemembered() = runTest(StandardTestDispatcher()) {
+        val change = change()
+        change.send(SetMaxBolusLimitRequest(15_000))
         runCurrent()
         assertTrue(PumpAnswers.deliver(error()))
         advanceUntilIdle()
         assertEquals(ChangeState.Refused(REFUSED_WORDS), change.state)
-        assertTrue(memory.kinds.isEmpty())
+        // the next send goes out as the first did, with nothing said beforehand
+        change.reset()
+        change.send(SetMaxBolusLimitRequest(15_000))
+        runCurrent()
+        assertEquals(ChangeState.Sending, change.state)
+        advanceUntilIdle()
     }
 
     @Test
-    fun everyKindHasWordsWithoutNumbersOrDashes() {
+    fun everyPlaceHasWordsWithoutDashes() {
         for (g in ChangeGroup.values()) {
-            for (w in listOf(g.refusedWords, g.earlierWords)) {
-                assertFalse(w, w.contains('\u2014') || w.contains('\u2013'))
-                assertFalse(w, w.any { it.isDigit() })
-            }
+            assertFalse(g.line, g.line.contains('\u2014') || g.line.contains('\u2013'))
+            assertTrue(g.line, g.line.startsWith("Change these on the pump: Options"))
         }
     }
 }

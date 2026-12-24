@@ -37,7 +37,10 @@ import com.jwoglom.controlx2.presentation.design.CxRowTextInset
 import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.pump.PumpLink
+import com.jwoglom.controlx2.presentation.pump.rememberPumpOffers
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.OnThePumpLine
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.shared.profiles.ProfilesReader.Phase
 import com.jwoglom.controlx2.presentation.theme.Cx
@@ -70,6 +73,7 @@ internal fun ProfilesListPage(
     onBack: () -> Unit,
 ) {
     val link = rememberPumpLink()
+    val offers = rememberPumpOffers()
     val is24h = is24h()
     val now = minuteOfDay()
     val profiles = reader.profiles
@@ -104,7 +108,7 @@ internal fun ProfilesListPage(
             item {
                 CxEmptyState(
                     CxIcons.Basal, "No profiles on the pump",
-                    text = "The pump needs one before it can give insulin. " + if (mobi) "Create the first one here." else ON_THE_PUMP,
+                    text = "The pump needs one before it can give insulin." + if (mobi) " Create the first one here." else "",
                 )
             }
         } else {
@@ -126,8 +130,8 @@ internal fun ProfilesListPage(
             }
         }
 
-        item {
-            if (mobi) {
+        if (mobi) item {
+            run {
                 Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (possible == ChangesPossible.DELIVERY_ACTIONS_OFF) ChangesBlockedBanner(possible)
                     val full = profiles.size >= MAX_PROFILES
@@ -137,10 +141,9 @@ internal fun ProfilesListPage(
                     )
                     if (full) Note("The pump has room for $MAX_PROFILES profiles. Delete one to make a new one.")
                 }
-            } else if (profiles.isNotEmpty()) {
-                Note("To switch to another profile, or to create or delete one, use the pump: Options, My Pump, Personal Profiles.")
             }
         }
+        if (offers.saysWhereOnPump) item { OnThePumpLine(ChangeGroup.PROFILES) }
     }
 }
 

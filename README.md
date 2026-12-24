@@ -46,11 +46,10 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 * A bolus from the watch is approved on the phone
 * On the watch face: glucose with its arrow or its age, on a scale of colours where the face can draw it, insulin on board and the pump's battery
 
-**What the pump allows.** A t:slim X2 takes boluses and some settings from a phone. Stopping insulin, a temp rate, sleep, exercise, changing the active profile and filling a cartridge are only possible
-on the pump itself or on a Tandem Mobi. The app shows such things as what they are and says where to find them on the pump.
-
-Which settings a t:slim X2 takes from a phone is not settled. People with recent software on an X2 report that it refuses the maximum bolus, a profile segment and a new profile, and takes only boluses. The library does not say so and
-one report is not proof for every pump, so those pages stay. When your pump refuses such a change, the app says that this pump does not take it from a phone and where to do it on the pump, and says so beforehand the next time. You can still send it.
+**What the pump allows.** A t:slim X2 takes a bolus, and the stop of one, from a phone, and nothing else: the library says that features which change anything but a bolus are not supported in the current software of a t:slim X2, and people
+with software 4.1 had every such change refused. So for a t:slim X2 this app shows the values (safety limits, profiles, Control-IQ, sleep schedules, quick bolus, sounds, the pump's clock, the sensor, the cartridge) and offers no
+way to change them. Each page ends with one line that says where to do it on the pump. Nothing that cannot work is offered: no button, no switch, no shortcut, no button in the notification. A Tandem Mobi takes everything, and
+as long as the app does not know which pump it is, nothing is offered that depends on it. The developer commands under Settings, Debug are not changed.
 
 ## Setup
 

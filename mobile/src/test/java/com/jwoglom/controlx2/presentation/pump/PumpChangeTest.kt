@@ -6,7 +6,25 @@ import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
+import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionReleaseRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.ChangeTimeDateRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.DismissNotificationRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.EnterChangeCartridgeModeRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.EnterFillTubingModeRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.ExitChangeCartridgeModeRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.ExitFillTubingModeRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.RemoteCarbEntryRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.SetMaxBolusLimitRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.SetModesRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.SetPumpSoundsRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.StopTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetMaxBasalLimitRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SuspendPumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.PlaySoundRequest
@@ -15,6 +33,7 @@ import com.jwoglom.pumpx2.pump.messages.request.currentStatus.InsulinStatusReque
 import com.jwoglom.pumpx2.pump.messages.response.ErrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.ResumePumpingResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.SuspendPumpingResponse
+import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -167,10 +186,41 @@ class PumpChangeTest {
         changeBlocker(requests.toList(), connected, model, on, api)
 
     @Test
-    fun aTslimX2CannotBeStoppedFromAPhone() {
-        assertEquals(ChangeBlocker.NOT_ON_THIS_PUMP, blocker(SuspendPumpingRequest()))
+    fun aTslimX2TakesABolusAndNothingElseFromAPhone() {
+        val settings = listOf<Message>(
+            SuspendPumpingRequest(), ResumePumpingRequest(), SetMaxBolusLimitRequest(10_000), SetMaxBasalLimitRequest(3000),
+            SetTempRateRequest(30, 50), StopTempRateRequest(), SetModesRequest(SetModesRequest.ModeCommand.SLEEP_MODE_ON),
+            SetQuickBolusSettingsRequest(SetQuickBolusSettingsRequest.QuickBolusIncrement.UNITS_1_0),
+            ChangeTimeDateRequest(Instant.ofEpochSecond(1_700_000_000)), PlaySoundRequest(), DismissNotificationRequest(DismissNotificationRequest.NotificationType.ALERT, 1),
+            EnterChangeCartridgeModeRequest(), ExitChangeCartridgeModeRequest(), EnterFillTubingModeRequest(), ExitFillTubingModeRequest(),
+            SetPumpSoundsRequest(1, 1, 1, 1, 1, 1, 1, 1),
+        )
+        for (request in settings) {
+            assertEquals(request.javaClass.simpleName, ChangeBlocker.NOT_ON_THIS_PUMP, blocker(request))
+            assertEquals(request.javaClass.simpleName, ChangeBlocker.NOT_ON_THIS_PUMP, blocker(request, connected = false))
+        }
+    }
+
+    @Test
+    fun aBolusIsNotJudgedByTheModel() {
+        val bolus = listOf<Message>(
+            BolusPermissionRequest(), InitiateBolusRequest(1000L, 1, 0, 0L, 0L, 0, 0, 0L), CancelBolusRequest(1),
+            BolusPermissionReleaseRequest(1), RemoteCarbEntryRequest(10, 0L, 1), RemoteBgEntryRequest(120, true, true, 0L, 1),
+        )
+        for (model in listOf(KnownDeviceModel.TSLIM_X2, KnownDeviceModel.MOBI, null)) {
+            for (request in bolus) assertNull("${request.javaClass.simpleName} $model", blocker(request, model = model))
+        }
+    }
+
+    @Test
+    fun aMobiTakesWhatItDid_andAPumpOfUnknownModelNothingButABolus() {
         assertNull(blocker(SuspendPumpingRequest(), model = KnownDeviceModel.MOBI))
-        assertNull("a pump of unknown kind gets to answer for itself", blocker(SuspendPumpingRequest(), model = null))
+        assertNull(blocker(SetMaxBolusLimitRequest(10_000), model = KnownDeviceModel.MOBI))
+        assertNull(blocker(PlaySoundRequest(), model = KnownDeviceModel.MOBI))
+        assertEquals(ChangeBlocker.MODEL_NOT_KNOWN, blocker(SuspendPumpingRequest(), model = null))
+        assertEquals(ChangeBlocker.MODEL_NOT_KNOWN, blocker(PlaySoundRequest(), model = null))
+        assertNull("a question is not a change, on every pump", blocker(HomeScreenMirrorRequest(), model = KnownDeviceModel.TSLIM_X2))
+        assertNull(blocker(HomeScreenMirrorRequest(), model = null))
     }
 
     @Test
@@ -182,14 +232,14 @@ class PumpChangeTest {
     @Test
     fun nothingThatChangesDosingGoesOutWhileDeliveryActionsAreOff() {
         assertEquals(ChangeBlocker.DELIVERY_ACTIONS_OFF, blocker(SuspendPumpingRequest(), model = KnownDeviceModel.MOBI, on = false))
-        assertEquals("pumpX2 does not mark this one, but it decides doses", ChangeBlocker.DELIVERY_ACTIONS_OFF, blocker(SetMaxBasalLimitRequest(3000), on = false))
-        assertNull("a sound is not a dose", blocker(PlaySoundRequest(), on = false))
+        assertEquals("pumpX2 does not mark this one, but it decides doses", ChangeBlocker.DELIVERY_ACTIONS_OFF, blocker(SetMaxBasalLimitRequest(3000), model = KnownDeviceModel.MOBI, on = false))
+        assertNull("a sound is not a dose", blocker(PlaySoundRequest(), model = KnownDeviceModel.MOBI, on = false))
         assertNull("reading is always allowed", blocker(InsulinStatusRequest(), on = false))
     }
 
     @Test
     fun notConnected() {
-        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), connected = false))
+        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), model = KnownDeviceModel.MOBI, connected = false))
         assertEquals("what can never work is said first", ChangeBlocker.NOT_ON_THIS_PUMP, blocker(SuspendPumpingRequest(), connected = false))
     }
 }

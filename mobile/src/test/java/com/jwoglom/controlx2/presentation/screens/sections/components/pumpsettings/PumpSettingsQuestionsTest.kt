@@ -66,7 +66,7 @@ class PumpSettingsQuestionsTest {
         val prefs = Prefs(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         prefs.setServiceEnabled(true)
         prefs.setInsulinDeliveryActions(true)
-        dataStore.setupDeviceName.value = "tslim X2 ***789"
+        dataStore.setupDeviceName.value = "Tandem Mobi 789" // the changes below are what a Mobi takes
         dataStore.pumpConnected.value = true
         CxNotices.current = null
         with(dataStore) {

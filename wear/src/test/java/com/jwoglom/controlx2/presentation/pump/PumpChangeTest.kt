@@ -8,6 +8,10 @@ import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.ApiVersion
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.request.control.PlaySoundRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.CancelBolusRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.BolusPermissionRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.SetModesRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.StopTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SuspendPumpingRequest
@@ -192,8 +196,20 @@ class PumpChangeTest {
     fun aTslimX2CannotBeStoppedFromAWatch() {
         assertEquals(ChangeBlocker.NOT_ON_THIS_PUMP, blocker(SuspendPumpingRequest()))
         assertNull(blocker(SuspendPumpingRequest(), model = KnownDeviceModel.MOBI))
-        assertEquals("a pump of unknown kind counts as the one that takes the least", ChangeBlocker.NOT_ON_THIS_PUMP, blocker(SuspendPumpingRequest(), model = null))
+        assertEquals("a pump of unknown kind takes nothing but a bolus", ChangeBlocker.MODEL_NOT_KNOWN, blocker(SuspendPumpingRequest(), model = null))
         assertNull("reading works on both", blocker(InsulinStatusRequest(), model = null))
+    }
+
+    @Test
+    fun aTslimX2TakesNoSettingFromAWatch_butAMobiTakesThem_andABolusIsNotJudged() {
+        val settings = listOf<Message>(PlaySoundRequest(), SuspendPumpingRequest(), ResumePumpingRequest(), SetTempRateRequest(30, 50), StopTempRateRequest(), SetModesRequest(SetModesRequest.ModeCommand.SLEEP_MODE_ON))
+        for (request in settings) {
+            assertEquals(request.javaClass.simpleName, ChangeBlocker.NOT_ON_THIS_PUMP, blocker(request))
+            assertNull(request.javaClass.simpleName, blocker(request, model = KnownDeviceModel.MOBI))
+        }
+        for (model in listOf(KnownDeviceModel.TSLIM_X2, KnownDeviceModel.MOBI, null)) {
+            assertNull("$model", blocker(BolusPermissionRequest(), CancelBolusRequest(1), model = model))
+        }
     }
 
     @Test
@@ -211,9 +227,10 @@ class PumpChangeTest {
 
     @Test
     fun nothingGoesOutWithoutALink() {
-        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), link = PumpLink.RECONNECTING))
-        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), link = PumpLink.OFF))
-        assertEquals(ChangeBlocker.NO_PHONE, blocker(PlaySoundRequest(), link = PumpLink.NO_PHONE))
+        val mobi = KnownDeviceModel.MOBI
+        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), model = mobi, link = PumpLink.RECONNECTING))
+        assertEquals(ChangeBlocker.NOT_CONNECTED, blocker(PlaySoundRequest(), model = mobi, link = PumpLink.OFF))
+        assertEquals(ChangeBlocker.NO_PHONE, blocker(PlaySoundRequest(), model = mobi, link = PumpLink.NO_PHONE))
         assertEquals("what can never work is said first", ChangeBlocker.NOT_ON_THIS_PUMP, blocker(SuspendPumpingRequest(), link = PumpLink.NO_PHONE))
     }
 

@@ -262,28 +262,7 @@ internal fun NotFromHere(icon: ImageVector, title: String, text: String, modifie
     }
 }
 
-/** What to tap on the pump, one after the other. */
-@Composable
-internal fun PumpStepsCard(title: String, steps: List<String>, modifier: Modifier = Modifier) {
-    val c = Cx.colors
-    CxCard(modifier) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(14.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            steps.forEachIndexed { i, step ->
-                Row(Modifier.semantics(mergeDescendants = true) {}) {
-                    Box(Modifier.size(26.dp).clip(CircleShape).background(c.surfaceInput), contentAlignment = Alignment.Center) {
-                        Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(step, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(top = 1.dp))
-                }
-            }
-        }
-    }
-}
-
-/** What another app asked for, on a pump that only takes it on its own screen. Null when nothing readable was asked. */
+/** What another app asked for, shown where the form cannot be. Null when nothing readable was asked. */
 internal fun askedForWords(input: TempRateInput): String? {
     val check = checkTempRate(input, null)
     val parts = listOfNotNull(check.percent?.let { "$it %" }, check.minutes?.let { "for ${durationWords(it.toLong())}" })

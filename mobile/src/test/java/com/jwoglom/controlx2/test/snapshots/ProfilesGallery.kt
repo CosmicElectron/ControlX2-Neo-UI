@@ -47,10 +47,13 @@ class ProfilesGallery : GalleryTest() {
         deliveryActions: Boolean = true,
         change: () -> Unit = {},
         silent: Boolean = false,
+        /** A Mobi takes changes; a t:slim X2 only shows its profiles. */
+        mobi: Boolean = true,
         act: ComposeContentTestRule.() -> Unit = {},
     ) = shoot("profiles-$name", act = act) {
         Prefs(ApplicationProvider.getApplicationContext()).setInsulinDeliveryActions(deliveryActions)
         setUpPreviewState(dataStore)
+        dataStore.setupDeviceName.value = if (mobi) "Tandem Mobi 789" else "tslim X2 ***789"
         CxNotices.current = null
         dataStore.controlIQEnabled.value = false
         dataStore.idpManager.value = IDPManager()
@@ -116,6 +119,22 @@ class ProfilesGallery : GalleryTest() {
         dataStore.idpManager.value = FakeProfilePump(*x2).manager()
     }) { wait() }
     @Test fun listMobi() = profiles("list-mobi", change = { dataStore.setupDeviceName.value = "Tandem Mobi 789" }) { wait() }
+
+    // --- A t:slim X2: the profiles are shown, nothing changes them ------------------------------------------------------------
+
+    @Test fun listX2() = profiles("list-x2", mobi = false) { wait() }
+    @Test fun listX2Empty() = profiles("list-x2-empty", pump = { FakeProfilePump(*emptyArray<PumpProfile>()) }, mobi = false) { wait() }
+    @Test fun listX2Disconnected() = profiles("list-x2-disconnected", mobi = false, change = {
+        dataStore.pumpConnected.value = false
+        dataStore.idpManager.value = FakeProfilePump(*x2).manager()
+    }) { wait() }
+    @Test fun profileX2() = profiles("profile-x2", mobi = false) { open() }
+    @Test fun profileX2Down() = profiles("profile-x2-down", mobi = false) {
+        open()
+        onNode(hasScrollToNodeAction()).performTouchInput { swipeUp() }
+        onNode(hasScrollToNodeAction()).performTouchInput { swipeUp() }
+    }
+    @Test fun profileX2Large() = large("profile-x2-large", mobi = false) { open() }
 
     // --- One profile ------------------------------------------------------------------------------------------------------
 
@@ -265,9 +284,9 @@ class ProfilesGallery : GalleryTest() {
         waitForIdle()
     }
 
-    private fun large(name: String, act: ComposeContentTestRule.() -> Unit) {
-        RuntimeEnvironment.setFontScale(1.6f)
-        profiles(name, act = act)
+    private fun large(name: String, mobi: Boolean = true, act: ComposeContentTestRule.() -> Unit) {
+        RuntimeEnvironment.setFontScale(if (mobi) 1.6f else 2.0f)
+        profiles(name, act = act, mobi = mobi)
     }
 }
 

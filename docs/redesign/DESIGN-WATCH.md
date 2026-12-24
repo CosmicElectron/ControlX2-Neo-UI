@@ -70,7 +70,7 @@ shows how). A question never follows the pump: it would turn into its opposite u
 closes by itself when the app goes out of sight, and what was refused or not answered before that is not offered again.
 
 **What a t:slim X2 cannot do is not offered.** `isMobi()` tells; a pump not known yet counts as an X2. `PumpChange` refuses it as
-well, before anything is sent. The phone's switch "Insulin delivery actions" cannot be seen from the watch: with it off the phone
+well, before anything is sent, by the same rule as on the phone (`PhoneChanges` in `shared/pump`: a bolus goes to every pump, everything else to a Mobi only). The phone's switch "Insulin delivery actions" cannot be seen from the watch: with it off the phone
 sends nothing, and the change ends as "No answer".
 
 **Glucose** never stands without its age. `rememberGlucoseNow()` gives the reading with its own time, `glucoseLine()` the words,

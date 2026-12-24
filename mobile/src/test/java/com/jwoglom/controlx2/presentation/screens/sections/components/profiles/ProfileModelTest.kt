@@ -164,17 +164,18 @@ class ProfileModelTest {
     // --- What a t:slim X2 takes -------------------------------------------------------------------------------------------
 
     @Test
-    fun onATslimX2OnlySegmentsCanBeTried() {
-        fun blocker(m: Message, model: KnownDeviceModel, on: Boolean = true) = changeBlocker(listOf(m), true, model, on)
+    fun aTslimX2TakesNoProfileChangeAtAll() {
+        fun blocker(m: Message, model: KnownDeviceModel?, on: Boolean = true) = changeBlocker(listOf(m), true, model, on)
         val x2 = KnownDeviceModel.TSLIM_X2
-        for (request in listOf(profile.delete(), profile.makeActive(), newProfile("a", profile.segments[0], 300))) {
+        val all = listOf(
+            profile.delete(), profile.makeActive(), newProfile("a", profile.segments[0], 300),
+            profile.addSegment(profile.segments[0]), profile.modifySegment(0, profile.segments[1]),
+        )
+        for (request in all) {
             assertEquals(ChangeBlocker.NOT_ON_THIS_PUMP, blocker(request, x2))
+            assertEquals(ChangeBlocker.MODEL_NOT_KNOWN, blocker(request, null))
             assertNull(blocker(request, KnownDeviceModel.MOBI))
             assertEquals(ChangeBlocker.DELIVERY_ACTIONS_OFF, blocker(request, KnownDeviceModel.MOBI, on = false))
-        }
-        for (request in listOf(profile.addSegment(profile.segments[0]), profile.modifySegment(0, profile.segments[1]))) {
-            assertNull(blocker(request, x2))
-            assertEquals("a segment decides doses", ChangeBlocker.DELIVERY_ACTIONS_OFF, blocker(request, x2, on = false))
         }
     }
 

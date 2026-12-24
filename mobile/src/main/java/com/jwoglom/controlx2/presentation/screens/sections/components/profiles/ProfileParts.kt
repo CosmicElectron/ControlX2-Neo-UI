@@ -57,8 +57,6 @@ enum class ChangesPossible(val title: String, val text: String) {
     READING("Reading the profile", "Changes start from what the pump holds right now."),
 }
 
-internal const val ON_THE_PUMP = "On the pump: Options, My Pump, Personal Profiles."
-
 @Composable
 internal fun is24h(): Boolean = DateFormat.is24HourFormat(LocalContext.current)
 

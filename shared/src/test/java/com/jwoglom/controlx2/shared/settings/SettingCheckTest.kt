@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingCheckTest {
-    private fun check(set: Int?, perDay: Double, days: Int = 14, estimate: Int? = null, isMobi: Boolean = false) =
-        dailyInsulinCheck(set, DailyInsulin(DailyUse(perDay, days), estimate), isMobi)!!
+    private fun check(set: Int?, perDay: Double, days: Int = 14, estimate: Int? = null, where: SetWhere? = null) =
+        dailyInsulinCheck(set, DailyInsulin(DailyUse(perDay, days), estimate), where)!!
 
     @Test
     fun itSaysBothNumbers() {
@@ -22,8 +22,9 @@ class SettingCheckTest {
         assertEquals("The pump reckons with 50 u", c.aside)
         assertEquals("9 days", check(40, 51.2, days = 9).source)
         assertNull(check(40, 51.2).aside)
-        assertTrue(c.todo.endsWith("On the pump: Options, My Pump, Control-IQ."))
-        assertTrue(check(40, 51.2, isMobi = true).todo.endsWith("Tap the number above."))
+        assertTrue(check(40, 51.2, where = SetWhere.ON_PUMP).todo.endsWith("On the pump: Options, My Pump, Control-IQ."))
+        assertTrue(check(40, 51.2, where = SetWhere.HERE).todo.endsWith("Tap the number above."))
+        assertTrue("no way that is not there", c.todo.endsWith("after a word with your diabetes team."))
     }
 
     @Test
@@ -37,9 +38,9 @@ class SettingCheckTest {
 
     @Test
     fun whatIsNotKnownIsNotClaimed() {
-        assertNull(dailyInsulinCheck(40, null, false))
-        assertNull(dailyInsulinCheck(40, DailyInsulin(null, 50), false))
-        assertNull(dailyInsulinCheck(40, DailyInsulin(DailyUse(0.0, 14), 50), false))
+        assertNull(dailyInsulinCheck(40, null, null))
+        assertNull(dailyInsulinCheck(40, DailyInsulin(null, 50), null))
+        assertNull(dailyInsulinCheck(40, DailyInsulin(DailyUse(0.0, 14), 50), null))
         assertFalse("the pump has not said what is set", check(null, 51.0).isOff)
         assertFalse(check(0, 51.0).isOff)
     }

@@ -45,8 +45,10 @@ import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
-import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.rememberDailyInsulin
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
+import com.jwoglom.controlx2.presentation.pump.rememberPumpOffers
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.OnThePumpLine
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
@@ -70,6 +72,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettin
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.weightUnitOf
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
+import com.jwoglom.controlx2.shared.settings.SetWhere
 import com.jwoglom.controlx2.shared.settings.SettingCheck
 import com.jwoglom.controlx2.shared.settings.dailyInsulinCheck
 import com.jwoglom.controlx2.shared.util.SendType
@@ -103,7 +106,6 @@ fun ControlIQSettingsActions(
     val ds = LocalDataStore.current
     val context = LocalContext.current
     val connected = rememberConnected()
-    val mobi = isMobi()
 
     val enabled by ds.controlIQEnabled.observeAsState()
     val weight by ds.controlIQWeight.observeAsState()
@@ -129,14 +131,20 @@ fun ControlIQSettingsActions(
     } else null
     val notOffered = now?.let { ciqNotOffered(it.unit) }
     val deliveryActions = Prefs(context).insulinDeliveryActions()
-    val mayChange = connected && deliveryActions
+    val offers = rememberPumpOffers()
+    val mayChange = offers.changes && connected && deliveryActions
     val canChange = now != null && notOffered == null && mayChange
-    val mayChangeSleep = mobi && mayChange
+    val mayChangeSleep = mayChange
     val reading = refresh.refreshing
     val slots: List<SleepSlot>? = sleep?.let { listOf(it.schedule0, it.schedule1, it.schedule2, it.schedule3).map(::sleepSlotOf) }
 
+    val where = when {
+        canChange -> SetWhere.HERE
+        offers.saysWhereOnPump -> SetWhere.ON_PUMP
+        else -> null
+    }
     // Out of reach the set number is one of before, and nothing is said against it.
-    val daily = dailyInsulinCheck(tdi?.takeIf { connected }?.let(::tdiFromPump), rememberDailyInsulin(historyLogViewModel), mobi)
+    val daily = dailyInsulinCheck(tdi?.takeIf { connected }?.let(::tdiFromPump), rememberDailyInsulin(historyLogViewModel), where)
     val checks = listOfNotNull(daily) + moreChecks
 
     CxPage(
@@ -146,7 +154,7 @@ fun ControlIQSettingsActions(
         refreshing = reading,
         onRefresh = refresh::refresh,
     ) {
-        pageNotices(connected, deliveryActions, changesDose = true, hasValues = now != null)
+        pageNotices(connected, deliveryActions, changesDose = true, hasValues = now != null, canChange = offers.changes)
             .forEach { n -> item { NoticeBanner(n) } }
 
         item {
@@ -165,7 +173,7 @@ fun ControlIQSettingsActions(
                         if (enabled == true && connected) CxTone.OK else CxTone.NEUTRAL,
                     )
                 },
-                extra = {
+                extra = if (!offers.changes) null else ({
                     CxDivider()
                     CxSwitchRow(
                         title = "Use Control-IQ",
@@ -174,7 +182,7 @@ fun ControlIQSettingsActions(
                         onCheckedChange = { editing = CiqEdit.Switch(it) },
                         enabled = canChange,
                     )
-                },
+                }),
             )
         }
 
@@ -241,16 +249,7 @@ fun ControlIQSettingsActions(
                 }
             }
         }
-        if (!mobi) {
-            item {
-                Text(
-                    "A t:slim X2 does not take sleep schedules from a phone. Change them on the pump: Options, Activity, Sleep Schedules. They are shown here as the pump reports them.",
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Cx.colors.textMuted,
-                )
-            }
-        }
+        if (offers.saysWhereOnPump) item { OnThePumpLine(ChangeGroup.CONTROL_IQ, also = ChangeGroup.SLEEP_SCHEDULE) }
     }
 
     val edit = editing

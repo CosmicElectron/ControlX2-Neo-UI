@@ -7,7 +7,7 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 - PST-D07: weight unit ignored (kg shown as pounds). Now the page shows and takes the pump's unit. The library can only send pounds, so a pump in kg is read and shown but not changed from here. Unit unknown: Control-IQ changes are refused.
 - PST-D08: total daily insulin read as a negative number above 127 and could be sent out of range. Now read as an unsigned byte and sent only within 10 to 255.
 - PST-D09: sleep days were decoded with a broken library routine. Now decoded from the real bits ("Every day", "Mon to Fri").
-- PST-D10: sleep schedule edit was offered on a pump that rejects it. Now editable on Mobi only; X2 shows it read-only with a note.
+- PST-D10: sleep schedule edit was offered on a pump that rejects it. Now editable on Mobi only; X2 shows it read-only.
 - PST-D12: refresh reread unrelated fields. Now each page refreshes only its own fields.
 - PST-D18: a refused max-basal answer was silent. Now shows "Not changed, the pump said no".
 - PST-D19: endless spinner when the pump never answers. Now a "not reported" text after a wait.
@@ -25,8 +25,7 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 - A sleep schedule is set with the same time picker as the profile editor, not typed in fields.
 - Refusals read "The pump did not accept this. Look at the pump's screen to see why." on every page.
 - A general error of the pump without the request's name counts as the refusal of the one change that waits. With two waiting it is nobody's, and a bolus of this phone on its way keeps it for itself.
-- A t:slim X2 that refuses a setting that way is told so: "This pump does not take this change from a phone. Do it on the pump: ...", without "Try again". The kind of change is remembered per pump and software version, and the next send of
-  it says it first ("The pump may not take this") and still goes out with "Send it anyway". The places on the pump are the ones of Tandem's support pages and user guide.
+- (Replaced in round 5: a t:slim X2 is not offered a change at all, see the end of this file. What the app remembered about refusals is gone.)
 - A Control-IQ change marks exactly what changed in the request (switch, weight, total daily insulin). Before, only the switch was marked and the pump ignored a new weight or total daily insulin. The dialog lists only what is sent. A change
   that changes nothing cannot be sent.
 - A sleep schedule marks what differs from the schedule on the pump, as Tandem's app does in the library's captures (it was always 0 before). Nothing is sent when nothing differs.
@@ -73,5 +72,21 @@ what to do. Put it into `SettingChecks.more` (`presentation/pump/SettingChecks.k
 - The marks of a Control-IQ change for weight (2) and total daily insulin (4) are the library's documented bits, built by its own test (00ab00012306), but no capture of Tandem's app has them. The switch (1) is captured. The marks of the sleep
   schedule are all captured.
 - That a t:slim X2 begins with the set daily insulin after a restart is the word of the library, from its records.
-- Whether a t:slim X2 takes any setting from a phone stays unknown until someone tries it on a real pump.
+- Whether a t:slim X2 takes any setting from a phone: the owner of one says that the beep and the time do not work, the library says that nothing but a bolus is supported, and software 4.1 refused everything else. So none is offered.
 - The Silence state is not drawn in the gallery; it is covered by the foundation's PumpChangeTest.
+
+## On a t:slim X2: values, no way to change them (round 5)
+- One rule for what a pump takes from a phone: `PhoneChanges` (`shared/pump`), asked by `changeBlocker` on the phone and on the watch. A bolus (permission, request, carb and glucose entries, release, cancel) goes to every pump;
+  everything else only to a Mobi; while the model is not known nothing else (new blocker: "The app does not know yet which pump this is"). Whether an X2 takes a dismissed alert is not shown anywhere (the library's one capture is of an
+  unknown model), so it is not offered.
+- Safety limits, quick bolus, Control-IQ with the sleep schedules, sounds, profiles, sensor and cartridge show their values on a t:slim X2 and have no "Change", no switch, no pencil, no "New profile", no choice list. The last item of
+  each page is one quiet line with the place on the pump ("Change these on the pump: Options, My Pump, Control-IQ."). The sentences that only explained the changing are gone (the range "From this app", "Segments cannot be removed from this
+  app", the old notes about sleep schedules and profiles, the closing note of the sounds page). Places, from Tandem's user guide for the t:slim X2 with Control-IQ: Control-IQ is Options, My Pump, Control-IQ; quick bolus is Options, My Pump,
+  Personal Profiles, Pump Settings, Quick Bolus; the clock is Options, Device Settings, Time and Date; the cartridge is Options, Load; the sensor is Options, My CGM. Where a pump's model is not known the pages show the values and no line.
+- Sounds on an X2: one list with the keypad and bolus rows next to the others, no "CGM alerts" row, no explanations.
+- Settings: "Make the pump beep" is only there for a Mobi (nothing on the pump replaces it). The clock row of an X2 says how far the pump is off (only while the reading is fresh) and where it is set on the pump, and leads nowhere. The notice
+  about the clock on the home page says the place on the pump and has no "Open Settings".
+- What was kept for a refusal by a t:slim X2 is taken out: `RefusalMemory`, the stored list "refused-changes-*", `ChangeState.Doubtful` ("The pump may not take this"), "Send it anyway", the final refusal without "Try again". A plain
+  refusal by a Mobi keeps its words and its "Try again".
+- The temp rate: no button in the notification and no switch for it in Settings unless the last pump was a Mobi (before: also while the model was not known); no launcher shortcut (it is published by `PhoneShortcuts` for a Mobi only,
+  the manifest no longer has it); a link, an old shortcut or another app that asks for the temp rate form opens nothing on another pump. The form itself closes at once if it is ever shown on an X2.

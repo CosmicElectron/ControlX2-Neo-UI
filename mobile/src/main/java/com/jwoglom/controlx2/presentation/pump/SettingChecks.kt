@@ -132,6 +132,7 @@ internal fun rememberChecksThatAreOff(history: HistoryLogViewModel?): List<Setti
     val ds = LocalDataStore.current
     val connected by ds.pumpConnected.observeAsState()
     val enabled by ds.controlIQEnabled.observeAsState()
-    val own = dailyInsulinCheck(rememberSetDailyInsulin(), rememberDailyInsulin(history), isMobi())
+    // Where it is changed is said on the page only.
+    val own = dailyInsulinCheck(rememberSetDailyInsulin(), rememberDailyInsulin(history), where = null)
     return if (connected == true && enabled == true) (listOfNotNull(own) + SettingChecks.more).filter { it.isOff } else emptyList()
 }

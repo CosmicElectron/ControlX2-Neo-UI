@@ -50,6 +50,7 @@ class ProfilesFlowTest {
         prefs.setServiceEnabled(true)
         prefs.setInsulinDeliveryActions(deliveryActions)
         setUpPreviewState(dataStore)
+        dataStore.setupDeviceName.value = "Tandem Mobi ***123" // a t:slim X2 takes no profile change
         dataStore.glucoseUnitPreference.value = GlucoseUnit.MMOL
         dataStore.idpManager.value = IDPManager()
         CxNotices.current = null
@@ -220,10 +221,15 @@ class ProfilesFlowTest {
     @Test
     fun whatATslimX2CannotDoIsNotOffered() {
         page()
+        dataStore.setupDeviceName.value = "tslim X2 ***789"
+        rule.waitForIdle()
         rule.onNodeWithText("New profile").assertDoesNotExist()
+        rule.onNodeWithText("Change these on the pump: Options, My Pump, Personal Profiles.", substring = true).assertExists()
         tap("Weekend")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Insulin duration"))
         rule.onNodeWithText("Make active").assertDoesNotExist()
         rule.onNodeWithText("Delete profile").assertDoesNotExist()
+        rule.onNodeWithText("Add a time segment").assertDoesNotExist()
+        assertTrue("nothing to edit: no segment card answers a tap", sent.none { it.second.props().characteristic == com.jwoglom.pumpx2.pump.messages.bluetooth.Characteristic.CONTROL })
     }
 }

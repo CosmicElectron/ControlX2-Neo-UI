@@ -84,14 +84,6 @@ fun CartridgeGuide(
         item { CxSectionTitle("Change it on the pump", place = CxTitlePlace.OWN_ITEM) }
         item { Text(TSLIM_GUIDE_FIRST, style = MaterialTheme.typography.bodyMedium, color = Cx.colors.textSecondary, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) }
         item { GuideSteps(tslimGuide) }
-        item {
-            Text(
-                TSLIM_WHY,
-                style = MaterialTheme.typography.bodySmall,
-                color = Cx.colors.textMuted,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            )
-        }
     }
 }
 

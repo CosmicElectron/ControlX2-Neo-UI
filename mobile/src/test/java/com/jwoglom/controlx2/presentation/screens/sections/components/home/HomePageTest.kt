@@ -136,6 +136,7 @@ class HomePageTest {
 
     @Test
     fun aClockThatIsOffIsToldOnce() {
+        dataStore.setupDeviceName.value = "Tandem Mobi 789"
         clockIs(Duration.ofHours(-3))
         var settings = 0
         rule.setContent { CxPreview { PumpClockNotice { settings++ } } }
@@ -153,6 +154,17 @@ class HomePageTest {
         rule.runOnUiThread { clockIs(Duration.ofHours(-3)) }
         rule.waitForIdle()
         assertEquals(1, rule.onAllNodesWithText("Open Settings").fetchSemanticsNodes().size)
+    }
+
+    /** A t:slim X2 does not take its clock from a phone: the notice says where it is set on the pump and leads to no page. */
+    @Test
+    fun aClockThatIsOffOnATslimX2SaysWhereItIsSet() {
+        dataStore.setupDeviceName.value = "tslim X2 ***789"
+        clockIs(Duration.ofHours(-3))
+        rule.setContent { CxPreview { PumpClockNotice { } } }
+        rule.onNodeWithText("The pump's clock is 3 h behind").assertExists()
+        rule.onNodeWithText("Set it on the pump: Options, Device Settings, Time and Date.", substring = true).assertExists()
+        rule.onNodeWithText("Open Settings").assertDoesNotExist()
     }
 
     /** An old answer in the present tense looks like a new one. */

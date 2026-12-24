@@ -54,7 +54,6 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pump.Asked
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.AskedTempRate
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.MeaningLine
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.NotFromHere
-import com.jwoglom.controlx2.presentation.screens.sections.components.pump.PumpStepsCard
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TempRateInput
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TempRateMode
 import com.jwoglom.controlx2.presentation.screens.sections.components.pump.TempRateStrip
@@ -89,7 +88,7 @@ import com.jwoglom.controlx2.shared.pump.tempRateNow
 import com.jwoglom.controlx2.shared.pump.tempRateCaveat
 
 /** What stands in the way of setting a temp rate from here at all. */
-private enum class TempRateObstacle { WRONG_PUMP, ACTIONS_OFF, NO_PUMP }
+private enum class TempRateObstacle { ACTIONS_OFF, NO_PUMP }
 
 /**
  * A temp rate, over everything else. Opened from the Pump tab, from the notification, and by other apps, so it cannot
@@ -202,7 +201,12 @@ fun TempRateWindow(
     }
 
     val obstacle = when (name?.let(::determinePumpModel)) {
-        KnownDeviceModel.TSLIM_X2 -> TempRateObstacle.WRONG_PUMP
+        // Nothing opens this on a t:slim X2 (the pages, the notification, the shortcut and the links leave it out). Should it
+        // be there all the same, it goes away at once and shows no form.
+        KnownDeviceModel.TSLIM_X2 -> {
+            LaunchedEffect(Unit) { closeWindow() }
+            TempRateObstacle.NO_PUMP
+        }
         KnownDeviceModel.MOBI -> if (Prefs(context).insulinDeliveryActions()) null else TempRateObstacle.ACTIONS_OFF
         else -> TempRateObstacle.NO_PUMP
     }
@@ -235,7 +239,7 @@ fun TempRateWindow(
             },
         ) {
             if (obstacle != null) {
-                obstacleItems(obstacle, running, connected, controlIq, askedFor = askedForWords(input), now = now)
+                obstacleItems(obstacle, running, connected, askedFor = askedForWords(input), now = now)
             } else {
                 noticeItems(running, connected, status, controlIq, now)
                 item {
@@ -341,17 +345,11 @@ private fun LazyListScope.obstacleItems(
     obstacle: TempRateObstacle,
     running: TempRateNow?,
     connected: Boolean,
-    controlIq: Boolean?,
     askedFor: String?,
     now: Instant,
 ) {
     item {
         when (obstacle) {
-            TempRateObstacle.WRONG_PUMP -> NotFromHere(
-                Icons.Rounded.Timelapse,
-                "Set it on the pump itself",
-                "A t:slim X2 does not take a temp rate from a phone. Nothing has been sent.",
-            )
             TempRateObstacle.ACTIONS_OFF -> NotFromHere(
                 Icons.Rounded.Lock,
                 "Insulin delivery actions are off",
@@ -367,22 +365,6 @@ private fun LazyListScope.obstacleItems(
     if (running != null) item { RunningCard(running, connected, null, now) }
     if (askedFor != null) item {
         CxBanner("Asked for: $askedFor", text = "This is what another app wanted to set.", tone = CxTone.NEUTRAL)
-    }
-    if (obstacle == TempRateObstacle.WRONG_PUMP) {
-        item {
-            PumpStepsCard(
-                "On the pump",
-                listOf("Tap Options, then Activity.", "Tap Temp Rate.", "Set the percentage and the duration, and confirm."),
-            )
-        }
-        if (controlIq == true) item {
-            CxBanner(
-                if (connected) "Control-IQ is on" else controlIqWords(on = true, live = false),
-                text = "With older pump software it has to be off before the pump takes a temp rate.",
-                tone = CxTone.NEUTRAL,
-                icon = Icons.Rounded.AutoMode,
-            )
-        }
     }
 }
 

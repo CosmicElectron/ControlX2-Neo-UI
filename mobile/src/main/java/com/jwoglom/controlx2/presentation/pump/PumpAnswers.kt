@@ -22,10 +22,9 @@ sealed interface PumpAnswer {
     data class Ok(val message: Message) : PumpAnswer
 
     /**
-     * The pump said no. [words] is what to tell the user. [notTaken] is true when the no was a general error that says
-     * the pump does not take this request at all, which is not the same as a no to its values.
+     * The pump said no. [words] is what to tell the user.
      */
-    data class Refused(val words: String, val notTaken: Boolean = false) : PumpAnswer
+    data class Refused(val words: String) : PumpAnswer
 
     /** Nothing came back in time. The pump may have done it or not. */
     data object Silence : PumpAnswer
@@ -89,7 +88,7 @@ object PumpAnswers {
         val waiter = if (opCode != null) open.firstOrNull { it.request.opCode() == opCode } else unnamedOwner(error, open, bolusUnderWay)
         if (waiter == null) return false
         Timber.w("The pump said no to %s (error %s)", waiter.request.javaClass.simpleName, error.errorCodeId ?: "unknown")
-        waiter.answer.complete(PumpAnswer.Refused(errorWords(error.errorCodeId), notTaken = errorMeansNotTaken(error.errorCodeId)))
+        waiter.answer.complete(PumpAnswer.Refused(errorWords(error.errorCodeId)))
         return true
     }
 

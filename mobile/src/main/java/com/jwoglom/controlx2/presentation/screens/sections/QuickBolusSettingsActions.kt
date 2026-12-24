@@ -19,7 +19,10 @@ import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.pump.ChangeGroup
 import com.jwoglom.controlx2.presentation.pump.rememberPumpChange
+import com.jwoglom.controlx2.presentation.pump.rememberPumpOffers
+import com.jwoglom.controlx2.presentation.screens.sections.components.pump.OnThePumpLine
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
 import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.Figure
@@ -64,6 +67,7 @@ fun QuickBolusSettingsActions(
     val globals by ds.pumpGlobalsResponse.observeAsState()
     val refresh = rememberPumpRefresh(listOf(ds.pumpGlobalsResponse), sendPumpCommands) { pumpGlobalsReads() }
     val change = rememberPumpChange(sendPumpCommands)
+    val offers = rememberPumpOffers()
     var editing by remember { mutableStateOf<QuickBolusIncrement?>(null) }
 
     val now = globals?.let(::quickBolusNow)
@@ -102,7 +106,7 @@ fun QuickBolusSettingsActions(
         onRefresh = refresh::refresh,
     ) {
         // Quick bolus does not need delivery actions to be changed, so only the link is said.
-        pageNotices(connected, deliveryActions = true, changesDose = false, hasValues = now != null)
+        pageNotices(connected, deliveryActions = true, changesDose = false, hasValues = now != null, canChange = offers.changes)
             .forEach { n -> item { NoticeBanner(n) } }
 
         item {
@@ -114,7 +118,7 @@ fun QuickBolusSettingsActions(
                     null -> missingNote(connected, refresh.refreshing)
                     QuickBolusNow.Off -> "The button on the pump cannot give a bolus."
                     is QuickBolusNow.On -> "The button on the pump gives a bolus in steps of this size, one step for each press."
-                    QuickBolusNow.OnUnknownStep -> "The pump has quick bolus on, with a step this app does not know. Choose one below to replace it."
+                    QuickBolusNow.OnUnknownStep -> "The pump has quick bolus on, with a step this app does not know." + if (offers.changes) " Choose one below to replace it." else ""
                 },
                 value = {
                     when (now) {
@@ -130,15 +134,18 @@ fun QuickBolusSettingsActions(
                 },
             )
         }
-        item {
-            CxRowCard {
-                ChoiceRow(QuickBolusIncrement.DISABLED, now)
+        if (offers.changes) {
+            item {
+                CxRowCard {
+                    ChoiceRow(QuickBolusIncrement.DISABLED, now)
+                }
             }
+            item { CxSectionTitle("Insulin per press", place = CxTitlePlace.OWN_ITEM) }
+            item { StepCard(QuickBolusUnitSteps, now) }
+            item { CxSectionTitle("Carbs per press", place = CxTitlePlace.OWN_ITEM) }
+            item { StepCard(QuickBolusCarbSteps, now) }
         }
-        item { CxSectionTitle("Insulin per press", place = CxTitlePlace.OWN_ITEM) }
-        item { StepCard(QuickBolusUnitSteps, now) }
-        item { CxSectionTitle("Carbs per press", place = CxTitlePlace.OWN_ITEM) }
-        item { StepCard(QuickBolusCarbSteps, now) }
+        if (offers.saysWhereOnPump) item { OnThePumpLine(ChangeGroup.QUICK_BOLUS) }
     }
 
     editing?.let { QuickBolusDialog(it, now, change, ::pumpGlobalsReads) { editing = null } }

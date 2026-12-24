@@ -210,6 +210,14 @@ class HomeGallery : GalleryTest() {
         dailyOff("daily-insulin-off-large-font")
     }
 
+    /** A Mobi lets the phone set the clock, so the notice leads to the Settings page; the t:slim X2 above only says where it is set on the pump. */
+    @Test fun clockOffMobi() = home("clock-off-mobi") {
+        Prefs(ApplicationProvider.getApplicationContext()).setPumpClockNoticeSeen(null)
+        dataStore.setupDeviceName.value = "Tandem Mobi 789"
+        val now = Instant.now()
+        dataStore.pumpTime.value = PumpTime(LocalDateTime.ofInstant(now, ZoneId.systemDefault()).minusHours(3).toInstant(ZoneOffset.UTC), now)
+    }
+
     /** Before the pump has said what its clock shows, or after somebody has set it. */
     @Test fun timeUnclear() = home("time-unclear") { dataStore.cgmReadingTime.value = Instant.now().plusSeconds(3600) }
     @Test fun noTime() = home("no-time") { dataStore.cgmReadingTime.value = null }
