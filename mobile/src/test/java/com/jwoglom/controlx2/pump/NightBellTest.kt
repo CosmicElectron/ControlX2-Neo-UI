@@ -8,6 +8,7 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Vibrator
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
@@ -207,6 +208,89 @@ class NightBellTest {
         bell.stop()
         stuck.join(2000)
         assertFalse("its thread has ended", stuck.isAlive)
+    }
+
+    /** Half asleep a hand presses the power button. Android then ends the vibration of an app, and nothing else. */
+    @Test
+    fun thePowerButtonDoesNotEndTheVibration() {
+        ShadowPowerManager.reset()
+        val power = shadowOf(app.getSystemService(PowerManager::class.java))
+        power.turnScreenOn(true)
+        ring()
+        idle(3)
+        power.turnScreenOn(false)
+        vibrator.cancel()
+        idle(1)
+        assertTrue(shadowOf(vibrator).isVibrating)
+        vibrator.cancel() // an older Android, a moment later
+        idle(1)
+        assertTrue(shadowOf(vibrator).isVibrating)
+        assertEquals("the sound has gone on", 1, players.size)
+        bell.stop()
+        idle(5)
+        assertNothingIsLeft()
+    }
+
+    /** Android turns down whoever holds the focus while a message of another app sounds, unless it says that it sees to that by itself. */
+    @Test
+    fun aMessageOfAnotherAppDoesNotTurnItDown() {
+        ring()
+        assertTrue(shadowOf(audio).lastAudioFocusRequest.audioFocusRequest.willPauseWhenDucked())
+        shadowOf(audio).lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        shadowOf(audio).lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        idle(2)
+        assertEquals(1f, shadowOf(playing().single()).leftVolume, 0f)
+    }
+
+    /** Its notification cannot be shown. That is no reason to let somebody sleep. */
+    @Test
+    fun itRingsWithoutItsNotificationToo() {
+        val bell = NightBell(app, Looper::getMainLooper) { throw IllegalStateException("no notification") }
+        bell.ring(RINGS_FOR)
+        idle()
+        assertEquals(1, playing().size)
+        listOf(alarmSound, ringtone, ownSound(app)).forEach(::cannotOpen)
+        shadowOf(playing().single()).invokeErrorListener(MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+        idle(5) // and it does not end the app when neither can
+        assertTrue(bell.isLeftToNotification)
+        bell.stop()
+    }
+
+    /** The notification is gone in the moment in which the bell is left to it. Shown again without a sound, neither would ring. */
+    @Test
+    fun shownAgainItIsAsLoudAsItHasToBe() {
+        bell.showAgain()
+        assertTrue("nothing rings", shown.isEmpty())
+        ring()
+        bell.showAgain()
+        listOf(alarmSound, ringtone, ownSound(app)).forEach(::cannotOpen)
+        shadowOf(playing().single()).invokeErrorListener(MediaPlayer.MEDIA_ERROR_UNKNOWN, 0)
+        idle(3)
+        bell.showAgain()
+        assertEquals(listOf("silent", "silent", "loud", "loud"), shown)
+    }
+
+    /** "OK" comes from the main thread while the thread of the bell is still opening the sound. */
+    @Test
+    fun whoIsFasterThanThePlayerHearsNothing() {
+        val opens = java.util.concurrent.CountDownLatch(1)
+        val free = java.util.concurrent.CountDownLatch(1)
+        ShadowMediaPlayer.setCreateListener { p, _ ->
+            players += p
+            opens.countDown()
+            free.await()
+        }
+        val thread = android.os.HandlerThread("opening").apply { start() }
+        val bell = NightBell(app, { thread.looper }) {}
+        bell.ring(RINGS_FOR)
+        shadowOf(thread.looper).let { shadow -> Thread { shadow.idle() }.start() }
+        assertTrue(opens.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        bell.stop()
+        free.countDown()
+        thread.join(5000)
+        assertFalse(thread.isAlive)
+        assertNothingIsLeft()
+        assertFalse(bell.isOn)
     }
 
     @Test

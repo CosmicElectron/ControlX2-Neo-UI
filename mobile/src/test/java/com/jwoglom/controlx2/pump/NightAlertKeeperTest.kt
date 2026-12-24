@@ -507,6 +507,7 @@ class NightAlertKeeperTest {
         ringsForALostPump()
         val alarm = waiting(NightAlertReceiver.FROM_NOW).single().operation!!
         val silent = shown(NIGHT_ALARM_NOTIFICATION_ID)!!
+        Prefs(app).apply { setNightStart(0); setNightEnd(0) } // always, because this goes by the real clock
         keeper.stop()
         press(alarm)
         assertNull("nothing stood there, so nothing rings", shown(NIGHT_ALARM_NOTIFICATION_ID))
@@ -516,6 +517,68 @@ class NightAlertKeeperTest {
         val n = shown(NIGHT_ALARM_NOTIFICATION_ID)
         assertTrue(ringsByItself(n))
         assertEquals("The pump may be off", title(n))
+        // Any message can end its sound, so it is not left at that.
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertNotSame("again after three minutes", n, shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertTrue(ringsByItself(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+        press(shown(NIGHT_ALARM_NOTIFICATION_ID)!!.button("OK, I'm up"))
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        // Android takes a notification away a moment after it is told to.
+        manager.notify(NIGHT_ALARM_NOTIFICATION_ID, silent)
+        NightAlertKeeper.leaveToNotification(app)
+        assertFalse("put away is put away", ringsByItself(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+    }
+
+    /** Nobody would be there to end it, and there is no service that would. */
+    @Test
+    fun withoutTheServiceNothingRingsByDay() {
+        ringsForALostPump()
+        val alarm = waiting(NightAlertReceiver.FROM_NOW).single().operation!!
+        val silent = shown(NIGHT_ALARM_NOTIFICATION_ID)!!
+        keeper.stop()
+        manager.notify(NIGHT_ALARM_NOTIFICATION_ID, silent)
+        val minute = LocalTime.now(zone).toSecondOfDay() / 60
+        Prefs(app).apply { setNightStart((minute + 120) % 1440); setNightEnd((minute + 180) % 1440) }
+        press(alarm)
+        assertFalse(ringsByItself(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+        assertTrue(waiting(NightAlertReceiver.FROM_NOW).isEmpty())
+    }
+
+    /** An alarm of Android can be late. By then the bell has ended by itself, and the sound of a notification has not. */
+    @Test
+    fun aNotificationThatRingsIsQuietInThePauseAlsoWhenTheLookComesLate() {
+        canPlay(false)
+        ringsForALostPump()
+        shadowOf(Looper.getMainLooper()).idleFor(RINGS_FOR.plusMinutes(1))
+        assertTrue(ringsByItself(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+        later(RINGS_FOR.plusMinutes(1))
+        goesOff(NightAlertReceiver.FROM_NOW)
+        assertNotNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+        assertFalse(ringsByItself(shown(NIGHT_ALARM_NOTIFICATION_ID)))
+    }
+
+    /** What an app that was ended has left ringing. Shown again without a sound its sound would go on (NotificationAttentionHelper), beside the bell and in the pauses. */
+    @Test
+    fun aNotificationThatStillRingsIsTakenAwayWhenTheServiceBegins() {
+        ringsForALostPump()
+        keeper.stop()
+        manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(app, NightWords("The pump may be off", ""), isSilent = false))
+        connected = true // the pump is asked first, so nothing takes its place yet
+        keeper = keeper()
+        keeper.start()
+        assertNull(shown(NIGHT_ALARM_NOTIFICATION_ID))
+    }
+
+    /** One comes from a finger, the other from the thread of the pump. */
+    @Test
+    fun theOneThatIsTriedWaitsUntilTheRealOneRings() {
+        var finger: Thread? = null
+        insteadOfTry(app) {
+            finger = Thread { tryIt() }.apply { start(); join(300) }
+            assertTrue(finger!!.isAlive)
+        }
+        finger!!.join(5000)
+        assertFalse(finger!!.isAlive)
     }
 
     @Test

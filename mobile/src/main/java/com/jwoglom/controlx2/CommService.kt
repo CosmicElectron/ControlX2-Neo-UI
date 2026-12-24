@@ -678,6 +678,8 @@ class CommService : Service(), CommServiceCallbacks {
         if (isRefusedByAndroid) {
             // Without its permission the search would throw, and Android would only start this service again to fail again.
             Timber.w("CommService may not run, giving up until the app is opened")
+            // The bell of the night does not come back with it.
+            NightAlertKeeper.leaveToNotification(this)
             return START_NOT_STICKY
         }
         pumpCard.start()

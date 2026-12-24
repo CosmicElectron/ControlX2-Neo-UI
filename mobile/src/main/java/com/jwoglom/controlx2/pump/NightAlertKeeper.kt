@@ -134,7 +134,8 @@ internal class NightAlertKeeper(
             IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) }, ContextCompat.RECEIVER_EXPORTED,
         )
         // What an earlier service has left standing, and what is not true any more.
-        if (!rules.isRinging) manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+        // The alarm is shown anew. If it rang by itself, showing it without a sound would not end the sound that is playing.
+        manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
         if (!rules.hasSaidStopped) manager.cancel(STOPPED_NOTIFICATION_ID)
         evaluate()
     }
@@ -252,17 +253,20 @@ internal class NightAlertKeeper(
         val since = loudSince
         when {
             alarm == null -> bell.stop()
-            until == null -> if (bell.isOn || isNew) {
+            // Late, the bell has ended by itself. The sound of a notification does not.
+            until == null -> if (bell.isOn || isNew || since != null) {
                 bell.stop()
                 showAlarm(isSilent = true)
             }
             // The rules end it on the minute. By itself it only ends when they are not asked any more.
-            !bell.isOn || isNew -> bell.ring(Duration.between(now(), until).plus(ENDS_BY_ITSELF_AFTER))
+            !bell.isOn || isNew -> insteadOfTry(context) { bell.ring(Duration.between(now(), until).plus(ENDS_BY_ITSELF_AFTER)) }
             // The next message of any other app has ended its sound.
             bell.isLeftToNotification && since != null && elapsed() - since >= STILL_RINGS.toMillis() -> showAlarm(isSilent = false)
         }
         // Gone without a word: nobody could put it away.
-        if (alarm != null && !isNew && !bell.isLeftToNotification && manager.activeNotifications.none { it.id == NIGHT_ALARM_NOTIFICATION_ID }) showAlarm(isSilent = true)
+        if (alarm != null && !isNew && !bell.isLeftToNotification && manager.activeNotifications.none { it.id == NIGHT_ALARM_NOTIFICATION_ID }) {
+            if (bell.isOn) bell.showAgain() else showAlarm(isSilent = true)
+        }
     }
 
     /** Also called by the bell, on its thread. */
@@ -282,10 +286,7 @@ internal class NightAlertKeeper(
     private fun act(move: NightMove) {
         if (move !is NightMove.Ask) Timber.i("night alert: %s", move)
         when (move) {
-            is NightMove.Ring -> {
-                tryIsOver(context)
-                alarm = move.words
-            }
+            is NightMove.Ring -> alarm = move.words
             NightMove.StopRinging -> {
                 stopBell()
                 manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
@@ -352,15 +353,25 @@ internal class NightAlertKeeper(
         /** Somebody has tapped the alarm, and the app is open. Whoever does that is up. Android takes the notification away, and says nothing about it. */
         fun wasTapped(context: Context) = running?.on(NightAlertReceiver.OK) ?: withoutService(context, NightAlertReceiver.OK)
 
-        /** The bell has ended with the service, and that does not come back. The alarm that still stands was silent beside it, so now it rings itself. */
+        /**
+         * The bell has ended with the service, and that does not come back. The alarm that still stands was silent beside it, so now it rings itself, and again
+         * every few minutes, as any message can end its sound. Not by day: nobody would be there to end it.
+         */
         internal fun leaveToNotification(context: Context) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            // What was put away a moment ago can still be among the active ones.
+            if (!nightAlerts(context, PumpContact(Instant.now()), Instant::now).isRinging) return
+            if (!nightSettings(Prefs(context)).isNight(Instant.now(), ZoneId.systemDefault())) return
             val extras = manager.activeNotifications.firstOrNull { it.id == NIGHT_ALARM_NOTIFICATION_ID }?.notification?.extras ?: return
             fun words(key: String) = extras.getCharSequence(key)?.toString().orEmpty()
             manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
             manager.notify(
                 NIGHT_ALARM_NOTIFICATION_ID,
                 nightAlarmNotification(context, NightWords(words(Notification.EXTRA_TITLE), words(Notification.EXTRA_TEXT)), isSilent = false),
+            )
+            wakeUpAt(
+                context, AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + STILL_RINGS.toMillis(),
+                NightAlertReceiver.intent(context, NightAlertReceiver.FROM_NOW),
             )
         }
 

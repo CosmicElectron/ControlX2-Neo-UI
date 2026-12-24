@@ -116,6 +116,22 @@ class CommServiceEndTest {
         assertTrue(waits().isEmpty())
     }
 
+    /** Android has ended the app while the alarm rang, and does not let the service run again. The notification that still stands was silent beside the bell. */
+    @Test
+    fun aServiceThatMayNotRunLeavesTheAlarmToTheNotification() {
+        controller.destroy()
+        Prefs(context).apply { setNightStart(0); setNightEnd(0) } // always
+        context.getSharedPreferences("night_alerts", Context.MODE_PRIVATE).edit().putString("off", "RINGS").commit()
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        manager.notify(1040, com.jwoglom.controlx2.pump.nightAlarmNotification(context, com.jwoglom.controlx2.pump.NightWords("The pump may be off", ""), isSilent = true))
+        val refused = Robolectric.buildService(CommService::class.java)
+        shadowOf(refused.get()).setThrowInStartForeground(IllegalStateException("not allowed"))
+        refused.create().startCommand(0, 1).destroy()
+        val left = shadowOf(manager).getNotification(1040)
+        assertTrue(left.flags and android.app.Notification.FLAG_INSISTENT != 0)
+        context.getSharedPreferences("night_alerts", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
     /** After a restart of the phone no page may open for days. */
     @Test
     fun itStopsSayingThatItRunsWhenNobodyAnswers() {

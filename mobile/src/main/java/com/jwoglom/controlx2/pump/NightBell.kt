@@ -67,6 +67,7 @@ internal class NightBell(
 ) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val vibrator = context.getSystemService(Vibrator::class.java)
+    private val power = context.getSystemService(PowerManager::class.java)
     private var round: Round? = null
 
     /** It was told to ring, and that is not over. */
@@ -88,6 +89,12 @@ internal class NightBell(
         }
     }
 
+    /** The notification is gone and has to stand there again. It is loud only where the bell has just been left to it. */
+    @Synchronized
+    fun showAgain() {
+        round?.let { show(!it.isLeft) }
+    }
+
     /** Nothing is heard of it any more. The notification is for the caller to take away. */
     @Synchronized
     fun stop() {
@@ -106,7 +113,11 @@ internal class NightBell(
         private var player: MediaPlayer? = null
         private var sounds = emptyList<Uri>()
         private var isSecondTry = false
-        private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(AS_AN_ALARM).setOnAudioFocusChangeListener({}, thread).build()
+        private var isScreenOn = power.isInteractive
+        private var vibratesAgain = 0
+        /** Without the last word Android turns the player down for as long as a message of another app sounds. It only says that this one sees to it by itself. */
+        private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(AS_AN_ALARM)
+            .setOnAudioFocusChangeListener({}, thread).setWillPauseWhenDucked(true).build()
 
         @Volatile var isLeft = false
             private set
@@ -115,7 +126,12 @@ internal class NightBell(
         fun begin() {
             thread.postDelayed({ over() }, lasts.toMillis())
             if (!canBeHeard(context)) return leaveToNotification("switched off in Android")
-            show(true)
+            try {
+                show(true)
+            } catch (e: RuntimeException) {
+                // Whoever has to be woken is woken without its words too.
+                Timber.e(e, "night bell: its notification")
+            }
             isBeginning()
             vibrate()
             thread.post {
@@ -201,8 +217,20 @@ internal class NightBell(
                 } catch (e: IllegalStateException) {
                     false
                 }
+                keepVibrating()
                 if (plays) thread.postDelayed(this, LOOKS_EVERY.toMillis()) else breaksOff()
             }
+        }
+
+        /** Android ends the vibration of an app when the power button switches the screen off, which is what a hand does half asleep. Older ones do it a moment later, so twice. */
+        private fun keepVibrating() {
+            val isOn = power.isInteractive
+            if (isScreenOn && !isOn) vibratesAgain = 2
+            isScreenOn = isOn
+            if (vibratesAgain == 0) return
+            vibratesAgain--
+            // Not beside the button that ends it: nobody would end this one.
+            synchronized(this@NightBell) { if (isMine) vibrate() }
         }
 
         private fun fitToCall(p: MediaPlayer) {
@@ -229,7 +257,11 @@ internal class NightBell(
             Timber.w("night bell: %s. It is left to the notification.", why)
             isLeft = true
             release()
-            show(false)
+            try {
+                show(false)
+            } catch (e: RuntimeException) {
+                Timber.e(e, "night bell: the notification cannot ring")
+            }
         }
 
         private fun over() = synchronized(this@NightBell) { if (round === this) stop() }

@@ -129,10 +129,11 @@ internal fun tryNotification(context: Context, isSilent: Boolean): Notification 
         .buildCard(context)
         .repeatsUnless(isSilent)
 
+private val trying = Any()
 private var tried: NightBell? = null
 
 /** The same alarm for a few seconds, with the same bell. Both end by themselves, also when the app is left. */
-internal fun tryAlarm(context: Context, newBell: ((Boolean) -> Unit) -> NightBell = { NightBell(context.applicationContext, show = it) }) {
+internal fun tryAlarm(context: Context, newBell: ((Boolean) -> Unit) -> NightBell = { NightBell(context.applicationContext, show = it) }): Unit = synchronized(trying) {
     tryIsOver(context)
     // It can be heard already.
     if (NightAlertKeeper.running?.isBellOn == true) return
@@ -142,10 +143,16 @@ internal fun tryAlarm(context: Context, newBell: ((Boolean) -> Unit) -> NightBel
     }.also { it.ring(TRY_LASTS) }
 }
 
-internal fun tryIsOver(context: Context) {
+internal fun tryIsOver(context: Context): Unit = synchronized(trying) {
     tried?.stop()
     tried = null
     manager(context).cancel(NIGHT_TRY_NOTIFICATION_ID)
+}
+
+/** The real alarm. It comes from another thread than the finger, and the two never ring together. */
+internal fun insteadOfTry(context: Context, ring: () -> Unit) = synchronized(trying) {
+    if (tried != null) tryIsOver(context)
+    ring()
 }
 
 private fun notice(context: Context, words: NightWords, look: MessageLook, code: Int, hasButtons: Boolean = false): NotificationCompat.Builder {
