@@ -73,7 +73,7 @@ internal object WidgetBoard {
 class GlucoseWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = drawAll(context, manager, ids)
 
-    /** Before Android 12 the size is only known from here. */
+    /** The widget was made larger or smaller, or the launcher has another grid now: it is drawn anew for exactly that room. */
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) = drawAll(context, manager, intArrayOf(id))
 
     override fun onDisabled(context: Context) {
@@ -107,12 +107,31 @@ private fun drawAll(context: Context, manager: AppWidgetManager, ids: IntArray) 
     for (id in ids) manager.updateAppWidget(id, viewsFor(context, manager, id, face))
 }
 
-/** Android 12 and later choose among all sizes. Before, the options of the widget say how much room it has. */
-internal fun viewsFor(context: Context, manager: AppWidgetManager, id: Int, face: WidgetFace): RemoteViews =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) widgetViews(context, face)
-    else manager.getAppWidgetOptions(id).let { options ->
-        widgetViews(context, face, SizeF(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat(), options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0).toFloat()))
+/** Each widget has its own size, so each gets its own views. */
+internal fun viewsFor(context: Context, manager: AppWidgetManager, id: Int, face: WidgetFace): RemoteViews = widgetViews(context, face, roomsOf(manager.getAppWidgetOptions(id)))
+
+/**
+ * The sizes this widget really has, upright first and then on its side. Android 12 and later have a list of them. Before, and with a
+ * launcher that does not fill it, there are the least and the most: a phone held upright gives the least width and the most height, and
+ * one on its side the other two. While nothing is said it is the usual room.
+ */
+internal fun roomsOf(options: Bundle?): List<SizeF> {
+    fun List<SizeF>.real() = filter { it.width > 0f && it.height > 0f }.distinct().take(MOST_ROOMS)
+    if (options == null) return listOf(USUAL_ROOM)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        @Suppress("DEPRECATION")
+        val exact = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty().filterNotNull().real()
+        if (exact.isNotEmpty()) return exact
     }
+    fun of(width: String, height: String) = SizeF(options.getInt(width, 0).toFloat(), options.getInt(height, 0).toFloat())
+    return listOf(
+        of(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+        of(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
+    ).real().ifEmpty { listOf(USUAL_ROOM) }
+}
+
+/** Android takes no more than 16. A phone has two, one that folds has four. */
+private const val MOST_ROOMS = 8
 
 /** What the keeper needs of Android, so that it is tested without a launcher. */
 internal interface WidgetSurface {

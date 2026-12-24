@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.util.SizeF
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.RemoteViews
@@ -107,9 +108,15 @@ internal class WidgetStates {
     val all: List<Pair<String, () -> WidgetFace>> get() = readings + notices
 }
 
-/** What a launcher gives a widget: the room of a number of cells (Android's own sums: 73 dp a cell, less 16). */
-internal enum class Room(val cells: String, val widthDp: Int, val heightDp: Int) {
-    TWO_BY_ONE("2 x 1", 130, 57), FOUR_BY_ONE("4 x 1", 276, 57), TWO_BY_TWO("2 x 2", 130, 129), FOUR_BY_TWO("4 x 2", 276, 129), THREE_BY_TWO("3 x 2", 203, 129);
+/** The room that real launchers give a widget, measured on a phone or worked out from the grid of its launcher. */
+internal enum class Room(val cells: String, val widthDp: Float, val heightDp: Float) {
+    PIXEL_2X1("Pixel 2 x 1", 172f, 104f), PIXEL_3X1("Pixel 3 x 1", 267f, 104f), PIXEL_4X1("Pixel 4 x 1", 362f, 104f),
+    PIXEL_2X2("Pixel 2 x 2", 172f, 224f), PIXEL_4X2("Pixel 4 x 2", 362f, 224f), PIXEL_4X3("Pixel 4 x 3", 362f, 344f),
+    SAMSUNG_2X1("Samsung 2 x 1", 160f, 78f), SAMSUNG_4X1("Samsung 4 x 1", 328f, 78f), SAMSUNG_2X2("Samsung 2 x 2", 160f, 170f), SAMSUNG_4X2("Samsung 4 x 2", 328f, 170f),
+    FIVE_COLUMNS("five columns, 2 x 1", 132f, 88f), SMALLEST("the smallest", 110f, 50f),
+    SIDEWAYS_2X1("on its side, 2 x 1", 281f, 60f), SIDEWAYS_4X1("on its side, 4 x 1", 580f, 60f), SIDEWAYS_4X2("on its side, 4 x 2", 580f, 136f);
+
+    val size: SizeF get() = SizeF(widthDp, heightDp)
 }
 
 /** The widget as a launcher draws it: in the room it has, on a backdrop. */
@@ -128,12 +135,12 @@ internal class WidgetShade(val dark: Boolean, val fontScale: Float = 1f) {
         return parent
     }
 
-    fun picture(face: WidgetFace, room: Room): Bitmap = picture(widgetViews(app, face, sizeFor(room.widthDp.toFloat(), room.heightDp.toFloat())), room.widthDp.toFloat(), room.heightDp.toFloat())
+    fun picture(face: WidgetFace, room: Room): Bitmap = picture(widgetViews(app, face, room.size), room.widthDp, room.heightDp)
 
     /** @param ground what is behind it, the wallpaper of a phone or nothing */
-    fun picture(views: RemoteViews, widthDp: Float, heightDp: Float, ground: Int = if (dark) 0xFF1D2B3D.toInt() else 0xFFC9D6EA.toInt()): Bitmap {
+    fun picture(views: RemoteViews, widthDp: Float, heightDp: Float, ground: Int = if (dark) 0xFF1D2B3D.toInt() else 0xFFC9D6EA.toInt(), marginDp: Int = 6): Bitmap {
         val view = view(views, widthDp, heightDp)
-        val margin = (6 * app.resources.displayMetrics.density).roundToInt()
+        val margin = (marginDp * app.resources.displayMetrics.density).roundToInt()
         val bitmap = Bitmap.createBitmap(view.width + 2 * margin, view.height + 2 * margin, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(ground)

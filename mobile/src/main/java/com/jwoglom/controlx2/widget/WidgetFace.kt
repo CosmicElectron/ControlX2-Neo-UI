@@ -66,12 +66,19 @@ internal data class WidgetFace(
     val tone: Tone = Tone.MUTED,
     /** The last three hours, for a large widget. Null when there is no line to draw. */
     val chart: CardChart? = null,
+    /** There is a line, and it is drawn when the screen comes on. Until then its room stays empty, so that nothing moves. */
+    val isChartLater: Boolean = false,
     /** What stands in place of all of it at a size that has no room for [under]: an old number is never without its age. */
     val inPlace: WidgetFace? = null,
     val unit: GlucoseUnit = GlucoseUnit.MGDL,
     /** All of it in words, for TalkBack. */
     val spoken: String = "",
-)
+) {
+    val hasChart: Boolean get() = chart != null || isChartLater
+
+    /** The same without the picture of the last three hours, for a screen that is off. */
+    fun withoutPicture(): WidgetFace = copy(chart = null, isChartLater = hasChart)
+}
 
 private fun notice(title: String, line: String?, tone: Tone) = WidgetFace(Kind.NOTICE, title = title, line = line, tone = tone, spoken = listOfNotNull(title, line).joinToString(". "))
 

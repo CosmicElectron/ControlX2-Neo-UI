@@ -18,7 +18,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 
 <img src="docs/images/notifications.png" alt="Three notifications: the pump with glucose and a chart, a running bolus with its Stop button, and the question about a bolus from the watch" />
 
-<img src="docs/images/widget.png" alt="The widget in three sizes: glucose with its arrow and age, with insulin on board and the last three hours" />
+<img src="docs/images/widget.png" alt="The widget in three sizes: glucose with its arrow and age, insulin on board and the last three hours" />
 
 <img src="docs/images/phone-more.png" alt="The pump's alerts in plain words, the pump tab and an insulin profile of a t:slim X2, and how long insulin and battery last" />
 
@@ -48,7 +48,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 
 * Home page, bolus, chart, alerts, sensor, profiles and history, made for a round screen
 * A bolus from the watch is approved on the phone
-* On the watch face: glucose with its arrow or its age, on a scale of colours where the face can draw it, insulin on board and the pump's battery
+* On the watch face: glucose with its arrow, its change or its age, on a scale of colours where the face can draw it, insulin on board and the pump's battery
 
 **What the pump allows.** A t:slim X2 takes a bolus, and the stop of one, from a phone, and nothing else. Its other pages show the values and say where to change them on the pump.
 A Tandem Mobi takes everything the app offers.
