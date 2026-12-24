@@ -21,7 +21,9 @@ import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.bluetooth.PumpReadyState
 import com.jwoglom.pumpx2.pump.bluetooth.TandemBluetoothHandler
 import com.jwoglom.pumpx2.pump.bluetooth.TandemPump
+import com.jwoglom.pumpx2.pump.messages.Packetize
 import com.welie.blessed.BluetoothPeripheral
+import com.welie.blessed.BondState
 import com.welie.blessed.ConnectionState
 import com.welie.blessed.HciStatus
 import io.mockk.every
@@ -150,6 +152,45 @@ class LinkComesBackTest {
         assertTrue("a link that stood is taken up at once", pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS))
         assertEquals("by the library, and by nobody else", 2, starts)
         assertEquals(LinkState.TRYING, state())
+    }
+
+    /** The link is made and falls before the pump has answered. After the third time the library stops, and only says that a question was missed. */
+    private fun fallsBeforeItIsReady(bond: BondState) {
+        isWanted()
+        every { peripheral.state } returns ConnectionState.CONNECTED
+        Packetize.txId.increment() // as if another app had signed on, so that nothing is sent to the pretended pump
+        try {
+            pump.onInitialPumpConnection(peripheral)
+        } finally {
+            Packetize.txId.reset()
+        }
+        every { peripheral.state } returns ConnectionState.DISCONNECTED
+        every { peripheral.bondState } returns bond
+        pump.onPairingPromptNotAcceptedYet(peripheral, 3)
+    }
+
+    @Test
+    fun aPumpThatFallsBeforeItIsReadyIsTriedAgainMoreAndMoreSlowly() {
+        PumpState.setJpakeDerivedSecret(context, "aa")
+        start()
+        for (pause in listOf(6L, 12, 24, 48)) {
+            val before = starts
+            fallsBeforeItIsReady(BondState.BONDED)
+            pass(pause - 1)
+            assertEquals("not within $pause s", before, starts)
+            pass(2)
+            assertEquals("after $pause s", before + 1, starts)
+        }
+        PumpState.resetState(context)
+    }
+
+    @Test
+    fun aMissedQuestionOfAFirstPairingWaitsForTheUser() {
+        start()
+        fallsBeforeItIsReady(BondState.NONE)
+        pass(3600)
+        assertEquals(1, starts)
+        assertEquals(LinkState.WAITS_FOR_USER, state())
     }
 
     /** A timer of the service stands still while the phone sleeps. The alarm is this app's own, and it arrives on an older Android too. */
