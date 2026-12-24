@@ -34,6 +34,7 @@ import com.jwoglom.controlx2.pump.PumpFinderCommHandler
 import com.jwoglom.controlx2.pump.PumpHistoryLogFetcher
 import com.jwoglom.controlx2.pump.PumpHistoryLogSyncWorker
 import com.jwoglom.controlx2.pump.PumpCardKeeper
+import com.jwoglom.controlx2.widget.WidgetKeeper
 import com.jwoglom.controlx2.pump.PumpLastsKeeper
 import com.jwoglom.controlx2.pump.PumpNotificationContent
 import com.jwoglom.controlx2.pump.PhoneNoticeKeeper
@@ -752,6 +753,8 @@ class CommService : Service(), CommServiceCallbacks {
             refresh = { mainHandler.post { if (!isOver) showPumpNotification(Because.TIME_WENT_BY) } },
         )
     }
+    /** The widget says what the notification says. */
+    private val glucoseWidget by lazy { WidgetKeeper(this) { mainHandler.post { if (!isOver) showPumpNotification(Because.NEWS) } } }
     private var shownContent: PumpNotificationContent? = null
 
     /** "Data has stopped" and the note about Control-IQ's boluses, each with a switch. */
@@ -779,6 +782,7 @@ class CommService : Service(), CommServiceCallbacks {
     @Synchronized
     private fun showPumpNotification(why: Because) {
         val content = notificationContent()
+        glucoseWidget.onContent(content, onlyTime = why == Because.TIME_WENT_BY)
         if (why != Because.ASKED && (!started || content == shownContent)) return
         // Android lets the user swipe it away. Then it must not be back within the minute.
         if (why == Because.TIME_WENT_BY && getSystemService(NotificationManager::class.java)?.activeNotifications?.none { it.id == PUMP_NOTIFICATION_ID } == true) return
@@ -1015,6 +1019,7 @@ class CommService : Service(), CommServiceCallbacks {
         bolusNotifier.stop()
         pumpCard.stop()
         notices.stop()
+        glucoseWidget.stop()
         pumpLasts.stop()
         cardTrial.stop()
         unregisterAppReloadShutdownHook(appReloadShutdownHook)
