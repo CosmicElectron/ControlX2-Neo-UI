@@ -75,7 +75,7 @@ that nobody "repairs" it.
 - `presentation/pump` holds what every page needs to talk to the pump:
   - `rememberPumpRefresh` asks for what a page shows, on opening, every minute, on pull, and after a reconnect.
   - `rememberPumpChange` + `CxChangeDialog` send one change and wait for the pump's yes, no or silence. A page never says that something worked before the pump did.
-    A general error of the pump without the request's name is the answer to the one change that waits (`PumpAnswers.deliver(error)`), never with two waiting and never to a bolus. A plain refusal keeps its words and its "Try again".
+    A general error of the pump without the request's name is the answer to the one change that waits (`refusedOne` in `shared/.../pump/PumpErrors.kt`, for phone and watch), never with two waiting and never to a bolus. A plain refusal keeps its words and its "Try again".
   - What a pump takes from a phone is one rule, `PhoneChanges` (`shared/pump`): a bolus goes to every pump, everything else only to a Tandem Mobi, and nothing else while the model is not known. `changeBlocker` (phone and watch) asks it,
     and a page offers a change only where `rememberPumpOffers().changes` says so. A t:slim X2 is **not offered** what it does not take (no disabled button, no switch, no "Send it anyway"): its pages show the values and end with
     `OnThePumpLine(ChangeGroup.X)`, the way on the pump. Nothing is remembered about refusals any more. The temp rate has no button in the notification (`takesTempRates`), no shortcut (`PhoneShortcuts` publishes it only for a Mobi)
@@ -100,7 +100,7 @@ that nobody "repairs" it.
     with their folders. What a t:slim X2 does not take from a phone is not offered there: the pages show the values and the way on the pump. Whether a number set in Control-IQ is still true is a `SettingCheck` (`presentation/pump/SettingChecks.kt`).
   - **Settings** `Settings.kt`, `components/settings`, and from there `NightscoutSettings`, `XdripSettings`, `Debug`, `FeatureFlags`.
   - **Bolus** `components/bolus`: `BolusScreen` (form → question → the page that follows the bolus), `BolusForm`, `BolusDialogs`, `BolusProgress`, `BolusDrop`. All logic is in `shared/bolus`: `BolusPlanner`
-    (the dose), `BolusSession` (what is typed and answered), `BolusFlow` (one bolus from the tap to the pump's last word), `BolusWords`. Change it there, with a test, and never in a page.
+    (the dose), `BolusSession` (what is typed and answered), `BolusFlow` (one bolus from the tap to the pump's last word), `BolusWords`. Change it there, with a test, and never in a page. While a question about a dose stands, `BolusSession.stillHolds` works it out again every five seconds: the number on a button never changes, the question closes.
     The finger before a bolus (`presentation/pump/OwnerCheck.kt`) is asked for by the page right after "Deliver", and nowhere below it.
 - Words and arithmetic live in plain functions beside the pages (`…Text.kt`, `…Words.kt`, `…Logic.kt`) and are tested without drawing.
 - `PreviewState.kt` has `setUpPreviewState` (a store full of believable values), `CxPreview` and `LandingForPreview`, for previews, galleries and tests. When adding LiveData fields, add them there.
