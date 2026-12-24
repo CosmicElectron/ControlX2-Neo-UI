@@ -7,8 +7,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.withClip
@@ -17,6 +19,8 @@ import com.jwoglom.controlx2.shared.design.CxColors
 import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.lastLive
 import com.jwoglom.controlx2.shared.design.splitAtGaps
+import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.util.GlucoseConverter
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -32,13 +36,19 @@ data class ChartLook(
     val widthDp: Float, val heightDp: Float, val density: Float, val colors: CxColors,
     /** Of the number beside it. Null when that is not of this moment: then the line does not pretend to be alive either. */
     val range: GlucoseRange?,
+    /** Writes the low and the high limit small at the left edge, in this unit, in letters of [limitDp]. Null: not a letter on it. */
+    val limitsIn: GlucoseUnit? = null,
+    val limitDp: Float = 10f,
+    /** The band and the line use all of the height, and nothing is kept free above and below for values that did not occur. */
+    val isFilled: Boolean = false,
 ) {
     val isCurrent: Boolean get() = range != null
 }
 
 /**
  * The home page's chart in the size of a stamp: the target band, the line in the colours of its ranges, gaps, and boluses. It is there for
- * the shape of the last hours. There is not a letter on it: hours and figures are on the home page, one tap away.
+ * the shape of the last hours. In the notification there is not a letter on it: hours and figures are on the home page, one tap away. A large
+ * widget has the two limits at its edge, as the home page has them.
  */
 internal fun drawChart(chart: CardChart, look: ChartLook): Bitmap {
     val c = look.colors
@@ -53,16 +63,18 @@ internal fun drawChart(chart: CardChart, look: ChartLook): Bitmap {
     val old = c.textMuted.toArgb()
 
     val readings = chart.readings.filter { it.timestamp in chart.start..chart.end }
+    val highest = readings.maxOfOrNull { it.value } ?: 0f
+    val lowest = readings.minOfOrNull { it.value } ?: 100f
     // Room for the dot at the end of the line, wherever that is
-    val plotTop = dp(4f)
-    val plotBottom = h - dp(4f)
+    val plotTop = dp(if (look.isFilled && highest < GlucoseRange.TARGET_HIGH - 30) 0f else if (look.isFilled) 6f else 4f)
+    val plotBottom = h - dp(if (look.isFilled && lowest > GlucoseRange.TARGET_LOW + 20) 0f else if (look.isFilled) 6f else 4f)
     val right = w - dp(7f)
     val span = (chart.end - chart.start).toFloat().coerceAtLeast(1f)
     fun x(t: Long) = dp(1f) + (t - chart.start) / span * (right - dp(1f))
 
     // The band is always in sight, and the rest only as far as it is needed: this chart is not high.
-    val top = max(216f, (readings.maxOfOrNull { it.value } ?: 0f) + 16f)
-    val bottom = min(56f, (readings.minOfOrNull { it.value } ?: 60f) - 10f).coerceAtLeast(28f)
+    val top = max(if (look.isFilled) GlucoseRange.TARGET_HIGH.toFloat() else 216f, highest + if (look.isFilled) 6f else 16f)
+    val bottom = min(if (look.isFilled) GlucoseRange.TARGET_LOW.toFloat() else 56f, lowest - if (look.isFilled) 4f else 10f).coerceAtLeast(28f)
     fun y(mgdl: Float) = plotBottom - (mgdl.coerceIn(bottom, top) - bottom) / (top - bottom) * (plotBottom - plotTop)
 
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -93,6 +105,34 @@ internal fun drawChart(chart: CardChart, look: ChartLook): Bitmap {
         strokeWidth = dp(2f)
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
+    }
+    if (look.limitsIn != null) {
+        val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("google-sans-text", Typeface.NORMAL)
+            textSize = dp(look.limitDp)
+            color = if (look.isCurrent) green else old
+        }
+        val left = dp(4f)
+        for (limit in listOf(GlucoseRange.TARGET_HIGH, GlucoseRange.TARGET_LOW)) {
+            val text = GlucoseConverter.format(limit, look.limitsIn)
+            val box = Rect().also { letters.getTextBounds(text, 0, text.length, it) }
+            val right = left + letters.measureText(text)
+            // Where the line of the last hours and the boluses leave room for it: outside of the band, or else inside. If neither does, it is left out.
+            val nearby = readings.filter { x(it.timestamp) in -dp(20f)..right + dp(20f) }.map { y(it.value) }
+            val hasBolus = chart.boluses.any { it.at in chart.start..chart.end && x(it.at) < right + dp(4f) }
+            fun isFree(top: Float, bottom: Float): Boolean =
+                top >= 0f && bottom <= h && (!hasBolus || bottom < plotBottom - dp(10f)) &&
+                    (nearby.isEmpty() || nearby.max() + dp(3f) < top || nearby.min() - dp(3f) > bottom)
+            val at = y(limit.toFloat())
+            val above = at - dp(3f)
+            val below = at + dp(3f) + box.height()
+            for (baseline in if (limit == GlucoseRange.TARGET_HIGH) listOf(above, below) else listOf(below, above)) {
+                if (isFree(baseline - box.height(), baseline)) {
+                    canvas.drawText(text, left, baseline, letters)
+                    break
+                }
+            }
+        }
     }
     val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = ranges; alpha = if (c.isDark) 64 else 50 }
     for (segment in splitAtGaps(readings)) {
