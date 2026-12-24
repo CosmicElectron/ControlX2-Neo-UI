@@ -160,6 +160,8 @@ data class BolusPlan(
     val glucose: BolusGlucose?,
     val correction: Correction?,
     val problem: BolusProblem?,
+    /** The unit a typed glucose is in. */
+    val unit: GlucoseUnit,
 ) {
     val units: Double get() = parameters.units
 }
@@ -253,6 +255,7 @@ fun planBolus(
         },
         correction = correction,
         problem = problem,
+        unit = unit,
     )
 }
 

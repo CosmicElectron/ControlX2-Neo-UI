@@ -85,6 +85,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusPlan
 import com.jwoglom.controlx2.shared.bolus.BolusProblem
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.CorrectionKind
+import com.jwoglom.controlx2.shared.bolus.DoseChange
 import com.jwoglom.controlx2.shared.bolus.bolusLines
 import com.jwoglom.controlx2.shared.bolus.bolusNote
 import com.jwoglom.controlx2.shared.bolus.carbsNote
@@ -169,6 +170,7 @@ internal fun BolusForm(
             DoseField(
                 plan = plan,
                 typed = input.units,
+                change = session.flow.change,
                 connected = gate.connected,
                 hasProblem = problem == BolusProblem.TOO_LARGE || problem == BolusProblem.UNITS_UNREADABLE,
                 onType = { text -> session.type { it.copy(units = text) } },
@@ -227,7 +229,7 @@ private fun BolusGate.problemWithoutPlan(): BolusProblem = when {
 /** The dose. It shows the calculated one until the user types another; emptying the field brings the calculated one back. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasProblem: Boolean, onType: (String) -> Unit) {
+private fun DoseField(plan: BolusPlan?, typed: String, change: DoseChange?, connected: Boolean, hasProblem: Boolean, onType: (String) -> Unit) {
     val c = Cx.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -302,6 +304,14 @@ private fun DoseField(plan: BolusPlan?, typed: String, connected: Boolean, hasPr
                     Spacer(Modifier.width(5.dp))
                     Text("Use ${unitsText(calculated)} u", style = MaterialTheme.typography.labelLarge, color = c.accent)
                 }
+            }
+        } else if (change != null && connected) {
+            // The question has closed by itself, so this has to be seen and heard.
+            Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    change.words(), style = MaterialTheme.typography.bodyMedium, color = CxTone.WARNING.strong(), textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                )
             }
         } else {
             Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {

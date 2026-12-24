@@ -86,10 +86,23 @@ fun BolusPermission.trouble(): BolusTrouble? = when (this) {
     BolusPermission.Asking, is BolusPermission.Granted -> null
     is BolusPermission.Refused -> BolusTrouble("Not possible now", words())
     BolusPermission.NoAnswer -> BolusTrouble("The pump has not answered", "Nothing has been sent.")
-    BolusPermission.Outdated -> BolusTrouble("This dose no longer holds", "There is more insulin on board now than when it was worked out. Go back for the new dose.")
 }
 
 data class BolusTrouble(val title: String, val text: String)
+
+/** Stands on the form in the place of "Calculated", after a question that closed by itself. */
+fun DoseChange.words(): String = "Was ${unitsText(was)} u. " + when (why) {
+    DoseChange.Why.OTHER_INSULIN -> "Other insulin was given."
+    DoseChange.Why.ON_BOARD -> "Insulin on board has changed."
+    DoseChange.Why.GLUCOSE -> "The glucose has changed."
+    DoseChange.Why.PROFILE -> "The profile has changed."
+}
+
+/** The same for the one line of a watch. */
+fun DoseChange.shortWords(): String = "New, was ${unitsText(was)} u"
+
+/** In the question about a dose that the user has typed. */
+const val OTHER_INSULIN_GIVEN = "Other insulin was given just now."
 
 fun BolusPermission.Refused.words(): String = when (reason) {
     NackReason.PUMP_HAS_PERMISSION -> "A bolus is open on the pump itself. Finish or close it there, then try again."
@@ -238,7 +251,7 @@ fun BolusOutcome.text(asked: Double): String? = when (this) {
     is BolusOutcome.StoppedEarly -> listOfNotNull("${unitsWords(asked)} were asked for.", status?.stopWords()).joinToString(" ")
     is BolusOutcome.NotGiven -> when (reason) {
         NotGivenReason.CANCELLED -> "It had not started. No insulin was delivered."
-        NotGivenReason.OUTDATED -> "The pump gave other insulin while this bolus waited, so it was not sent. Start again for a new dose."
+        NotGivenReason.OUTDATED -> "Insulin on board or glucose has changed since. It was not sent. Start again for a new dose."
         NotGivenReason.REPLACED -> "That request took the place of this one, which was not sent."
         NotGivenReason.OUT_OF_REACH -> "The pump is out of reach. No insulin was delivered."
         NotGivenReason.NOT_SENT -> "No insulin was delivered. Start again if you still need the bolus."

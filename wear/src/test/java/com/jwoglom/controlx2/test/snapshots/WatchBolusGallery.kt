@@ -129,6 +129,16 @@ class WatchBolusGallery : WatchGalleryTest() {
     @Test fun questionTyped() { ready(); phone.question(units = "4.1", carbs = "45", glucose = "12.4"); page("question-typed") }
     @Test fun questionLittleLeft() { ready(left = 3); phone.question(); page("question-little-left") }
     @Test fun questionLow() { ready(cgm = 61); phone.form(carbs = "60"); phone.bridge.session.useCorrection(CorrectionKind.LESS, false); phone.bridge.session.deliver(phone.plan()); phone.moment(); page("question-low") }
+    private fun hears(cgm: Int, iob: Long) {
+        phone.pump.snapshot = com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse(false, cgm, iob, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true)
+        phone.wait(6)
+    }
+    @Test fun formChanged() { ready(); phone.question(); hears(300, 0); page("form-changed") }
+    @Test @Config(qualifiers = SMALL_WATCH) fun formSmallChanged() { ready(); phone.question(); hears(300, 0); page("small-form-changed") }
+    @Test fun questionTypedOtherInsulin() { ready(); phone.question(units = "4.1", carbs = "45", glucose = "12.4"); hears(130, 4000); page("question-typed-other-insulin") }
+    @Test @Config(qualifiers = SMALL_WATCH) fun questionSmallTypedOtherInsulin() { ready(); phone.question(units = "4.1", carbs = "45", glucose = "12.4"); hears(130, 4000); page("small-question-typed-other-insulin") }
+    @Test fun outdated() { ready(); phone.request(); hears(70, 0); page("outdated") }
+    @Test @Config(qualifiers = SMALL_WATCH) fun outdatedSmall() { ready(); phone.request(); hears(70, 0); page("small-outdated") }
     @Test fun questionRefused() { ready(); phone.pump.refuses = true; phone.question(); page("question-refused") }
     @Test fun questionSilent() { ready(); phone.form(carbs = "45").let { phone.pumpIsThere = false; phone.bridge.session.deliver(it) }; phone.wait(12); page("question-silent") }
 

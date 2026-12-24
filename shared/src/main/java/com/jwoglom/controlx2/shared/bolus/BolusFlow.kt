@@ -33,6 +33,8 @@ data class BolusOrder(
     val glucose: BolusGlucose?,
     val snapshot: BolusCalcDataSnapshotResponse,
     val timeSinceReset: TimeSinceResetResponse,
+    /** The user's own dose. It stands whatever the calculator says. */
+    val isTyped: Boolean = false,
 ) {
     val units: Double get() = parameters.units
 
@@ -40,7 +42,7 @@ data class BolusOrder(
         /** Null unless the plan can be given. */
         fun from(plan: BolusPlan?, answers: BolusAnswers): BolusOrder? {
             if (plan == null || plan.problem != null || plan.units < MIN_BOLUS_UNITS) return null
-            return BolusOrder(plan.parameters, plan.breakdown, plan.glucose, answers.snapshot ?: return null, answers.timeSinceReset ?: return null)
+            return BolusOrder(plan.parameters, plan.breakdown, plan.glucose, answers.snapshot ?: return null, answers.timeSinceReset ?: return null, plan.isTyped)
         }
 
         /** For a bolus that was found running. Only its size is known. */
@@ -55,9 +57,11 @@ sealed interface BolusPermission {
     data class Granted(val bolusId: Int) : BolusPermission
     data class Refused(val reason: BolusPermissionResponse.NackReason?) : BolusPermission
     data object NoAnswer : BolusPermission
+}
 
-    /** Insulin was given after this dose was worked out, so it has to be worked out again. */
-    data object Outdated : BolusPermission
+/** A dose that was worked out does not hold any more, because of something that happened while its question stood open. */
+data class DoseChange(val was: Double, val why: Why) {
+    enum class Why { OTHER_INSULIN, ON_BOARD, GLUCOSE, PROFILE }
 }
 
 enum class BolusPhase {
@@ -82,7 +86,7 @@ enum class NotGivenReason {
     /** Given on the page of the phone, but held back there: another request came in between, or it was not passed on in time. */
     NOT_SENT,
 
-    /** Other insulin was given while it waited for approval, so the dose no longer holds. */
+    /** Other insulin was given while it waited for approval, or the sum would be another one now. */
     OUTDATED,
 
     /** A request from the watch took its place. */
@@ -120,8 +124,13 @@ sealed interface BolusOutcome {
 sealed interface BolusStage {
     data object Editing : BolusStage
 
-    /** [since]: when the dose was fixed. */
-    data class Confirming(val order: BolusOrder, val permission: BolusPermission, val since: Instant = Instant.now()) : BolusStage
+    /**
+     * [since]: when the dose was fixed. [otherInsulin]: how often other insulin was heard of since. Only the question about a dose that the user has
+     * typed goes on then. [otherBolus]: the last one of these, by its number.
+     */
+    data class Confirming(
+        val order: BolusOrder, val permission: BolusPermission, val since: Instant = Instant.now(), val otherInsulin: Int = 0, val otherBolus: Int? = null,
+    ) : BolusStage
 
     /**
      * Handed over. As far as is known the pump has not taken it yet. [approved]: it may be on its way. Before that it is
@@ -191,8 +200,14 @@ class BolusFlow(
     private val now: () -> Instant = Instant::now,
     /** Turns a time of the pump's clock into the real one. */
     private val realTime: (Instant) -> Instant = { pumpTimeToLocalTz(it) },
+    /** Asks the pump again for what a dose is worked out from. */
+    private val askNumbers: () -> Unit = {},
 ) {
     var stage by mutableStateOf<BolusStage>(BolusStage.Editing)
+        private set
+
+    /** Why the last question was closed without the user. It stands on the form until something is done there. */
+    var change by mutableStateOf<DoseChange?>(null)
         private set
 
     /** Told about every change of [stage], also while no screen is looking. */
@@ -289,6 +304,7 @@ class BolusFlow(
     fun deliver(order: BolusOrder) {
         if (stage != BolusStage.Editing || order.units < MIN_BOLUS_UNITS) return
         questionTicks = 0
+        change = null
         question++
         asked += Ask(now(), question)
         enter(BolusStage.Confirming(order, BolusPermission.Asking, now()))
@@ -310,12 +326,45 @@ class BolusFlow(
         if (permission is BolusPermission.Granted) port.releasePermission(permission.bolusId)
     }
 
-    /** Insulin was given while the question was open, so its dose no longer holds. */
-    internal fun outdated() {
-        val s = stage as? BolusStage.Confirming ?: return
-        if (s.permission == BolusPermission.Outdated) return
-        giveBack(s.permission)
-        enter(s.copy(permission = BolusPermission.Outdated))
+    /** The form goes on, with other numbers or without anybody. */
+    internal fun forgetChange() {
+        change = null
+    }
+
+    /** The sum is another one now. So the question goes, and the one that waits for an approval too, for which nothing has left yet. */
+    internal fun changed(why: DoseChange.Why) {
+        when (val s = stage) {
+            is BolusStage.Confirming -> {
+                giveBack(s.permission)
+                change = DoseChange(s.order.units, why)
+                enter(BolusStage.Editing)
+            }
+            is BolusStage.Sending -> outdate(s)
+            else -> {}
+        }
+    }
+
+    /**
+     * Insulin was given by somebody else: by Control-IQ, on the pump, from the watch. A dose that was worked out does not allow for it. One that the
+     * user has typed stands, but the question says so, and "Deliver" is new again, see [BolusStage.Confirming.otherInsulin]. While a bolus waits for
+     * its approval there is nobody to tell: who approves it on the phone does not see what is on board. So there it holds for a typed one too.
+     *
+     * @param snapshot the pump's numbers with that insulin, when they are known
+     */
+    internal fun otherInsulin(snapshot: BolusCalcDataSnapshotResponse? = null, bolus: Int? = null) {
+        val s = stage
+        if (s !is BolusStage.Confirming || !s.order.isTyped) return changed(DoseChange.Why.OTHER_INSULIN)
+        stage = s.copy(
+            order = if (snapshot != null) s.order.copy(snapshot = snapshot) else s.order,
+            otherInsulin = s.otherInsulin + 1, otherBolus = bolus ?: s.otherBolus,
+        )
+        onStage(stage)
+    }
+
+    /** A bolus with a later number than the one this question has its permission for. */
+    private fun heardOf(bolus: Int, s: BolusStage.Confirming) {
+        val own = (s.permission as? BolusPermission.Granted)?.bolusId ?: return
+        if (isNewer(bolus, than = own) && bolus != s.otherBolus) otherInsulin(bolus = bolus)
     }
 
     /** Insulin on board and glucose move on while the question stands open. */
@@ -522,8 +571,9 @@ class BolusFlow(
     fun onCurrent(r: CurrentBolusStatusResponse) {
         val s = stage
         if (s == BolusStage.Editing) return adopt(r)
-        val id = s.followedId() ?: return
         val runs = r.status == CurrentBolusStatus.REQUESTING || r.status == CurrentBolusStatus.DELIVERING
+        if (s is BolusStage.Confirming && runs) heardOf(r.bolusId, s)
+        val id = s.followedId() ?: return
         if (runs && s is BolusStage.Sending && isNewer(r.bolusId, than = id)) outdate(s)
         if (stage !== s) return
         val active = r.bolusId == id && runs
@@ -592,6 +642,7 @@ class BolusFlow(
         // Zeros say nothing: a pump that has allowed a bolus has numbered some before.
         if (r.bolusId == 0) return
         val s = stage
+        if (s is BolusStage.Confirming) return heardOf(r.bolusId, s)
         val id = s.followedId() ?: return
         if (isRunningNow) return // it is going on, so no record can be its result yet
         if (s is BolusStage.Finished) {
@@ -641,6 +692,7 @@ class BolusFlow(
             is BolusStage.Confirming -> {
                 questionTicks++
                 if (!port.isConnected()) asked.clear() // what is on its way then gets lost, and so do the answers
+                if (questionTicks % LOOK_EVERY_SECONDS == 0) lookAgain()
                 when {
                     isTooOld(s) -> backToEditing()
                     s.permission == BolusPermission.Asking && ticks >= PERMISSION_SECONDS -> enter(s.copy(permission = BolusPermission.NoAnswer))
@@ -696,9 +748,16 @@ class BolusFlow(
                 port.askCurrent()
                 port.askLast()
             }
-            // In case the "yes" was given elsewhere and the pump's answer was missed.
-            ticks % 5 == 0 -> port.askCurrent()
+            // The dose has to hold until it goes out. And the "yes" may have been given elsewhere, and the pump's answer been missed.
+            ticks % LOOK_EVERY_SECONDS == 0 -> if (s.needsApproval) lookAgain() else port.askCurrent()
         }
+    }
+
+    /** Has insulin been given meanwhile, and would the sum be another one now? What is on its way is only the question, so this is all in time. */
+    private fun lookAgain() {
+        port.askCurrent()
+        port.askLast()
+        askNumbers()
     }
 
     private fun waitForPump() {
@@ -753,6 +812,9 @@ class BolusFlow(
     companion object {
         internal const val PERMISSION_SECONDS = 10
         internal const val CONFIRM_SECONDS = 60
+
+        /** How often the pump is asked whether a dose still holds, while a question about it stands. */
+        internal const val LOOK_EVERY_SECONDS = 5
         internal const val CANCEL_EVERY_SECONDS = 5
         internal const val RESULT_SECONDS = 45
         internal const val UNCONFIRMED_SECONDS = 20

@@ -63,6 +63,12 @@ class BolusSimulationTest {
         val records = mutableListOf<Rec>()
         var pendingRecord: Pair<Long, Rec>? = null
         var iob = 0L
+        var cgm = 126
+        /** When the pump's numbers last came to something else, with what they were until then. */
+        var otherSince = 0L
+        fun other() { otherSince = t }
+        /** What the calculator says to the pump's true numbers. */
+        fun truth(carbs: Int) = carbs / 10.0 + (cgm - 110) / 36.0 - if (cgm >= 110) minOf(iob / 1000.0, (cgm - 110) / 36.0) else iob / 1000.0
         fun takeId() = nextId.also { nextId = if (nextId >= 65535) 1 else nextId + 1 }
         fun pumpTick() {
             active?.let { if (t >= it.endsAt) end(it, BolusStatus.COMPLETE) }
@@ -71,7 +77,7 @@ class BolusSimulationTest {
         fun end(a: Active, status: BolusStatus) {
             val rec = Rec(a.id, a.asked, a.given(t), status)
             say("PUMP ends ${a.id} given ${rec.given} $status")
-            records += rec; iob += rec.given; active = null
+            records += rec; iob += rec.given; other(); active = null
             pendingRecord?.let { record = it.second }
             pendingRecord = t + r.nextLong(0, 3000) to rec
         }
@@ -83,6 +89,8 @@ class BolusSimulationTest {
 
         // --- the link: one after the other, late, lost when it goes down
         var connected = true
+        var upSince = 0L
+        var onButton = 0.0
         val queue = ArrayDeque<Out>()
         val coming = TreeMap<Long, MutableList<Message>>()
         var busyUntil = 0L
@@ -111,7 +119,7 @@ class BolusSimulationTest {
             }
         }
         fun drop() { say("LINK down"); permission = null /* taken as given up with the link */; connected = false; queue.clear(); coming.clear() }
-        fun back() { say("LINK up"); connected = true; busyUntil = t; lastArrival = t; session.onPumpMessage(TimeSinceResetResponse(1000, 1000)); if (session.flow.stage == BolusStage.Editing) port.askCurrent() }
+        fun back() { say("LINK up"); connected = true; upSince = t; busyUntil = t; lastArrival = t; session.onPumpMessage(TimeSinceResetResponse(1000, 1000)); if (session.flow.stage == BolusStage.Editing) port.askCurrent() }
 
         fun deliver(m: Message) {
             when (m) {
@@ -147,6 +155,12 @@ class BolusSimulationTest {
             }
             override fun request(order: BolusOrder, bolusId: Int) {
                 val q = order.toRequests(bolusId).bolus
+                // One yes, for what stood on the button. And that is still what would be suggested, but for what the last seconds have brought.
+                if (order.units != onButton) bad("${order.units} sent, $onButton stood on the button")
+                val typed = session.input.units.toDoubleOrNull()
+                if (typed != null && order.units != typed) bad("typed $typed, sent ${order.units}")
+                val truth = truth(session.input.carbs.toIntOrNull() ?: 0)
+                if (!hard && connected && typed == null && t - maxOf(otherSince, upSince) > 7000 && kotlin.math.abs(order.units - maxOf(0.0, truth)) > 0.061) bad("old dose ${order.units}, now $truth")
                 say("REQUEST $bolusId ${order.units}")
                 orderUnits[bolusId] = order.units
                 stored = q; storedAt = t; approved = false
@@ -204,7 +218,7 @@ class BolusSimulationTest {
         fun boot() {
             scope = CoroutineScope(ts.coroutineContext + Job())
             session = BolusSession(scope, port, { now }) { _ ->
-                send("~snapshot") { BolusCalcDataSnapshotResponse(false, 126, iob, 180, 110, 36, true, 10_000, 10_000, 0, false, false, true) }
+                send("~snapshot") { BolusCalcDataSnapshotResponse(false, cgm, iob, 180, 110, 36, true, 10_000, 10_000, 0, false, false, true) }
                 send("~bg") { LastBGResponse(0, 0, 0) }
                 send("~clock") { TimeSinceResetResponse(1000, 1000) }
             }
@@ -231,12 +245,12 @@ class BolusSimulationTest {
                 in 0..24 -> session.flow.stage.let { s ->
                     if (!session.isOpen) session.open()
                     else if (s == BolusStage.Editing) {
-                        if (session.input.isEmpty) session.type { it.copy(carbs = "${r.nextInt(5, 60)}") }
+                        if (session.input.isEmpty) session.type { it.copy(carbs = "${r.nextInt(5, 60)}", units = if (r.nextInt(4) == 0) "${r.nextInt(1, 6)}" else "") }
                         val p = session.plan(GlucoseUnit.MMOL, gate.copy(connected = connected))
                         if (p?.problem == null && p != null) { say("DELIVER ${p.units} iob ${iob}"); session.deliver(p) }
                     }
                 }
-                in 25..44 -> if (session.flow.stage is BolusStage.Confirming) { say("confirm"); session.flow.confirm() }
+                in 25..44 -> (session.flow.stage as? BolusStage.Confirming)?.let { say("confirm"); onButton = it.order.units; session.flow.confirm() }
                 in 45..64 -> stored?.let { if (!approved && it.totalVolume / 1000.0 >= threshold) approve(it) }
                 in 65..68 -> stored?.let { if (!approved) { say("REJECT"); noes[it.bolusID] = t; val id = it.bolusID; stored = null; session.flow.takeIf { f -> f.bolusId == id }?.rejected() } }
                 in 69..75 -> session.flow.bolusId?.let { say("STOP"); noes[it] = t; session.flow.stop() }
@@ -253,6 +267,7 @@ class BolusSimulationTest {
                 in 5..20 -> if (!connected) back()
                 in 21..23 -> own(r.nextLong(50, 4000), 7)
                 in 24..26 -> if (hard) pausedUntil = t + 5000
+                in 28..33 -> { cgm = (cgm + r.nextInt(-25, 26)).coerceIn(60, 300); say("GLUCOSE $cgm"); other() }
                 27 -> { // the app is killed
                     val s = session.flow.stage
                     say("KILLED in $s".take(60)); scope.cancel(); drop(); later.clear(); boot()

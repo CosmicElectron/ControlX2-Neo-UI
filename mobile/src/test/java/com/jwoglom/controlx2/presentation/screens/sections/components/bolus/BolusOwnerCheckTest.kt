@@ -42,6 +42,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusPermission
 import com.jwoglom.controlx2.shared.bolus.BolusPort
 import com.jwoglom.controlx2.shared.bolus.BolusSession
 import com.jwoglom.controlx2.shared.bolus.BolusStage
+import com.jwoglom.controlx2.shared.bolus.DoseChange
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.testutil.FakeOwnerCheck
@@ -221,7 +222,8 @@ class BolusOwnerCheckTest {
         assertFalse(check.isOpen)
         assertEquals(1, check.takenAway)
         assertTrue(sent.isEmpty())
-        assertEquals(BolusPermission.Outdated, (session.flow.stage as BolusStage.Confirming).permission)
+        assertEquals(BolusStage.Editing, session.flow.stage)
+        assertEquals(DoseChange.Why.OTHER_INSULIN, session.flow.change?.why)
     }
 
     /** Both in the same moment: the page has not been drawn anew, and the sheet says yes. */

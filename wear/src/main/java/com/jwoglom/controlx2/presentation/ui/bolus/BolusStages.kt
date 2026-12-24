@@ -129,7 +129,8 @@ internal fun BolusQuestion(
     val trouble = stage.permission.trouble()
     val inPicture = LocalInspectionMode.current
     var ready by remember { mutableStateOf(inPicture) }
-    LaunchedEffect(Unit) { delay(NOT_BEFORE_MS); ready = true }
+    // Again when other insulin was given: a finger that was on its way has not read that.
+    LaunchedEffect(stage.otherInsulin) { ready = inPicture; delay(NOT_BEFORE_MS); ready = true }
     KeepScreenOn()
 
     WxList(contentPadding = PaddingValues(bottom = 30.dp), quietMark = true) {
@@ -159,7 +160,7 @@ internal fun BolusQuestion(
                                 Text(fact.name, style = WxType.Body, color = c.textMuted, modifier = Modifier.weight(1f), maxLines = 1)
                                 Text(fact.value, style = WxType.Body.copy(fontWeight = FontWeight.SemiBold), color = c.text, maxLines = 1)
                             }
-                            warning(order, calculated, ignoresLow)?.let {
+                            warning(order, calculated, ignoresLow, stage.otherInsulin > 0)?.let {
                                 Text(it, style = WxType.Note, color = WxTone.WARNING.strong, textAlign = TextAlign.Center, modifier = Modifier.padding(top = if (small) 3.dp else 7.dp))
                             }
                         }

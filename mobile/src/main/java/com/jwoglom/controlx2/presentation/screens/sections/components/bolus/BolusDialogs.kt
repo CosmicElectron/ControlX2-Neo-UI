@@ -57,7 +57,9 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -85,6 +87,7 @@ import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.shared.bolus.BolusGlucose
 import com.jwoglom.controlx2.shared.bolus.BolusOrder
 import com.jwoglom.controlx2.shared.bolus.BolusPermission
+import com.jwoglom.controlx2.shared.bolus.OTHER_INSULIN_GIVEN
 import com.jwoglom.controlx2.shared.bolus.trouble
 import com.jwoglom.controlx2.shared.bolus.unitsText
 import com.jwoglom.controlx2.shared.bolus.unitsWords
@@ -147,6 +150,8 @@ internal fun BolusQuestionCard(
     doseModifier: Modifier = Modifier,
     lacksLock: Boolean = false,
     reviewButton: Rect? = null,
+    /** How often other insulin was given since the card came up. */
+    otherInsulin: Int = 0,
 ) {
     val title = "Deliver this bolus?"
     val focus = LocalFocusManager.current
@@ -171,7 +176,7 @@ internal fun BolusQuestionCard(
             content = {
                 DoseFigure(order.units, doseModifier)
                 Spacer(Modifier.height(14.dp))
-                Facts(order, permission, unit, calculated)
+                Facts(order, permission, unit, calculated, otherInsulin > 0)
             },
         ) {
             val wide = Modifier.fillMaxWidth()
@@ -181,7 +186,8 @@ internal fun BolusQuestionCard(
             }
             when (permission) {
                 BolusPermission.Asking -> DeliverAndBack(places, { CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide) }, back)
-                is BolusPermission.Granted -> DeliverAndBack(places, { SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide) }, back)
+                // Something new stands on the card, so a finger that was on its way does not count.
+                is BolusPermission.Granted -> DeliverAndBack(places, { key(otherInsulin) { SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide) } }, back)
                 else -> back()
             }
         }
@@ -205,7 +211,7 @@ internal fun rememberAfterAMoment(): Boolean {
 
 /** All figures are the frozen ones that will be sent. If the pump does not allow a bolus now, it says why. */
 @Composable
-private fun Facts(order: BolusOrder, permission: BolusPermission, unit: GlucoseUnit, calculated: Double?) {
+private fun Facts(order: BolusOrder, permission: BolusPermission, unit: GlucoseUnit, calculated: Double?, otherInsulin: Boolean) {
     val trouble = permission.trouble()
     val left = order.snapshot.cartridgeRemainingInsulin
     Column(Modifier.fillMaxWidth()) {
@@ -226,13 +232,17 @@ private fun Facts(order: BolusOrder, permission: BolusPermission, unit: GlucoseU
             calculated != null && abs(calculated - order.units) >= 0.005 -> "You typed this dose. The calculator says ${unitsWords(calculated)}."
             else -> null
         }
+        if (otherInsulin) {
+            Spacer(Modifier.height(10.dp))
+            CxBanner(OTHER_INSULIN_GIVEN, tone = CxTone.WARNING, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+        }
         if (warning != null) {
             Spacer(Modifier.height(10.dp))
             CxBanner(warning, tone = CxTone.WARNING)
         }
         if (trouble != null) {
             Spacer(Modifier.height(10.dp))
-            CxBanner(trouble.title, text = trouble.text, tone = if (permission == BolusPermission.Outdated) CxTone.WARNING else CxTone.DANGER)
+            CxBanner(trouble.title, text = trouble.text, tone = CxTone.DANGER)
         }
     }
 }

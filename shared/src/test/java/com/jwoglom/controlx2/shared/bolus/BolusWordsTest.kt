@@ -38,10 +38,16 @@ class BolusWordsTest {
     fun aQuestionWithoutAYesSaysWhatIsWrong() {
         assertNull(BolusPermission.Asking.trouble())
         assertNull(BolusPermission.Granted(77).trouble())
-        for (p in listOf(BolusPermission.Refused(null), BolusPermission.NoAnswer, BolusPermission.Outdated)) {
+        for (p in listOf(BolusPermission.Refused(null), BolusPermission.NoAnswer)) {
             val trouble = p.trouble()!!
             assertTrue(trouble.title.isNotBlank() && trouble.text.endsWith("."))
         }
+    }
+
+    @Test
+    fun aQuestionThatClosedByItselfSaysWhyInAFewWords() {
+        for (why in DoseChange.Why.values()) assertTrue(DoseChange(1.5, why).words().matches(Regex("Was 1\\.50 u\\. [A-Z][a-z ]+\\.")))
+        assertEquals("New, was 1.50 u", DoseChange(1.5, DoseChange.Why.GLUCOSE).shortWords())
     }
 
     @Test

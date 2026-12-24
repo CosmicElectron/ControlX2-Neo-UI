@@ -10,6 +10,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusPhase
 import com.jwoglom.controlx2.shared.bolus.BolusProblem
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.bolus.CorrectionKind
+import com.jwoglom.controlx2.shared.bolus.DoseChange
 import com.jwoglom.controlx2.shared.bolus.NotGivenReason
 import com.jwoglom.controlx2.shared.bolus.planBolus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -408,10 +409,52 @@ class WatchBolusTest {
         )
         phone.bridge.session.deliver(plan)
         phone.moment()
-        assertEquals(BolusPermission.Outdated, (phone.stage as BolusStage.Confirming).permission)
+        assertEquals(BolusStage.Editing, phone.stage)
+        assertEquals(DoseChange(plan.units, DoseChange.Why.OTHER_INSULIN), flow.change)
         flow.confirm()
         phone.wait(1)
         assertTrue(MessagePaths.TO_SERVER_BOLUS_REQUEST_WEAR !in phone.paths())
+    }
+
+    private fun readingOf(cgm: Int, iob: Long = phone.pump.snapshot.iob) = com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse(
+        false, cgm, iob, 142, 110, 36, true, 10_000, 25_000, 0, false, false, true,
+    )
+
+    /** The question stands on the phone, and the watch knows what the dose was worked out from. So the watch takes it back. */
+    @Test
+    fun aNewReadingWhileThePhoneAsksTakesTheQuestionBack() {
+        phone.autoSeconds = 30
+        phone.request()
+        phone.wait(6)
+        assertTrue((phone.stage as BolusStage.Sending).isWaitingForApproval)
+        phone.pump.snapshot = readingOf(70)
+        phone.wait(6)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.OUTDATED), outcome)
+        assertNull("the phone asks no more", phone.waiting)
+        assertEquals(listOf(Buzz.TROUBLE), phone.buzzes)
+        phone.wait(60)
+        assertTrue("nor does it go ahead by itself", phone.pump.given.isEmpty())
+    }
+
+    @Test
+    fun aTypedDoseWaitsOnWhateverTheGlucoseDoes() {
+        phone.request(units = "2.5")
+        phone.pump.snapshot = readingOf(70)
+        phone.wait(12)
+        assertTrue((phone.stage as BolusStage.Sending).isWaitingForApproval)
+        phone.pump.snapshot = readingOf(70, iob = 9000)
+        phone.wait(6)
+        assertEquals("but nobody on the phone can see other insulin", BolusOutcome.NotGiven(NotGivenReason.OUTDATED), outcome)
+    }
+
+    /** The page of the watch may be gone while its owner looks at the phone. */
+    @Test
+    fun theDoseIsLookedAfterAlsoWithTheWatchAppLeft() {
+        phone.request()
+        phone.bridge.session.appLeft()
+        phone.pump.snapshot = readingOf(70)
+        phone.wait(6)
+        assertEquals(BolusOutcome.NotGiven(NotGivenReason.OUTDATED), outcome)
     }
 
     // --- Stopping -------------------------------------------------------------------------------------------------------------------
