@@ -1,16 +1,16 @@
 package com.jwoglom.controlx2.pump
 
-import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -52,7 +52,7 @@ internal class AndroidLinkClock(private val context: Context, private val servic
         service.postDelayed(new, ms)
         if (!wakes) return
         listen()
-        alarms?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, now() + ms, alarm)
+        if (isListening) alarms?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, now() + ms, alarm)
     }
 
     @Synchronized
@@ -74,11 +74,15 @@ internal class AndroidLinkClock(private val context: Context, private val servic
         main.postDelayed(then, ms)
     }
 
-    @SuppressLint("UnspecifiedRegisterReceiverFlag") // the flag exists from Android 13 on
+    /** Never exported, by the same rule as `BroadcastMessageBus`: ContextCompat brings it to Android 12 and older, where such a receiver is open to every app. */
     private fun listen() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.registerReceiver(receiver, IntentFilter(ACTION), Context.RECEIVER_NOT_EXPORTED)
-        else context.registerReceiver(receiver, IntentFilter(ACTION))
-        isListening = true
+        try {
+            ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+            isListening = true
+        } catch (e: RuntimeException) {
+            // The timer of the service is left. It only waits longer while the phone sleeps.
+            Timber.e(e, "link: nobody listens for the alarm")
+        }
     }
 
     private companion object {

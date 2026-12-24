@@ -50,6 +50,8 @@ class LinkComesBackTest {
     private val app = shadowOf(context as Application)
     private val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
     private val nearby = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    /** The manifest declares it for this app's signature only, and a phone grants it when the app is installed. */
+    private val notExported = "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     private val bus = RecordingMessageBus()
     private val library: TandemBluetoothHandler = mockk(relaxed = true)
     private val peripheral: BluetoothPeripheral = mockk(relaxed = true)
@@ -62,7 +64,7 @@ class LinkComesBackTest {
     fun aPairedPump() {
         context.getSharedPreferences("WearX2", Context.MODE_PRIVATE).edit().clear().commit()
         Prefs(context).apply { setTosAccepted(true); setServiceEnabled(true); setPumpSetupComplete(true); setAppSetupComplete(true); setPumpFinderServiceEnabled(false) }
-        app.grantPermissions(*nearby)
+        app.grantPermissions(*nearby, notExported)
         shadowOf(adapter).setEnabled(true)
         MessageBusFactory.setInstanceForTesting(bus)
         mockkStatic(TandemBluetoothHandler::class)
@@ -150,8 +152,9 @@ class LinkComesBackTest {
         assertEquals(LinkState.TRYING, state())
     }
 
-    /** A timer of the service stands still while the phone sleeps. */
+    /** A timer of the service stands still while the phone sleeps. The alarm is this app's own, and it arrives on an older Android too. */
     @Test
+    @Config(sdk = [31, 35])
     fun aSleepingPhoneIsWokenForTheNextTry() {
         start()
         fails()
@@ -164,6 +167,24 @@ class LinkComesBackTest {
         assertEquals(2, starts)
         pass(7)
         assertEquals("the timer beside it does not count twice", 2, starts)
+    }
+
+    private fun alarmReceiver() = app.registeredReceivers.single { it.intentFilter.hasAction("com.jwoglom.controlx2.TRY_THE_PUMP_AGAIN") }
+
+    /** Another app cannot make this one try. Before Android 13 only a permission of this app's own keeps it out. */
+    @Test
+    @Config(sdk = [31])
+    fun olderAndroidLetsNobodyElseSetOffTheAlarm() {
+        start()
+        fails()
+        assertEquals(notExported, alarmReceiver().broadcastPermission)
+    }
+
+    @Test
+    fun nobodyElseCanSetOffTheAlarm() {
+        start()
+        fails()
+        assertEquals(Context.RECEIVER_NOT_EXPORTED, alarmReceiver().flags and (Context.RECEIVER_EXPORTED or Context.RECEIVER_NOT_EXPORTED))
     }
 
     // --- A refused pairing ---
