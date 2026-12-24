@@ -29,19 +29,13 @@ import org.robolectric.annotation.Config
 
 /** The change since the last reading, Control-IQ's forecast in the chart, and an extended bolus on the home page. */
 class HomeChartGallery : GalleryTest() {
-    /** The day, where the last two readings are those of the number on the page (7.2) and a little below it, so that it has risen by 0.3. */
-    private fun ChartPreviewData.risen(): ChartPreviewData {
-        val last = cgmDataPoints.size - 1
-        return copy(cgmDataPoints = cgmDataPoints.mapIndexed { i, p -> if (i == last) p.copy(value = 130f) else if (i == last - 1) p.copy(value = 124f) else p })
-    }
-
     /** The day, with a record of Control-IQ's cycle that guesses [mgdl] for half an hour after its last reading. */
     private fun withForecast(mgdl: Double, secondsOld: Long = 0): ChartPreviewData {
-        val day = previewDay().risen()
+        val day = previewDay()
         return day.copy(cycle = CycleGuess(day.cgmDataPoints.last().timestamp - secondsOld, (mgdl * 100).toInt()))
     }
 
-    private fun home(name: String, scale: Float = 1f, down: Int = 0, act: androidx.compose.ui.test.junit4.ComposeContentTestRule.() -> Unit = {}, day: () -> ChartPreviewData = { previewDay().risen() }, daily: DailyInsulin? = null, change: () -> Unit = {}) {
+    private fun home(name: String, scale: Float = 1f, down: Int = 0, act: androidx.compose.ui.test.junit4.ComposeContentTestRule.() -> Unit = {}, day: () -> ChartPreviewData = { previewDay() }, daily: DailyInsulin? = null, change: () -> Unit = {}) {
         if (scale != 1f) RuntimeEnvironment.setFontScale(scale)
         shoot("home-$name", act = {
             repeat(down) { onNode(hasScrollAction() and hasScrollToIndexAction()).performTouchInput { swipeUp() }; waitForIdle() }
@@ -64,7 +58,7 @@ class HomeChartGallery : GalleryTest() {
     @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun changeTightest() = home("change-tightest", 2f)
     /** The same, where there is no change to tell (the reading before is ten minutes back), to see what the change adds to the lines. */
     @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun changeTightestWithout() = home("change-tightest-without", 2f, day = {
-        val day = previewDay().risen()
+        val day = previewDay()
         day.copy(cgmDataPoints = day.cgmDataPoints.filterIndexed { i, _ -> i != day.cgmDataPoints.size - 2 })
     })
     @Test fun changeMgdl() = home("change-mgdl") { dataStore.glucoseUnitPreference.value = com.jwoglom.controlx2.shared.enums.GlucoseUnit.MGDL }

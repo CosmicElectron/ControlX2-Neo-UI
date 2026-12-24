@@ -18,7 +18,9 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 
 <img src="docs/images/notifications.png" alt="Three notifications: the pump with glucose and a chart, a running bolus with its Stop button, and the question about a bolus from the watch" />
 
-<img src="docs/images/phone-more.png" alt="The pump's alerts in plain words, the pump tab, an insulin profile, and how long insulin and battery last" />
+<img src="docs/images/widget.png" alt="The widget in three sizes: glucose with its arrow and age, with insulin on board and the last three hours" />
+
+<img src="docs/images/phone-more.png" alt="The pump's alerts in plain words, the pump tab and an insulin profile of a t:slim X2, and how long insulin and battery last" />
 
 <img src="docs/images/watch.png" alt="The watch: home, a bolus, the question, delivering, delivered" />
 
@@ -47,10 +49,8 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 * A bolus from the watch is approved on the phone
 * On the watch face: glucose with its arrow or its age, on a scale of colours where the face can draw it, insulin on board and the pump's battery
 
-**What the pump allows.** A t:slim X2 takes a bolus, and the stop of one, from a phone, and nothing else: the library says that features which change anything but a bolus are not supported in the current software of a t:slim X2, and people
-with software 4.1 had every such change refused. So for a t:slim X2 this app shows the values (safety limits, profiles, Control-IQ, sleep schedules, quick bolus, sounds, the pump's clock, the sensor, the cartridge) and offers no
-way to change them. Each page ends with one line that says where to do it on the pump. Nothing that cannot work is offered: no button, no switch, no shortcut, no button in the notification. A Tandem Mobi takes everything, and
-as long as the app does not know which pump it is, nothing is offered that depends on it. The developer commands under Settings, Debug are not changed.
+**What the pump allows.** A t:slim X2 takes a bolus, and the stop of one, from a phone, and nothing else. Its other pages show the values and say where to change them on the pump.
+A Tandem Mobi takes everything the app offers.
 
 ## Setup
 

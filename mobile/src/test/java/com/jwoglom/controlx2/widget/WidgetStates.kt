@@ -130,12 +130,13 @@ internal class WidgetShade(val dark: Boolean, val fontScale: Float = 1f) {
 
     fun picture(face: WidgetFace, room: Room): Bitmap = picture(widgetViews(app, face, sizeFor(room.widthDp.toFloat(), room.heightDp.toFloat())), room.widthDp.toFloat(), room.heightDp.toFloat())
 
-    fun picture(views: RemoteViews, widthDp: Float, heightDp: Float): Bitmap {
+    /** @param ground what is behind it, the wallpaper of a phone or nothing */
+    fun picture(views: RemoteViews, widthDp: Float, heightDp: Float, ground: Int = if (dark) 0xFF1D2B3D.toInt() else 0xFFC9D6EA.toInt()): Bitmap {
         val view = view(views, widthDp, heightDp)
         val margin = (6 * app.resources.displayMetrics.density).roundToInt()
         val bitmap = Bitmap.createBitmap(view.width + 2 * margin, view.height + 2 * margin, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(if (dark) 0xFF1D2B3D.toInt() else 0xFFC9D6EA.toInt())
+        canvas.drawColor(ground)
         canvas.translate(margin.toFloat(), margin.toFloat())
         view.draw(canvas)
         return bitmap

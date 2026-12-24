@@ -4,6 +4,8 @@ import com.jwoglom.controlx2.widget.Room
 import com.jwoglom.controlx2.widget.WidgetFace
 import com.jwoglom.controlx2.widget.WidgetShade
 import com.jwoglom.controlx2.widget.WidgetStates
+import com.jwoglom.controlx2.widget.sizeFor
+import com.jwoglom.controlx2.widget.widgetViews
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,6 +46,18 @@ class WidgetGallery {
         val m = (6 * shade.app.resources.displayMetrics.density).toInt()
         val out = android.graphics.Bitmap.createBitmap(picture, m, m, picture.width - 2 * m, picture.height - 2 * m)
         java.io.File("src/test/snapshots/gallery/widget-preview.png").outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** For the README: three sizes on no ground, as `widget-readme-<cells>.png`. */
+    @Test fun readme() {
+        val shade = WidgetShade(true)
+        shade.set()
+        val face = states.readings.first().second()
+        for (room in listOf(Room.TWO_BY_ONE, Room.TWO_BY_TWO, Room.FOUR_BY_TWO)) {
+            val (w, h) = room.widthDp.toFloat() to room.heightDp.toFloat()
+            val picture = shade.picture(widgetViews(shade.app, face, sizeFor(w, h)), w, h, ground = 0)
+            java.io.File("src/test/snapshots/gallery/widget-readme-${room.cells.replace(" ", "")}.png").outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
     }
 
     /** The layout that Android 12 and later show in the list. */
