@@ -11,6 +11,8 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.messaging.MessageBusFactory
 import com.jwoglom.controlx2.pump.BleChangeReceiver
+import com.jwoglom.controlx2.pump.PumpCommHandler
+import com.jwoglom.controlx2.shared.CommServiceCodes
 import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.testutil.RecordingMessageBus
@@ -284,6 +286,33 @@ class LinkComesBackTest {
         assertFalse("also when the library has a try of its own left", isWanted())
         assertEquals(LinkState.STOPPED, state())
         verify { library.stop() }
+    }
+
+    /** The keys were being checked when the stop came, and the library reports the good end of that. */
+    @Test
+    fun aLinkThatStandsTooLateIsHungUp() {
+        start()
+        assertTrue(isWanted())
+        pump.onInitialPumpConnection(peripheral)
+        says(MessagePaths.TO_SERVER_STOP_COMM)
+        pump.onPumpConnected(peripheral)
+        assertEquals(LinkState.STOPPED, state())
+        assertFalse(bus.hasMessage(MessagePaths.FROM_PUMP_PUMP_CONNECTED))
+        verify(atLeast = 2) { peripheral.cancelConnection() }
+        assertFalse(pump.onPumpDisconnected(peripheral, HciStatus.SUCCESS))
+        pass(3600)
+        assertEquals("and nothing takes it up again", 1, starts)
+    }
+
+    /** The end of the service overtakes the start that is still in its queue. */
+    @Test
+    fun aStartAfterTheEndDoesNothing() {
+        start()
+        val handler = PumpCommHandler(Looper.getMainLooper(), service)
+        handler.release()
+        handler.sendMessage(handler.obtainMessage(CommServiceCodes.INIT_PUMP_COMM.ordinal, ""))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
+        assertEquals("only the service's own", 1, starts)
     }
 
     /** Each handler has a loop. The one before must have ended when the next one begins. */

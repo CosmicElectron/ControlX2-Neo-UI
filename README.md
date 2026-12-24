@@ -14,7 +14,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 > **It has not been officially approved for use and is provided as a RESEARCH TOOL ONLY.**
 
 > **Note**\
-> The new apps pass more than 1,500 automated tests and were used on an emulator with a pretended pump. They have not been used with a real one yet.
+> The new apps pass more than 1,700 automated tests and were used on an emulator with a pretended pump. Release 3 was used with a real t:slim X2 and a watch, boluses included. What is new since then was tried with the pretended pump only.
 > Compare what they say with your pump's own screen until you trust them.
 
 <img src="docs/images/phone.png" alt="Home, the bolus page, a bolus under way as a drop that fills, and a bolus that is delivered" />

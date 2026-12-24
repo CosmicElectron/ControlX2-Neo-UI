@@ -51,9 +51,7 @@ internal enum class ChangeGroup(val place: String?) {
 
     /** Before the next try, when the pump has refused this kind once. The change stays possible. */
     val earlierWords: String
-        get() = "This pump refused a change like this from a phone before, so it may refuse it again. " +
-            (place?.let { "On the pump: $it. " } ?: "It can be done on the pump itself. ") +
-            "You can still send it from here."
+        get() = "It refused a change like this from a phone before. " + (place?.let { "On the pump: $it." } ?: "It can be done on the pump itself.")
 }
 
 /** Which kind of change this request is, or null for everything that is not a setting (a bolus never is one). */

@@ -557,7 +557,7 @@ class MainActivity : ComponentActivity() {
                 Timber.w("pump-critical-error: $payload")
                 try {
                     val presentation = com.jwoglom.controlx2.pump.ErrorPresentation.fromJson(payload)
-                    if (PumpAnswers.deliver(presentation, bolusUnderWay = PhoneBolus.needsLink) || PhoneBolus.onPumpError(presentation)) {
+                    if (PumpAnswers.deliver(presentation, bolusUnderWay = PhoneBolus.mayBeAnswered) || PhoneBolus.onPumpError(presentation)) {
                         Timber.i("pump-critical-error is the answer to a request on screen: shown there")
                         return
                     }

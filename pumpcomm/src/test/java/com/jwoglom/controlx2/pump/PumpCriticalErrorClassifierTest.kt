@@ -77,6 +77,18 @@ class PumpCriticalErrorClassifierTest {
         assertTrue("body: ${p.body}", p.body.contains("timed out"))
     }
 
+    /** Most failures are over before anybody could read about them. A refusal of the keys is not. */
+    @Test
+    fun `BT_CONNECTION_FAILED is worth a card only when it goes on`() {
+        fun threshold(status: String): Int {
+            TandemError.BT_CONNECTION_FAILED.withExtra("status=$status")
+            return PumpCriticalErrorClassifier.classify(TandemError.BT_CONNECTION_FAILED).occurrenceThreshold
+        }
+        assertEquals(4, threshold("CONNECTION_TIMEOUT"))
+        assertEquals(4, threshold("UNKNOWN_FOO"))
+        assertEquals(1, threshold("AUTH_FAILURE"))
+    }
+
     @Test
     fun `BT_CONNECTION_FAILED unknown HCI defaults to toggle Bluetooth`() {
         TandemError.BT_CONNECTION_FAILED.withExtra("status=UNKNOWN_FOO")

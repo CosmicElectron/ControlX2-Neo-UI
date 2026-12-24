@@ -93,6 +93,8 @@ How a site adds up is taken from its public source (`treatment-fallback-key.js`,
   deleted a damaged file and thrown at every start for the others.
 - An error that can pass (a full disk, a busy file, an error while reading) leaves the file alone. Pages show what they show for
   an empty history and ask again after 30 seconds, and reading from the pump goes on with the next status.
+- When the damage is met while pages are open, they ask the new file every 30 seconds until the app starts again: Room watches the
+  tables only of the file it opened first.
 
 ## Reading the pump's history
 

@@ -10,7 +10,9 @@ import com.jwoglom.pumpx2.pump.messages.request.control.ResumePumpingRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetMaxBasalLimitRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetMaxBolusLimitRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SetQuickBolusSettingsRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.SetTempRateRequest
 import com.jwoglom.pumpx2.pump.messages.request.control.SuspendPumpingRequest
+import com.jwoglom.pumpx2.pump.messages.request.currentStatus.LastBolusStatusV2Request
 import com.jwoglom.pumpx2.pump.messages.response.ErrorResponse.ErrorCode
 import com.jwoglom.pumpx2.pump.messages.response.control.SetMaxBasalLimitResponse
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -131,6 +133,24 @@ class PumpRefusalTest {
         assertFalse(PumpAnswers.deliver(error(initiating = "HomeScreenMirrorRequest")))
         assertEquals(ChangeState.Sending, one.state)
         advanceUntilIdle()
+    }
+
+    /** The question for the last bolus has the number of the start of a temp rate, and is asked all the time. */
+    @Test
+    fun aQuestionWithTheSameNumber_isNotTheChange() = runTest(StandardTestDispatcher()) {
+        val memory = Memory()
+        val change = change(memory)
+        val request = SetTempRateRequest(30, 50)
+        val question = LastBolusStatusV2Request()
+        assertEquals("the trap", request.opCode(), question.opCode())
+        change.send(request)
+        runCurrent()
+        assertFalse(PumpAnswers.deliver(error(requestCode = question.opCode().toInt(), initiating = "LastBolusStatusV2Request")))
+        assertEquals(ChangeState.Sending, change.state)
+        assertTrue(memory.kinds.isEmpty())
+        assertTrue(PumpAnswers.deliver(error(requestCode = request.opCode().toInt(), initiating = "SetTempRateRequest")))
+        advanceUntilIdle()
+        assertTrue(change.state is ChangeState.Refused)
     }
 
     @Test

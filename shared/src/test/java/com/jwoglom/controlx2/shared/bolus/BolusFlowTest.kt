@@ -310,6 +310,63 @@ class BolusFlowTest {
         assertEquals(BolusOutcome.Delivered(4.1), outcome)
     }
 
+    private val phase get() = (flow.stage as? BolusStage.Running)?.phase
+
+    /** The page, the notification and the watch have their Stop button while it gets ready, and not once it is only looked for. */
+    @Test
+    fun aPumpThatIsSlowToListItLeavesSomethingToStop() = test {
+        toSending()
+        flow.onInitiated(taken())
+        repeat(BolusFlow.LISTED_SECONDS - 1) {
+            wait(1)
+            flow.onCurrent(nothingRunning())
+            flow.onLast(last(id = 76))
+            assertEquals("after ${it + 1} s", BolusPhase.PREPARING, phase)
+        }
+        flow.onCurrent(running())
+        assertEquals(BolusPhase.DELIVERING, phase)
+        // Once it was listed, there is no doubt any more.
+        flow.onCurrent(nothingRunning())
+        assertEquals(BolusPhase.CHECKING, phase)
+    }
+
+    @Test
+    fun aBolusThatIsNeverListedIsLookedForInTheEnd() = test {
+        toSending()
+        flow.onInitiated(taken())
+        wait(BolusFlow.LISTED_SECONDS)
+        flow.onCurrent(nothingRunning())
+        assertEquals(BolusPhase.CHECKING, phase)
+        flow.onLast(last(given = 1000, status = BolusStatus.STOPPED_ALARM))
+        assertEquals(BolusOutcome.StoppedEarly(1.0, BolusStatus.STOPPED_ALARM), outcome)
+    }
+
+    @Test
+    fun aTinyBolusCanBeOverBeforeItWasEverListed() = test {
+        toSending()
+        flow.onInitiated(taken())
+        wait(1)
+        val asked = port.count("last?")
+        flow.onCurrent(nothingRunning())
+        assertEquals("its record is asked for", asked + 1, port.count("last?"))
+        flow.onLast(last())
+        assertEquals(BolusOutcome.Delivered(4.1), outcome)
+    }
+
+    /** Else the app would say "stopped" about a bolus that runs. */
+    @Test
+    fun aPartIsNoResultBeforeThePumpHasSaidThatItIsOver() = test {
+        toSending(id = 78)
+        flow.onInitiated(taken(78))
+        val asked = port.count("current?")
+        flow.onLast(last(id = 78, given = 1000, status = BolusStatus.STOPPED_USER_TERMINATED))
+        assertEquals("nobody has said yet that it is over", BolusPhase.PREPARING, phase)
+        assertEquals(asked + 1, port.count("current?"))
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 78, given = 1000, status = BolusStatus.STOPPED_USER_TERMINATED))
+        assertEquals(BolusOutcome.StoppedEarly(1.0, BolusStatus.STOPPED_USER_TERMINATED), outcome)
+    }
+
     @Test
     fun aResultThatNeverComesIsUnknown() = test {
         toRunning()

@@ -10,8 +10,13 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.pumpx2.pump.messages.response.historyLog.CarbEnteredHistoryLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -35,7 +40,10 @@ class HistoryFileTest {
     private val kept: List<File> get() = File(context.noBackupFilesDir, HistoryFileFactory.KEPT_FOLDER).listFiles().orEmpty().sorted()
 
     @After
-    fun close() = open.forEach { it.close() }
+    fun close() {
+        open.forEach { it.close() }
+        replacedWhileOpen.value = 0
+    }
 
     private fun history(real: SupportSQLiteOpenHelper.Factory = FrameworkSQLiteOpenHelperFactory()): HistoryLogDatabase =
         Room.databaseBuilder(context, HistoryLogDatabase::class.java, NAME).addMigrations(*HistoryMigrations)
@@ -50,6 +58,14 @@ class HistoryFileTest {
     private fun written(vararg seqIds: Long) = history().run {
         gets(*seqIds)
         close()
+    }
+
+    /** Every page from this one on. */
+    private fun damage(from: Int) = RandomAccessFile(file, "rw").use { f ->
+        for (at in 4096L * from until f.length() step 4096) {
+            f.seek(at)
+            f.write(ByteArray(4096) { 0x5A })
+        }
     }
 
     @Test
@@ -80,12 +96,7 @@ class HistoryFileTest {
     @Test
     fun `damage in the middle is met once`() {
         written(*(1L..2000L).toList().toLongArray())
-        RandomAccessFile(file, "rw").use { f ->
-            for (at in 4096L * 20 until f.length() step 4096) {
-                f.seek(at)
-                f.write(ByteArray(4096) { 0x5A })
-            }
-        }
+        damage(from = 20)
         val db = history()
         assertThrows(SQLiteException::class.java) { runBlocking { db.historyLogDao().getAll(123).first() } }
         db.has()
@@ -93,6 +104,28 @@ class HistoryFileTest {
         db.has(3)
         assertEquals(listOf(HistoryLoss.DAMAGED), lost)
         assertTrue(kept.isNotEmpty())
+    }
+
+    /** The home page and the chart stay open over it. They must show what is read from the pump again, without a restart. */
+    @Test
+    fun `a page that was open hears of the new records`() {
+        written(*(1L..2000L).toList().toLongArray())
+        val db = history()
+        runBlocking {
+            val seen = MutableStateFlow<Long?>(null)
+            val page = launch(Dispatchers.IO) { db.historyLogDao().getLatest(123).forPage(null, 50).collect { seen.value = it?.seqId } }
+            withTimeout(10_000) { seen.first { it == 2000L } }
+            db.gets(2001)
+            withTimeout(10_000) { seen.first { it == 2001L } }
+            damage(from = 1)
+            assertThrows(SQLiteException::class.java) { runBlocking { db.historyLogDao().getAll(123).first() } }
+            db.gets(5000)
+            withTimeout(10_000) { seen.first { it == 5000L } }
+            db.gets(5001)
+            withTimeout(10_000) { seen.first { it == 5001L } }
+            page.cancelAndJoin()
+        }
+        assertEquals(listOf(HistoryLoss.DAMAGED), lost)
     }
 
     @Test
