@@ -4,4 +4,6 @@
     <string name="widget_description">Glucose with its arrow and age, and insulin on board</string>
     <string name="widget_waiting_title">No reading yet</string>
     <string name="widget_waiting_line">Open the app</string>
+    <!-- Made up, for the picture of the widget in the list of Android -->
+    <string name="widget_preview_on_board" translatable="false">1.85<small><small> u</small></small></string>
 </resources>

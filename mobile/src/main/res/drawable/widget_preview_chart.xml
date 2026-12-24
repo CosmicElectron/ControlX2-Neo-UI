@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A made-up three hours, for the picture of the widget in the list of Android. The widget itself draws the real ones. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="200dp" android:height="48dp" android:viewportWidth="200" android:viewportHeight="48">
-    <path android:fillColor="@color/nt_in_range_soft" android:pathData="M0,14H200V36H0Z" />
-    <path android:strokeColor="@color/nt_in_range" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2"
-        android:pathData="M2,30C14,32 24,28 36,24C48,19 56,9 70,8C84,8 92,16 104,22C116,28 126,30 138,28C150,26 160,24 176,25" />
-    <path android:fillColor="@color/nt_in_range" android:pathData="M176,25m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0" />
+    android:width="148dp" android:height="40dp" android:viewportWidth="148" android:viewportHeight="40">
+    <group android:scaleY="1.1765">
+        <path android:fillColor="@color/nt_in_range_soft" android:pathData="M4,6H144A4,4 0,0 1,148 10V30A4,4 0,0 1,144 34H4A4,4 0,0 1,0 30V10A4,4 0,0 1,4 6Z" />
+        <path android:strokeColor="@color/nt_in_range" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2"
+            android:pathData="M1.5,23C12,25 20,21 29,17C39,12 45,3 56,2.5C67,2.5 73,11 82,17C92,23 100,25 110,23C119,21 127,19 138,20" />
+    </group>
+    <path android:fillColor="@color/nt_in_range" android:pathData="M138,23.5m-3.6,0a3.6,3.6 0,1 1,7.2 0a3.6,3.6 0,1 1,-7.2 0" />
 </vector>
