@@ -53,6 +53,7 @@ class ManifestPermissionsTest {
             "android.permission.USE_BIOMETRIC", // the finger before a bolus, if wanted
             "android.permission.RECEIVE_BOOT_COMPLETED",
             "android.permission.INTERNET",
+            "android.permission.USE_EXACT_ALARM", // the alarms for the night
             // Merged in by libraries at every SDK
             "android.permission.BLUETOOTH_ADVERTISE", // blessed-android
             "com.jwoglom.controlx2.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", // androidx.core
@@ -68,16 +69,19 @@ class ManifestPermissionsTest {
             "android.permission.ACCESS_COARSE_LOCATION",
         )
 
+        // The same for Android 12, where the user can take it away.
+        private val UNTIL_ANDROID_12 = setOf("android.permission.SCHEDULE_EXACT_ALARM")
+
         private data class Case(val deviceSdk: Int, val expected: Set<String>)
 
         private val GOLDEN: List<Case> = listOf(
-            Case(deviceSdk = 26, expected = ALWAYS + LEGACY_ONLY),
-            Case(deviceSdk = 27, expected = ALWAYS + LEGACY_ONLY),
-            Case(deviceSdk = 28, expected = ALWAYS + LEGACY_ONLY),
-            Case(deviceSdk = 29, expected = ALWAYS + LEGACY_ONLY),
-            Case(deviceSdk = 30, expected = ALWAYS + LEGACY_ONLY),
-            Case(deviceSdk = 31, expected = ALWAYS),
-            Case(deviceSdk = 32, expected = ALWAYS),
+            Case(deviceSdk = 26, expected = ALWAYS + LEGACY_ONLY + UNTIL_ANDROID_12),
+            Case(deviceSdk = 27, expected = ALWAYS + LEGACY_ONLY + UNTIL_ANDROID_12),
+            Case(deviceSdk = 28, expected = ALWAYS + LEGACY_ONLY + UNTIL_ANDROID_12),
+            Case(deviceSdk = 29, expected = ALWAYS + LEGACY_ONLY + UNTIL_ANDROID_12),
+            Case(deviceSdk = 30, expected = ALWAYS + LEGACY_ONLY + UNTIL_ANDROID_12),
+            Case(deviceSdk = 31, expected = ALWAYS + UNTIL_ANDROID_12),
+            Case(deviceSdk = 32, expected = ALWAYS + UNTIL_ANDROID_12),
             Case(deviceSdk = 33, expected = ALWAYS),
             Case(deviceSdk = 34, expected = ALWAYS),
             Case(deviceSdk = 35, expected = ALWAYS),

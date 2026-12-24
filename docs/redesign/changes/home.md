@@ -96,6 +96,8 @@
   not where that time is not known (`CgmDataPoint.isTimeKnown`), and the forecast begins at the latest live reading.
 - Where a narrow screen with very large text has no room for both, insulin on board stands under the glucose. The number was cut off: "7." for 7.2.
 
+- Once after the update: "Night alerts are on", a low row under the chart that leads to their page. It takes the place of the other two notices there until it was opened or put away.
+
 ### Left
 
 - Not tried on a pump: what the numbers of `ExtendedBolusStatusResponse` mean. The duration is taken as seconds (as for its V2 answer), the volume as

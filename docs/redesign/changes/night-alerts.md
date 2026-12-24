@@ -29,7 +29,7 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
   left alone.
 - A link that is up with a pump that says nothing is asked first and has a minute.
 - **What "stopped" is.** The pump says it itself, in the sign for basal on its home screen (`HomeScreenMirrorResponse`): 4 is "stopped", whatever the reason was. Basal-IQ that pauses basal is 5, Control-IQ that lowers it 7, a rate of zero
-  1, a temp rate of zero 3. None of those counts, and neither does the rate itself: `CurrentBasalStatusResponse` says 0 for all of them. No sign, or an unknown one (as may be while a cartridge is changed), neither begins nor ends a stop.
+  1, a temp rate of zero 3. None of those counts, and neither does the rate itself (`CurrentBasalStatusResponse`): it can be 0 with each of them. The signs are the pump library's names; only 4 was seen in an answer that was recorded from a stopped pump. No sign, or an unknown one (as may be while a cartridge is changed), neither begins nor ends a stop.
 - "Stopped" has to be less than 2 minutes old when it is told. If the phone slept, the pump is asked first. A stop that nobody can confirm any more is only told to somebody who asked for "10 minutes", as "Insulin was stopped".
 - By day it is said once. When the night begins and insulin is still stopped, the alarm rings after all. After an alarm that the pump may be off, insulin that is stopped counts as a new stop: a pump that was charged does not start it by itself.
 - "OK, I'm up", a swipe and a tap end the alarm for this gap or stop. "10 minutes" brings it back if it is still so. Pulling the shade down makes Android end the sound, so an alarm that nobody has put away rings again every 10 minutes until the
