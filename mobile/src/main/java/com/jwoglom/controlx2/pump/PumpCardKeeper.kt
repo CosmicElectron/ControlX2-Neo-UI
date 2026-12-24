@@ -238,9 +238,11 @@ private const val CHART_SECONDS = 3 * 3600L
 internal fun cardChart(history: CardChart?, latest: CgmDataPoint?, now: Instant): CardChart? {
     val end = maxOf(Math.floorDiv(now.epochSecond, STEP_SECONDS) * STEP_SECONDS, latest?.timestamp?.coerceAtMost(now.epochSecond) ?: 0)
     val start = end - CHART_SECONDS
-    val known = history?.readings.orEmpty()
+    // One that was sent again and is the same as the pump's present reading gives way to it.
+    fun isLatest(it: CgmDataPoint) = latest != null && kotlin.math.abs(it.timestamp - latest.timestamp) < STEP_SECONDS / 2
+    val known = history?.readings.orEmpty().filterNot { it.isSentAgain && isLatest(it) }
     // The history keeps the same reading under a time that can be some seconds off.
-    val isNew = latest != null && known.none { kotlin.math.abs(it.timestamp - latest.timestamp) < STEP_SECONDS / 2 }
+    val isNew = latest != null && known.none(::isLatest)
     val readings = (if (isNew) known + latest!!.copy(timestamp = latest.timestamp.coerceAtMost(end)) else known).filter { it.timestamp in start..end }.sortedBy { it.timestamp }
     if (readings.isEmpty()) return null
     return CardChart(start, end, readings, history?.boluses.orEmpty().filter { it.at in start..end })

@@ -10,11 +10,13 @@ import kotlin.math.roundToInt
  * One reading: seconds since 1970, and glucose in mg/dL as the pump keeps it.
  *
  * @param isSentAgain it came to the pump late, or once more (see `sentAgain` in shared/cgm). It is a reading of the past and never the present one.
+ * @param isTimeKnown false for one that was sent again without a time that makes sense. It stands where it was written, and nothing is worked out from when it was.
  */
 data class CgmDataPoint(
     val timestamp: Long,
     val value: Float,
     val isSentAgain: Boolean = false,
+    val isTimeKnown: Boolean = true,
 ) {
     /** A number, or LOW and HIGH where the sensor could not measure it. */
     val reading: GlucoseReading

@@ -66,8 +66,8 @@ fun HistoryLog.sentAgain(): SentAgain? {
 private fun HistoryLog.sameReadingWithin(): Long = if (this is CgmDataFsl2HistoryLog || this is CgmDataFsl3HistoryLog) 30 else 150
 
 /** A sensor reading of the history. [at] is the real moment, in seconds since 1970, and [mgdl] as [recordedGlucose] has it. */
-data class RecordedReading(val seqId: Long, val at: Long, val mgdl: Int, val isSentAgain: Boolean) {
-    val point: CgmDataPoint get() = CgmDataPoint(at, mgdl.toFloat(), isSentAgain)
+data class RecordedReading(val seqId: Long, val at: Long, val mgdl: Int, val isSentAgain: Boolean, val isTimeKnown: Boolean = true) {
+    val point: CgmDataPoint get() = CgmDataPoint(at, mgdl.toFloat(), isSentAgain, isTimeKnown)
 }
 
 /**
@@ -85,9 +85,9 @@ fun recordedReadings(records: Iterable<Pair<HistoryLog, Long>>): List<RecordedRe
         val mgdl = log.recordedGlucose() ?: continue
         val sent = log.sentAgain()
         if (sent != null) {
-            again += log to RecordedReading(log.sequenceNum, writtenAt - sent.lateBy, mgdl, true)
+            again += log to RecordedReading(log.sequenceNum, writtenAt - sent.lateBy, mgdl, isSentAgain = true, isTimeKnown = sent.lateBy > 0)
         } else {
-            readings += RecordedReading(log.sequenceNum, writtenAt, mgdl, false)
+            readings += RecordedReading(log.sequenceNum, writtenAt, mgdl, isSentAgain = false)
             taken += writtenAt - (log.sensed()?.let { log.lateBy(it) }?.takeIf { it <= LIVE_COMES_WITHIN_SECONDS } ?: 0)
         }
     }

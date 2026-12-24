@@ -59,11 +59,12 @@ fun glucoseChange(fromMgdl: Int, toMgdl: Int, unit: GlucoseUnit): GlucoseChange 
 
 /**
  * The change from the readings a chart or a trace keeps: [last] against the newest of [readings] that lies before it. Readings that
- * come from the same moment as [last] (the pump's history writes the same reading a little later) are not "before".
+ * come from the same moment as [last] (the pump's history writes the same reading a little later) are not "before". One that was sent
+ * again counts at its own time, and not at all where that is not known.
  */
 fun glucoseChange(last: DatedReading?, readings: List<CgmDataPoint>, unit: GlucoseUnit, now: Instant = Instant.now()): GlucoseChange? {
     if (last == null) return null
     val limit = last.at.epochSecond - NOT_THE_SAME.seconds
-    val before = readings.filter { it.timestamp <= limit }.maxByOrNull { it.timestamp } ?: return null
+    val before = readings.filter { it.timestamp <= limit && it.isTimeKnown }.maxByOrNull { it.timestamp } ?: return null
     return glucoseChange(last, DatedReading(before.reading, Instant.ofEpochSecond(before.timestamp)), unit, now)
 }

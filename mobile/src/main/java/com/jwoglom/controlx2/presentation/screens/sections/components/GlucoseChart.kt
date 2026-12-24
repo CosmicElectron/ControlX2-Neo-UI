@@ -117,7 +117,7 @@ internal data class ChartReadout(
 /** Past the last reading a finger reads the forecast, as long as there is one. */
 internal fun forecastAt(data: GlucoseChartData, time: Long): ControlIqForecast? {
     val forecast = data.forecast ?: return null
-    val last = data.readings.filter { it.timestamp in data.start..data.end }.maxOfOrNull { it.timestamp } ?: return null
+    val last = data.readings.filter { it.timestamp in data.start..data.end }.lastLive()?.timestamp ?: return null
     return forecast.takeIf { time > last + FORECAST_BEGINS_SECONDS }
 }
 
@@ -431,9 +431,9 @@ private fun DrawScope.drawGlucoseChart(
     }
 
     // --- What Control-IQ expects: thin, dotted, in the colour of the range it ends in but quieter than the line, with an open ring -------
-    val expected = data.forecast?.takeIf { segments.isNotEmpty() }
-    if (expected != null) {
-        val from = segments.last().last()
+    val expected = data.forecast
+    val from = segments.flatten().lastLive()
+    if (expected != null && from != null) {
         val color = c.glucose(GlucoseRange.of(expected.mgdl, unit)).copy(alpha = if (c.isDark) 0.75f else 0.7f)
         val begin = Offset(x(from.timestamp), y(from.value))
         val end = Offset(x(expected.at), y(expected.mgdl.toFloat()))

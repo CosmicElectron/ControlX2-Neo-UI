@@ -36,7 +36,7 @@ object ControlIqLooksAhead {
  * last reading is not of now, there is no record or it is old, it belongs to another reading, or the pump has no prediction (the floor).
  *
  * @param record the newest record 227
- * @param last the last reading of the chart
+ * @param last the last reading of the chart that came when it was taken (`lastLive`): Control-IQ expects nothing from one that was sent again
  * @param controlIqOn the pump says that Control-IQ is switched on
  * @param readingIsCurrent the last reading is of now (see `GlucoseNow.isStale`)
  * @param now seconds since 1970
@@ -50,7 +50,7 @@ fun controlIqForecast(
     now: Long,
 ): ControlIqForecast? {
     if (record == null || last == null || controlIqOn != true || !connected || !readingIsCurrent) return null
-    if (last.reading !is GlucoseReading.Value) return null
+    if (last.reading !is GlucoseReading.Value || last.isSentAgain) return null
     val age = now - record.at
     if (age > ControlIqLooksAhead.RECORD_VALID_SECONDS || age < -ControlIqLooksAhead.CLOCK_SLACK_SECONDS) return null
     if (abs(record.at - last.timestamp) > ControlIqLooksAhead.SAME_CYCLE_SECONDS) return null

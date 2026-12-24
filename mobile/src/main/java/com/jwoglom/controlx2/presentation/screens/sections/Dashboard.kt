@@ -72,6 +72,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.rememberGl
 import com.jwoglom.controlx2.presentation.screens.sections.components.toTimeRangeOrNull
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.enums.BasalStatus
+import com.jwoglom.controlx2.shared.design.lastLive
 import com.jwoglom.controlx2.shared.forecast.controlIqForecast
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import java.time.Instant
@@ -270,7 +271,7 @@ private fun HomeChart(historyLogViewModel: HistoryLogViewModel?, connected: Bool
         val now = Instant.now()
         chartData.copy(
             forecast = chartData.takeIf { range.hours <= TimeRange.SIX_HOURS.hours }?.let {
-                controlIqForecast(it.cycle, it.readings.lastOrNull(), controlIq, connected, !glucose.isStale(now), now.epochSecond)
+                controlIqForecast(it.cycle, it.readings.lastLive(), controlIq, connected, !glucose.isStale(now), now.epochSecond)
             },
         )
     }
