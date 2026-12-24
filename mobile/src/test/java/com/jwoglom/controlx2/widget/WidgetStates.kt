@@ -45,6 +45,8 @@ internal class WidgetStates {
             val tail = (last - 118) * (if (t > 0.62) ((t - 0.62) / 0.38).let { it * it * (3 - 2 * it) } else 0.0)
             CgmDataPoint(end - (36 - i) * 300L, (118 + hill + tail + (start - 118) * (1 - t * 3).coerceAtLeast(0.0) + (i * 7 % 5) - 2).toFloat().coerceIn(READS_LOW.toFloat(), READS_HIGH.toFloat()))
         }.filter { it.timestamp <= latest && !(gap && it.timestamp in end - 5400..end - 3300) }
+            // The last of them is the reading that stands as the number, and the others lie five minutes apart before it.
+            .map { it.copy(timestamp = it.timestamp - latest + now.epochSecond - ago * 60) }
         return CardChart(end - 3 * 3600, end, readings, listOf(ChartBolus(end - 8700, 4.1, false), ChartBolus(end - 3000, 0.62, true)))
     }
 
@@ -76,14 +78,14 @@ internal class WidgetStates {
     /** The readings. */
     val readings: List<Pair<String, () -> WidgetFace>> get() = listOf(
         "in range" to { face() },
-        "high, rising fast" to { face(glucose(GlucoseReading.Value(238), GlucoseTrend.RISING_FAST, 1), day(238, 170), numbers = PumpNumbers(12.4, 34, 21)) },
-        "low, falling" to { face(glucose(GlucoseReading.Value(65), GlucoseTrend.FALLING_SLOWLY, 0), day(64), numbers = PumpNumbers(0.35, 8, 6)) },
+        "high, rising fast" to { face(glucose(GlucoseReading.Value(238), GlucoseTrend.RISING_FAST, 1), day(238, 170, ago = 1), numbers = PumpNumbers(12.4, 34, 21)) },
+        "low, falling" to { face(glucose(GlucoseReading.Value(65), GlucoseTrend.FALLING_SLOWLY, 0), day(64, ago = 0), numbers = PumpNumbers(0.35, 8, 6)) },
         "LOW, below the scale" to { face(glucose(GlucoseReading.BelowScale, GlucoseTrend.FALLING_FAST), day(38)) },
         "HIGH, above the scale" to { face(glucose(GlucoseReading.AboveScale, GlucoseTrend.RISING_FAST), day(400, 400)) },
-        "mg/dL" to { face(glucose(GlucoseReading.Value(178), GlucoseTrend.RISING, 1), day(178, start = 178), unit = GlucoseUnit.MGDL) },
+        "mg/dL" to { face(glucose(GlucoseReading.Value(178), GlucoseTrend.RISING, 1), day(178, ago = 1, start = 178), unit = GlucoseUnit.MGDL) },
         "old reading" to { face(glucose(GlucoseReading.Value(140), GlucoseTrend.STEADY, 27), day(140, ago = 27, gap = true)) },
         "a time that is off" to { face(glucose(GlucoseReading.Value(130), GlucoseTrend.STEADY, -40)) },
-        "no steady arrow" to { face(glucose(GlucoseReading.Value(101), null, 4), day(101)) },
+        "no steady arrow" to { face(glucose(GlucoseReading.Value(101), null, 4), day(101, ago = 4)) },
         "pump numbers old" to { face(heard = now.minusSeconds(1500)) },
         "no sensor" to { face(null, none) },
         "sensor starts" to { face(glucose(GlucoseReading.None, null, note = "Sensor starting up"), day(130, ago = 95)) },

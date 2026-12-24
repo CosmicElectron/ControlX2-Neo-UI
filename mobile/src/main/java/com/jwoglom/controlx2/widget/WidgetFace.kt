@@ -52,6 +52,8 @@ internal data class WidgetFace(
     val trend: GlucoseTrend? = null,
     /** What can stand under the figure, the one that tells most first. The first of them that fits is written. */
     val under: List<String> = emptyList(),
+    /** The same with the change since the reading before it, "+0.3 · 3 min ago". Only where it takes nothing from anything else. */
+    val underWithChange: String? = null,
     val underTone: Tone = Tone.MUTED,
     /** The insulin on board beside the figure, when there is room: "1.85". */
     val onBoard: String? = null,
@@ -126,6 +128,7 @@ internal fun widgetFace(card: PumpCard, chart: CardChart?, unit: GlucoseUnit): W
         range = glucose.range,
         trend = glucose.trend,
         under = under,
+        underWithChange = glucose.under.takeIf { glucose.change != null && glucose.age != null && glucose.isCurrent && trouble == null },
         underTone = tone,
         onBoard = onBoard,
         onBoardLabels = if (onBoard == null) emptyList() else listOf("on board$at", "on board").distinct(),
