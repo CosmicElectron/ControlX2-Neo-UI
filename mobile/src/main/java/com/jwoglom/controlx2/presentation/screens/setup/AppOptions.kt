@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bloodtype
+import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -397,6 +398,8 @@ fun AppOptions(sendMessage: (String, ByteArray) -> Unit) {
     val context = LocalContext.current
     var bolusButton by remember { mutableStateOf(Prefs(context).showBolusNotificationButton()) }
     var tempRateButton by remember { mutableStateOf(Prefs(context).showTempRateNotificationButton()) }
+    var dataStops by remember { mutableStateOf(Prefs(context).warnWhenDataStops()) }
+    var controlIqBoluses by remember { mutableStateOf(Prefs(context).tellAboutControlIqBoluses()) }
     var updates by remember { mutableStateOf(Prefs(context).checkForUpdates()) }
     var turningUpdatesOff by remember { mutableStateOf(false) }
 
@@ -427,6 +430,30 @@ fun AppOptions(sendMessage: (String, ByteArray) -> Unit) {
                 },
             )
         }
+        CxDivider(inset = CxRowTextInset)
+        CxSwitchRow(
+            title = "Warn when data stops",
+            subtitle = DATA_STOPS_TEXT,
+            icon = Icons.Rounded.BluetoothDisabled,
+            checked = dataStops,
+            onCheckedChange = {
+                dataStops = it
+                Prefs(context).setWarnWhenDataStops(it)
+                sendMessage(MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS, "".toByteArray())
+            },
+        )
+        CxDivider(inset = CxRowTextInset)
+        CxSwitchRow(
+            title = "Tell me when Control-IQ gives a bolus",
+            subtitle = CONTROL_IQ_BOLUS_TEXT,
+            icon = CxIcons.Drop,
+            checked = controlIqBoluses,
+            onCheckedChange = {
+                controlIqBoluses = it
+                Prefs(context).setTellAboutControlIqBoluses(it)
+                sendMessage(MessagePaths.TO_SERVER_APPLY_RUNTIME_PREFS, "".toByteArray())
+            },
+        )
         CxDivider(inset = CxRowTextInset)
         CxSwitchRow(
             title = "Look for updates",

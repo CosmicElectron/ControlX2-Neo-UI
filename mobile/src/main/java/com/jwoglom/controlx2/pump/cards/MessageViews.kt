@@ -17,6 +17,8 @@ internal fun messageViews(context: Context, look: MessageLook, title: String, te
         MessageLook.NOTHING_GIVEN -> CardTone.QUIET to R.drawable.nt_cross
         MessageLook.LOOK_AT_PUMP -> CardTone.DANGER to R.drawable.nt_alert
         MessageLook.UPDATE -> CardTone.ACCENT to R.drawable.nt_update
+        MessageLook.DATA_STOPPED -> CardTone.WARNING to R.drawable.nt_no_link
+        MessageLook.CONTROL_IQ_GAVE -> CardTone.ACCENT to R.drawable.nt_drop
     }
     val isSerious = tone == CardTone.DANGER
     // A bolus that was not given: the drop of the bolus page, empty.
