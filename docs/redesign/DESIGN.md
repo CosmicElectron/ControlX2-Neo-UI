@@ -22,7 +22,7 @@ Always through `Cx.colors` (or `CxTone`). Never a literal colour in a screen, ne
 | Page, card, raised (dialog), input field | `background`, `surface`, `surfaceRaised`, `surfaceInput` |
 | Lines | `hairline` (between things), `outline` (around things) |
 | Text: main, supporting, least | `text`, `textSecondary`, `textMuted` |
-| Something to tap, and insulin | `accent`, `bolus`, `basal` |
+| Something to tap, and insulin | `accent`, `bolus`, `basal` (`basalQuiet`: basal on a chart, grey so that a bolus on its line stands out) |
 | Glucose | `glucose(range)`: urgent low and low red, in range green, high amber, very high orange |
 | Carbs, sleep, exercise | `carbs`, `sleep`, `exercise` |
 | Stops, deletes, went wrong | `danger`, `dangerSoft` |

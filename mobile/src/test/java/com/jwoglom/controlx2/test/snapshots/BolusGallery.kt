@@ -87,6 +87,13 @@ class BolusGallery : GalleryTest() {
 
     @Test fun empty() = page("empty") { session() }
     @Test fun meal() = page("meal") { session(meal) }
+    /**
+     * The README's pictures: the moment of the home page of the gallery (7.2 mmol/L, 1.85 u on board), so that the home page and the
+     * bolus page beside it say the same.
+     */
+    @Test fun readmeMeal() = page("readme-meal") { session(meal, cgm = 130, iob = 1850) }
+    @Test fun readmeDelivering() = page("readme-delivering") { session(meal, cgm = 130, iob = 1850) { toRunning() } }
+    @Test fun readmeDelivered() = page("readme-delivered") { session(meal, cgm = 130, iob = 1850) { toRunning(); over(); result(4500, BolusStatus.COMPLETE) } }
     @Test fun mealWithHigh() = page("meal-high") { session(meal, cgm = 182, iob = 850) }
     @Test fun covered() = page("covered") { session(meal, cgm = 182, iob = 3200) }
     @Test fun low() = page("low") { session(meal, cgm = 74) }

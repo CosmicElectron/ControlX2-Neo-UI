@@ -5,13 +5,10 @@ An Android app for phones and Wear OS watches that shows and controls a Tandem t
 This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Every screen of the phone and the watch app is drawn anew, and many faults behind them are fixed.
 [What behaves differently](docs/redesign/changes) is written down page by page.
 
-> **Warning**\
-> **This application is for EXPERIMENTAL USE ONLY and can be used to MODIFY ACTIVE INSULIN DELIVERY ON YOUR INSULIN PUMP.**\
-> There is NO WARRANTY IMPLIED OR EXPRESSED DUE TO USE OF THIS SOFTWARE.\
-> YOU ASSUME ALL RISK FOR ANY MALFUNCTIONS, BUGS, OR INSULIN DELIVERY ACTIONS.\
-> \
-> It is NOT AFFILIATED WITH OR SUPPORTED by Tandem, Dexcom, or any other manufacturer.\
-> **It has not been officially approved for use and is provided as a RESEARCH TOOL ONLY.**
+> **Please read**\
+> This is unofficial, experimental software, and it can change how your pump delivers insulin.\
+> It comes with no warranty: everyone who uses it does so at their own risk.\
+> It is not made or approved by Tandem, Dexcom or anybody else.
 
 > **Note**\
 > The new apps pass more than 1,700 automated tests and were used on an emulator with a pretended pump. Release 3 was used with a real t:slim X2 and a watch, boluses included. What is new since then was tried with the pretended pump only.
