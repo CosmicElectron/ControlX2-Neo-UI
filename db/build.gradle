@@ -84,6 +84,9 @@ dependencies {
     }
 
     testImplementation 'junit:junit:4.13.2'
+    // The library brings it along from JitPack, but not as the local jar files of use_local_pumpx2. Without it the tests
+    // for xDrip+ get Android's empty org.json.
+    testImplementation 'org.json:json:20230618'
     testImplementation 'io.mockk:mockk:1.13.13'
     // Tests that open the real database.
     testImplementation 'org.robolectric:robolectric:4.16.1'
