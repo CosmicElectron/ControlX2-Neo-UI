@@ -62,6 +62,7 @@ import com.jwoglom.controlx2.presentation.screens.sections.Dashboard
 import com.jwoglom.controlx2.presentation.screens.sections.Debug
 import com.jwoglom.controlx2.presentation.screens.sections.FeatureFlags
 import com.jwoglom.controlx2.presentation.screens.sections.NightscoutSettings
+import com.jwoglom.controlx2.presentation.screens.sections.NightAlertsSettings
 import com.jwoglom.controlx2.presentation.screens.sections.Notifications
 import com.jwoglom.controlx2.presentation.screens.sections.ProfileActions
 import com.jwoglom.controlx2.presentation.screens.sections.QuickBolusSettingsActions
@@ -207,6 +208,7 @@ fun Landing(
                             openPump = { selectedItem = LandingSection.ACTIONS },
                             openSettings = { selectedItem = LandingSection.SETTINGS },
                             openControlIq = { selectedItem = LandingSection.CONTROLIQ_SETTINGS_ACTIONS },
+                            openNightAlerts = { selectedItem = LandingSection.NIGHT_ALERTS },
                             chartPreview = chartPreview,
                         )
                     }
@@ -356,7 +358,15 @@ fun Landing(
                             },
                             navigateToXdripSettings = {
                                 selectedItem = LandingSection.XDRIP_SETTINGS
-                            }
+                            },
+                            navigateToNightAlerts = { selectedItem = LandingSection.NIGHT_ALERTS },
+                        )
+                    }
+                    LandingSection.NIGHT_ALERTS -> {
+                        NightAlertsSettings(
+                            innerPadding = innerPadding,
+                            sendMessage = sendMessage,
+                            navigateBack = { selectedItem = LandingSection.SETTINGS },
                         )
                     }
                     LandingSection.NIGHTSCOUT_SETTINGS -> {
@@ -450,6 +460,7 @@ enum class LandingSection(val label: String, val icon: ImageVector, val showInNa
     DEBUG("Settings", Icons.Rounded.Settings, false),
     NIGHTSCOUT_SETTINGS("Settings", Icons.Rounded.Settings, false),
     XDRIP_SETTINGS("Settings", Icons.Rounded.Settings, false),
+    NIGHT_ALERTS("Settings", Icons.Rounded.Settings, false),
     FEATURE_FLAGS("Settings", Icons.Rounded.Settings, false),
     ;
 
@@ -458,7 +469,7 @@ enum class LandingSection(val label: String, val icon: ImageVector, val showInNa
         get() = when (this) {
             CGM_ACTIONS, CARTRIDGE_ACTIONS, PROFILE_ACTIONS, SOUND_SETTINGS_ACTIONS, QUICK_BOLUS_SETTINGS_ACTIONS,
             CONTROLIQ_SETTINGS_ACTIONS, SAFETY_LIMITS_ACTIONS -> ACTIONS
-            DEBUG, NIGHTSCOUT_SETTINGS, XDRIP_SETTINGS -> SETTINGS
+            DEBUG, NIGHTSCOUT_SETTINGS, XDRIP_SETTINGS, NIGHT_ALERTS -> SETTINGS
             FEATURE_FLAGS -> DEBUG
             DASHBOARD, NOTIFICATIONS, ACTIONS, SETTINGS -> DASHBOARD
         }

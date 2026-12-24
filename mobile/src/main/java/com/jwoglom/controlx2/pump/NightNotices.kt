@@ -21,6 +21,7 @@ import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.presentation.screens.setup.openAppSettings
 import com.jwoglom.controlx2.presentation.screens.setup.openNotificationSettings
 import com.jwoglom.controlx2.pump.cards.MessageLook
+import com.jwoglom.controlx2.pump.cards.ShortWords
 import timber.log.Timber
 import java.time.Duration
 
@@ -86,7 +87,7 @@ private fun alarm(context: Context, words: NightWords): NotificationCompat.Build
         .setContentTitle(words.title)
         .setContentText(words.text)
         .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-        .setMessage(context, MessageLook.LOOK_AT_PUMP, words.title, words.text)
+        .setMessage(context, MessageLook.LOOK_AT_PUMP, words.title, words.text, hasButtons = true)
         .setCategory(NotificationCompat.CATEGORY_ALARM)
         .setPriority(NotificationCompat.PRIORITY_MAX)
         // Whoever is woken reads it before the phone is unlocked.
@@ -97,7 +98,8 @@ private fun alarm(context: Context, words: NightWords): NotificationCompat.Build
 internal fun nightAlarmNotification(context: Context, words: NightWords, asCard: Boolean = cardsAreDrawn(context)): Notification =
     alarm(context, words)
         .addAction(0, "OK, I'm up", NightAlertReceiver.intent(context, NightAlertReceiver.OK))
-        .addAction(0, "10 minutes", NightAlertReceiver.intent(context, NightAlertReceiver.LATER))
+        // Two buttons share the width of the card, and Android cuts what is too long.
+        .addAction(0, if (context.resources.configuration.fontScale > 1.5f) "10 min" else "10 minutes", NightAlertReceiver.intent(context, NightAlertReceiver.LATER))
         .setDeleteIntent(NightAlertReceiver.intent(context, NightAlertReceiver.OK))
         .setContentIntent(open(context, 2040))
         .setAutoCancel(true)
@@ -116,7 +118,9 @@ internal fun tryAlarm(context: Context) {
     manager(context).notify(NIGHT_TRY_NOTIFICATION_ID, n)
 }
 
-private fun notice(context: Context, words: NightWords, look: MessageLook, code: Int): NotificationCompat.Builder {
+private fun notice(context: Context, words: NightWords, look: MessageLook, code: Int, hasButtons: Boolean = false): NotificationCompat.Builder {
+    // In large text the card has room for what to do, and not for when.
+    val short = if (context.resources.configuration.fontScale > 1.2f) ShortWords(words.title.removeSuffix(BEFORE_YOU_SLEEP).replace(CHARGE_AND_CHANGE, "Charge, change cartridge"), words.text) else null
     manager(context).createNotificationChannel(
         NotificationChannel(NIGHT_NOTICE_CHANNEL, "Battery, cartridge and stopped insulin", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "The check before the night, and by day when insulin has been stopped for 20 minutes"
@@ -127,7 +131,7 @@ private fun notice(context: Context, words: NightWords, look: MessageLook, code:
         .setContentTitle(words.title)
         .setContentText(words.text)
         .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-        .setMessage(context, look, words.title, words.text)
+        .setMessage(context, look, words.title, words.text, short, hasButtons)
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .setContentIntent(open(context, code))
@@ -143,7 +147,7 @@ internal fun stoppedNotification(context: Context, words: NightWords, asCard: Bo
 
 /** @param lasts until the end of the night. After that it is no advice any more. */
 internal fun bedtimeNotification(context: Context, words: NightWords, lasts: Duration, isNews: Boolean = true, asCard: Boolean = cardsAreDrawn(context)): Notification =
-    notice(context, words, MessageLook.BEFORE_THE_NIGHT, 2042)
+    notice(context, words, MessageLook.BEFORE_THE_NIGHT, 2042, hasButtons = true)
         .setSmallIcon(if (words.title.startsWith("Charge")) R.drawable.nt_battery else R.drawable.nt_drop)
         .setColor(ContextCompat.getColor(context, R.color.nt_high))
         .addAction(0, "Leave it", NightAlertReceiver.intent(context, NightAlertReceiver.LEAVE_IT))

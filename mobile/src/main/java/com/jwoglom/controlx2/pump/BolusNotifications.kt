@@ -106,10 +106,13 @@ private fun builder(context: Context, title: String, text: String?, isUrgent: Bo
         .setPriority(if (isUrgent) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_DEFAULT)
 }
 
-/** A card that says something in words, in all its sizes. */
-internal fun NotificationCompat.Builder.setMessage(context: Context, look: MessageLook, title: String, text: String?, short: ShortWords? = null): NotificationCompat.Builder = this
+/**
+ * A card that says something in words, in all its sizes.
+ * @param hasButtons Android puts buttons of its own under it. Over another app only the height of a closed card is left then.
+ */
+internal fun NotificationCompat.Builder.setMessage(context: Context, look: MessageLook, title: String, text: String?, short: ShortWords? = null, hasButtons: Boolean = false): NotificationCompat.Builder = this
     .setCustomContentView(messageViews(context, look, title, text, MessageForm.CLOSED, short))
-    .setCustomHeadsUpContentView(messageViews(context, look, title, text, MessageForm.HEADS_UP, short))
+    .setCustomHeadsUpContentView(messageViews(context, look, title, text, if (hasButtons) MessageForm.CLOSED else MessageForm.HEADS_UP, short))
     .setCustomBigContentView(messageViews(context, look, title, text, MessageForm.OPEN, short))
 
 private fun show(context: Context, notification: Notification) = manager(context).notify(BOLUS_NOTIFICATION_ID, notification)

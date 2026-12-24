@@ -108,6 +108,9 @@ internal data class NightWorld(
 
 internal data class NightWords(val title: String, val text: String)
 
+internal const val BEFORE_YOU_SLEEP = " before you sleep"
+internal const val CHARGE_AND_CHANGE = "Charge the pump, change the cartridge"
+
 internal sealed interface NightMove {
     /** The alarm, from the beginning of its sound. There is one, and it takes the place of the last. */
     data class Ring(val words: NightWords) : NightMove
@@ -668,9 +671,9 @@ internal class NightAlerts(
         val battery = saidBattery
         val insulin = saidInsulin
         return when {
-            battery != null && insulin != null -> NightWords("Charge the pump, change the cartridge", "$battery. $insulin.")
-            battery != null -> NightWords("Charge the pump before you sleep", battery)
-            else -> NightWords("Change the cartridge before you sleep", insulin.orEmpty())
+            battery != null && insulin != null -> NightWords(CHARGE_AND_CHANGE, "$battery. $insulin.")
+            battery != null -> NightWords("Charge the pump$BEFORE_YOU_SLEEP", battery)
+            else -> NightWords("Change the cartridge$BEFORE_YOU_SLEEP", insulin.orEmpty())
         }
     }
 

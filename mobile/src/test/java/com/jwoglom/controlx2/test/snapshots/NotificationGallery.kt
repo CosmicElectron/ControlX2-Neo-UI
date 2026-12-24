@@ -76,6 +76,13 @@ class NotificationGallery {
     @Config(sdk = [26, 30])
     @Test fun noticeCardsOlderAndroid() = sheet("notice-android-${Build.VERSION.SDK_INT}", states.notices, NotificationShade(false), all, 3)
 
+    @Test fun nightCards() = inBoth("night", states.nights, all, 3)
+    @Test fun nightCardsSmall() = sheet("night-small-phone", states.nights, NotificationShade(true, widthDp = 360), all, 3)
+    @Test fun nightCardsLarge() = sheet("night-large-text", states.nights, NotificationShade(false, fontScale = 1.3f), all, 3)
+    @Test fun nightCardsVeryLarge() = sheet("night-very-large-text", states.nights, NotificationShade(true, widthDp = 360, fontScale = 2.0f), all, 3)
+    @Config(sdk = [26, 30])
+    @Test fun nightCardsOlderAndroid() = sheet("night-android-${Build.VERSION.SDK_INT}", states.nights, NotificationShade(false), all, 3)
+
     /** The cards that matter most, where there is little room. */
     private val few get() = listOf(pumpStates[0], pumpStates[1], pumpStates[4], pumpStates[6], pumpStates[7], pumpStates[10], pumpStates[12], bolusStates[2], bolusStates[1], bolusStates[6], bolusStates[7], questions[0], questions[1], results[0], results[2], results[4], results[5])
     private fun narrow(name: String, shade: NotificationShade) = sheet(name, few, shade, all, 2)
