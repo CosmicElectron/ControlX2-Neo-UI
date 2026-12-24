@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.test.snapshots
 
+import com.jwoglom.controlx2.presentation.takePumpTime
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasScrollAction
@@ -123,15 +124,22 @@ class SettingsGallery : GalleryTest() {
 
     // A t:slim X2 takes neither the clock nor a beep from a phone: the clock row only tells, and there is no beep row.
     @Test fun tabPumpMobi() = tab("pump-mobi", change = { dataStore.setupDeviceName.value = "Tandem Mobi 789" })
-    @Test fun tabPumpX2ClockOff() = tab("pump-x2-clock-off", change = { pumpClockBehind(185) })
-    @Test fun tabPumpX2ClockExact() = tab("pump-x2-clock-exact", change = { pumpClockBehind(0) })
+    /** What the pump's clock last said, as the app keeps it: [ahead] seconds ahead of the phone. */
+    private fun pumpClockAhead(ahead: Long) {
+        val seconds = com.jwoglom.controlx2.db.historylog.HistoryLogViewModel.estimateCurrentPumpTimeSec() + ahead
+        dataStore.takePumpTime(com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse(seconds, 1000), cached = false)
+        dataStore.pumpTime.value = dataStore.moments.time
+    }
+
+    @Test fun tabPumpX2ClockOff() = tab("pump-x2-clock-off", change = { pumpClockAhead(-185) })
+    @Test fun tabPumpX2ClockExact() = tab("pump-x2-clock-exact", change = { pumpClockAhead(0) })
     @Test fun tabPumpX2NotConnected() = tab("pump-x2-not-connected", change = {
         dataStore.pumpConnected.value = false
         dataStore.pumpLastMessageTimestamp.value = Instant.now().minusSeconds(7 * 60)
     })
     @Test fun tabPumpX2LargeFont() {
         RuntimeEnvironment.setFontScale(2.0f)
-        tab("pump-x2-large", change = { pumpClockBehind(8 * 3600L) })
+        tab("pump-x2-large", change = { pumpClockAhead(-8 * 3600L) })
     }
     @Test fun dialogPairAgain() = tab("dialog-pair-again", act = { scrollTo("Pair again"); tap("Pair again") })
     @Test fun dialogLinkOff() = tab("dialog-link-off", act = { tap("Talk to the pump") })
