@@ -10,6 +10,9 @@ import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 
+/** When insulin is stopped and the pump gives no reason for it. */
+internal const val INSULIN_IS_STOPPED = "Insulin is stopped"
+
 /** "Occlusion", and in a few words what it means: "Insulin is blocked and has stopped" */
 internal data class Trouble(val title: String, val line: String? = null)
 
@@ -48,7 +51,7 @@ internal class PumpTrouble {
 internal fun trouble(entries: List<AlertEntry>, isStopped: Boolean): Trouble? {
     val serious = entries.filter { it.severity == AlertSeverity.DANGER && it.kind != AlertKind.CGM_ALERT }
     val alarms = serious.filter { it.kind != AlertKind.ALERT }
-    if (alarms.isEmpty() && isStopped) return Trouble("Insulin is stopped")
+    if (alarms.isEmpty() && isStopped) return Trouble(INSULIN_IS_STOPPED)
     val first = serious.firstOrNull() ?: return null
     return Trouble(first.title + if (serious.size > 1) " +${serious.size - 1}" else "", shortLine(first.line))
 }

@@ -22,6 +22,13 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!--
+        The alarms for the night have to ring on the minute, also while the phone sleeps deeply. From Android 13 on an app whose purpose is that has the
+        permission by itself. Android 12 has another name for it.
+    -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -122,6 +129,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- The alarms of the alerts for the night, and the buttons on them. -->
+        <receiver
+            android:name=".pump.NightAlertReceiver"
+            android:exported="false" />
 
         <!-- The widget with glucose. Android asks for nothing by the clock: the service draws it (updatePeriodMillis is 0). -->
         <receiver

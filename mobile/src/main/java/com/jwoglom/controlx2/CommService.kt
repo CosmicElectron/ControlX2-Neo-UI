@@ -37,7 +37,11 @@ import com.jwoglom.controlx2.pump.PumpCardKeeper
 import com.jwoglom.controlx2.widget.WidgetKeeper
 import com.jwoglom.controlx2.pump.PumpLastsKeeper
 import com.jwoglom.controlx2.pump.PumpNotificationContent
+import com.jwoglom.controlx2.pump.NightAlertKeeper
+import com.jwoglom.controlx2.pump.NightEnds
 import com.jwoglom.controlx2.pump.PhoneNoticeKeeper
+import com.jwoglom.controlx2.pump.PumpContact
+import com.jwoglom.controlx2.pump.nightEnds
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.PumpTrouble
 import com.jwoglom.controlx2.pump.PumpSession
@@ -96,6 +100,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.time.Instant
 
@@ -180,7 +185,7 @@ class CommService : Service(), CommServiceCallbacks {
     // BleChangeReceiver and BondState extracted to pump/BleChangeReceiver.kt
     private val bleChangeReceiver = BleChangeReceiver { isOn ->
         pumpCommHandler?.onBluetooth(isOn)
-        mainHandler.post { if (!isOver && started) notices.lookAgain() }
+        mainHandler.post { if (!isOver && started) lookAgain() }
     }
 
     private val periodicUpdateIntervalMs: Long = 1000 * 60 * 5 // 5 minutes
@@ -423,7 +428,7 @@ class CommService : Service(), CommServiceCallbacks {
                 // Rebuild the ongoing notification so toggled quick-action buttons
                 // (bolus / temp-rate, issue #152) appear or disappear immediately.
                 updateNotification()
-                notices.lookAgain()
+                lookAgain()
             }
             MessagePaths.TO_SERVER_SERVICE_STATUS_ACKNOWLEDGED -> {
                 Timber.i("service-status acknowledged, stopping periodic sender")
@@ -613,10 +618,11 @@ class CommService : Service(), CommServiceCallbacks {
 
     override fun onLinkState(state: LinkState) {
         linkState = state
+        if (started && !isOver) night.linkChanges()
         mainHandler.post {
             if (isOver || !started) return@post
             showPumpNotification(Because.NEWS)
-            notices.lookAgain()
+            lookAgain()
         }
     }
 
@@ -675,6 +681,7 @@ class CommService : Service(), CommServiceCallbacks {
             return START_NOT_STICKY
         }
         pumpCard.start()
+        night.start()
         notices.start()
 
         Timber.i("CommService onStartCommand has pumpFinderCommHandler=${pumpFinderCommHandler} pumpCommHandler=${pumpCommHandler}")
@@ -778,7 +785,49 @@ class CommService : Service(), CommServiceCallbacks {
                     TimeSinceResetRequest(), CurrentEGVGuiDataRequest(), CGMStatusRequest(),
                 )))
             },
+            contact = pumpContact,
+            pumpIsTold = { night.hasToldOfThePump },
         )
+    }
+
+    /** When something was last heard of the pump, for both of the next. */
+    private val pumpContact by lazy { PumpContact(Instant.now()) }
+
+    /** The bedtime check, and the alarms for a pump that is off or insulin that is stopped. */
+    private val night by lazy {
+        NightAlertKeeper(
+            this, pumpContact,
+            isConnected = bolusLine::isConnected,
+            ask = {
+                sendPumpCommMessages(PumpMessageSerializer.toBulkBytes(listOf(
+                    HomeScreenMirrorRequest(), CurrentBatteryRequestBuilder.create(PumpState.getPumpAPIVersion() ?: KnownApiVersion.API_V2_5.get()),
+                    InsulinStatusRequest(), AlarmStatusRequest(), AlertStatusRequest(),
+                )))
+            },
+            workOut = { done ->
+                scope.launch(Dispatchers.Default) {
+                    val ends = try {
+                        nightEnds(pumpLasts.forecast())
+                    } catch (e: RuntimeException) {
+                        Timber.w(e, "how long insulin and battery last cannot be worked out for the night")
+                        NightEnds()
+                    }
+                    if (!isOver) done(ends)
+                }
+            },
+            trouble = pumpTrouble::now,
+            onTold = { mainHandler.post { lookAtDataAgain() } },
+        )
+    }
+
+    private fun lookAtDataAgain() {
+        if (!isOver && started) notices.lookAgain()
+    }
+
+    /** The night first: what it tells, "Data has stopped" does not. */
+    private fun lookAgain() {
+        night.lookAgain()
+        notices.lookAgain()
     }
 
     /** After an installation the notification is a plain one, until Android has shown that it can draw the card. */
@@ -830,9 +879,10 @@ class CommService : Service(), CommServiceCallbacks {
     }
 
     override fun updateNotificationWithPumpData(message: com.jwoglom.pumpx2.pump.messages.Message) {
-        notices.onMessage(message)
         pumpLasts.onMessage(message)
         if (pumpTrouble.onMessage(message)) pumpCard.refreshSoon()
+        night.onMessage(message)
+        notices.onMessage(message)
         var changed = false
         when (message) {
             is CurrentBatteryAbstractResponse -> {
@@ -1028,6 +1078,7 @@ class CommService : Service(), CommServiceCallbacks {
         PhoneBolus.stopServing(bolusLine)
         bolusNotifier.stop()
         pumpCard.stop()
+        night.stop()
         notices.stop()
         glucoseWidget.stop()
         pumpLasts.stop()

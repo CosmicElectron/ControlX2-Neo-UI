@@ -21,9 +21,6 @@ import java.time.Instant
 /** How long nothing may come before it is said. */
 internal val DATA_STOPS_AFTER: Duration = Duration.ofMinutes(30)
 
-/** The pump is asked once before it is called silent, and given this long to answer. */
-internal val ANSWER_WITHIN: Duration = Duration.ofMinutes(1)
-
 internal enum class GapKind { PUMP, READINGS }
 
 /** What the notification says. */
@@ -36,6 +33,8 @@ internal data class GapWorld(
     /** The link to the pump is up. */
     val isConnected: Boolean,
     val bluetoothOn: Boolean,
+    /** The alarm for the night has said that the pump may be off. One gap is not told twice. */
+    val pumpIsTold: Boolean = false,
 )
 
 internal sealed interface GapMove {
@@ -64,6 +63,7 @@ internal fun gapWords(kind: GapKind, since: String, world: GapWorld, controlIqOn
 /**
  * Knows what the pump has said and when, and says whether that is a gap. It belongs to the service, so a new one begins when the service does, and for
  * the first 30 minutes of it nothing is called a gap: what was before that is not known here.
+ * What was heard when, and when the pump was asked, is in [PumpContact], which the alarm for the night (NightAlerts.kt) goes by too.
  *
  * - Without the pump: nothing has come from it for 30 minutes.
  * - Without readings: the pump is in reach, a sensor session has been running for 30 minutes (not starting up, not stopped), and the last reading is 30
@@ -71,11 +71,10 @@ internal fun gapWords(kind: GapKind, since: String, world: GapWorld, controlIqOn
  *   reading from the future is not a reading of a time.
  * - One gap at a time, the pump's first. One that is over is over: the next is a new one.
  */
-internal class DataGaps(private val clock: (Instant) -> String, private val now: () -> Instant = Instant::now) {
-    private val began = now()
+internal class DataGaps(private val clock: (Instant) -> String, contact: PumpContact? = null, private val now: () -> Instant = Instant::now) {
+    private val contact = contact ?: PumpContact(now())
+    private val began get() = this.contact.began
     private val moments = PumpMoments()
-    private var lastHeard: Instant? = null
-    private var askedAt: Instant? = null
     private var session: CGMSessionState? = null
     /** When the pump first said that the session runs, after it had said that it did not. A new sensor's first reading comes some minutes later. */
     private var runsSince: Instant? = null
@@ -86,7 +85,7 @@ internal class DataGaps(private val clock: (Instant) -> String, private val now:
     @Synchronized
     fun onMessage(message: Message) {
         val at = now()
-        lastHeard = at
+        contact.heard(at)
         when (message) {
             is TimeSinceResetResponse -> moments.clockShows(PumpTime(message, at))
             is CurrentEGVGuiDataResponse -> moments.put(message, at)
@@ -106,10 +105,7 @@ internal class DataGaps(private val clock: (Instant) -> String, private val now:
         }
     }
 
-    /** When the pump has been silent since, at the earliest. Never before the service began. */
-    private fun silentSince(): Instant = lastHeard ?: began
-
-    private fun pumpDue(): Instant = silentSince().plus(DATA_STOPS_AFTER)
+    private fun pumpDue(): Instant = contact.silentSince.plus(DATA_STOPS_AFTER)
 
     /** The real moment of the last reading. Null when the readings cannot be a gap: no sensor session, no reading, no clock to tell by. */
     private fun lastReading(at: Instant): Instant? {
@@ -118,15 +114,6 @@ internal class DataGaps(private val clock: (Instant) -> String, private val now:
     }
 
     private fun readingsDue(at: Instant): Instant? = lastReading(at)?.let { maxOf(it, began, runsSince ?: began).plus(DATA_STOPS_AFTER) }
-
-    /** True once the pump has been asked since [due] and has had its minute. Without a link nobody can be asked. */
-    private fun isSettled(due: Instant, at: Instant, isConnected: Boolean): Boolean {
-        if (!isConnected) return true
-        val asked = askedAt ?: return false
-        return asked >= due && at >= asked.plus(ANSWER_WITHIN)
-    }
-
-    private fun isAsked(due: Instant): Boolean = askedAt?.let { it >= due } == true
 
     /** What is to be done now. The same input twice gives [GapMove.Keep] the second time. */
     @Synchronized
@@ -140,13 +127,14 @@ internal class DataGaps(private val clock: (Instant) -> String, private val now:
             val readings = readingsDue(at)
             when {
                 at >= pump -> when {
-                    isSettled(pump, at, world.isConnected) -> target = GapKind.PUMP
-                    isAsked(pump) -> hold = true
+                    world.pumpIsTold -> {}
+                    contact.isSettled(pump, at, world.isConnected) -> target = GapKind.PUMP
+                    contact.isAsked(pump) -> hold = true
                     else -> ask = true
                 }
                 world.isConnected && readings != null && at >= readings -> when {
-                    isSettled(readings, at, true) -> target = GapKind.READINGS
-                    isAsked(readings) -> hold = true
+                    contact.isSettled(readings, at, true) -> target = GapKind.READINGS
+                    contact.isAsked(readings) -> hold = true
                     else -> ask = true
                 }
             }
@@ -157,12 +145,12 @@ internal class DataGaps(private val clock: (Instant) -> String, private val now:
                 shown = null
                 return GapMove.Clear
             }
-            if (ask) askedAt = at
+            if (ask) contact.asked(at)
             return if (ask) GapMove.Ask else GapMove.Keep
         }
         val before = shown
         val gap = target?.let { kind ->
-            val since = if (kind == GapKind.PUMP) silentSince() else lastReading(at) ?: at
+            val since = if (kind == GapKind.PUMP) contact.silentSince else lastReading(at) ?: at
             gapWords(kind, clock(since), world, controlIq)
         }
         if (gap == before) return GapMove.Keep
@@ -174,7 +162,7 @@ internal class DataGaps(private val clock: (Instant) -> String, private val now:
     @Synchronized
     fun nextCheck(): Instant? {
         val at = now()
-        val answer = askedAt?.plus(ANSWER_WITHIN)
+        val answer = contact.askedAt?.plus(ANSWER_WITHIN)
         return listOfNotNull(pumpDue(), readingsDue(at), answer).filter { it > at }.minOrNull()
     }
 }

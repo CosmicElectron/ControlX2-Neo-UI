@@ -105,15 +105,19 @@ internal fun controlIqNotification(context: Context, bolus: AutoBolus, clock: (I
  *
  * @param isConnected the link to the pump is up
  * @param ask asks the pump a few questions, for when it has been silent while the link is up
+ * @param contact shared with the alerts for the night
+ * @param pumpIsTold the alarm of the night has spoken about this gap (NightAlertKeeper.kt)
  */
 internal class PhoneNoticeKeeper(
     private val context: Context,
     private val isConnected: () -> Boolean,
     private val ask: () -> Unit,
+    contact: PumpContact? = null,
+    private val pumpIsTold: () -> Boolean = { false },
     private val now: () -> Instant = Instant::now,
 ) {
     private val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    private val gaps = DataGaps({ phoneClock(context)(it) }, now)
+    private val gaps = DataGaps({ phoneClock(context)(it) }, contact, now)
     private val told = object : ToldBoluses {
         override fun last() = Prefs(context).lastToldControlIqBolus()
         override fun remember(key: String) = Prefs(context).setLastToldControlIqBolus(key)
@@ -185,7 +189,7 @@ internal class PhoneNoticeKeeper(
         try {
             // A notice that is taken back can be followed by what asks for the next one at once.
             for (round in 1..3) {
-                val move = gaps.check(GapWorld(watching, isConnected(), bluetooth))
+                val move = gaps.check(GapWorld(watching, isConnected(), bluetooth, pumpIsTold()))
                 when (move) {
                     is GapMove.Show -> manager(context).notify(DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap))
                     // What was swiped away does not come back for other words.

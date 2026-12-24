@@ -1,0 +1,208 @@
+package com.jwoglom.controlx2.pump
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.jwoglom.controlx2.MainActivity
+import com.jwoglom.controlx2.R
+import com.jwoglom.controlx2.presentation.screens.setup.openAppSettings
+import com.jwoglom.controlx2.presentation.screens.setup.openNotificationSettings
+import com.jwoglom.controlx2.pump.cards.MessageLook
+import timber.log.Timber
+import java.time.Duration
+
+// What the alerts for the night look and sound like. When they come is in NightAlerts.kt.
+//
+// - The alarm: a channel of its own with the phone's alarm sound, by the alarm volume, again and again until somebody does something. Do Not Disturb lets it
+//   through where it lets alarms through. It is an ordinary notification with two buttons, readable on the lock screen, and no page over it.
+// - Before the night, and by day when insulin is stopped: the normal sound, no pop-up over another app.
+
+internal const val NIGHT_ALARM_NOTIFICATION_ID = 1040
+internal const val NIGHT_TRY_NOTIFICATION_ID = 1041
+internal const val STOPPED_NOTIFICATION_ID = 1042
+internal const val BEDTIME_NOTIFICATION_ID = 1043
+
+internal const val NIGHT_ALARM_CHANNEL = "Alarms for the pump"
+internal const val NIGHT_NOTICE_CHANNEL = "Battery, cartridge and stopped insulin"
+
+/** "Try the alarm" rings for this long. */
+internal val TRY_LASTS: Duration = Duration.ofSeconds(6)
+
+private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+/** The phone's alarm sound. Where somebody has set that to none, the ringtone: an alarm without a sound wakes nobody. */
+private fun alarmSound(context: Context): Uri {
+    val hasOne = try {
+        RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM) != null
+    } catch (e: RuntimeException) {
+        true
+    }
+    return RingtoneManager.getDefaultUri(if (hasOne) RingtoneManager.TYPE_ALARM else RingtoneManager.TYPE_RINGTONE)
+}
+
+private fun alarmChannel(context: Context) {
+    if (manager(context).getNotificationChannel(NIGHT_ALARM_CHANNEL) != null) return
+    manager(context).createNotificationChannel(
+        NotificationChannel(NIGHT_ALARM_CHANNEL, "Alarms for the pump", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Wakes you at night when the pump may be off or insulin has stopped"
+            setSound(
+                alarmSound(context),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+            )
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 700, 500, 700, 1100)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(false)
+        },
+    )
+}
+
+private fun open(context: Context, code: Int): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        action = Intent.ACTION_MAIN
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+}
+
+private fun alarm(context: Context, words: NightWords): NotificationCompat.Builder {
+    alarmChannel(context)
+    return NotificationCompat.Builder(context, NIGHT_ALARM_CHANNEL)
+        .setSmallIcon(R.drawable.nt_alert)
+        .setColor(ContextCompat.getColor(context, R.color.nt_danger))
+        .setContentTitle(words.title)
+        .setContentText(words.text)
+        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+        .setMessage(context, MessageLook.LOOK_AT_PUMP, words.title, words.text)
+        .setCategory(NotificationCompat.CATEGORY_ALARM)
+        .setPriority(NotificationCompat.PRIORITY_MAX)
+        // Whoever is woken reads it before the phone is unlocked.
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+}
+
+/** Android's own buttons and not some of the card: they are where a hand looks for them half asleep, and a watch has them too. */
+internal fun nightAlarmNotification(context: Context, words: NightWords, asCard: Boolean = cardsAreDrawn(context)): Notification =
+    alarm(context, words)
+        .addAction(0, "OK, I'm up", NightAlertReceiver.intent(context, NightAlertReceiver.OK))
+        .addAction(0, "10 minutes", NightAlertReceiver.intent(context, NightAlertReceiver.LATER))
+        .setDeleteIntent(NightAlertReceiver.intent(context, NightAlertReceiver.OK))
+        .setContentIntent(open(context, 2040))
+        .setAutoCancel(true)
+        .buildCard(context, asCard = asCard)
+        .apply { flags = flags or Notification.FLAG_INSISTENT }
+
+/** The same alarm for a few seconds. Android itself ends it, also when the app is left. */
+internal fun tryAlarm(context: Context) {
+    val n = alarm(context, NightWords("This is the alarm", "It stops by itself."))
+        .addAction(0, "OK, I'm up", NightAlertReceiver.intent(context, NightAlertReceiver.TRY_OVER))
+        .setTimeoutAfter(TRY_LASTS.toMillis())
+        .setLocalOnly(true)
+        .buildCard(context)
+        .apply { flags = flags or Notification.FLAG_INSISTENT }
+    manager(context).cancel(NIGHT_TRY_NOTIFICATION_ID)
+    manager(context).notify(NIGHT_TRY_NOTIFICATION_ID, n)
+}
+
+private fun notice(context: Context, words: NightWords, look: MessageLook, code: Int): NotificationCompat.Builder {
+    manager(context).createNotificationChannel(
+        NotificationChannel(NIGHT_NOTICE_CHANNEL, "Battery, cartridge and stopped insulin", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "The check before the night, and by day when insulin has been stopped for 20 minutes"
+            setShowBadge(false)
+        },
+    )
+    return NotificationCompat.Builder(context, NIGHT_NOTICE_CHANNEL)
+        .setContentTitle(words.title)
+        .setContentText(words.text)
+        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+        .setMessage(context, look, words.title, words.text)
+        .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .setContentIntent(open(context, code))
+}
+
+/** By day: the normal sound, once. */
+internal fun stoppedNotification(context: Context, words: NightWords, asCard: Boolean = cardsAreDrawn(context)): Notification =
+    notice(context, words, MessageLook.LOOK_AT_PUMP, 2041)
+        .setSmallIcon(R.drawable.nt_alert)
+        .setColor(ContextCompat.getColor(context, R.color.nt_danger))
+        .setAutoCancel(true)
+        .buildCard(context, asCard = asCard)
+
+/** @param lasts until the end of the night. After that it is no advice any more. */
+internal fun bedtimeNotification(context: Context, words: NightWords, lasts: Duration, isNews: Boolean = true, asCard: Boolean = cardsAreDrawn(context)): Notification =
+    notice(context, words, MessageLook.BEFORE_THE_NIGHT, 2042)
+        .setSmallIcon(if (words.title.startsWith("Charge")) R.drawable.nt_battery else R.drawable.nt_drop)
+        .setColor(ContextCompat.getColor(context, R.color.nt_high))
+        .addAction(0, "Leave it", NightAlertReceiver.intent(context, NightAlertReceiver.LEAVE_IT))
+        .setOnlyAlertOnce(!isNews)
+        .setTimeoutAfter(lasts.toMillis().coerceAtLeast(1000))
+        .buildCard(context, asCard = asCard)
+
+// --- Whether the alarm can be heard ---------------------------------------------------------------------------------------------------
+
+/** What keeps the alarm quiet on this phone. Said on the page of the night alerts, with a button that leads to where it is set. */
+internal enum class AlarmObstacle(val words: String, val button: String) {
+    NOTIFICATIONS_OFF("The alarm cannot ring: notifications of this app are off.", "Turn on notifications"),
+    ALARM_OFF("The alarm cannot ring: \"Alarms for the pump\" is off in Android.", "Turn on the alarm"),
+    NO_SOUND("The alarm has no sound: \"Alarms for the pump\" is set to silent in Android.", "Give it a sound"),
+    NO_VOLUME("The alarm has no sound: the phone's alarm volume is 0.", "Turn up the volume"),
+    NOTHING_GETS_THROUGH("The alarm has no sound now: Do Not Disturb lets nothing through.", "Open Do Not Disturb"),
+    /** Android 12 only. From 13 on an app like this one has the permission by itself. */
+    NOT_ON_TIME("The alarm may come late: Android does not let the app set alarms.", "Allow alarms"),
+}
+
+internal fun mayBeExact(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S || (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+
+/** Whether the alarm is shown at all, with a sound or without. */
+internal fun isAlarmShown(context: Context): Boolean =
+    manager(context).areNotificationsEnabled() && manager(context).getNotificationChannel(NIGHT_ALARM_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+
+internal fun alarmObstacle(context: Context): AlarmObstacle? {
+    // The user can only find it in Android's settings once it is there.
+    alarmChannel(context)
+    val channel = manager(context).getNotificationChannel(NIGHT_ALARM_CHANNEL)
+    val volume = (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.getStreamVolume(AudioManager.STREAM_ALARM)
+    return when {
+        !manager(context).areNotificationsEnabled() -> AlarmObstacle.NOTIFICATIONS_OFF
+        channel?.importance == NotificationManager.IMPORTANCE_NONE -> AlarmObstacle.ALARM_OFF
+        channel != null && (channel.importance < NotificationManager.IMPORTANCE_DEFAULT || channel.sound == null) -> AlarmObstacle.NO_SOUND
+        volume == 0 -> AlarmObstacle.NO_VOLUME
+        manager(context).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE -> AlarmObstacle.NOTHING_GETS_THROUGH
+        !mayBeExact(context) -> AlarmObstacle.NOT_ON_TIME
+        else -> null
+    }
+}
+
+internal fun obstacleIntent(context: Context, obstacle: AlarmObstacle): Intent? = when (obstacle) {
+    AlarmObstacle.NOTIFICATIONS_OFF -> null
+    AlarmObstacle.ALARM_OFF, AlarmObstacle.NO_SOUND -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, NIGHT_ALARM_CHANNEL)
+    AlarmObstacle.NO_VOLUME -> Intent(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Settings.Panel.ACTION_VOLUME else Settings.ACTION_SOUND_SETTINGS)
+    AlarmObstacle.NOTHING_GETS_THROUGH -> Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS)
+    AlarmObstacle.NOT_ON_TIME ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")) else null
+}
+
+internal fun openObstacle(context: Context, obstacle: AlarmObstacle) {
+    val intent = obstacleIntent(context, obstacle) ?: return openNotificationSettings(context)
+    try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        Timber.w(e, "no page for $obstacle")
+        openAppSettings(context)
+    }
+}
