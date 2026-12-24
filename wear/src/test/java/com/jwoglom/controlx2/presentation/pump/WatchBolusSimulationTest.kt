@@ -13,6 +13,7 @@ import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
 import com.jwoglom.pumpx2.pump.messages.request.currentStatus.CurrentBolusStatusRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.InitiateBolusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnapshotResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBolusStatusResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,6 +60,18 @@ class WatchBolusSimulationTest {
         var heldUntil = 0L
         var secrets = 0
         val confirmed = mutableMapOf<Int, Long>() // what the user said yes to on the watch
+        val calculated = mutableSetOf<Int>() // for 45 g, and not typed
+
+        /** When the pump's numbers last came to something else, and what the calculator makes of them for 45 g. */
+        var otherSince = 0L
+        fun truth(): Double = pump.snapshot.let { 4.5 + maxOf(0.0, (it.correctionFactor - 110) / 36.0 - it.iob / 1000.0) }
+        fun other() {
+            otherSince = time.currentTime
+            pump.snapshot = BolusCalcDataSnapshotResponse(
+                false, r.nextInt(110, 260), if (r.nextInt(3) == 0) r.nextLong(0, 3000) else pump.snapshot.iob, 142, 110, 36, true, 10_000, 25_000, 0, false, false, true,
+            )
+            note("numbers: ${pump.snapshot.correctionFactor} ${pump.snapshot.iob}, so ${truth()}")
+        }
 
         fun latency(): Long = if (!lossy) 40 else when (r.nextInt(20)) { in 0..14 -> 40L + r.nextInt(300); in 15..18 -> 1000L + r.nextInt(5000); else -> 5000L + r.nextInt(25_000) }
         fun lost() = lossy && r.nextInt(15) == 0
@@ -119,6 +132,9 @@ class WatchBolusSimulationTest {
                     went += q.bolusID
                     if (!pumpThere) return tell(MessagePaths.FROM_PUMP_PUMP_NOT_CONNECTED)
                     if (confirmed[q.bolusID] != q.totalVolume) faults += "sent ${q.bolusID} ${q.totalVolume}, said yes to ${confirmed[q.bolusID]}"
+                    val less = maxOf(0.0, (q.bolusIOB - pump.snapshot.iob) / 1000.0)
+                    val more = q.totalVolume / 1000.0 - truth()
+                    if (!lossy && q.bolusID in calculated && time.currentTime - otherSince > 7000 && (more > 0.061 || more < -0.061 - less)) faults += "an old dose went out, ${q.totalVolume}, now ${truth()}"
                     note("PUMP TAKES ${q.bolusID}")
                     tell(pump.take(q))
                 }
@@ -157,9 +173,11 @@ class WatchBolusSimulationTest {
             looksAway()
             val before = bridge.session.flow.stage
             val flow = bridge.session.flow
+            if (r.nextInt(20) == 0) other()
             when (r.nextInt(16)) {
                 0, 1 -> if (before is BolusStage.Confirming && before.permission is BolusPermission.Granted) {
                     confirmed[(before.permission as BolusPermission.Granted).bolusId] = Math.round(before.order.units * 1000)
+                    if (!before.order.isTyped) calculated += (before.permission as BolusPermission.Granted).bolusId
                     flow.confirm()
                 }
                 2, 3, 4 -> approve()
@@ -174,7 +192,8 @@ class WatchBolusSimulationTest {
                 10 -> flow.backToEditing()
                 11, 12, 13 -> if (before == BolusStage.Editing) {
                     if (!bridge.session.isOpen) bridge.open()
-                    bridge.setUnits(listOf("0.50", "2.00", "5.65").random(r))
+                    bridge.setUnits(listOf("0.50", "2.00", "5.65", "", "", "").random(r))
+                    bridge.setCarbs("45")
                     bridge.session.deliver(bridge.plan(GlucoseUnit.MMOL, BolusGate(phoneThere && pumpThere, true)))
                 } else if (before is BolusStage.Finished && r.nextInt(3) == 0) { flow.done(); bridge.session.close() }
                 15 -> if (r.nextInt(3) == 0) { // a bolus of the phone, or one Control-IQ gives by itself
@@ -193,7 +212,7 @@ class WatchBolusSimulationTest {
         }
     }
 
-    private fun run(lossy: Boolean, seeds: IntRange) {
+    private fun run(lossy: Boolean, seeds: Iterable<Int>) {
         val all = sortedMapOf<String, MutableList<Int>>()
         var took = 0
         for (seed in seeds) {
@@ -218,8 +237,11 @@ class WatchBolusSimulationTest {
     }
 
     @Test
-    fun overAnOrdinaryPhone() = run(lossy = false, 1..400)
+    fun overAnOrdinaryPhone() = run(lossy = false, (1..seeds(400)) + listOf(1477, 1954)) // these two have found a dose that was ten seconds old
 
     @Test
-    fun overABadPhone() = run(lossy = true, 1..800)
+    fun overABadPhone() = run(lossy = true, 1..seeds(800))
+
+    /** More of them find rarer things: BOLUS_SEEDS=5000 in the environment. */
+    private fun seeds(usual: Int) = System.getenv("BOLUS_SEEDS")?.toInt() ?: usual
 }

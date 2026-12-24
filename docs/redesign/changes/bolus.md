@@ -51,7 +51,8 @@ below. One of the watch is approved on the phone.
   "has it changed" would name it also when it was the profile.
 - For half a second after the question has closed by itself the page takes no touch. A finger on its way to "Deliver" could switch the correction off
   there. In the same way "Deliver" is new again when a question about a bolus of the watch, which lay over it, goes away.
-- When the link was gone while the question stood, the pump is asked as soon as it is back.
+- When the link was gone while the question stood, the pump is asked as soon as it is back. It is also asked in the moment in which a dose goes to the
+  phone for approval: it was up to ten seconds old then.
 - What the pump gets with a typed dose after other insulin has the insulin on board of now. The glucose stays the one on the card, and stays the
   sensor's: with a newer reading beside it, it went into the pump's log as one from a finger.
 - A bolus of the watch that waits for the yes on the phone is looked after by the watch in the same way, also with its page closed, because only the
@@ -99,6 +100,9 @@ below. One of the watch is approved on the phone.
 - "No insulin was delivered" is only said when it is certain. When the pump has not said what came of a bolus, the app says
   so and sends the user to the pump's own screen. A bolus that was stopped right after the app was started again is not
   called "never started", and neither is one the pump says it has stopped.
+- A record with a later number does not prove that another bolus came after this one: this one gets its number with the permission, and the pump can give
+  one of its own before the yes. "Look at the pump" came up then while the bolus ran. It now waits until the bolus is listed, or five seconds for its
+  record. After that page is closed, and after a refusal, the pump is asked once more what is running, and the bolus is picked up.
 - "Look at the pump" is not the end. The pump is asked on for a quarter of an hour, and after every reconnect. If it does give
   the bolus, that is followed again and can be stopped, and once there is a record of it the real result stands there instead.
 - A record of the last bolus that is all zeros proves nothing. It was read as "came before this one", so "Cancelled. No insulin

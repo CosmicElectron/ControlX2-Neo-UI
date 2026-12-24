@@ -250,6 +250,53 @@ class BolusFlowTest {
         assertEquals("request 77 4.1", port.log.last())
     }
 
+    /** The pump gave a bolus of its own between the permission and the yes. Its number is the later one, and it was over before this one began. */
+    @Test
+    fun aLaterNumberFromBeforeSaysNothingAboutThisOne() = test {
+        toSending()
+        flow.onInitiated(taken())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 78, given = 600))
+        assertTrue("the pump has taken it and not listed it yet: ${flow.stage}", flow.stage is BolusStage.Running)
+        flow.onCurrent(running())
+        flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 78, given = 600))
+        assertTrue("and its record is not written yet: ${flow.stage}", flow.stage is BolusStage.Running)
+        wait(1)
+        flow.onLast(last(given = 4100))
+        assertEquals(BolusOutcome.Delivered(4.1), outcome)
+    }
+
+    /** "Look at the pump" was read, or the pump said no to the next one, and the bolus runs all the while. */
+    @Test
+    fun aRunningBolusIsFoundAgain() = test {
+        toSending()
+        wait(21)
+        assertTrue(outcome is BolusOutcome.Unknown)
+        port.log.clear()
+        flow.done()
+        assertEquals(listOf("current?"), port.log)
+        flow.deliver(order())
+        flow.onPermission(BolusPermissionResponse(1, 0, 1))
+        port.log.clear()
+        flow.backToEditing()
+        assertEquals(listOf("current?"), port.log)
+        flow.onCurrent(running())
+        assertEquals(77, flow.bolusId)
+    }
+
+    /** Four seconds after the last look, and the owner of the phone says yes at once. */
+    @Test
+    fun theDoseIsLookedAtAgainWhenItGoesToThePhone() = test {
+        port.approval = true
+        flow.deliver(calculated())
+        flow.onPermission(granted())
+        wait(4)
+        assertEquals(0, numbersAsked)
+        flow.confirm()
+        assertEquals(1, numbersAsked)
+    }
+
     /** One is in the record already and the next one runs. Each answer named the other one, and "Deliver" was new again every five seconds. */
     @Test
     fun twoOtherBolusesAreSaidOnceEach() = test {
@@ -291,7 +338,7 @@ class BolusFlowTest {
         assertEquals("and left in peace afterwards", 3, numbersAsked)
         toSending(approval = true)
         wait(11)
-        assertEquals("also while it waits for the phone", 5, numbersAsked)
+        assertEquals("also while it waits for the phone, and at once", 6, numbersAsked)
     }
 
     @Test
@@ -869,6 +916,9 @@ class BolusFlowTest {
         flow.onCancelled(notCancelled())
         flow.onCurrent(nothingRunning())
         flow.onLast(last(id = 78, given = 500))
+        assertNull("its own record may only be late", outcome)
+        wait(BolusFlow.RECORD_SECONDS)
+        flow.onLast(last(id = 78, given = 500))
         assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
     }
 
@@ -929,6 +979,9 @@ class BolusFlowTest {
     fun aLaterBolusAfterThisOneRan() = test {
         toRunning()
         flow.onCurrent(nothingRunning())
+        flow.onLast(last(id = 78, given = 500))
+        assertNull("its own record may only be late", outcome)
+        wait(BolusFlow.RECORD_SECONDS)
         flow.onLast(last(id = 78, given = 500))
         assertEquals(BolusOutcome.Unknown(stopped = false), outcome)
     }

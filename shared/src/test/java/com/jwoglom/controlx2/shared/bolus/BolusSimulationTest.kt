@@ -3,6 +3,7 @@ package com.jwoglom.controlx2.shared.bolus
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
+import com.jwoglom.pumpx2.pump.messages.request.control.RemoteBgEntryRequest
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionReleaseResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.BolusPermissionResponse
 import com.jwoglom.pumpx2.pump.messages.response.control.CancelBolusResponse
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.time.Instant
@@ -33,7 +35,7 @@ import kotlin.random.Random
  * the app and lose the link at any moment. After every step the rules hold that must always hold: one yes sends once, nothing
  * goes out after a no, the words are what the pump did, and a running bolus is followed. A failure prints what led to it.
  *
- * With more [SEEDS] it finds rarer things. 1500 take about 20 seconds.
+ * With more [SEEDS] it finds rarer things: BOLUS_SEEDS=5000 in the environment. 1500 take about 20 seconds.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BolusSimulationTest {
@@ -64,11 +66,16 @@ class BolusSimulationTest {
         var pendingRecord: Pair<Long, Rec>? = null
         var iob = 0L
         var cgm = 126
+        var hasSensor = true
+        /** Grams for a unit, in thousandths. It changes with the segment of the profile. */
+        var ratio = 10_000L
+        /** The last of these that reached the app. */
+        var told: BolusCalcDataSnapshotResponse? = null
         /** When the pump's numbers last came to something else, with what they were until then. */
         var otherSince = 0L
         fun other() { otherSince = t }
         /** What the calculator says to the pump's true numbers. */
-        fun truth(carbs: Int) = carbs / 10.0 + (cgm - 110) / 36.0 - if (cgm >= 110) minOf(iob / 1000.0, (cgm - 110) / 36.0) else iob / 1000.0
+        fun truth(carbs: Int) = if (!hasSensor) carbs * 1000.0 / ratio else carbs * 1000.0 / ratio + (cgm - 110) / 36.0 - if (cgm >= 110) minOf(iob / 1000.0, (cgm - 110) / 36.0) else iob / 1000.0
         fun takeId() = nextId.also { nextId = if (nextId >= 65535) 1 else nextId + 1 }
         fun pumpTick() {
             active?.let { if (t >= it.endsAt) end(it, BolusStatus.COMPLETE) }
@@ -128,8 +135,29 @@ class BolusSimulationTest {
                 is CancelBolusResponse -> say("heard cancel ${m.wasCancelled()} ${m.bolusId}")
                 else -> {}
             }
+            val before = session.flow.stage as? BolusStage.Confirming
+            if (m is BolusCalcDataSnapshotResponse) told = m
             session.onPumpMessage(m)
+            if (before != null && session.flow.stage == BolusStage.Editing) session.flow.change?.let { reason(it, before, told!!, m) }
         }
+
+        /** What is said about a question that closed by itself has to be so. */
+        fun reason(c: DoseChange, s: BolusStage.Confirming, told: BolusCalcDataSnapshotResponse, m: Message) {
+            closings++
+            val old = s.order.snapshot
+            if (c.was != s.order.units) bad("was ${c.was}, it was ${s.order.units}")
+            if (s.order.isTyped) bad("a typed dose was taken away: ${c.why}")
+            val isTrue = when (c.why) {
+                DoseChange.Why.GLUCOSE -> told.correctionFactor != old.correctionFactor || told.isAutopopAllowed != old.isAutopopAllowed
+                DoseChange.Why.PROFILE -> told.carbRatio != old.carbRatio
+                DoseChange.Why.ON_BOARD -> told.iob != old.iob
+                DoseChange.Why.OTHER_INSULIN -> told.iob > old.iob + 200 || m !is BolusCalcDataSnapshotResponse
+            }
+            if (!isTrue) bad("not so: ${c.why}")
+            if (told.carbRatio != old.carbRatio && told.correctionFactor == old.correctionFactor && told.isAutopopAllowed == old.isAutopopAllowed && c.why == DoseChange.Why.ON_BOARD && told.iob - old.iob in -40..40)
+                bad("it was the profile")
+        }
+        var closings = 0
 
         // --- the service: one stored request
         var stored: InitiateBolusRequest? = null
@@ -160,7 +188,13 @@ class BolusSimulationTest {
                 val typed = session.input.units.toDoubleOrNull()
                 if (typed != null && order.units != typed) bad("typed $typed, sent ${order.units}")
                 val truth = truth(session.input.carbs.toIntOrNull() ?: 0)
-                if (!hard && connected && typed == null && t - maxOf(otherSince, upSince) > 7000 && kotlin.math.abs(order.units - maxOf(0.0, truth)) > 0.061) bad("old dose ${order.units}, now $truth")
+                // Insulin on board that has gone down since may leave the dose on the button too small.
+                val less = maxOf(0.0, (order.snapshot.iob - iob) / 1000.0)
+                val more = order.units - maxOf(0.0, truth)
+                if (!hard && connected && typed == null && t - maxOf(otherSince, upSince) > 7000 && (more > 0.081 || more < -0.081 - less)) bad("old dose ${order.units}, now $truth")
+                order.toRequests(bolusId).entries.filterIsInstance<RemoteBgEntryRequest>().forEach {
+                    if (it.getIsAutopopBg() != (order.glucose is BolusGlucose.Sensor)) bad("the sensor's glucose goes out as typed")
+                }
                 say("REQUEST $bolusId ${order.units}")
                 orderUnits[bolusId] = order.units
                 stored = q; storedAt = t; approved = false
@@ -218,7 +252,7 @@ class BolusSimulationTest {
         fun boot() {
             scope = CoroutineScope(ts.coroutineContext + Job())
             session = BolusSession(scope, port, { now }) { _ ->
-                send("~snapshot") { BolusCalcDataSnapshotResponse(false, cgm, iob, 180, 110, 36, true, 10_000, 10_000, 0, false, false, true) }
+                send("~snapshot") { BolusCalcDataSnapshotResponse(false, if (hasSensor) cgm else 0, iob, 180, 110, 36, true, ratio, 10_000, 0, false, false, hasSensor) }
                 send("~bg") { LastBGResponse(0, 0, 0) }
                 send("~clock") { TimeSinceResetResponse(1000, 1000) }
             }
@@ -268,6 +302,9 @@ class BolusSimulationTest {
                 in 21..23 -> own(r.nextLong(50, 4000), 7)
                 in 24..26 -> if (hard) pausedUntil = t + 5000
                 in 28..33 -> { cgm = (cgm + r.nextInt(-25, 26)).coerceIn(60, 300); say("GLUCOSE $cgm"); other() }
+                in 34..60 -> iob = (iob + r.nextLong(-20, 16)).coerceAtLeast(0) // never the same twice
+                61, 62 -> { ratio = listOf(8_000L, 10_000L, 12_500L).random(r); say("RATIO $ratio"); other() }
+                63 -> { hasSensor = !hasSensor; say("SENSOR $hasSensor"); other() }
                 27 -> { // the app is killed
                     val s = session.flow.stage
                     say("KILLED in $s".take(60)); scope.cancel(); drop(); later.clear(); boot()
@@ -286,10 +323,10 @@ class BolusSimulationTest {
         var unfollowed = 0
     }
 
-    private fun run(hard: Boolean, seeds: IntRange) {
+    private fun run(hard: Boolean, seeds: Iterable<Int>) {
         val kinds = TreeMap<String, MutableList<Int>>()
         val examples = mutableMapOf<String, String>()
-        var unknown = 0; var delivered = 0
+        var unknown = 0; var delivered = 0; var closed = 0
         for (seed in seeds) runTest {
             val w = World(this, seed, hard)
             w.boot(); w.back()
@@ -308,6 +345,7 @@ class BolusSimulationTest {
             if (s.isUnderWay) w.bad("still under way: $s".take(70))
             if (s is BolusStage.Editing || s is BolusStage.Finished) w.permission?.let { w.bad("permission kept after ${(s as? BolusStage.Finished)?.outcome?.toString()?.take(30)}") }
             w.notGiven.forEach { id -> if (w.records.any { it.id == id && it.given > 0 }) w.bad("NotGiven said, later given") }
+            closed += w.closings
             unknown += w.unknowns; delivered += w.records.size
             w.scope.cancel()
             w.broken.distinct().forEach { b ->
@@ -320,14 +358,19 @@ class BolusSimulationTest {
         }
         // When the pump's yes itself is lost, nobody here can know its number.
         if (hard) kinds.keys.removeAll { it.startsWith("permission kept") }
-        val report = "seeds $seeds hard=$hard boluses of the pump $delivered, unknown $unknown\n" + kinds.entries.joinToString("\n") { "${it.value.size}x ${it.key} ${it.value.take(5)}" } + "\n\n" + examples.entries.joinToString("\n\n") { "## ${it.key}\n${it.value}" }
-        if (kinds.isNotEmpty()) fail(report.take(1500))
+        val report = "${seeds.count()} seeds, hard=$hard boluses of the pump $delivered, unknown $unknown\n" + kinds.entries.joinToString("\n") { "${it.value.size}x ${it.key} ${it.value.take(5)}" } + "\n\n" + examples.entries.joinToString("\n\n") { "## ${it.key}\n${it.value}" }
+        if (kinds.isNotEmpty()) fail(report.take(4000))
+        println("${seeds.count()} seeds, hard=$hard: $delivered boluses, $unknown unknown, $closed questions closed by themselves")
+        assertTrue("so few questions closed by themselves that this proves nothing: $closed", closed > seeds.count() / 10)
     }
 
     @Test fun anOrdinaryLink() = run(hard = false, seeds = 1..SEEDS)
+
+    /** Each has found something once: a bolus that ran while the app had nothing but "Look at the pump", or none at all. */
+    @Test fun whatHasFoundSomething() = run(hard = false, seeds = listOf(1318, 2005, 4626))
     @Test fun aBadLink() = run(hard = true, seeds = 1..SEEDS)
 
     private companion object {
-        val SEEDS = System.getProperty("bolus.seeds")?.toInt() ?: 200
+        val SEEDS = System.getenv("BOLUS_SEEDS")?.toInt() ?: 200
     }
 }

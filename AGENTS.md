@@ -167,7 +167,7 @@ same helpers as the phone in `presentation/pump`.
   `./gradlew :mobile:recordRoborazziDebug --tests "*HomeGallery*"`; the pictures land in `src/test/snapshots/gallery` and are not committed. After a change of a page, record its gallery and look at the pictures,
   also those at large text. `BolusFlowFilm`, `BolusMotionGallery` and `WatchBolusFilm` draw movements picture by picture.
 - `AppWanderTest` uses the whole phone app at random with a pretended pump and looks after rules that must always hold. `WANDER_STEPS=2000 WANDER_SEED=7` makes it walk further and elsewhere.
-- `BolusSimulationTest` and `WatchBolusSimulationTest` run hundreds of boluses with late, lost and doubled answers. Run them after every change in `shared/bolus`.
+- `BolusSimulationTest` and `WatchBolusSimulationTest` run hundreds of boluses with late, lost and doubled answers. Run them after every change in `shared/bolus`, with `BOLUS_SEEDS=6000` (and `--rerun`) after a larger one.
 - The snapshots in `mobile/src/test/snapshots/roborazzi` are kept in the repository and compared by CI. Record them again when a change is meant to look different.
 
 ## Safety toggles & preferences

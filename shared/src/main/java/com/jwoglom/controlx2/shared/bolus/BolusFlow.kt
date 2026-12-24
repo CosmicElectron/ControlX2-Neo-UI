@@ -328,6 +328,8 @@ class BolusFlow(
     /** One that is still to come is given back when it does, see [onPermission]. */
     private fun giveBack(permission: BolusPermission) {
         if (permission is BolusPermission.Granted) port.releasePermission(permission.bolusId)
+        // Perhaps because a bolus runs that nobody follows here. The form picks it up then, and with it the way to stop it.
+        if (permission is BolusPermission.Refused) port.askCurrent()
     }
 
     /** The form goes on, with other numbers or without anybody. */
@@ -382,6 +384,8 @@ class BolusFlow(
         forgetTheLastOne()
         val asks = port.needsApproval(s.order.units)
         enter(BolusStage.Sending(s.order, granted.bolusId, asks, approved = !asks && !port.isGate, since = now()))
+        // The last look may be some seconds old, and the yes on the phone can come at once.
+        if (asks) lookAgain()
         port.request(s.order, granted.bolusId)
     }
 
@@ -490,7 +494,10 @@ class BolusFlow(
 
     /** The outcome has been read. */
     fun done() {
-        if (stage is BolusStage.Finished) enter(BolusStage.Editing)
+        val s = stage as? BolusStage.Finished ?: return
+        enter(BolusStage.Editing)
+        // Nobody has said yet that it is over.
+        if (s.isOpenEnd) port.askCurrent()
     }
 
     // --- What the pump says -----------------------------------------------------------------------------------------------------
@@ -663,7 +670,10 @@ class BolusFlow(
                     settle()
                 }
                 s is BolusStage.Sending && !s.approved -> outdate(s)
-                // Another bolus came after this one and covers its result. What came of this one cannot be told from here.
+                // Another bolus came after this one and covers its result. What came of this one cannot be told from here. But a later number can also
+                // be from before it: this one got its own with the permission, and may have been taken long after that. So it is given the time to be
+                // listed, or to be written down.
+                ticks < RECORD_SECONDS || s is BolusStage.Running && s.phase == BolusPhase.PREPARING -> {}
                 currentDenies || (s is BolusStage.Running && s.phase == BolusPhase.CHECKING) ->
                     finish(BolusOutcome.Unknown(stopped = (s as? BolusStage.Stopping)?.answered == true))
             }

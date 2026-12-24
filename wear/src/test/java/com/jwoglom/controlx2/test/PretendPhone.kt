@@ -52,13 +52,16 @@ class PretendPump(private val seconds: () -> Long) {
     }
 
     private var bolus: Bolus? = null
+
+    /** The one before, whose record is the last one for as long as the next one runs. */
+    private var before: Bolus? = null
     /** The pump's own clock. It counts from its last restart, here a quarter of an hour ago. */
     private fun clock(at: Long = seconds()) = 1000 + at
     private fun delivered(b: Bolus) = minOf(b.total, ((b.stoppedAt ?: seconds()) - b.since) * 50)
     private fun runs(b: Bolus?) = b != null && b.stoppedAt == null && delivered(b) < b.total
 
     /** One that was given from the phone. */
-    fun start(id: Int, total: Long, source: Int = 8) { bolus = Bolus(id, total, seconds(), source) }
+    fun start(id: Int, total: Long, source: Int = 8) { before = bolus; bolus = Bolus(id, total, seconds(), source) }
 
     fun take(request: InitiateBolusRequest): Message {
         if (!takesBolus) return InitiateBolusResponse(1, request.bolusID, 1)
@@ -77,9 +80,9 @@ class PretendPump(private val seconds: () -> Long) {
             is BolusPermissionRequest -> if (refuses) BolusPermissionResponse(1, 0, 1) else BolusPermissionResponse(0, nextId++, 0)
             is CurrentBolusStatusRequest ->
                 if (runs(b)) CurrentBolusStatusResponse(1, b!!.id, clock(b.since), b.total, b.source, 0) else CurrentBolusStatusResponse(0, 0, 0, 0, 0, 0)
-            is LastBolusStatusV2Request -> when {
-                b == null || runs(b) -> LastBolusStatusV2Response(1, 60, 100, 2000, 3, 0, 1, 0, 2000)
-                else -> LastBolusStatusV2Response(1, b.id, clock(b.since), delivered(b), if (delivered(b) < b.total) 4 else 3, b.source, 1, 0, b.total)
+            is LastBolusStatusV2Request -> (if (runs(b)) before else b).let { last ->
+                if (last == null) LastBolusStatusV2Response(1, 60, 100, 2000, 3, 0, 1, 0, 2000)
+                else LastBolusStatusV2Response(1, last.id, clock(last.since), delivered(last), if (delivered(last) < last.total) 4 else 3, last.source, 1, 0, last.total)
             }
             is CancelBolusRequest ->
                 if (stopsWhenTold && runs(b) && b!!.id == message.bolusId) { b.stoppedAt = seconds(); CancelBolusResponse(0, message.bolusId, 0) }
