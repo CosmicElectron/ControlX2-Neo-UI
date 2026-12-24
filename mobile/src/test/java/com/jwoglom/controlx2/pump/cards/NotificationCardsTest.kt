@@ -27,6 +27,8 @@ import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.shared.design.CgmDataPoint
 import com.jwoglom.controlx2.shared.design.CxDarkColors
 import com.jwoglom.controlx2.shared.design.CxLightColors
+import com.jwoglom.controlx2.shared.design.GlucoseChange
+import com.jwoglom.controlx2.shared.design.glucoseChange
 import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
@@ -73,6 +75,47 @@ class NotificationCardsTest {
         assertEquals(GlucoseRange.IN_RANGE, g.range)
         assertEquals(listOf("In range", "rising slowly", "3 min ago"), listOf(g.state, g.direction, g.age))
         assertEquals("Glucose 7.2 mmol/L, in range, rising slowly, 3 min ago", g.spoken)
+    }
+
+    private val up = glucoseChange(124, 130, GlucoseUnit.MMOL)
+    private fun cardWith(glucose: GlucoseNow, change: GlucoseChange?) = pumpCard(true, PumpNumbers(1.85, 142, 72), now.minusSeconds(60), glucose, true, now, lasts, change = change) { "2:31 pm" }
+
+    @Test
+    fun theChangeStandsBeforeTheAgeInTheSmallLine() {
+        val g = cardWith(glucose(), up).glucose!!
+        assertEquals("+0.3", g.change?.text)
+        assertEquals("+0.3 \u00b7 3 min ago", g.under)
+        assertEquals("3 min ago", g.withoutChange.under)
+        assertEquals("Glucose 7.2 mmol/L, in range, rising slowly, up 0.3 since the last reading, 3 min ago", g.spoken)
+    }
+
+    @Test
+    fun noChangeIsShownForAReadingThatIsOld() {
+        val g = cardWith(glucose(minutesAgo = 20), up).glucose!!
+        assertNull(g.change)
+        assertFalse("${g.under}", "+" in g.under.orEmpty())
+        assertFalse(g.spoken, "since the last" in g.spoken)
+    }
+
+    @Test
+    fun noChangeIsShownWhenThePumpIsOutOfReach() {
+        val g = pumpCard(false, PumpNumbers(1.85, 142, 72), now.minusSeconds(60), glucose(), true, now, lasts, change = up) { "2:31 pm" }.glucose
+        assertTrue(g == null || g.change == null)
+    }
+
+    @Test
+    fun theOpenCardPutsTheChangeInTheSmallLineAndStaysAsLow() {
+        val plain = open(cardWith(glucose(), null))
+        val with = open(cardWith(glucose(), up))
+        assertEquals(listOf("7.2", "+0.3 \u00b7 3 min ago"), textsOf(with).take(2))
+        assertEquals(textsOf(plain).drop(2), textsOf(with).drop(2))
+        assertEquals(heightDp(plain), heightDp(with), 0.5f)
+    }
+
+    @Test
+    fun theChangeIsReadAloudOnTheOpenCard() {
+        val spoken = views(open(cardWith(glucose(), up))).mapNotNull { it.contentDescription?.toString() }
+        assertTrue("$spoken", spoken.any { "up 0.3 since the last reading" in it })
     }
 
     @Test

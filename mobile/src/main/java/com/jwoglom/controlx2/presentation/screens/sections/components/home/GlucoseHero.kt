@@ -36,9 +36,13 @@ import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.presentation.design.CxTrendArrow
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
+import com.jwoglom.controlx2.shared.design.CgmDataPoint
+import com.jwoglom.controlx2.shared.design.DatedReading
+import com.jwoglom.controlx2.shared.design.GlucoseChange
 import com.jwoglom.controlx2.shared.design.GlucoseReading
 import com.jwoglom.controlx2.shared.design.GlucoseTrend
 import com.jwoglom.controlx2.shared.design.ReadingAge
+import com.jwoglom.controlx2.shared.design.glucoseChange
 import com.jwoglom.controlx2.shared.enums.CGMSessionState
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.controlx2.shared.presentation.intervalOf
@@ -104,6 +108,10 @@ internal fun glucoseNow(
     )
 }
 
+/** How much glucose has changed since the reading before, from the readings the history keeps. Null where there is none to tell. */
+internal fun GlucoseNow.changeFrom(readings: List<CgmDataPoint>, now: Instant): GlucoseChange? =
+    at?.let { glucoseChange(DatedReading(reading, it), readings, unit, now) }
+
 @Composable
 fun rememberGlucoseNow(): GlucoseNow {
     val ds = LocalDataStore.current
@@ -140,6 +148,8 @@ fun GlucoseHero(
     iob: Double?,
     connected: Boolean,
     modifier: Modifier = Modifier,
+    /** The sensor readings of the last hours, for the change since the reading before. */
+    readings: List<CgmDataPoint> = emptyList(),
 ) {
     intervalOf(10) // keeps the age right while the screen is open
     val clock = Instant.now()
@@ -158,6 +168,7 @@ fun GlucoseHero(
         else -> now.at?.let { ReadingAge.words(it, clock) }
     }
     val oldWords = if (unclear) "Time unclear" else if (stale) "Old reading" else "Last reading"
+    val change = if (current) now.changeFrom(readings, clock) else null
 
     val spoken = buildString {
         append("Glucose ")
@@ -165,6 +176,7 @@ fun GlucoseHero(
         if (current) {
             state?.let { append(", ").append(it) }
             now.trend?.let { append(", ").append(it.label) }
+            change?.let { append(", ").append(it.spoken) }
         }
         age?.let { append(", ").append(if (current) it else "${oldWords.lowercase()}, $it") }
         append(". Insulin on board ").append(iob?.let { "${twoDecimalPlaces(it)} units" } ?: "unknown").append(".")
@@ -210,7 +222,7 @@ fun GlucoseHero(
                 maxLines = 4,
             )
             Text(
-                listOfNotNull(now.unit.abbreviation, age.takeIf { current }).joinToString("  ·  "),
+                listOfNotNull(listOfNotNull(change?.text, now.unit.abbreviation).joinToString(" "), age.takeIf { current }).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textMuted,
             )

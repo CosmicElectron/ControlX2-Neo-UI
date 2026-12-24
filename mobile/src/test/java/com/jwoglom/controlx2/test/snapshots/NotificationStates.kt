@@ -78,6 +78,13 @@ class NotificationStates {
     private fun glucose(reading: GlucoseReading, trend: GlucoseTrend?, ago: Long = 3, note: String? = null) =
         GlucoseNow(reading, trend, now.minusSeconds(ago * 60), GlucoseUnit.MMOL, note)
 
+    /** The chart of [day], where the last two readings are those at [lastMinutesAgo] and five minutes before it, of the values given. */
+    private fun dayWith(last: Int, before: Int, lastMinutesAgo: Long = 3): CardChart {
+        val chart = day(last)
+        val at = now.epochSecond - lastMinutesAgo * 60
+        return chart.copy(readings = chart.readings.filter { it.timestamp < at - 600 } + listOf(CgmDataPoint(at - 300, before.toFloat()), CgmDataPoint(at, last.toFloat())))
+    }
+
     private val days = PumpLasts(ForecastLine("~4 days"), ForecastLine("~3 days"))
 
     /** As when little is left of both. */
@@ -117,6 +124,8 @@ class NotificationStates {
         "insulin stopped" to pump(trouble = Trouble("Insulin is stopped")),
         "an alarm, old reading" to pump(glucose(GlucoseReading.Value(140), GlucoseTrend.STEADY, 27), day(140, ago = 27), trouble = occlusion),
         "an alarm, no sensor" to pump(null, noChart, trouble = Trouble("Pump too hot or too cold +1", "Insulin has stopped")),
+        "with the change" to pump(glucose(GlucoseReading.Value(130), GlucoseTrend.RISING_SLOWLY), dayWith(130, 124)),
+        "falling, mg/dL" to pump(glucose(GlucoseReading.Value(142), GlucoseTrend.FALLING, 2), dayWith(142, 151, 2), unit = GlucoseUnit.MGDL),
     )
     private val occlusion get() = Trouble("Occlusion", "Insulin is blocked and has stopped")
 

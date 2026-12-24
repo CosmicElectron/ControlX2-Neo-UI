@@ -35,7 +35,10 @@ import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.pump.BolusApproval
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
+import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberExtendedBolus
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.rememberGlucoseNow
+import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
+import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.util.LifecycleStateObserver
 import com.jwoglom.controlx2.pump.toldApiVersion
@@ -80,9 +83,15 @@ fun BolusScreen(
     asked: BolusApproval? = PhoneBolus.approval?.takeIf(::isAskedOnPage),
     /** The second question is asked by this phone. So it is sure to come, a moment after the first was answered. */
     asksHere: Boolean = PhoneBolus.asksHere,
+    /** Where the history of the pump is read from, for an extended bolus that is still to come. */
+    history: HistoryLogViewModel? = null,
 ) {
     val ds = LocalDataStore.current
     val glucose = rememberGlucoseNow()
+    // Insulin on board does not count an extended bolus that runs. The page says how much of it is to come, and does not work with it.
+    val extended = rememberExtendedBolus(history)
+    val askedAt = intervalOf(60)
+    LaunchedEffect(askedAt) { PhoneBolus.askExtended() }
 
     LifecycleStateObserver(onStop = { session.appLeft() }) { session.appBack() }
     DisposableEffect(session) {
@@ -125,6 +134,7 @@ fun BolusScreen(
             bottom = WindowInsets.navigationBars.asPaddingValues(),
             onClose = onClose,
             openSettings = openSettings,
+            extended = extended,
         )
         page.AnimatedContent(
             transitionSpec = {

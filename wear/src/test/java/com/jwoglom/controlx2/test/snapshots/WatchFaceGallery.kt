@@ -65,6 +65,18 @@ class WatchFaceGallery : WatchGalleryTest() {
         return runBlocking { service.onComplicationRequest(ComplicationRequest(1, ComplicationType.RANGED_VALUE, false)) }!!.defaultComplicationData as RangedValueComplicationData
     }
 
+    /** "Glucose, arrow and change": [mgdl] now, and [before] five minutes earlier. */
+    private fun changeData(mgdl: Int, before: Int?, arrow: Int, minutes: Long = 2): RangedValueComplicationData {
+        for (file in listOf("WearX2", "glucose_trace")) context.getSharedPreferences(file, Context.MODE_PRIVATE).edit().clear().commit()
+        prefs.updateGlucoseUnit(GlucoseUnit.MMOL)
+        val at = now.minusSeconds(minutes * 60)
+        if (before != null) prefs.remember(CurrentEGVGuiDataResponse(pumpSeconds(at.minusSeconds(300)), before, 1, 0), at.minusSeconds(300))
+        prefs.remember(CurrentEGVGuiDataResponse(pumpSeconds(at), mgdl, 1, 0), at)
+        prefs.remember(HomeScreenMirrorResponse(arrow, 255, 0, 0, 0, 0, 0, false, true), at.plusSeconds(1))
+        val service = Robolectric.buildService(com.jwoglom.controlx2.complications.GlucoseChangeComplicationDataSourceService::class.java).create().get()
+        return runBlocking { service.onComplicationRequest(ComplicationRequest(1, ComplicationType.RANGED_VALUE, false)) }!!.defaultComplicationData as RangedValueComplicationData
+    }
+
     private fun RangedValueComplicationData.level() = (value - min) / (max - min)
     private fun RangedValueComplicationData.words() = text!!.getTextAt(context.resources, now).toString()
     private fun RangedValueComplicationData.age() = title?.getTextAt(context.resources, now)?.toString()
@@ -138,6 +150,17 @@ class WatchFaceGallery : WatchGalleryTest() {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             d.age()?.let { Text(it, fontSize = 9.sp, color = FaceColor) } ?: Small(d.monochromaticImage!!.image.resId, 14.dp)
             Text(d.words(), fontSize = 14.sp, color = FaceColor)
+        }
+    }
+
+    /** The change is the title, where the age is on the other figure. */
+    @Test
+    fun changeRings() {
+        val rings = listOf(changeData(130, 124, 3), changeData(112, 126, 6), changeData(130, 130, 4), changeData(130, null, 4), changeData(130, 124, 3, minutes = 12), changeData(61, 70, 7))
+        shoot("face-rings-change") {
+            Column(Modifier.fillMaxSize(), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                for (row in listOf(rings.take(3), rings.drop(3))) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { Ring(it) } }
+            }
         }
     }
 

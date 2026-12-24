@@ -49,6 +49,8 @@ data class FaceText(
     val scale: List<Color> = listOf(color),
     /** The whole scale with a mark at the figure, for a face that draws a bar in pieces. Empty where a figure has none. */
     val pieces: List<FacePiece> = emptyList(),
+    /** What stands as the title, in the place of the age: "+0.3". Only for a figure that is of now. */
+    val title: String? = null,
 )
 
 private val TimeOfDay = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)

@@ -216,30 +216,35 @@ internal fun pumpOpen(context: Context, card: PumpCard, chart: CardChart?, unit:
 
 /** Glucose, the last hours and insulin on board, on one line. Without glucose insulin on board is the large number. */
 private fun RemoteViews.hero(context: Context, space: CardSpace, card: PumpCard, chart: CardChart?, unit: GlucoseUnit) {
-    val glucose = card.glucose
     val onBoard = card.onBoard
-    show(R.id.hero, glucose != null || onBoard != null)
-    if (glucose == null && onBoard == null) return
+    show(R.id.hero, card.glucose != null || onBoard != null)
+    if (card.glucose == null && onBoard == null) return
 
     val numbers = if (card.areNumbersOld) R.color.nt_text_muted else R.color.nt_accent
     // Insulin on board does not stand still, so an old number says when it was so. A headline has said it already.
     val at = card.numbersFrom?.takeIf { card.headline == null }?.let { " at $it" }.orEmpty()
     val spokenOnBoard = "$onBoard units of insulin on board" + (card.numbersFrom?.let { " at $it" } ?: "")
-    val under = if (glucose != null) glucose.under else "insulin on board$at"
-    val beside = if (glucose != null) onBoard else null
-    val besideLabel = if (glucose != null) "on board$at".takeIf { onBoard != null } else card.note
+    val beside = if (card.glucose != null) onBoard else null
+    val besideLabel = if (card.glucose != null) "on board$at".takeIf { onBoard != null } else card.note
 
     val wordSize = 12f * space.fontScale.coerceAtMost(1.3f)
     val besideSize = 22f * space.fontScale.coerceAtMost(1.2f)
     val right = maxOf(beside?.let { space.figureWidth(it, "u", besideSize) } ?: 0f, besideLabel?.let { space.width(it, wordSize, isBold = false) } ?: 0f)
-    val arrow = if (glucose?.trend != null) 36f else 0f
+    val arrow = if (card.glucose?.trend != null) 36f else 0f
     val room = space.openDp - arrow - (if (right > 0f) right + 12f else 0f)
-    val size = if (glucose != null) space.size(glucose.text, 40f, 48f, room) else space.size("$onBoard u", 40f, 48f, room)
-    val left = maxOf(arrow + if (glucose != null) space.width(glucose.text, size, family = "google-sans") else space.figureWidth(onBoard!!, "u", size, 0.5f), under?.let { space.width(it, wordSize, isBold = false) } ?: 0f)
+    val size = if (card.glucose != null) space.size(card.glucose.text, 40f, 48f, room) else space.size("$onBoard u", 40f, 48f, room)
+    val figureWidth = arrow + if (card.glucose != null) space.width(card.glucose.text, size, family = "google-sans") else space.figureWidth(onBoard!!, "u", size, 0.5f)
+    fun leftOf(under: String?) = maxOf(figureWidth, under?.let { space.width(it, wordSize, isBold = false) } ?: 0f)
+    fun chartRoom(under: String?) = space.openDp - leftOf(under) - 12f - (if (right > 0f) right + 12f else 0f)
+    // The change is the first to go where it would take the room of the line.
+    val glucose = card.glucose?.let { g -> if (g.change != null && chart != null && chart.readings.size > 1 && chartRoom(g.under) < 52f) g.withoutChange else g }
+    val under = if (glucose != null) glucose.under else "insulin on board$at"
+    val left = leftOf(under)
 
     text(R.id.figure, glucose?.text ?: figure(onBoard!!, "u", 0.5f), size)
     textColor(context, R.id.figure, if (glucose != null) glucoseColor(glucose.range) else numbers)
-    setContentDescription(R.id.figure, glucose?.spoken ?: listOfNotNull(spokenOnBoard, card.note).joinToString(". "))
+    // Said in full, also where the line has no room to write the change.
+    setContentDescription(R.id.figure, card.glucose?.spoken ?: listOfNotNull(spokenOnBoard, card.note).joinToString(". "))
     show(R.id.arrow, glucose?.trend != null)
     glucose?.trend?.let {
         background(R.id.arrow, glucoseSoft(glucose.range))

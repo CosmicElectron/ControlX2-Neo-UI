@@ -3,6 +3,8 @@ package com.jwoglom.controlx2.shared.util
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CGMStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ExtendedBolusStatusResponse
+import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ExtendedBolusStatusV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TempRateResponse
 import java.time.Instant
@@ -14,6 +16,7 @@ const val READING_TIME = "reading"
 const val BOLUS_TIME = "bolus"
 const val SENSOR_TIME = "sensor"
 const val TEMP_RATE_TIME = "temp rate"
+const val EXTENDED_BOLUS_TIME = "extended bolus"
 
 /** When the sensor took this reading, on the pump's clock. */
 fun CurrentEGVGuiDataResponse.sentTime(): Instant? =
@@ -32,3 +35,12 @@ fun PumpMoments.put(message: CGMStatusResponse, now: Instant = Instant.now()): I
 /** When the temp rate that runs now was started. */
 fun PumpMoments.put(message: TempRateResponse, now: Instant = Instant.now()): Instant? =
     put(TEMP_RATE_TIME, message.startTimeInstant.takeIf { message.active && message.startTimeRaw > 0 }, now)
+
+/** When the extended bolus that runs was begun. */
+fun ExtendedBolusStatusResponse.sentTime(): Instant? = timestamp.takeIf { it > 0 }?.let { Dates.fromJan12008EpochSecondsToDate(it) }
+
+fun ExtendedBolusStatusV2Response.sentTime(): Instant? = timestamp.takeIf { it > 0 }?.let { Dates.fromJan12008EpochSecondsToDate(it) }
+
+fun PumpMoments.put(message: ExtendedBolusStatusResponse, now: Instant = Instant.now()): Instant? = put(EXTENDED_BOLUS_TIME, message.sentTime(), now)
+
+fun PumpMoments.put(message: ExtendedBolusStatusV2Response, now: Instant = Instant.now()): Instant? = put(EXTENDED_BOLUS_TIME, message.sentTime(), now)

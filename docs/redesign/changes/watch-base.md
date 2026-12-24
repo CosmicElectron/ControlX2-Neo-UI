@@ -136,3 +136,10 @@
   wrote down before is off by that much there. The phone reads the change from the records.
 - Not tried on a watch: that the face of a Galaxy Watch goes through the later looks by itself. If it does not, it draws them with its
   next regular update, as before. "Glucose with arrow" could then keep an old number for up to five minutes longer.
+
+## Glucose, arrow and change
+
+- New figure "Glucose, arrow and change" (`GlucoseChangeComplicationDataSourceService`) beside "Glucose with arrow": the same number and arrow, and the
+  change since the reading before as its title ("+0.3"). The watch keeps its own short trace of readings (`GlucoseTrace`) to tell it. With no
+  second reading four to seven minutes before, or an old one, there is no title. It is not set for a face by itself.
+- Not tried on a watch: whether a Samsung face shows a title above the number.

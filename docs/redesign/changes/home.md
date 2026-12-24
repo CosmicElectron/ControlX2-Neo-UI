@@ -66,3 +66,28 @@
 - An extended bolus is one bar where it began, with all it has given. The pump writes down every few minutes how much that is so far, and each
   of these records was a bar of its own.
 - New: when the history on the phone had to be begun anew, Home says so once, with the reason and that the pump is not affected.
+
+## Change, Control-IQ's forecast and an extended bolus
+
+- New: the change since the last reading, in the small line under the state: "+0.3 mmol/L · 2 min ago", in mg/dL "+6 mg/dL". It is the difference of the
+  last two readings as they are written in the user's unit (`shared/design/GlucoseChange.kt`). It shows only when both are real numbers (not LOW or
+  HIGH), four to seven minutes apart, and the last one is of now. Else there is none. TalkBack says "up 0.3 since the last reading". The card of the
+  notification has it too, in the small line under the number when it is open ("+0.3 · 3 min ago"). It leaves it out first if the chart would
+  get too narrow, and TalkBack still says it.
+- New: for the 3 h and 6 h views the chart draws Control-IQ's own forecast: a thin dotted line from the last reading to the glucose the pump expects
+  30 minutes later, in the colour of the zone it ends in, with a small open ring (`shared/forecast/ControlIqForecast.kt`). The time axis reaches 30
+  minutes further while there is one. Under the finger it says "About 7.8" and "Control-IQ expects this by 6:20 pm". It is a guess and is said so.
+  It comes from the newest record of Control-IQ's cycle and is drawn only if that is not older than ten minutes, belongs to the last reading, Control-IQ
+  is on, the pump is in reach, and the reading is of now. A value at the floor of 20 mg/dL means "none", and is not drawn. It is not drawn for
+  12 h and 24 h, and it is nowhere else and never in a bolus.
+- New: an extended bolus that was started on the pump and still runs takes the place of "Last bolus" in the tile: "Extended bolus", "1.20 u", "to come,
+  until 7:40 pm". The same is said in a line above the dose on the bolus page. The number counts down with time and never goes below zero. It is gone
+  as soon as the pump says that none runs, or the history says it ended or was stopped. The phone asks the pump (`ExtendedBolusStatusRequest`, only a
+  question) when the pump tells of a change, when Home is open, and when the bolus page is open. It does not start or stop one.
+
+### Left
+
+- Not tried on a pump: what the numbers of `ExtendedBolusStatusResponse` mean. The duration is taken as seconds (as for its V2 answer), the volume as
+  the part that comes later, and the time as the start. If the history of the pump has a newer record of the same bolus, what that says is used.
+- At 320 dp wide and text of 200 %, the number and the state of the top of Home break into pieces. This was so before, and the change adds one line.
+  The tile "Extended bolus" cuts its name there as the other tiles cut theirs.

@@ -117,3 +117,8 @@ threshold from Settings.
   pumpX2 1.9.3 gave its names for these bits to others, which hold for the pump's history records and not for the request.
   `RequestBytesTest` holds every byte of the requests about insulin, as they were with pumpX2 1.9.0.
 - An extended bolus cannot be given.
+
+## An extended bolus that is still to come
+
+- One line above the dose: "1.20 u of an extended bolus is still to come, until 7:40 pm." It is for reading. It is not in the calculation and does not
+  change the dose. It goes as soon as the pump says that none runs. The page asks the pump about it (a question, nothing more).

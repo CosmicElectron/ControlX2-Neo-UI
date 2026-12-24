@@ -49,6 +49,8 @@ import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.shared.design.CxColors
 import com.jwoglom.controlx2.shared.design.GlucoseRange
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
+import com.jwoglom.controlx2.shared.forecast.ControlIqForecast
+import com.jwoglom.controlx2.shared.forecast.CycleGuess
 import com.jwoglom.controlx2.shared.util.GlucoseConverter
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -73,7 +75,14 @@ data class GlucoseChartData(
     val carbs: List<CarbEvent> = emptyList(),
     val basal: List<BasalInterval> = emptyList(),
     val modes: List<ModeInterval> = emptyList(),
-)
+    /** The newest record of Control-IQ's cycle. */
+    val cycle: CycleGuess? = null,
+    /** What Control-IQ itself expects 30 minutes after the last reading. Only where it is there to be drawn, see `controlIqForecast`. */
+    val forecast: ControlIqForecast? = null,
+) {
+    /** Where the time axis ends: a little after [end] while there is a forecast to draw. */
+    val axisEnd: Long get() = maxOf(end, forecast?.at ?: end)
+}
 
 /** A stretch of time in which the pump was in sleep or exercise mode. */
 @Immutable
@@ -103,6 +112,16 @@ internal data class ChartReadout(
     val carbs: CarbEvent?,
     val basal: BasalInterval?,
 )
+
+/** Past the last reading a finger reads the forecast, as long as there is one. */
+internal fun forecastAt(data: GlucoseChartData, time: Long): ControlIqForecast? {
+    val forecast = data.forecast ?: return null
+    val last = data.readings.filter { it.timestamp in data.start..data.end }.maxOfOrNull { it.timestamp } ?: return null
+    return forecast.takeIf { time > last + FORECAST_BEGINS_SECONDS }
+}
+
+/** The reading's own dot is read where the finger is within this much of it. */
+private const val FORECAST_BEGINS_SECONDS = 3 * 60L
 
 internal fun readoutAt(data: GlucoseChartData, time: Long): ChartReadout {
     val slack = max(6 * 60L, (data.end - data.start) / 60)
@@ -139,6 +158,10 @@ internal fun carbLabels(entries: List<Pair<Float, Int>>, gap: Float, from: Float
 
 private fun insulin(units: Float): String = String.format(Locale.US, if (units < 10f) "%.2f" else "%.1f", units).trimEnd('0').trimEnd('.')
 
+/** "About 7.8", and by when Control-IQ expects it. The words of the finger's readout and of the spoken summary. */
+internal fun forecastWords(forecast: ControlIqForecast, unit: GlucoseUnit, time: (Long) -> String): Pair<String, String> =
+    "About ${GlucoseConverter.format(forecast.mgdl, unit)}" to "Control-IQ expects this by ${time(forecast.at)}"
+
 internal fun spokenSummary(data: GlucoseChartData, unit: GlucoseUnit, time: (Long) -> String): String {
     val shown = data.readings.filter { it.timestamp in data.start..data.end }
     val hours = ((data.end - data.start) / 3600.0).roundToInt()
@@ -146,7 +169,8 @@ internal fun spokenSummary(data: GlucoseChartData, unit: GlucoseUnit, time: (Lon
     val low = shown.minBy { it.value }
     val high = shown.maxBy { it.value }
     return "Glucose chart, last $hours hours. Latest ${shown.last().reading.words(unit)} at ${time(shown.last().timestamp)}. " +
-        "Lowest ${low.reading.text(unit)} at ${time(low.timestamp)}, highest ${high.reading.text(unit)} at ${time(high.timestamp)}."
+        "Lowest ${low.reading.text(unit)} at ${time(low.timestamp)}, highest ${high.reading.text(unit)} at ${time(high.timestamp)}." +
+        (data.forecast?.let { f -> forecastWords(f, unit, time).let { (about, by) -> " $about. $by." } } ?: "")
 }
 
 private class ChartText(val measurer: TextMeasurer, val label: TextStyle, val strong: TextStyle) {
@@ -180,7 +204,7 @@ fun GlucoseChart(
     fun clock(format: SimpleDateFormat, seconds: Long) = format.format(Date(seconds * 1000)).lowercase(Locale.getDefault())
 
     val segments = remember(data) { splitAtGaps(data.readings.filter { it.timestamp in data.start..data.end }) }
-    val ticks = remember(data.start, data.end) { hourTicks(data.start, data.end) }
+    val ticks = remember(data.start, data.axisEnd) { hourTicks(data.start, data.axisEnd) }
     val summary = remember(data, unit) { spokenSummary(data, unit) { clock(timeFormat, it) } }
 
     var finger by remember { mutableStateOf<Float?>(null) }
@@ -254,7 +278,7 @@ private fun DrawScope.drawGlucoseChart(
 
     val left = side
     val right = size.width - side - 14.dp.toPx() // room for the latest reading's dot
-    val span = (data.end - data.start).toFloat().coerceAtLeast(1f)
+    val span = (data.axisEnd - data.start).toFloat().coerceAtLeast(1f)
     fun x(t: Long) = left + (t - data.start) / span * (right - left)
 
     val highest = data.readings.maxOfOrNull { it.value } ?: 0f
@@ -390,6 +414,21 @@ private fun DrawScope.drawGlucoseChart(
         drawPath(line, rangeBrush, style = Stroke(lineWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 
+    // --- What Control-IQ expects: thin, dotted, in the colour of the range it ends in but quieter than the line, with an open ring -------
+    val expected = data.forecast?.takeIf { segments.isNotEmpty() }
+    if (expected != null) {
+        val from = segments.last().last()
+        val color = c.glucose(GlucoseRange.of(expected.mgdl, unit)).copy(alpha = if (c.isDark) 0.75f else 0.7f)
+        val begin = Offset(x(from.timestamp), y(from.value))
+        val end = Offset(x(expected.at), y(expected.mgdl.toFloat()))
+        drawLine(
+            color, begin, end, 1.75.dp.toPx(), cap = StrokeCap.Round,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 5.dp.toPx())),
+        )
+        drawCircle(c.background, 4.5.dp.toPx(), end)
+        drawCircle(color, 3.5.dp.toPx(), end, style = Stroke(1.5.dp.toPx()))
+    }
+
     // --- Limits, written over the line's end so they are never hidden -------------------------------------------------
     for (limit in listOf(GlucoseRange.TARGET_HIGH, GlucoseRange.TARGET_LOW)) {
         val label = text.of(GlucoseConverter.format(limit, unit), text.label, c.glucoseInRange)
@@ -415,7 +454,8 @@ private fun DrawScope.drawGlucoseChart(
 
     // --- Reading off a moment ---------------------------------------------------------------------------------------
     val t = data.start + ((finger - left) / (right - left)).coerceIn(0f, 1f).times(span).toLong()
-    val r = readoutAt(data, t)
+    val guess = forecastAt(data, t)
+    val r = readoutAt(data, t).let { if (guess != null) it.copy(time = guess.at, reading = null, bolus = null, carbs = null, basal = null) else it }
     val rx = x(r.time)
     drawLine(c.textMuted, Offset(rx, 0f), Offset(rx, laneBottom), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
     r.reading?.let { p ->
@@ -424,7 +464,28 @@ private fun DrawScope.drawGlucoseChart(
         drawCircle(c.glucose(GlucoseRange.of(p.value.roundToInt(), unit)), 5.dp.toPx(), at)
     }
 
+    guess?.let { g ->
+        val at = Offset(rx, y(g.mgdl.toFloat()))
+        drawCircle(c.background, 7.dp.toPx(), at)
+        drawCircle(c.glucose(GlucoseRange.of(g.mgdl, unit)), 5.dp.toPx(), at, style = Stroke(2.dp.toPx()))
+    }
+
+    val boxWidthLimit = size.width - 8.dp.toPx() - 20.dp.toPx()
     val lines = buildList {
+        if (guess != null) {
+            val (about, by) = forecastWords(guess, unit, time)
+            val shade = c.glucose(GlucoseRange.of(guess.mgdl, unit))
+            add(text.of(about, text.strong.copy(fontSize = 15.sp), shade))
+            // One line where it fits, else two: at the largest text it would run off the screen.
+            val whole = text.of(by, text.label, c.textMuted)
+            if (whole.size.width <= boxWidthLimit) add(whole) else {
+                val words = by.split(' ')
+                val cut = words.size / 2 + 1
+                add(text.of(words.take(cut).joinToString(" "), text.label, c.textMuted))
+                add(text.of(words.drop(cut).joinToString(" "), text.label, c.textMuted))
+            }
+            return@buildList
+        }
         add(text.of(time(r.time), text.label, c.textMuted))
         r.reading?.let {
             add(text.of(it.reading.words(unit), text.strong.copy(fontSize = 15.sp), c.glucose(it.reading.range(unit))))
