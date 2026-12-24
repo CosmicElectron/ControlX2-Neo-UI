@@ -80,9 +80,9 @@ class ExtendedBolusLeft internal constructor(
  * What the pump and its history together say about the extended bolus that runs now. Null where none runs, where it is not known, or where
  * its time cannot be told.
  *
- * The pump's answer tells how much was asked for, for how long and since when. Where the history has a newer record of the same bolus than the
- * answer, it says how much was given by then, and the count goes on from there. A record that says that the bolus has ended, or was stopped
- * in the middle, ends it here, wherever the pump's answer was from before that.
+ * The pump's answer tells how much was asked for, for how long and since when. Where the history has a record of the same bolus, it says how much was
+ * given by then, and the count goes on from there, whether the answer was heard before it or after: the answer does not say how much was given. A record
+ * that says that the bolus has ended, or was stopped in the middle, ends it here, whatever the answer says. No bolus begins again under its number.
  *
  * @param history the extended bolus of the same number in the pump's history, if any
  * @param historyAt when its newest record was written, a real moment
@@ -102,13 +102,12 @@ fun extendedBolusLeft(
     if (!now.isBefore(until)) return null
 
     val same = history?.takeIf { it.id == answer.id }
-    if (same != null && historyAt != null && historyAt.isAfter(answer.heard)) {
-        if (same.isEnded) return null
+    if (same?.isEnded == true) return null
+    if (same != null && historyAt != null) {
         // What was given of it by then, and so what is left from then on.
         val total = same.last.requestedLater.toLong().takeIf { it > 0 } ?: answer.requested
         val left = (total - same.givenLater).coerceAtLeast(0)
         val from = maxOf(historyAt, start)
-        if (!now.isBefore(until) || left < 5) return null
         return ExtendedBolusLeft(answer.id, left, from, until).takeIf { !it.isOver(now) }
     }
     val total = same?.last?.requestedLater?.toLong()?.takeIf { it > 0 } ?: answer.requested

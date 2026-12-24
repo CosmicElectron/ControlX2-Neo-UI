@@ -112,9 +112,9 @@ class ExtendedBolusLeftTest {
     }
 
     @Test
-    fun `an older record of the history changes nothing`() {
-        val history = bolus(row(1, 0, 1, 0), row(2, 5, 1, 100))
-        assertEquals("1.33", left(answer(heardMinute = 10), 40, history, historyMinute = 5)!!.units(at(40)))
+    fun `the number does not jump when the pump says the same once more`() {
+        val history = bolus(row(1, 0, 1, 0), row(2, 45, 1, 500))
+        for (heard in listOf(10L, 44, 46, 47)) assertEquals("heard at minute $heard", "1.46", left(answer(heardMinute = heard), 47, history, historyMinute = 45)!!.units(at(47)))
     }
 
     /** It was stopped on the pump at 6:50, after 0.6 u. The history says so, and the answer from 6:40 is from before. */
@@ -123,6 +123,8 @@ class ExtendedBolusLeftTest {
         val cut = bolus(row(1, 0, 1, 0), row(2, 5, 1, 100), row(3, 50, 0, 600))
         assertNull(left(answer(heardMinute = 40), 51, cut, historyMinute = 50))
         assertNull(left(answer(heardMinute = 40), 90, cut, historyMinute = 50))
+        // An answer that came right after the end and still says "running" does not bring it back.
+        assertNull(left(answer(heardMinute = 51), 52, cut, historyMinute = 50))
         // Before the end was written it still counts.
         val running = bolus(row(1, 0, 1, 0), row(2, 5, 1, 100))
         assertNotNull(left(answer(heardMinute = 40), 51, running, historyMinute = 5))

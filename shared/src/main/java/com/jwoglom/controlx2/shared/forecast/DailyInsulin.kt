@@ -47,8 +47,11 @@ fun wholeDays(records: PumpRecords, nowClock: Long): List<InsulinDay> {
         seconds.merge(day, time, Long::plus)
         basal.merge(day, units, Double::plus)
     }
+    // What the clock shows on either side of a change does not add up, also where it happens to come to 24 hours.
+    val changed = records.clockChanges.flatMapTo(HashSet()) { change ->
+        listOfNotNull(records.hourly.lastOrNull { it.seq < change }, records.hourly.firstOrNull { it.seq > change }).map { Math.floorDiv(it.clock, DAY) }
+    }
     for (s in worn(knownStretches(records))) {
-        if (records.clockChanges.any { it > s.from.seq && it < s.to.seq }) continue
         val first = Math.floorDiv(s.from.clock, DAY)
         val last = Math.floorDiv(s.to.clock, DAY)
         if (first == last) {
@@ -70,7 +73,7 @@ fun wholeDays(records: PumpRecords, nowClock: Long): List<InsulinDay> {
             bolus.merge(day, p.units * share, Double::plus)
         }
     }
-    return days.filter { (seconds[it] ?: 0L) in DAY - DAY_SLACK_SECONDS..DAY + DAY_SLACK_SECONDS }
+    return days.filter { it !in changed && (seconds[it] ?: 0L) in DAY - DAY_SLACK_SECONDS..DAY + DAY_SLACK_SECONDS }
         .map { InsulinDay(LocalDate.ofEpochDay(it), basal[it] ?: 0.0, bolus[it] ?: 0.0) }
 }
 
