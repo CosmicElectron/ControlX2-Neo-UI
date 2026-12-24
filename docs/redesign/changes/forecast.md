@@ -19,7 +19,8 @@ A new feature, so there are no defect ids.
 - **Weekends** count apart only with two whole weekends known and a difference that chance does not explain.
 - **Basal alone.** The same way without boluses. Without history, the rates of the active profile hour by hour, which the home page reads for it. Not
   the rate of this moment: Control-IQ may hold it at 0 for hours of the first night, and the estimate then said weeks, or nothing. While the
-  profile has not been read, or when it says something else than the pump does, it is the profile's rate of this moment for all hours.
+  profile has not been read, or when it says something else than the pump does, it is the profile's rate of this moment for all hours. Around the
+  minute in which one segment follows the other the pump's word may be about either of them. A rate of 0 at night is a rate.
 - **Battery.** The real fall per day while not charging, down to 5 %. There a t:slim X2 warns for the last time and switches
   off 30 minutes later (Tandem's support pages).
 - Hours with missing records do not count at all. Under about a day of known hours there is no smart estimate, and the page

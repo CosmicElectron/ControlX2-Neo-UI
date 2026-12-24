@@ -118,13 +118,15 @@ private fun rememberHabits(history: HistoryLogViewModel?, preview: PumpRecords?,
 
 /**
  * The rates for [InsulinNow.profile]. The segments of the active profile count only while they say the same about this moment as the pump does: they were
- * read some time ago, and may have been changed on the pump since.
+ * read some time ago, and may have been changed on the pump since. Where one segment follows the other, the pump's word may still be about the last one,
+ * or already about the next. A rate of 0 is one as well: some have it for hours of the night.
  */
 internal fun profileRates(profiles: List<PumpProfile>?, basal: CurrentBasalStatusResponse?, clock: Long): List<Double> {
-    val now = basal?.profileBasalRate?.takeIf { it > 0 } ?: return emptyList()
-    val active = profiles?.firstOrNull { it.isActive }?.takeIf { it.segments.isNotEmpty() } ?: return listOf(now / 1000.0)
-    val minute = (Math.floorMod(clock, 24 * 3600L) / 60).toInt()
-    return if (active.segments[active.segmentAt(minute)].basal.toLong() == now) active.basalByHour else listOf(now / 1000.0)
+    val now = basal?.profileBasalRate ?: return emptyList()
+    val active = profiles?.firstOrNull { it.isActive }?.takeIf { it.segments.isNotEmpty() }
+    val minute = Math.floorMod(clock, 24 * 3600L).toInt() / 60
+    val isStillTrue = active != null && listOf(0, -5, 1).any { active.segments[active.segmentAt(Math.floorMod(minute + it, 24 * 60))].basal.toLong() == now }
+    return if (active != null && isStillTrue) active.basalByHour else if (now > 0) listOf(now / 1000.0) else emptyList()
 }
 
 /**

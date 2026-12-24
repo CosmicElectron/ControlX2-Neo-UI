@@ -170,6 +170,31 @@ class ForecastStateTest {
         assertEquals(emptyList<Double>(), profileRates(listOf(two), null, threeAtNight))
     }
 
+    /** The pump is asked once a minute, so its word may be from before the segment that holds now, at midnight as well, or its clock some seconds ahead. */
+    @Test
+    fun whereOneSegmentFollowsTheOtherTheProfileStillCounts() {
+        val two = profile(SegmentValues(0, 800, 10_000, 110, 36), SegmentValues(6 * 60 + 30, 1_200, 10_000, 110, 36))
+        fun at(minute: Int, says: Long) = profileRates(listOf(two), CurrentBasalStatusResponse(says, 0, 1), minute * 60L).size
+        assertEquals(24, at(6 * 60 + 31, 800))
+        assertEquals(24, at(6 * 60 + 29, 1_200))
+        assertEquals("across midnight", 24, at(1, 1_200))
+        assertEquals(24, at(24 * 60 - 1, 800))
+        assertEquals("much later it has been changed", 1, at(6 * 60 + 40, 800))
+        assertEquals(1, at(12, 1_200))
+    }
+
+    /** Some have no basal at all for hours of the night. The estimate was missing then, although the profile was known. */
+    @Test
+    fun aProfileWithoutBasalAtNightIsStillAProfile() {
+        val night = profile(SegmentValues(0, 0, 10_000, 110, 36), SegmentValues(4 * 60, 1_000, 10_000, 110, 36))
+        val zero = CurrentBasalStatusResponse(0, 0, 1)
+        assertEquals(List(4) { 0.0 } + List(20) { 1.0 }, profileRates(listOf(night), zero, 2 * 3600L))
+        val f = forecastInsulin(InsulinNow(40, false, now, 0.0, false, profileRates(listOf(night), zero, 2 * 3600L)), null, zone)
+        assertEquals(20.0, f.basalPerDay!!, 0.001)
+        assertTrue(f.basalAlone?.end != null)
+        assertEquals("not read yet", emptyList<Double>(), profileRates(null, zero, 2 * 3600L))
+    }
+
     /** A new installation at night: nothing is known, and Control-IQ holds the basal at 0. The home page reads the profile for it, once. */
     @Test
     fun aNewInstallationAtNight() {
