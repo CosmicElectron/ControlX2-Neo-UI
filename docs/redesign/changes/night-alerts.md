@@ -15,7 +15,9 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
 
 - `NightAlerts` (`pump/NightAlerts.kt`): the rules, with clock, zone and memory from outside. Change them there, with a night in `NightAlertsTest`. `PretendedNight` lets the rules sleep between what comes in and
   the alarms they ask for, so an alarm that is missing shows up as a night in which nobody was woken.
-- `NightAlertKeeper`: belongs to the service. Android's alarms, showing, buttons, the short wake locks. `NightAlertReceiver` is in the manifest.
+- `NightAlertKeeper`: belongs to the service. Android's alarms, showing, buttons. `NightAlertReceiver` is in the manifest.
+- `NightBell`: the sound and the vibration, and who rings when it cannot.
+- `WakeUps.kt`: the one place that sets alarms of Android and holds wake locks. "Data has stopped" sets its alarm there too.
 - `NightNotices.kt`: channels, notifications, and what keeps the alarm quiet (`AlarmObstacle`). `NightAlertsSettings.kt`: the page.
 - `PumpContact`: when the pump was last heard and asked. The one knowledge of gaps, shared with "Warn when data stops" (`DataGaps`).
 
@@ -32,8 +34,7 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
   1, a temp rate of zero 3. None of those counts, and neither does the rate itself (`CurrentBasalStatusResponse`): it can be 0 with each of them. The signs are the pump library's names; only 4 was seen in an answer that was recorded from a stopped pump. No sign, or an unknown one (as may be while a cartridge is changed), neither begins nor ends a stop.
 - "Stopped" has to be less than 2 minutes old when it is told. If the phone slept, the pump is asked first. A stop that nobody can confirm any more is only told to somebody who asked for "10 minutes", as "Insulin was stopped".
 - By day it is said once. When the night begins and insulin is still stopped, the alarm rings after all. After an alarm that the pump may be off, insulin that is stopped counts as a new stop: a pump that was charged does not start it by itself.
-- "OK, I'm up", a swipe and a tap end the alarm for this gap or stop. "10 minutes" brings it back if it is still so. An alarm that nobody has put away begins again every 3 minutes until the
-  night is over, see below. The app itself says that it was opened by a tap on the alarm (`ALARM_WAS_TAPPED`). That the notification is not there any more is no sign of it: Android may never have shown it.
+- "OK, I'm up", a swipe and a tap end the alarm for this gap or stop. "10 minutes" brings it back if it is still so. The app itself says that it was opened by a tap on the alarm (`ALARM_WAS_TAPPED`). That the notification is not there any more is no sign of it: Android may never have shown it.
 - What the pump said last and what was told outlives the app and a restart of the phone. The pump's clock is never used. When the phone's clock is set, what was 10 minutes ago still is. If it was
   set back while the app was not there, the wait begins anew. None of it goes into a backup: another phone would take its own silence for a pump that is off.
 
@@ -46,18 +47,40 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
 - `USE_EXACT_ALARM` (Android 13 and later) is there without a question. Android 12 has `SCHEDULE_EXACT_ALARM`, which the user can take away: then the alarms may come late, and the page says so.
 - A lost link wakes the phone by itself. The regular round of questions sleeps with the phone, so the levels are asked for when the pump says something anyway and they are older than 10 minutes.
 - When the pump says that insulin was stopped or runs again, it is asked for its home screen at once (`questionsAfter`). The library asks only for levels then, and the alarm would begin and end up to five minutes late.
-- No wake lock while waiting. 5 seconds when the link changes, 10 for an answer that decides something, and until an estimate is worked out (60 at most).
+- While an alarm stands, the next one is at most 3 minutes ahead. If the app ends, that alarm starts it again, and the bell goes on. If Android does not let the service start, the notification rings.
+- No wake lock while waiting. The bell's player holds the phone awake while it rings. 5 seconds when the link changes, 10 for an answer that decides something, and until an estimate is worked out (60 at most).
 - When Android has ended the app, an alarm or a button starts the service again.
 
 ## The alarm
 
-- The channel "Alarms for the pump": the phone's alarm sound with usage ALARM (so by the alarm volume, and let through by Do Not Disturb where it lets alarms through), vibration, `FLAG_INSISTENT`, category ALARM, readable on the lock screen. If the
-  phone's alarm sound is set to none, the ringtone. No full-screen page and no permission to hunt for.
-- Its buttons are Android's own and not parts of the card: they work on the lock screen and on a watch, and they are there when the card cannot be drawn. On Android 9 to 11 what comes up over another app has room for the title only.
-- The page and the row in the settings say when it cannot be heard: notifications off, the app restricted in the background, the channel off or without a sound (also when the phone's alarm sound was set to none later), alarm volume 0, Do Not
-  Disturb that lets no alarms through. For Do Not Disturb this is said while it is off too, by what it would do.
-- **What Android does with the sound** (read in the sources of Android 14 to 16, not tried): it plays one notification sound at a time. The next message of any other app ends the alarm's sound for good, unless Do Not Disturb holds that message back,
-  and so does the shade when it is pulled down, on the lock screen too. During a call there is only a short tone or nothing. That is why it begins again after 3 minutes. The notification cooldown of Android 15 and later leaves the category ALARM alone.
+- **The app rings by itself**, as an alarm clock does (`NightBell`): a player that loops, usage ALARM, by the phone's alarm volume, with vibration. It changes no volume. The notification beside it is silent (`setSilent`), so it does
+  not pop up over another app. The sound of a notification would end with the next message of any other app, with the shade that is pulled down, and with a watch that mutes the phone.
+- It rings for 10 minutes, is quiet for 5, and rings again until the night is over. Then an alarm that nobody has put away becomes an ordinary notification, and rings again the next night if it is still so (at most a day after contact was lost).
+- `NightAlerts.ringsUntil` says whether it rings, and `NightAlertKeeper` makes the bell do that after every look, whatever has changed. So no way out leaves it ringing.
+- The sound is the one of the channel "Alarms for the pump", which the user can change in Android. If that is the phone's alarm sound and it is set to none, or if a sound cannot be opened or breaks off: the ringtone, then the app's own
+  (`res/raw/night_alarm.wav`). When all have failed twice, or none has begun after 8 seconds, the notification rings instead (`FLAG_INSISTENT`), anew every 3 minutes. The next round tries the bell again.
+- A channel or notifications that are off or without a sound in Android stay silent.
+- During a call it rings at an eighth of the volume. It looks at `AudioManager.mode` every second, which needs no permission.
+- "Try the alarm" is the same bell for 6 seconds.
+- Android 17 lets an app sound from the background only with a foreground service that is not a short one. `CommService` is one (connectedDevice). From target 37 on that service would have to be started by the user, except with the
+  permission for exact alarms and usage ALARM, which this has. A sound that Android holds back gives no error, so try it after every change of the target.
+- Category ALARM, readable on the lock screen. No full-screen page and no permission to hunt for. The buttons are Android's own and not parts of the card: they work on the lock screen and on a watch, and they are there when the card cannot be drawn.
+- The page and the row in the settings say when it cannot be heard: notifications off, the app restricted in the background, the channel off or without a sound, alarm volume 0 or low (2 of 7), Do Not Disturb that lets no alarms through. For Do
+  Not Disturb this is said while it is off too, by what it would do.
+
+The app's own sound is made by these lines (Python):
+
+```python
+import math, struct, wave
+rate = 8000; beeps = [(0.0, 880), (0.25, 1175), (0.5, 1568), (0.95, 880), (1.2, 1175), (1.45, 1568)]; out = [0.0] * int(rate * 2.2)
+for start, f in beeps:
+    for i in range(int(rate * 0.2)):
+        t = i / rate; edge = min(1, t / 0.01, (0.2 - t) / 0.03)
+        out[int(start * rate) + i] += edge * (math.sin(2 * math.pi * f * t) + math.sin(4 * math.pi * f * t) / 2)
+top = max(map(abs, out))
+w = wave.open('night_alarm.wav', 'wb'); w.setparams((1, 2, rate, 0, 'NONE', ''))
+w.writeframes(b''.join(struct.pack('<h', round(30000 * x / top)) for x in out)); w.close()
+```
 
 ## What it cannot do
 
@@ -66,7 +89,8 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
 - An app that was ended with "Force stop" stays ended until it is opened, and Android drops its alarms. Some makers' battery savers do the same without asking. Leave this app out of them.
 - "May be off" is a guess from lost contact. A phone that was carried away from a pump with a low battery rings too.
 - A battery that dies far above 10 %, with no alarm of the pump and no estimate, is only "Data has stopped".
-- Before Android 12, Doze lets alarms through about every nine minutes, so the next ring can be that late.
-- **A watch or a car that mutes the phone's notifications mutes this alarm too.** Android then takes the sound from every notification but calls, and tells no app about it. "Try the alarm" with the watch on the wrist shows it.
+- Before Android 12, Doze lets alarms through about every nine minutes, so what is due can be that late.
+- The watch shows the alarm, and need not buzz: the notification is silent beside the bell. The phone is what rings.
+- The bell goes by the alarm volume and by where Android sends alarms. With headphones or a speaker linked it is for the phone to decide where it is heard.
 - Insulin that is stopped, and then contact is lost before the 20 minutes are over: no alarm until the pump is back, because nobody knows whether it runs again. After 30 minutes "Data has stopped" says that there is no contact, with the normal sound.
-- None of it has been tried on a sleeping phone by a test. The tests hold that the alarms are exact, wake the phone and are taken back. Use "Try the alarm" to hear it.
+- None of it has been tried on a sleeping phone by a test. The tests hold that the alarms are exact, wake the phone and are taken back, and that the bell begins and ends with a pretended player. Use "Try the alarm" to hear it.
