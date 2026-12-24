@@ -95,6 +95,12 @@ Ids are from `inventory/setup-settings.md`. Nothing here changes a pump message,
 - The result of a debug message is still drawn by `MainActivity`'s native dialog.
 - CxDialog (shared) scrolls its buttons with its content, so at 1.6x font a tall dialog needs a scroll to reach the buttons.
 
+## Notices, and what a pump takes (round 5)
+
+- The card "Notifications and updates" begins with what the app says by itself ("Warn when data stops", "Tell me when Control-IQ gives a bolus"), then the
+  buttons in its notification, then updates.
+- "Insulin delivery actions" promises changes of insulin settings only for a Mobi. For a t:slim X2, and before the pump is known, it speaks of boluses.
+
 ## Stand-in file
 
 `presentation/screens/setup/AppOptions.kt` is a stand-in for the setup person's file: `InsulinDeliveryOptions`,

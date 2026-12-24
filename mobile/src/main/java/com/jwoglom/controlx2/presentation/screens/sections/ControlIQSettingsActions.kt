@@ -72,7 +72,6 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettin
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.weightUnitOf
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
-import com.jwoglom.controlx2.shared.settings.SetWhere
 import com.jwoglom.controlx2.shared.settings.SettingCheck
 import com.jwoglom.controlx2.shared.settings.dailyInsulinCheck
 import com.jwoglom.controlx2.shared.util.SendType
@@ -138,13 +137,8 @@ fun ControlIQSettingsActions(
     val reading = refresh.refreshing
     val slots: List<SleepSlot>? = sleep?.let { listOf(it.schedule0, it.schedule1, it.schedule2, it.schedule3).map(::sleepSlotOf) }
 
-    val where = when {
-        canChange -> SetWhere.HERE
-        offers.saysWhereOnPump -> SetWhere.ON_PUMP
-        else -> null
-    }
     // Out of reach the set number is one of before, and nothing is said against it.
-    val daily = dailyInsulinCheck(tdi?.takeIf { connected }?.let(::tdiFromPump), rememberDailyInsulin(historyLogViewModel), where)
+    val daily = dailyInsulinCheck(tdi?.takeIf { connected }?.let(::tdiFromPump), rememberDailyInsulin(historyLogViewModel), isTapped = canChange)
     val checks = listOfNotNull(daily) + moreChecks
 
     CxPage(

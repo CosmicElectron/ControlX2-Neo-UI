@@ -25,6 +25,7 @@ Bluetooth came on) that nobody can take back. They end in a question to the app,
   repeats every ten seconds does not count as opening it.
 - A new code that ends the link counts as refused, as the page has said all along. The service now forgets it too. A drop from a weak signal in just that moment looks the same, and the code has to
   be typed again: that is better than sending a wrong one over and over.
+- No other app can set off the alarm that wakes the phone for the next try, now also on Android 12 and older (`AndroidLinkClock`, the rule of `BroadcastMessageBus`).
 - The receiver for Bluetooth ends with the service. The service of the watch now also lets go of the pump when it ends.
 - "Looking for the pump" and "Reconnecting" are only said while something is tried. Otherwise it is "Bluetooth is off", "Pair the pump again" or "Pump not connected" with what helps, in the
   notification, on the home page and on the watch (`LinkState`, sent as `/from-pump/link-state`). An older app on the other device does not know it and says what it said before.

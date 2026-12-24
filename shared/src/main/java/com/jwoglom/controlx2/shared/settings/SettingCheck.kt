@@ -25,20 +25,11 @@ data class SettingCheck(
     /** Where the true number is from, and of when: "14 days". */
     val source: String,
     val isOff: Boolean,
-    /** Why it matters, and where it is put right. */
+    /** Why it matters, and how it is put right where that is not said elsewhere on the page. */
     val todo: String,
     /** One more thing worth knowing beside it. */
     val aside: String? = null,
 )
-
-/** Where a set number is changed. */
-enum class SetWhere {
-    /** On the page itself, by a tap on the number: a Tandem Mobi. */
-    HERE,
-
-    /** On the pump's own screen: a t:slim X2 takes no setting from a phone. */
-    ON_PUMP,
-}
 
 /** The two numbers for which a notice was put away. */
 data class PutAway(val set: Double, val real: Double)
@@ -55,9 +46,9 @@ private const val TOO_FAR = 1.25
  * The total daily insulin that is set in Control-IQ, beside what the pump really gives. Null while too little is known to say anything.
  *
  * @param set what the pump reports as set, or null while that is not known
- * @param where where it can be changed now, or null when that is not possible or not known. Then nothing is said about it.
+ * @param isTapped the number can be changed now by a tap on it. The page of a t:slim X2 ends with the way on the pump, so nothing is said here then
  */
-fun dailyInsulinCheck(set: Int?, known: DailyInsulin?, where: SetWhere?): SettingCheck? {
+fun dailyInsulinCheck(set: Int?, known: DailyInsulin?, isTapped: Boolean): SettingCheck? {
     val use = known?.use?.takeIf { it.perDay > 0 } ?: return null
     val about = use.perDay.roundToInt()
     val isSet = set?.takeIf { it > 0 }?.toDouble()
@@ -72,11 +63,7 @@ fun dailyInsulinCheck(set: Int?, known: DailyInsulin?, where: SetWhere?): Settin
         source = "${use.days} days",
         isOff = isSet != null && maxOf(isSet, use.perDay) / minOf(isSet, use.perDay) > TOO_FAR,
         todo = "The pump goes by its own estimate, but after a restart it begins with the set number again. So it is worth putting right, after a word with your diabetes team" +
-            when (where) {
-                SetWhere.HERE -> ". Tap the number above."
-                SetWhere.ON_PUMP -> ". On the pump: Options, My Pump, Control-IQ."
-                null -> "."
-            },
+            if (isTapped) ". Tap the number above." else ".",
         aside = known.estimate?.let { "The pump reckons with $it u" },
     )
 }

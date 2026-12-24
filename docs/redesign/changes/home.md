@@ -89,9 +89,12 @@
   as soon as the pump says that none runs, or the history says it ended or was stopped. The phone asks the pump (`ExtendedBolusStatusRequest`, only a
   question) when the pump tells of a change, when Home is open, and when the bolus page is open. It does not start or stop one.
 
+- The change and the forecast go by when a reading was taken (`shared/cgm`). One that was sent again can be the one before the last, at its own time, but
+  not where that time is not known (`CgmDataPoint.isTimeKnown`), and the forecast begins at the latest live reading.
+- Where a narrow screen with very large text has no room for both, insulin on board stands under the glucose. The number was cut off: "7." for 7.2.
+
 ### Left
 
 - Not tried on a pump: what the numbers of `ExtendedBolusStatusResponse` mean. The duration is taken as seconds (as for its V2 answer), the volume as
   the part that comes later, and the time as the start. If the history of the pump has a newer record of the same bolus, what that says is used.
-- At 320 dp wide and text of 200 %, the number and the state of the top of Home break into pieces. This was so before, and the change adds one line.
-  The tile "Extended bolus" cuts its name there as the other tiles cut theirs.
+- At 320 dp wide and text of 200 %, the tile "Extended bolus" cuts its name there as the other tiles cut theirs.

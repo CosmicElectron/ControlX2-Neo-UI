@@ -107,7 +107,7 @@ class SettingsGallery : GalleryTest() {
     }
     @Test fun tabMiddle() = tab("middle", act = { scrollTo("Appearance") })
     @Test fun tabBottom() = tab("bottom", act = { scrollTo("Debug tools") })
-    /** The two notices of the phone, under the switches for the app's notification: the first on, the second off, and then both turned the other way. */
+    /** The two notices of the phone, above the buttons of the notification: the first on, the second off, and then both turned the other way. */
     @Test fun tabNotices() = tab("notices", act = { scrollTo("Look for updates") })
     @Test fun tabNoticesChanged() = tab("notices-changed", act = { scrollTo("Look for updates") }, change = {
         Prefs(context).setWarnWhenDataStops(false)

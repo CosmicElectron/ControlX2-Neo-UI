@@ -40,7 +40,7 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 - Under the two figures of the Control-IQ page stands what is really used: "You use about 51 u a day", "14 days", and what the pump reckons with. It is the average
   of the whole days among the last 14, basal and bolus (`wholeDays` in `shared/forecast/DailyInsulin.kt`). A day with missing records, with a changed clock, with the pump off
   for six hours, or on which the pump was changed does not count. With fewer than five days nothing is said.
-- The card is amber when one of the two numbers is more than a quarter larger than the other: "Set to 40 u, you use about 51 u", why it matters and where it is put right. Then the
+- The card is amber when one of the two numbers is more than a quarter larger than the other: "Set to 40 u, you use about 51 u", why it matters and, where a tap changes it now, that it does. On a t:slim X2 the way is the last line of the page. Then the
   home page has one notice, and the row on the Pump tab a small mark. The notice can be put away, and comes again when one of the numbers has moved by more than a tenth.
   Neither is there while the pump is out of reach or Control-IQ is off.
 - The pump's own estimate is `tdiEstimate` of the newest record 227 or 327, if that is not older than three hours.

@@ -1,8 +1,8 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,10 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -182,63 +184,82 @@ fun GlucoseHero(
         append(". Insulin on board ").append(iob?.let { "${twoDecimalPlaces(it)} units" } ?: "unknown").append(".")
     }
 
-    Row(
-        modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(value, style = CxNumbers.Hero, color = color, maxLines = 1, softWrap = false)
-                if (now.trend != null) {
-                    Spacer(Modifier.width(12.dp))
-                    Box(
-                        Modifier.widthIn(max = 46.dp).aspectRatio(1f).clip(CircleShape).background(color.copy(alpha = if (c.isDark) 0.16f else 0.12f)),
-                        contentAlignment = Alignment.Center,
-                    ) { CxTrendArrow(now.trend, color) }
-                }
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                buildAnnotatedString {
-                    when {
-                        now.note != null -> append(now.note)
-                        now.reading is GlucoseReading.Unknown -> append(if (connected) "Waiting for the pump" else "No reading yet")
-                        !current -> {
-                            // Out of reach but only minutes old is not "old" yet, and still not to be taken for a live one.
-                            withStyle(SpanStyle(color = if (stale) c.glucoseHigh else c.text, fontWeight = FontWeight.SemiBold)) {
-                                append(oldWords)
-                            }
-                            age?.let { append(", $it") }
-                        }
-                        else -> {
-                            state?.let { withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(it) } }
-                            now.trend?.let { append(", ${it.label}") }
-                        }
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }) {
+        val glucosePart: @Composable (Modifier) -> Unit = { place ->
+            Column(place) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(value, style = CxNumbers.Hero, color = color, maxLines = 1, softWrap = false)
+                    if (now.trend != null) {
+                        Spacer(Modifier.width(12.dp))
+                        Box(
+                            Modifier.widthIn(max = 46.dp).aspectRatio(1f).clip(CircleShape).background(color.copy(alpha = if (c.isDark) 0.16f else 0.12f)),
+                            contentAlignment = Alignment.Center,
+                        ) { CxTrendArrow(now.trend, color) }
                     }
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                color = c.text,
-                maxLines = 4,
-            )
-            Text(
-                listOfNotNull(listOfNotNull(change?.text, now.unit.abbreviation).joinToString(" "), age.takeIf { current }).joinToString("  ·  "),
-                style = MaterialTheme.typography.bodySmall,
-                color = c.textMuted,
-            )
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    buildAnnotatedString {
+                        when {
+                            now.note != null -> append(now.note)
+                            now.reading is GlucoseReading.Unknown -> append(if (connected) "Waiting for the pump" else "No reading yet")
+                            !current -> {
+                                // Out of reach but only minutes old is not "old" yet, and still not to be taken for a live one.
+                                withStyle(SpanStyle(color = if (stale) c.glucoseHigh else c.text, fontWeight = FontWeight.SemiBold)) {
+                                    append(oldWords)
+                                }
+                                age?.let { append(", $it") }
+                            }
+                            else -> {
+                                state?.let { withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(it) } }
+                                now.trend?.let { append(", ${it.label}") }
+                            }
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = c.text,
+                    maxLines = 4,
+                )
+                Text(
+                    listOfNotNull(listOfNotNull(change?.text, now.unit.abbreviation).joinToString(" "), age.takeIf { current }).joinToString("  ·  "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textMuted,
+                )
+            }
         }
-        Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
-            Text(
-                buildAnnotatedString {
-                    append(iob?.let { twoDecimalPlaces(it) } ?: "--")
-                    withStyle(SpanStyle(fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Medium)) { append(" u") }
-                },
-                style = CxNumbers.Large,
-                color = if (connected && iob != null) c.bolus else c.textMuted,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Text("insulin on board", style = MaterialTheme.typography.bodySmall, color = c.textMuted, maxLines = 1)
+        val iobPart: @Composable (Modifier, Alignment.Horizontal) -> Unit = { place, side ->
+            Column(place, horizontalAlignment = side) {
+                Text(
+                    buildAnnotatedString {
+                        append(iob?.let { twoDecimalPlaces(it) } ?: "--")
+                        withStyle(SpanStyle(fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Medium)) { append(" u") }
+                    },
+                    style = CxNumbers.Large,
+                    color = if (connected && iob != null) c.bolus else c.textMuted,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Text(ON_BOARD, style = MaterialTheme.typography.bodySmall, color = c.textMuted, maxLines = 1)
+            }
+        }
+        // Side by side only where the whole number has room. Cut off, it would read as another one.
+        val needed = with(LocalDensity.current) {
+            (measurer.measure(value, CxNumbers.Hero, maxLines = 1, softWrap = false).size.width +
+                measurer.measure(ON_BOARD, MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false).size.width).toDp()
+        } + BETWEEN + if (now.trend != null) SMALLEST_ARROW else 0.dp
+        if (needed <= maxWidth) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            glucosePart(Modifier.weight(1f))
+            iobPart(Modifier.padding(start = BETWEEN), Alignment.End)
+        } else Column {
+            glucosePart(Modifier)
+            iobPart(Modifier.padding(top = 8.dp), Alignment.Start)
         }
     }
 }
+
+private const val ON_BOARD = "insulin on board"
+private val BETWEEN = 12.dp
+
+/** With the space before it. */
+private val SMALLEST_ARROW = 36.dp

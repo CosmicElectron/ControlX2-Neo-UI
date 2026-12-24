@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.test.snapshots
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -10,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
 import com.jwoglom.controlx2.db.historylog.HistoryLogViewModel
+import com.jwoglom.controlx2.presentation.pump.LocalDailyInsulin
 import com.jwoglom.controlx2.presentation.screens.LandingForPreview
 import com.jwoglom.controlx2.presentation.screens.previewDay
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
@@ -17,6 +19,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.ChartPrevi
 import com.jwoglom.controlx2.presentation.takeExtendedBolus
 import com.jwoglom.controlx2.presentation.takePumpTime
 import com.jwoglom.controlx2.shared.forecast.CycleGuess
+import com.jwoglom.controlx2.shared.forecast.DailyInsulin
+import com.jwoglom.controlx2.shared.forecast.DailyUse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.ExtendedBolusStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import org.junit.Test
@@ -37,7 +41,7 @@ class HomeChartGallery : GalleryTest() {
         return day.copy(cycle = CycleGuess(day.cgmDataPoints.last().timestamp - secondsOld, (mgdl * 100).toInt()))
     }
 
-    private fun home(name: String, scale: Float = 1f, down: Int = 0, act: androidx.compose.ui.test.junit4.ComposeContentTestRule.() -> Unit = {}, day: () -> ChartPreviewData = { previewDay().risen() }, change: () -> Unit = {}) {
+    private fun home(name: String, scale: Float = 1f, down: Int = 0, act: androidx.compose.ui.test.junit4.ComposeContentTestRule.() -> Unit = {}, day: () -> ChartPreviewData = { previewDay().risen() }, daily: DailyInsulin? = null, change: () -> Unit = {}) {
         if (scale != 1f) RuntimeEnvironment.setFontScale(scale)
         shoot("home-$name", act = {
             repeat(down) { onNode(hasScrollAction() and hasScrollToIndexAction()).performTouchInput { swipeUp() }; waitForIdle() }
@@ -46,7 +50,7 @@ class HomeChartGallery : GalleryTest() {
             setUpPreviewState(dataStore)
             change()
             val chart = day()
-            return@shoot { LandingForPreview(chart = chart) }
+            return@shoot { CompositionLocalProvider(LocalDailyInsulin provides daily) { LandingForPreview(chart = chart) } }
         }
     }
 
@@ -71,7 +75,7 @@ class HomeChartGallery : GalleryTest() {
     @Test fun forecastTouched() = home("forecast-touched", act = { touch(0.965f) }, day = { withForecast(140.5) })
     @Test fun forecastLow() = home("forecast-low", act = { touch(0.965f) }, day = { withForecast(66.0) })
     @Test fun forecastLarge() = home("forecast-large", 1.3f, act = { touch(0.965f) }, day = { withForecast(140.5) })
-    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun forecastTightest() = home("forecast-tightest", 2f, act = { touch(0.95f) }, day = { withForecast(140.5) })
+    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun forecastTightest() = home("forecast-tightest", 2f, down = 1, act = { touch(0.95f) }, day = { withForecast(140.5) })
 
     /** Out of the view of 12 hours it is not drawn, and the chart does not reach further. */
     @Test fun forecastNotForTwelveHours() = home("forecast-12h", day = { withForecast(140.5) }) {
@@ -94,6 +98,17 @@ class HomeChartGallery : GalleryTest() {
     }
 
     @Test fun extendedBolus() = home("extended-bolus", down = 3) { running() }
+
+    /** All that is new at once: a notice above, the change, the forecast, and the tile. */
+    private fun together(name: String, scale: Float = 1f, down: Int = 0) = home(name, scale, down, day = { withForecast(140.5) }, daily = DailyInsulin(DailyUse(51.2, 14), 50)) {
+        Prefs(ApplicationProvider.getApplicationContext()).prefs().edit().remove("setting-check-put-away-daily-insulin").commit()
+        dataStore.controlIQTotalDailyInsulin.value = 40
+        running()
+    }
+    @Test fun together() = together("together")
+    @Test fun togetherDown() = together("together-down", down = 3)
+    @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun togetherTightest() = together("together-tightest", 2f)
+
     @Test fun extendedBolusLarge() = home("extended-bolus-large", 1.3f, down = 3) { running() }
     @Test @Config(qualifiers = "w320dp-h569dp-xhdpi") fun extendedBolusTightest() = home("extended-bolus-tightest", 2f, down = 4) { running() }
 }

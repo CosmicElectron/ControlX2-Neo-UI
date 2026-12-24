@@ -188,7 +188,7 @@ class PumpPagesOnX2Test {
             }
         }
         rule.onNodeWithText("Set to 45 u, you use about 62 u", substring = true).assertExists()
-        rule.onNodeWithText("On the pump: Options, My Pump, Control-IQ.", substring = true).assertExists()
+        assertLine("Change these on the pump: Options, My Pump, Control-IQ.")
         rule.onNodeWithText("Tap the number above", substring = true).assertDoesNotExist()
         assertNothingToChange("Control-IQ, daily insulin off", null)
     }
