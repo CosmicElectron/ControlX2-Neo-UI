@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.sync.nightscout
 
+import com.jwoglom.controlx2.db.historylog.HistoryLogItem
 import com.jwoglom.controlx2.db.historylog.HistoryLogRepo
 import com.jwoglom.controlx2.db.nightscout.NightscoutProcessorStateDao
 import com.jwoglom.controlx2.db.nightscout.NightscoutSent
@@ -7,9 +8,12 @@ import com.jwoglom.controlx2.db.nightscout.NightscoutSentDao
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncStateDao
 import com.jwoglom.controlx2.db.nightscout.NightscoutSyncState
 import com.jwoglom.controlx2.db.nightscout.SentNumbers
+import com.jwoglom.controlx2.shared.cgm.CgmReadingHistoryLogs
+import com.jwoglom.controlx2.shared.cgm.sentAgain
 import com.jwoglom.controlx2.sync.nightscout.api.NightscoutApi
 import com.jwoglom.controlx2.sync.nightscout.models.NightscoutProfile
 import com.jwoglom.controlx2.sync.nightscout.processors.*
+import com.jwoglom.pumpx2.pump.messages.response.historyLog.HistoryLogParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
@@ -39,7 +43,7 @@ class NightscoutSyncCoordinator(
 
     // Map processor types to instances
     private val processorMap: Map<ProcessorType, BaseProcessor> = mapOf(
-        ProcessorType.CGM_READING to ProcessCGMReading(nightscoutApi, historyLogRepo),
+        ProcessorType.CGM_READING to ProcessCGMReading(nightscoutApi, historyLogRepo, history),
         ProcessorType.BOLUS to ProcessBolus(nightscoutApi, historyLogRepo, history),
         ProcessorType.BASAL to ProcessBasal(nightscoutApi, historyLogRepo),
         ProcessorType.BASAL_SUSPENSION to ProcessBasalSuspension(nightscoutApi, historyLogRepo),
@@ -220,7 +224,7 @@ class NightscoutSyncCoordinator(
             val oldBefore = tooOld.size
             for (item in historyLogRepo.getRange(pumpSid, part.first(), part.last()).first().asReversed()) {
                 if (item.seqId !in wanted) continue
-                val at = times.of(item.seqId, item.pumpTimeSec)
+                val at = times.of(item.seqId, item.pumpTimeSec)?.let { item.happenedAt(writtenAt = it) }
                 when {
                     at == null -> isAnyUnclear = true
                     within != null -> if (at in within) logs.addFirst(TimedLog(item, at))
@@ -237,6 +241,10 @@ class NightscoutSyncCoordinator(
         if (isAnyUnclear) Timber.i("Some records wait until it is sure when they happened")
         return Unsent(logs, isAnyUnclear, tooOld, tooOldUpTo)
     }
+
+    /** The hours that a sensor sends again after a gap belong to when they were, also for the look-back. */
+    private fun HistoryLogItem.happenedAt(writtenAt: Instant): Instant =
+        if (typeId in readingTypes) writtenAt.minusSeconds(parseOrNull()?.sentAgain()?.lateBy ?: 0) else writtenAt
 
     private fun NightscoutSyncState.retroactiveRange(): ClosedRange<Instant>? {
         val zone = ZoneId.systemDefault()
@@ -282,6 +290,8 @@ class NightscoutSyncCoordinator(
     private companion object {
         /** Far more than the newest records the app asks the pump for. */
         const val NOT_READ_ANY_MORE = 20_000L
+
+        val readingTypes = CgmReadingHistoryLogs.mapNotNull { HistoryLogParser.LOG_MESSAGE_CLASS_TO_ID[it] }.toSet()
 
         /** So many records are read at once. */
         const val PART = 500
