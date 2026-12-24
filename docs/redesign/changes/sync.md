@@ -87,6 +87,7 @@ How a site adds up is taken from its public source (`treatment-fallback-key.js`,
   - A reading that went out live does not go out once more. While older records may still come from the pump, a reading that was sent
     again waits, because the live one may be among them. The two times are some seconds apart, and a site would keep both.
   - The look-back goes by when the reading was taken.
+  - One whose own time cannot be used (none, or days off) is not sent. Nobody knows when it was, and with the time of writing a site would take it for the reading of now.
   - What went out at a wrong time before stays: a site knows an entry by its time and type (`lib/server/entries.js`), so a right one
     would stand beside it and not take its place. It can be deleted on the site.
 - The notes about stopping and starting insulin said "IOB" for the insulin left in the cartridge, and a thousandth of it.

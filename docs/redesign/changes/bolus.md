@@ -46,7 +46,12 @@ below. One of the watch is approved on the phone.
   goes up. The time is counted, not animated, so it is as long with the animations of the phone switched off. In its first half
   second the card is not closed by a tap either: a double tap on "Review" opened it and closed it again.
 - "Deliver" keeps out of the place where "Review" was tapped. With the keyboard up that is the middle of the screen, and the card moves up or down
-  for it. Only when there is no room for that does it stay in the middle.
+  for it. Where the window is too low for that (a phone on its side), "Deliver" becomes the lower button and "Go back" the upper one (`placeOfQuestion`).
+  The place is found once. A card that is too high for the window can be scrolled, and then its buttons go where the finger moves them.
+- "Cancel the bolus" ignores a tap in the first half second of its page: on a phone on its side it comes up where "Deliver" was, and a double tap there
+  cancelled the bolus. "Stop the bolus" works from the first moment, on the page and in the notification.
+- "Approve", for a bolus of the watch, fills for half a second like "Deliver", because it can come up over anything, "Deliver" for another bolus too. A second
+  request that takes the place of the first is as new. "Reject" works at once.
 - "Ask again before a bolus" is gone from Settings. Its amount held for boluses of the watch too, and only that is left, as "Ask about
   watch boluses" with the same stored value. The page of the phone does not read it.
 - A bolus that could not be passed on after "Deliver" says "The bolus was not sent". It said "Not approved" or "The watch did not answer".
@@ -144,4 +149,5 @@ below. One of the watch is approved on the phone.
 ## An extended bolus that is still to come
 
 - One line above the dose: "1.20 u of an extended bolus is still to come, until 7:40 pm." It is for reading. It is not in the calculation and does not
-  change the dose. It goes as soon as the pump says that none runs. The page asks the pump about it (a question, nothing more).
+  change the dose. It goes as soon as the pump says that none runs, or the history has the record of its end, whatever the pump answers after that.
+  Where the history knows how much was given, the count goes on from there. The page asks the pump about it (a question, nothing more).

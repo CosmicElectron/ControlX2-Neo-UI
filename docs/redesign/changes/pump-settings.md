@@ -37,12 +37,12 @@ All four pages are redrawn on the shared design kit (CxPage, cards, rows, change
 
 ## Is the daily insulin that is set still true?
 
-- Under the two figures of the Control-IQ page stands what is really used: "You use about 51 u a day", "14 days", and what the pump reckons with. It is the average
+- Under the two figures of the Control-IQ page stands what is really used: "You use about 51 u a day", "Over 14 days", and the pump's own estimate. It is the average
   of the whole days among the last 14, basal and bolus (`wholeDays` in `shared/forecast/DailyInsulin.kt`). A day with missing records, with a changed clock, with the pump off
   for six hours, or on which the pump was changed does not count. With fewer than five days nothing is said.
-- The card is amber when one of the two numbers is more than a quarter larger than the other: "Set to 40 u, you use about 51 u", why it matters and, where a tap changes it now, that it does. On a t:slim X2 the way is the last line of the page. Then the
-  home page has one notice, and the row on the Pump tab a small mark. The notice can be put away, and comes again when one of the numbers has moved by more than a tenth.
-  Neither is there while the pump is out of reach or Control-IQ is off.
+- The card is amber when one of the two numbers is more than a quarter larger than the other: "Set to 40 u, you use about 51 u", that Control-IQ starts from the set number after a restart, and to ask the diabetes team. On a t:slim X2 the way is the last line of the page. Then the
+  home page has one notice, "Total daily insulin looks off", and the row on the Pump tab a small mark. The notice can be put away, and comes again when one of the numbers has moved by more than a tenth.
+  Neither is there while Control-IQ is off, or while the pump is out of reach for more than some seconds.
 - The pump's own estimate is `tdiEstimate` of the newest record 227 or 327, if that is not older than three hours.
 - It is a check of a setting. It proposes no number, changes none, and nothing of it reaches a dose.
 
@@ -80,12 +80,12 @@ what to do. Put it into `SettingChecks.more` (`presentation/pump/SettingChecks.k
   everything else only to a Mobi; while the model is not known nothing else (new blocker: "The app does not know yet which pump this is"). Whether an X2 takes a dismissed alert is not shown anywhere (the library's one capture is of an
   unknown model), so it is not offered.
 - Safety limits, quick bolus, Control-IQ with the sleep schedules, sounds, profiles, sensor and cartridge show their values on a t:slim X2 and have no "Change", no switch, no pencil, no "New profile", no choice list. The last item of
-  each page is one quiet line with the place on the pump ("Change these on the pump: Options, My Pump, Control-IQ."). The sentences that only explained the changing are gone (the range "From this app", "Segments cannot be removed from this
+  each page is one quiet line with the place on the pump ("Change these on the pump: Options, My Pump, Control-IQ."; "Change it ..." where there is one value, and "Start and stop a sensor on the pump: Options, My CGM."). The sentences that only explained the changing are gone (the range "From this app", "Segments cannot be removed from this
   app", the old notes about sleep schedules and profiles, the closing note of the sounds page). Places, from Tandem's user guide for the t:slim X2 with Control-IQ: Control-IQ is Options, My Pump, Control-IQ; quick bolus is Options, My Pump,
   Personal Profiles, Pump Settings, Quick Bolus; the clock is Options, Device Settings, Time and Date; the cartridge is Options, Load; the sensor is Options, My CGM. Where a pump's model is not known the pages show the values and no line.
 - Sounds on an X2: one list with the keypad and bolus rows next to the others, no "CGM alerts" row, no explanations.
-- Settings: "Make the pump beep" is only there for a Mobi (nothing on the pump replaces it). The clock row of an X2 says how far the pump is off (only while the reading is fresh) and where it is set on the pump, and leads nowhere. The notice
-  about the clock on the home page says the place on the pump and has no "Open Settings".
+- Settings: "Make the pump beep" is only there for a Mobi (nothing on the pump replaces it). The clock row of an X2 is there only when the clock is known to be five minutes or more off: by how much, and where it is set on the pump. The notice
+  about the clock on the home page says the place on the pump and leads nowhere.
 - What was kept for a refusal by a t:slim X2 is taken out: `RefusalMemory`, the stored list "refused-changes-*", `ChangeState.Doubtful` ("The pump may not take this"), "Send it anyway", the final refusal without "Try again". A plain
   refusal by a Mobi keeps its words and its "Try again".
 - The temp rate: no button in the notification and no switch for it in Settings unless the last pump was a Mobi (before: also while the model was not known); no launcher shortcut (it is published by `PhoneShortcuts` for a Mobi only,

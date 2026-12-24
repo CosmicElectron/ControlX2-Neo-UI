@@ -4,12 +4,12 @@ Ids are the ones in the inventory (CRT-D...). Nothing here was tried on a real p
 
 ## On a t:slim X2 (or a pump whose model is not known)
 
-- CRT-D1: the page is a read-only guide. It shows the insulin left and the last cartridge, tubing and cannula fills, then the
-  steps to do on the pump itself (Options, Load, ...), and says the pump's own guide comes first. No button starts a mode, a
+- CRT-D1: the page is a read-only guide. It shows the insulin left and the last cartridge, tubing and cannula fills, and
+  "Change it on the pump: Options, Load." The steps to do on the pump are behind the row "How to change it", closed at first, and say that the pump's own guide comes first. No button starts a mode, a
   fill, a stop or a start from the phone, because the library marks Stop, Start and Fill cannula as Mobi only. It sent them
   anyway before.
-- CRT-M13: the red "Disconnect the tubing from your body first" warning is the first thing under the insulin card, and again
-  as step 2 of the list.
+- CRT-M13: the red "Disconnect the tubing from your body first" warning is the first thing under the insulin card, and is
+  step 2 of the list.
 - The page no longer asks a t:slim X2 how far its loading is (`LoadStatusRequest`). It did when it opened and every minute, for
   nothing, and pumpX2 1.9.5 notes that a t:slim X2 answers with an error and ends the connection.
 

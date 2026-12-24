@@ -54,7 +54,7 @@ All in `presentation/design` unless noted. Use them as they are; do not restyle 
 - **Buttons**: `CxButton` with `PRIMARY`, `TONAL`, `DANGER`, `DANGER_SOFT`, `TEXT`; `CxIconButton`; `CxSegmented` for two
   to four choices.
 - **Input**: `CxNumberField` (shows exactly the value it reports), `CxTextField`. In the light theme they have a thin edge.
-- **States**: `CxBanner` (something to know, with what to do about it), `CxEmptyState`, `CxLoading`, `CxPill`, `CxGauge`,
+- **States**: `CxBanner` (something to know, with what to do about it), `CxNote` (one that can wait: a low row with a cross), `CxEmptyState`, `CxLoading`, `CxPill`, `CxGauge`,
   `CxSteps`. A grey banner looks like a card, so that a quiet button can be seen on it.
 - **Home chart**: labels in a row never lie over each other. Carbs without room for two labels share one ("45+15g", "80g in 4"),
   and of boluses the largest get their figure first.

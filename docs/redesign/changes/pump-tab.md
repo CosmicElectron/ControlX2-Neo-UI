@@ -3,8 +3,8 @@
 ## Fixed
 
 - ACT-D01: "Stop insulin" could be tapped and confirmed on a t:slim X2, went out to the pump, and the dialog closed as if it
-  had worked. A t:slim X2 now gets no such button. A card says where stopping insulin, a temp rate, exercise and sleep are in
-  the pump's own menus. The menu names are those of Tandem's user guide for software 7.4.
+  had worked. A t:slim X2 now gets no such button. One quiet line says where stopping insulin, a temp rate, exercise and
+  sleep are in the pump's own menus. The menu names are those of Tandem's user guide for software 7.4.
 - ACT-D02: with "Insulin delivery actions" off, a tap could bring the app down. Nothing is offered then, and nothing is sent.
 - ACT-D03: nothing said if a change had worked. Each question now stays open until the pump says yes or no, or 10 seconds pass.
 - ACT-D04: a change was dropped without a word while the pump was away. The rows do nothing then, and say so.
@@ -47,8 +47,8 @@
 - Control-IQ being on is a warning on the temp rate screen, not a stop. pumpX2 and the 7.4 guide say it must be off, but Tandem's
   support page says that Control-IQ+ accepts a temp rate and goes on adjusting it.
 
-- For a t:slim X2 the list of what is done on the pump itself stands last, so the sensor and the cartridge are in sight. While
-  insulin is stopped it stays on top: then it holds the answer.
+- For a t:slim X2 the line about what is done on the pump itself stands last. While insulin is stopped it is not there: the red card on top says how
+  insulin is started on the pump, once.
 - "Control-IQ was on" while the pump is out of reach. The temp rate page says so too, and "Insulin was stopped".
 
 ## Settings rows

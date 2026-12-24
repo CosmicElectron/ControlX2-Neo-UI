@@ -29,7 +29,7 @@
   for the whole length of the chart, also when the clock was put forward, and with a pump that writes seldom.
 - A time that lies more than ten minutes in the future reads "time unclear". It read "just now", in full colour. So does a
   reading for which the pump gives no time.
-- New: when the pump's clock is five minutes or more off, Home says so once, with the way to "Set the pump's clock".
+- New: when the pump's clock is five minutes or more off, Home says so once, and where it is set.
 - An alarm or a malfunction on Home is red and has its name. It was one of "2 pump alerts", in amber. Home and the number on
   the Alerts tab count the cards of the Alerts page, and Home now asks for reminders, because it counts them.
 - The chart draws basal, sleep and exercise only as far as the pump's records tell: up to now while they are all here, else to
@@ -50,7 +50,7 @@
 - The notification forgets insulin on board and the other numbers when the pump connects again, and asks for them at once. They
   stood there with the time of the connection, however old they were.
 - With large text the choice of hours goes under the Control-IQ pill, names of tiles take two lines, and the chart gives its
-  letters more room. The names under the tabs grow to one and a half times at most: five of them have no room for more.
+  letters more room. The names under the tabs grow as far as the longest of them fits, all to the same size. "Settings" was cut to "Setting".
 - The notice about the pump's alerts is as red as the Alerts page. "Battery very low" and an urgent low were amber and one of "3 pump
   alerts". Every alert has its name there now, and reminders alone are blue.
 - "Control-IQ on" becomes "Control-IQ was on", in grey, while the pump is out of reach. Sleep and Exercise lose their colour then.
@@ -69,7 +69,10 @@
 - An extended bolus is one bar where it began, with all it has given. The pump writes down every few minutes how much that is so far, and each
   of these records was a bar of its own.
 - New: when the history on the phone had to be begun anew, Home says so once, with the reason and that the pump is not affected.
-- One notice when the daily insulin that is set in Control-IQ is far from what is used, or another setting of it is, see `pump-settings.md`.
+- What can wait stands below the chart and not above the glucose: one low row with a cross (`CxNote`), and one at a time. First the pump's clock when it is off,
+  then a setting of Control-IQ that is far from what is used, see `pump-settings.md`.
+- A drop of the link that heals within 15 seconds moves nothing on the page: these rows and Control-IQ's forecast, whose end is the end of the time axis, stay
+  that long (`rememberIsThereOrWasJustNow`). Numbers do not use it.
 
 ## Change, Control-IQ's forecast and an extended bolus
 
@@ -82,11 +85,11 @@
   30 minutes later, in the colour of the zone it ends in, with a small open ring (`shared/forecast/ControlIqForecast.kt`). The time axis reaches 30
   minutes further while there is one. Under the finger it says "About 7.8" and "Control-IQ expects this by 6:20 pm". It is a guess and is said so.
   It comes from the newest record of Control-IQ's cycle and is drawn only if that is not older than ten minutes, belongs to the last reading, Control-IQ
-  is on, the pump is in reach, and the reading is of now. A value at the floor of 20 mg/dL means "none", and is not drawn. It is not drawn for
+  is on, the pump is in reach (or was a moment ago), and the reading is of now. A value at the floor of 20 mg/dL means "none", and is not drawn. It is not drawn for
   12 h and 24 h, and it is nowhere else and never in a bolus.
 - New: an extended bolus that was started on the pump and still runs takes the place of "Last bolus" in the tile: "Extended bolus", "1.20 u", "to come,
-  until 7:40 pm". The same is said in a line above the dose on the bolus page. The number counts down with time and never goes below zero. It is gone
-  as soon as the pump says that none runs, or the history says it ended or was stopped. The phone asks the pump (`ExtendedBolusStatusRequest`, only a
+  until 7:40 pm". The same is said in a line above the dose on the bolus page. The number counts down with time, from what the history last
+  said was given, and never goes below zero. It is gone as soon as the pump says that none runs, or the history says it ended or was stopped. The phone asks the pump (`ExtendedBolusStatusRequest`, only a
   question) when the pump tells of a change, when Home is open, and when the bolus page is open. It does not start or stop one.
 
 - The change and the forecast go by when a reading was taken (`shared/cgm`). One that was sent again can be the one before the last, at its own time, but

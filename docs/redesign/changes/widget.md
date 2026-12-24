@@ -9,7 +9,7 @@ The "Glucose" widget for the home screen: `mobile/.../widget`, `res/layout/widge
   more): insulin on board beside it. **Two rows high and wide** (120 dp high, 190 dp wide and more): the last three hours as in the notification. No button, no name of the app. All of it
   opens the app.
 - It is made from the same `PumpCard` as the pump's notification (`widgetFace`), with the rules of its closed form, so the two cannot disagree: a headline ("Pump out of reach",
-  "Bluetooth is off", "Looking for the pump") stands in place of the number, an alarm stands in red (under the number, or in its place without glucose), an old reading is grey with
+  "Bluetooth is off", "Looking for the pump") stands in place of the number, an alarm stands in red (under the number, or in its place without glucose; an old number has its age beside the alarm, "Occlusion, 27 min ago", and where that does not fit the alarm stands alone), an old reading is grey with
   "Old reading, 27 min ago" (only "27 min ago" where there is no room for more, and TalkBack always says all of it), LOW and HIGH are words, and with no sensor insulin on board is the large number.
 - Android 12 and later get all sizes (`RemoteViews` with a map of `SizeF`) and choose by themselves, with Android's own corners and its dark and light. Before that the options of the widget say
   how much room there is (`sizeFor`). Text sizes are worked out from the smallest room of each size and the user's text size (`WidgetLook`), because a launcher cannot measure for us.
@@ -17,7 +17,8 @@ The "Glucose" widget for the home screen: `mobile/.../widget`, `res/layout/widge
 
 ## When it is drawn
 
-- By the service, whenever the content of the pump's notification is made (`WidgetKeeper`, three lines in `CommService`): when it says something new, and with the minutes only while the screen is on.
+- By the service, whenever the content of the pump's notification is made (`WidgetKeeper`, three lines in `CommService`): when it says something new, and with the minutes only while the screen is on. With the screen off the news are
+  drawn without the chart, which is ten pictures; the screen coming on draws it all.
   `updatePeriodMillis` is 0. With no widget on a home screen nothing is drawn, asked or kept but the last thing said.
 - After a restart of the phone, and in a process that Android has begun anew, before the service has said anything: "No reading yet, Open the app". When the service ends: "Pump not
   connected, Open the app to go on". Never the last number.

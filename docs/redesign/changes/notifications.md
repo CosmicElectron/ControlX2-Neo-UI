@@ -78,10 +78,13 @@ words, which TalkBack, a watch and a car read.
 
 Each has a switch in the settings, under those for the app's notification, and a card of the same kind as the others (`messageViews`), closed as low as they are.
 
-- "Warn when data stops" (on). After 30 minutes without the pump, or without a sensor reading while a sensor session runs: "No contact with the pump" ("Keep the phone near it." or "Bluetooth is off.") and
-  "No sensor readings" ("Control-IQ cannot adjust." when Control-IQ is known to be on). Once for one gap, never both (the pump's first), gone by itself with the next data, never repeated. None while the
-  link of the app is off, while the watch holds the pump, before the first pairing, or in the first 30 minutes of a service. A pump whose clock is off or unknown, a reading from the future and a sensor
-  that is starting up or stopped are not a gap; a readings gap needs the link to be up.
+- "Warn when data stops" (on). After 30 minutes without the pump, or without a sensor reading while a sensor session runs: "Pump out of reach" ("Since 12:51 am. Keep the phone near it." or
+  "... Bluetooth is off."), "The pump does not answer" where the link is up, and "No sensor readings" ("Since 12:51 am. Control-IQ cannot adjust." when Control-IQ is known to be on). It names the time of the last word and
+  not how long ago that was, because it stands for hours. Once for one gap, never both (the pump's first), gone by itself with the next data. When Bluetooth or the link changes, its words change without a sound,
+  and not at all once it was swiped away. None while the link of the app is off, while the watch holds the pump, before the first pairing, or in the first 30 minutes of a service. The pump's clock may be off, its times are
+  turned into real ones; before the pump has said its time, and with a reading from the future, there is no gap of readings. A sensor that is starting up or stopped is none either, and a new one has 30 minutes for its first reading. A
+  readings gap needs the link to be up.
+- Both cards have no large sign: Android's own icon beside them is the same one.
 - The channel "Data has stopped" has importance DEFAULT: the phone's normal sound, no pop-up over another app, and Android passes it on to a watch. A tap opens the app.
 - The phone sleeps and the timer of the process with it, so one alarm of Android's own (`setAndAllowWhileIdle`, elapsed real time with wake-up, no permission for exact alarms) is set for the moment a gap
   would be 30 minutes old, set again when something new came in and at most once a minute, and taken back when the service ends or the switch goes off. No wake lock. When the link is up and the pump is

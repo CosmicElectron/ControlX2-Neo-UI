@@ -141,5 +141,5 @@
 
 - New figure "Glucose and change" (`GlucoseChangeComplicationDataSourceService`) beside "Glucose with arrow": the same number and arrow, and the
   change since the reading before as its title ("+0.3"). The watch keeps its own short trace of readings (`GlucoseTrace`) to tell it. With no
-  second reading four to seven minutes before, or an old one, there is no title. It is not set for a face by itself.
+  second reading four to seven minutes before, or an old one, there is no title. A round slot has no room for the arrow beside a title, so the name does not promise it. It is not set for a face by itself.
 - Not tried on a watch: whether a Samsung face shows a title above the number.
