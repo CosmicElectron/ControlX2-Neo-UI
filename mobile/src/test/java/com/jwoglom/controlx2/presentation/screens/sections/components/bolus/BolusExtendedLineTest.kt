@@ -1,5 +1,8 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +25,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetRes
 import kotlinx.coroutines.MainScope
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -97,6 +101,20 @@ class BolusExtendedLineTest {
         rule.onNodeWithText(line, substring = true).assertExists()
         assertEquals(without, rule.onAllNodesWithText("Deliver 5.06 units").fetchSemanticsNodes().size)
         assertEquals("nothing is asked of the pump by the line", emptyList<String>(), asked)
+    }
+
+    /** The page is longer than its room there. A list holds on to its first row by name, and the line came in above it, out of sight. */
+    @Test @Config(qualifiers = "w412dp-h440dp-420dpi") fun aLineThatComesLaterIsSeenInHalfAWindow() = itIsSeen()
+    @Test @Config(qualifiers = "w923dp-h300dp-land-420dpi") fun aLineThatComesLaterIsSeenOnAPhoneOnItsSide() = itIsSeen()
+
+    private fun itIsSeen() {
+        open()
+        rule.waitForIdle()
+        val list = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue("there is more than fits (${list.maxValue()}), and the list stands at its top (${list.value()})", list.maxValue() > 0 && list.value() == 0f)
+        rule.runOnIdle { dataStore.takeExtendedBolus(ExtendedBolusStatusResponse(1, 248, pumpSeconds(40 * 60), 2000, 7200, 1)) }
+        rule.waitForIdle()
+        rule.onNodeWithText(line, substring = true).assertIsDisplayed()
     }
 
     @Test

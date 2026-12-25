@@ -61,6 +61,21 @@ class ShadeTest {
         assertEquals(2, there.size)
     }
 
+    /**
+     * Android's cancel waits in a queue, while the old summary is still in its list. An alarm that rings anew is taken away and shown in one go: it would be left without a summary, and be folded
+     * together with whatever else is there.
+     */
+    @Test
+    fun whatWasTakenAwayJustNowDoesNotCount() {
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
+        val old = manager.activeNotifications.single { it.notification.isSummary }
+        Shade.takeAway(app, DATA_GAP_NOTIFICATION_ID)
+        manager.notify(old.id, old.notification)
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
+        assertEquals(2, there.size)
+        assertTrue("a new one is on its way", old.notification !== there.single { it.isSummary })
+    }
+
     /** The summary of the first note would else end the second one, which was shown an hour later. */
     @Test
     fun whatHasATimeGetsItAnew() {

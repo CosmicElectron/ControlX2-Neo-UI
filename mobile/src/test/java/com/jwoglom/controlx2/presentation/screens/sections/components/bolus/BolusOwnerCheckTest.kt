@@ -9,16 +9,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -115,13 +118,13 @@ class BolusOwnerCheckTest {
         Prefs(context).prefs().edit().clear().commit()
     }
 
-    private fun snapshot(iob: Long) = BolusCalcDataSnapshotResponse(false, 130, iob, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true)
+    private fun snapshot(iob: Long, glucose: Int = 130) = BolusCalcDataSnapshotResponse(false, glucose, iob, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true)
 
     /** Up to the question "Deliver this bolus?", with the pump's permission. */
-    private fun question(check: OwnerCheck?) {
+    private fun question(check: OwnerCheck?, input: BolusInput = BolusInput(carbs = "45")) {
         setUpPreviewState(dataStore)
         dataStore.pumpConnected.value = true
-        session.open(BolusInput(carbs = "45"))
+        session.open(input)
         answers()
         rule.runOnUiThread { life = Life().apply { registry.currentState = Lifecycle.State.RESUMED } }
         rule.setContent {
@@ -224,6 +227,52 @@ class BolusOwnerCheckTest {
         assertTrue(sent.isEmpty())
         assertEquals(BolusStage.Editing, session.flow.stage)
         assertEquals(DoseChange.Why.OTHER_INSULIN, session.flow.change?.why)
+    }
+
+    /** The sheet needs some tenths of a second to go. A finger on its way to it must not change the form that lies below, nor give the go for something new. */
+    @Test
+    fun aFingerMeantForTheSheetReachesNothingBelowIt() {
+        val check = FakeOwnerCheck()
+        question(check)
+        yes()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { session.onPumpMessage(snapshot(0, glucose = 180)); Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeBy(800)
+        assertFalse(check.isOpen)
+        assertEquals(BolusStage.Editing, session.flow.stage)
+        val correct = rule.onNodeWithText("Correct down to target")
+        correct.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("on its way to the sheet", 0, session.declined.size)
+        rule.mainClock.advanceTimeBy(300)
+        correct.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("a moment later it counts", 1, session.declined.size)
+    }
+
+    /** A typed dose stands when other insulin is given. The sheet goes, "Deliver" lies where the finger was meant to go, and the card says something new. */
+    @Test
+    fun aFingerMeantForTheSheetDoesNotAskForTheNextOne() {
+        val check = FakeOwnerCheck()
+        question(check, BolusInput(units = "1.5"))
+        val deliver = rule.onNodeWithText("Deliver 1.50 units")
+        rule.mainClock.advanceTimeBy(1000)
+        deliver.performClick()
+        rule.waitForIdle()
+        assertTrue(check.isOpen)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { session.onPumpMessage(snapshot(2000)); Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeBy(800)
+        assertFalse(check.isOpen)
+        assertTrue(session.flow.stage is BolusStage.Confirming)
+        deliver.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("on its way to the sheet", 1, check.titles.size)
+        rule.mainClock.advanceTimeBy(300)
+        deliver.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("a moment later it counts", 2, check.titles.size)
+        assertTrue(sent.isEmpty())
     }
 
     /** Both in the same moment: the page has not been drawn anew, and the sheet says yes. */

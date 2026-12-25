@@ -46,6 +46,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -165,6 +167,24 @@ fun Modifier.softEdges(state: ScrollableState, top: Boolean = true, bottom: Bool
 }
 
 /**
+ * A list holds on to its first row by the name of that row, so what comes in above it, a warning for example, lies out of sight. With this,
+ * a list that stands at its top stays there. [CxPage] does it by itself; any other list with names (`item("name")`) needs it.
+ */
+@Composable
+fun StayAtTop(list: LazyListState) = LaunchedEffect(list) {
+    // The name of the first row, for as long as the list stands at its top.
+    var top: Any? = null
+    snapshotFlow {
+        val first = list.firstVisibleItemIndex
+        Triple(first, list.firstVisibleItemScrollOffset, list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key)
+    }.collect { (first, scrolled, name) ->
+        // The same row in the same place, but no longer the first: something came in above it. Nobody has scrolled.
+        if (first > 0 && scrolled == 0 && name != null && name == top) list.requestScrollToItem(0)
+        else top = name.takeIf { first == 0 && scrolled == 0 }
+    }
+}
+
+/**
  * A page of its own: title line, a scrolling list of cards, and room at the end for a button that stays in view.
  * [innerPadding] is what the surrounding screen gives (its bottom bar).
  *
@@ -202,6 +222,7 @@ fun CxPage(
     // The page ends at the keyboard, which covers the bottom bar: what is typed in would otherwise be scrolled to a place under the keyboard.
     val under = WindowInsets(bottom = innerPadding.calculateBottomPadding()).exclude(WindowInsets.ime)
     val edges = WindowInsets.safeDrawing.only(if (isLow) WindowInsetsSides.Top + WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal)
+    StayAtTop(listState)
 
     val head: @Composable () -> Unit = {
         if (hasTitle) LessTextWhile(isTight) {

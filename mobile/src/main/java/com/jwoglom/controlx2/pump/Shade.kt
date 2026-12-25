@@ -31,15 +31,25 @@ internal object Shade {
     private const val SUMMARY = 100_000
     private const val JUST_NOW_MS = 10_000L
 
+    /**
+     * The channel of each summary that stands as long as the one below it. Android's own list does not say it: a cancel waits in a queue, and what was taken away just now is still in the
+     * list. An alarm that rings anew would be left without a summary that way.
+     */
+    private val standing = mutableMapOf<Int, String>()
+
     private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+    @Synchronized
     fun show(context: Context, id: Int, notification: Notification) {
         val manager = manager(context)
         // One with a time gets it anew, or it would end what was shown after it.
-        val stands = notification.timeoutAfter == 0L &&
-            manager.activeNotifications.any { it.id == SUMMARY + id && it.notification.channelId == notification.channelId && it.notification.timeoutAfter == 0L }
+        val lasts = notification.timeoutAfter == 0L
+        // The user may have swiped it off.
+        val stands = lasts && standing[id] == notification.channelId && manager.activeNotifications.any { it.id == SUMMARY + id }
         if (!stands) try {
+            standing.remove(id)
             manager.notify(SUMMARY + id, summaryOf(context, notification))
+            if (lasts) standing[id] = notification.channelId
         } catch (e: RuntimeException) {
             // Better folded than not there at all.
             Timber.w(e, "no summary for the notification %d", id)
@@ -47,16 +57,22 @@ internal object Shade {
         manager.notify(id, notification)
     }
 
+    @Synchronized
     fun takeAway(context: Context, id: Int) {
+        standing.remove(id)
         manager(context).cancel(id)
         manager(context).cancel(SUMMARY + id)
     }
 
     /** Takes away the summaries that have nothing left to sum up. What was shown just now may have come only half way. */
+    @Synchronized
     fun tidy(context: Context, now: Long = System.currentTimeMillis()) {
         val there = manager(context).activeNotifications
         val ids = there.map { it.id }
-        there.filter { it.id >= SUMMARY && it.id - SUMMARY !in ids && now - it.postTime !in 0..JUST_NOW_MS }.forEach { manager(context).cancel(it.id) }
+        there.filter { it.id >= SUMMARY && it.id - SUMMARY !in ids && now - it.postTime !in 0..JUST_NOW_MS }.forEach {
+            standing.remove(it.id - SUMMARY)
+            manager(context).cancel(it.id)
+        }
     }
 
     /** Says the same in Android's own way, should it ever be seen. It never makes a sound: the one below it does. */

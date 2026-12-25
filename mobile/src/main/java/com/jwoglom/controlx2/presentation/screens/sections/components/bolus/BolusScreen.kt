@@ -170,7 +170,11 @@ fun BolusScreen(
         ) { shown ->
             val dose = Modifier.sharedElement(rememberSharedContentState("dose"), this, boundsTransform = { _, _ -> tween(280, easing = FastOutSlowInEasing) })
             when (shown) {
-                Front.FORM -> Box(Modifier.fillMaxSize().then(if (!rememberAfterAMoment() && !isLeftByHand) Modifier.takingEveryTouch() else Modifier))
+                Front.FORM -> {
+                    // Is the sheet for the finger still open? What has just taken the question away takes the sheet away too.
+                    val newFor = remember { if (owner.isOpen) NEW_AFTER_SHEET_MS else NEW_FOR_MS }
+                    Box(Modifier.fillMaxSize().then(if (!rememberAfterAMoment(newFor) && !isLeftByHand) Modifier.takingEveryTouch() else Modifier))
+                }
                 Front.QUESTION -> {
                     val view = LocalView.current
                     // On its way out the card keeps its look.
@@ -193,6 +197,7 @@ fun BolusScreen(
                             doseModifier = dose,
                             reviewButton = reviewButton,
                             otherInsulin = it.otherInsulin,
+                            isUnderSheet = owner.isOpen,
                         ) }
                     }
                 }

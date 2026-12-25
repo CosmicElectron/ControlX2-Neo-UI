@@ -2,8 +2,10 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.alerts
 
 import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
@@ -115,6 +117,17 @@ class AlertsPageTest {
         assertTrue("asks past the app's memory", sent.any { it.first == SendType.BUST_CACHE && it.second.size == notificationsCommands().size })
         hear(answers())
         assertTrue(shows("No alerts"))
+    }
+
+    /** The list is longer than the window, and holds on to its first row by name. */
+    @Test @Config(qualifiers = "w412dp-h640dp-420dpi")
+    fun whatIsWrongIsSaidInSight() {
+        open()
+        val several = AlertStatusResponse.AlertResponseType.entries.take(8).fold(BigInteger.ZERO) { bits, one -> bits.or(one.withBit()) }
+        hear(answers().with(AlertStatusResponse(several)))
+        assertFalse(shows("out of reach"))
+        link(false)
+        rule.onNodeWithText("The pump is out of reach").assertIsDisplayed()
     }
 
     /** What the page waits for is what it asks for. */

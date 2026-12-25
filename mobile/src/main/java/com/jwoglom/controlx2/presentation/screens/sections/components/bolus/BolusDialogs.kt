@@ -153,6 +153,8 @@ internal fun BolusQuestionCard(
     reviewButton: Rect? = null,
     /** How often other insulin was given since the card came up. */
     otherInsulin: Int = 0,
+    /** The sheet for the finger lies over the card. Something new on the card takes the sheet away. */
+    isUnderSheet: Boolean = false,
 ) {
     val title = "Deliver this bolus?"
     val focus = LocalFocusManager.current
@@ -192,7 +194,9 @@ internal fun BolusQuestionCard(
             when (permission) {
                 BolusPermission.Asking -> DeliverAndBack(places, { CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide) }, back)
                 // Something new stands on the card, or a question about a bolus of the watch lay over it until now. So a finger that was on its way does not count.
-                is BolusPermission.Granted -> DeliverAndBack(places, { key(otherInsulin, PhoneBolus.approval) { SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide) } }, back)
+                is BolusPermission.Granted -> DeliverAndBack(places, { key(otherInsulin, PhoneBolus.approval) {
+                    SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide, newFor = if (isUnderSheet) NEW_AFTER_SHEET_MS else NEW_FOR_MS)
+                } }, back)
                 else -> back()
             }
         }
@@ -202,13 +206,16 @@ internal fun BolusQuestionCard(
 /** How long something that has just come up takes no touch. It is counted, not animated: with animations switched off it is as long. */
 internal const val NEW_FOR_MS = 500L
 
-/** False when it is first drawn, true from [NEW_FOR_MS] on. */
+/** The same for what lay under Android's sheet for the finger, when the sheet has gone by itself. It needs some tenths of a second to be out of sight. */
+internal const val NEW_AFTER_SHEET_MS = 1000L
+
+/** False when it is first drawn, true from [ms] on. */
 @Composable
-internal fun rememberAfterAMoment(): Boolean {
+internal fun rememberAfterAMoment(ms: Long = NEW_FOR_MS): Boolean {
     val inPicture = LocalInspectionMode.current
     var isAfter by remember { mutableStateOf(inPicture) }
     LaunchedEffect(Unit) {
-        delay(NEW_FOR_MS)
+        delay(ms)
         isAfter = true
     }
     return isAfter
@@ -282,13 +289,13 @@ private fun ApprovalTime(asked: BolusApproval, now: Instant) {
     }
 }
 
-/** Fills for a moment before it does anything, so that a double tap on what was there before does not reach it. */
+/** Fills for a moment before it does anything, so that a double tap on what was there before does not reach it. What [newFor] was at first counts. */
 @Composable
-private fun SlowButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SlowButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, newFor: Long = NEW_FOR_MS) {
     val still = LocalInspectionMode.current
     val filled = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(Unit) { filled.animateTo(1f, tween(NEW_FOR_MS.toInt(), easing = LinearEasing)) }
-    val ready = rememberAfterAMoment()
+    LaunchedEffect(Unit) { filled.animateTo(1f, tween(newFor.toInt(), easing = LinearEasing)) }
+    val ready = rememberAfterAMoment(newFor)
     val c = Cx.colors
     val label: @Composable (Color) -> Unit = { color ->
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {

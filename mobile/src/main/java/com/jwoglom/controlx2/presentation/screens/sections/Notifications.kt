@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HourglassEmpty
@@ -34,6 +35,7 @@ import com.jwoglom.controlx2.presentation.design.CxSectionTitle
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTitlePlace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.StayAtTop
 import com.jwoglom.controlx2.presentation.pump.isMobi
 import com.jwoglom.controlx2.presentation.pump.overtakenContent
 import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
@@ -137,7 +139,10 @@ fun Notifications(
         onRefresh = { refresh.refresh() },
         topInset = innerPadding.calculateTopPadding(),
     ) {
+        val list = rememberLazyListState()
+        StayAtTop(list)
         LazyColumn(
+            state = list,
             contentPadding = PaddingValues(
                 start = CxSpace.Screen,
                 end = CxSpace.Screen,
