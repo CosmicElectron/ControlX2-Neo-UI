@@ -47,7 +47,7 @@ internal fun doseLine(plan: BolusPlan?, problem: BolusProblem?, snapshot: BolusC
     problem == BolusProblem.NOT_CONNECTED && link == PumpLink.OFF -> Words("Pump link is off", WxTone.WARNING)
     problem == BolusProblem.WAITING_FOR_PUMP || problem == BolusProblem.NOTHING_ENTERED -> Words(problem.shortWords(snapshot))
     problem != null -> Words(problem.shortWords(snapshot), WxTone.WARNING)
-    change != null -> Words(change.shortWords(), WxTone.WARNING)
+    change != null -> Words(change.shortWords(plan?.units), WxTone.WARNING)
     plan?.isTyped == true -> Words("Your own dose")
     plan?.correction?.declined == true -> Words("Without correction", if (plan.ignoresLow) WxTone.WARNING else WxTone.NEUTRAL)
     else -> Words("Calculated")

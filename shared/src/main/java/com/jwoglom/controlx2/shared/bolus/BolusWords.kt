@@ -90,8 +90,11 @@ fun BolusPermission.trouble(): BolusTrouble? = when (this) {
 
 data class BolusTrouble(val title: String, val text: String)
 
-/** Stands on the form in the place of "Calculated", after a question that closed by itself. */
-fun DoseChange.words(): String = if (why == DoseChange.Why.RAN_OUT) "The question ran out. Nothing was sent." else "Was ${unitsText(was)} u. " + when (why) {
+/**
+ * Stands on the form in the place of "Calculated", after a question that closed by itself.
+ * @param now the dose above it. "Was 3.75 u" under a dose of 3.75 u would only puzzle: other insulin closes a question also where the sum stays the same.
+ */
+fun DoseChange.words(now: Double? = null): String = if (why == DoseChange.Why.RAN_OUT) "The question ran out. Nothing was sent." else (if (isSame(now)) "" else "Was ${unitsText(was)} u. ") + when (why) {
     DoseChange.Why.OTHER_INSULIN -> "Other insulin was given."
     DoseChange.Why.ON_BOARD -> "Insulin on board has changed."
     DoseChange.Why.GLUCOSE -> "The glucose has changed."
@@ -99,7 +102,14 @@ fun DoseChange.words(): String = if (why == DoseChange.Why.RAN_OUT) "The questio
 }
 
 /** The same for the one line of a watch. */
-fun DoseChange.shortWords(): String = if (why == DoseChange.Why.RAN_OUT) "Too late, not sent" else "New, was ${unitsText(was)} u"
+fun DoseChange.shortWords(now: Double? = null): String = when {
+    why == DoseChange.Why.RAN_OUT -> "Too late, not sent"
+    !isSame(now) -> "New, was ${unitsText(was)} u"
+    why == DoseChange.Why.OTHER_INSULIN -> "Other insulin given"
+    else -> "Calculated again"
+}
+
+private fun DoseChange.isSame(now: Double?) = now != null && unitsText(now) == unitsText(was)
 
 /** In the question about a dose that the user has typed. */
 const val OTHER_INSULIN_GIVEN = "Other insulin was given just now."

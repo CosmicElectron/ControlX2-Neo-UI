@@ -355,7 +355,7 @@ private fun DoseField(
             // The question has closed by itself, so this has to be seen and heard.
             Box(Modifier.heightIn(min = wordsHeight), contentAlignment = Alignment.Center) {
                 Text(
-                    change.words(), style = MaterialTheme.typography.bodyMedium, color = CxTone.WARNING.strong(), textAlign = TextAlign.Center,
+                    change.words(calculated), style = MaterialTheme.typography.bodyMedium, color = CxTone.WARNING.strong(), textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                 )
             }

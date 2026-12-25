@@ -48,6 +48,12 @@ class BolusWordsTest {
     fun aQuestionThatClosedByItselfSaysWhyInAFewWords() {
         for (why in DoseChange.Why.values()) if (why != DoseChange.Why.RAN_OUT) assertTrue(DoseChange(1.5, why).words().matches(Regex("Was 1\\.50 u\\. [A-Z][a-z ]+\\.")))
         assertEquals("New, was 1.50 u", DoseChange(1.5, DoseChange.Why.GLUCOSE).shortWords())
+        // Other insulin closes a question also where the sum is the same afterwards.
+        val same = DoseChange(1.5, DoseChange.Why.OTHER_INSULIN)
+        assertEquals("Other insulin was given.", same.words(now = 1.501))
+        assertEquals("Was 1.50 u. Other insulin was given.", same.words(now = 1.45))
+        assertEquals("Other insulin given", same.shortWords(now = 1.5))
+        assertEquals("Calculated again", DoseChange(1.5, DoseChange.Why.GLUCOSE).shortWords(now = 1.5))
         assertEquals("The question ran out. Nothing was sent.", DoseChange(1.5, DoseChange.Why.RAN_OUT).words())
         assertEquals("Too late, not sent", DoseChange(1.5, DoseChange.Why.RAN_OUT).shortWords())
     }
