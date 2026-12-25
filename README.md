@@ -18,7 +18,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 
 <img src="docs/images/notifications.png" alt="Three notifications: the pump with glucose and a chart, a running bolus with its Stop button, and the question about a bolus from the watch" />
 
-<img src="docs/images/widget.png" alt="The widget in three sizes: glucose with its arrow and age, insulin on board and the last three hours" />
+<img src="docs/images/widget.png" alt="The widget in three sizes: glucose with its arrow, its change and its age, insulin on board and the last three hours" />
 
 <img src="docs/images/phone-more.png" alt="The pump's alerts in plain words, the pump tab and an insulin profile of a t:slim X2, and how long insulin and battery last" />
 
@@ -31,7 +31,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 **On the phone**
 
 * Glucose with its arrow and age, insulin on board, basal rate, Control-IQ, a chart of 3 to 24 hours with boluses, carbs, basal, sleep and exercise, and time in range
-* A bolus from units, carbs and glucose, worked out with the pump's own settings. Each part of the sum is shown, and a correction can be left out
+* A bolus from units, carbs and glucose, worked out with the pump's own settings. Each part of the sum is shown, and a correction can be left out. The question before it goes on looking, and closes when the sum has changed meanwhile
 * A bolus is followed to its end, in the app, in a bar above the tabs and in a notification, and can be stopped from each of them
 * The pump's alerts and alarms in plain words, with what to do about them
 * How long the insulin and the battery will last: once from the basal rate alone, once from your own past boluses and when they happen
@@ -42,7 +42,7 @@ This is a fork of [jwoglom/controlX2](https://github.com/jwoglom/controlX2). Eve
 * If you want it, your fingerprint or screen lock before a bolus
 * Insulin profiles, Control-IQ, limits, quick bolus and sounds of the pump
 * Data for [xDrip+](https://github.com/NightscoutFoundation/xDrip) on the same phone, and uploads to Nightscout
-* Glucose in mmol/L or mg/dL everywhere, a dark and a light theme, large text and TalkBack
+* Glucose in mmol/L or mg/dL everywhere, a dark and a light theme, large text, TalkBack, and pages for a phone on its side
 
 **On the watch**
 
