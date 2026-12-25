@@ -69,6 +69,8 @@ fun CxChangeDialog(
     mayRepeat: Boolean = true,
     /** The question is out of date for good, so "Try again" goes too. Not the same as a button that waits for something. */
     locked: Boolean = !confirmEnabled,
+    /** Title and text of what to know before the yes. It stands after [content], and on a phone on its side over the buttons. */
+    warning: Pair<String, String>? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val state = change.state
@@ -95,7 +97,8 @@ fun CxChangeDialog(
         )
         else -> null
     }
-    // On a phone on its side the end of the words may be out of sight, and what the pump has said must not be.
+    val banners = listOfNotNull(warning?.let { Triple(it.first, it.second, CxTone.WARNING) }, problem)
+    // On a phone on its side the end of the words may be out of sight, and neither a warning nor what the pump has said must be.
     val isOverButtons = isLowAndWide()
 
     CxDialog(
@@ -106,18 +109,18 @@ fun CxChangeDialog(
         tone = tone,
         dismissible = !change.busy,
         modifier = modifier,
-        content = if (content == null && (problem == null || isOverButtons)) null else {
+        content = if (content == null && (banners.isEmpty() || isOverButtons)) null else {
             {
                 content?.invoke(this)
-                if (problem != null && !isOverButtons) {
-                    if (content != null) Spacer(Modifier.height(14.dp))
-                    CxBanner(problem.first, text = problem.second, tone = problem.third)
+                if (!isOverButtons) banners.forEachIndexed { i, it ->
+                    if (content != null || i > 0) Spacer(Modifier.height(14.dp))
+                    CxBanner(it.first, text = it.second, tone = it.third)
                 }
             }
         },
     ) {
         val wide = Modifier.fillMaxWidth()
-        if (problem != null && isOverButtons) CxBanner(problem.first, text = problem.second, tone = problem.third)
+        if (isOverButtons) for (it in banners) CxBanner(it.first, text = it.second, tone = it.third)
         when (state) {
             ChangeState.Idle, ChangeState.Sending, ChangeState.Done -> {
                 CxButton(

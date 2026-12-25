@@ -27,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
 import com.jwoglom.controlx2.presentation.design.CxBanner
@@ -155,7 +157,7 @@ internal fun NumberedSteps(steps: List<String>, tone: CxTone, modifier: Modifier
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         steps.forEachIndexed { i, step ->
             Row {
-                Text("${i + 1}.", style = MaterialTheme.typography.bodyMedium, color = tone.onSoft(), modifier = Modifier.width(20.dp))
+                Text("${i + 1}.", style = MaterialTheme.typography.bodyMedium, color = tone.onSoft(), modifier = Modifier.width(with(LocalDensity.current) { 20.sp.toDp() }))
                 Text(step, style = MaterialTheme.typography.bodyMedium, color = tone.onSoft(), modifier = Modifier.weight(1f))
             }
         }

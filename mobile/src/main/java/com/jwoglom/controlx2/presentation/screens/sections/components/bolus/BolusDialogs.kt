@@ -177,7 +177,7 @@ internal fun BolusQuestionCard(
             icon = CxIcons.Drop,
             content = {
                 DoseFigure(order.units, doseModifier)
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(if (isLow) 4.dp else 14.dp))
                 Facts(order, unit)
                 if (!isLow) Warnings(order, permission, calculated, otherInsulin > 0, Modifier.padding(top = 10.dp))
             },

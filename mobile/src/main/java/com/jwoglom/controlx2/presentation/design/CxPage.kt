@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -43,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,13 +55,13 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.pump.PumpLinkPill
@@ -146,8 +148,7 @@ fun CxRefreshBox(
  * see: a page that fits has no edges.
  */
 @Composable
-fun Modifier.softEdges(state: ScrollableState, top: Boolean = true, bottom: Boolean = true): Modifier {
-    val page = Cx.colors.background
+fun Modifier.softEdges(state: ScrollableState, top: Boolean = true, bottom: Boolean = true, page: Color = Cx.colors.background): Modifier {
     val clear = page.copy(alpha = 0f)
     return drawWithContent {
         drawContent()
@@ -192,13 +193,22 @@ fun CxPage(
     // Title and button at the left, the list at the right with all of the height
     val isSplit = isLow && bottomBar != null
     // On its side the title makes room for what is being typed.
-    val hasTitle = !(isLow && isKeyboardUp())
+    // Asked before the "&&": a composable that is only called at times made the list anew when the phone was turned, and the finger was out of its field.
+    val isKeyboardUp = isKeyboardUp()
+    val isVeryLow = isVeryLow()
+    val hasTitle = !(isLow && isKeyboardUp)
+    // Dose and button are seen together there, beside the keyboard and on a small phone too.
+    val isTight = isSplit && (!hasTitle || isVeryLow)
+    // The page ends at the keyboard, which covers the bottom bar: what is typed in would otherwise be scrolled to a place under the keyboard.
+    val under = WindowInsets(bottom = innerPadding.calculateBottomPadding()).exclude(WindowInsets.ime)
     val edges = WindowInsets.safeDrawing.only(if (isLow) WindowInsetsSides.Top + WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal)
 
     val head: @Composable () -> Unit = {
-        if (hasTitle) CxTopBar(title, onBack = onBack, closes = closes) {
-            if (showsLink) PumpLinkPill(Modifier.padding(end = 8.dp))
-            actions()
+        if (hasTitle) LessTextWhile(isTight) {
+            CxTopBar(title, onBack = onBack, closes = closes) {
+                if (showsLink) PumpLinkPill(Modifier.padding(end = 8.dp))
+                actions()
+            }
         }
     }
     val list: @Composable () -> Unit = {
@@ -207,12 +217,9 @@ fun CxPage(
                 state = listState,
                 // Without a button at the end, the page goes on under the bar of the tabs.
                 modifier = Modifier.fillMaxSize().softEdges(listState, bottom = false),
-                contentPadding = PaddingValues(
-                    start = CxSpace.Screen,
-                    end = CxSpace.Screen,
-                    top = if (isSplit) 8.dp else 4.dp,
-                    bottom = (if (isSplit) 14.dp else 24.dp) + if (bottomBar == null || isSplit) innerPadding.calculateBottomPadding() else 0.dp,
-                ),
+                contentPadding = (if (bottomBar == null || isSplit) under else WindowInsets(0))
+                    .add(WindowInsets(CxSpace.Screen, if (isSplit) 8.dp else 4.dp, CxSpace.Screen, if (isSplit) 14.dp else 24.dp))
+                    .asPaddingValues(),
                 verticalArrangement = Arrangement.spacedBy(CxSpace.Cards),
                 content = content,
             )
@@ -226,7 +233,7 @@ fun CxPage(
             val ground = Cx.colors.surface
             // The button is what has to be seen, should there be no room for all of it.
             val scroll = rememberScrollState(Int.MAX_VALUE)
-            LessTextWhile(isSplit && !hasTitle) {
+            LessTextWhile(isTight) {
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -236,9 +243,10 @@ fun CxPage(
                             drawRect(edge, size = Size(size.width, 1.dp.toPx()))
                         }
                         .then(if (isSplit) Modifier.verticalScroll(scroll) else Modifier)
+                        .padding(under.asPaddingValues())
                         .padding(
                             start = CxSpace.Screen, end = if (isSplit) 0.dp else CxSpace.Screen,
-                            top = if (isSplit) 4.dp else 10.dp, bottom = (if (isSplit) 10.dp else 14.dp) + innerPadding.calculateBottomPadding(),
+                            top = if (isSplit) 4.dp else 10.dp, bottom = if (isSplit) 10.dp else 14.dp,
                         ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) { bottomBar() }
@@ -246,7 +254,7 @@ fun CxPage(
         }
     }
     val extra: @Composable () -> Unit = {
-        if (isSplit && beside != null) LessTextWhile(!hasTitle) { Box(Modifier.padding(start = CxSpace.Screen), contentAlignment = Alignment.Center) { beside() } }
+        if (isSplit && beside != null) LessTextWhile(isTight) { Box(Modifier.padding(start = CxSpace.Screen), contentAlignment = Alignment.Center) { beside() } }
     }
     val share = if (LocalDensity.current.fontScale > 1.25f) 0.46f else 0.42f
 
@@ -257,8 +265,6 @@ fun CxPage(
             .fillMaxSize()
             .background(Cx.colors.background)
             .windowInsetsPadding(edges)
-            // The keyboard covers the bottom bar, so only what sticks out above that bar has to be made room for.
-            .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
             .imePadding(),
     ) { (tops, lists, extras, bars), constraints ->
         val width = constraints.maxWidth
@@ -277,11 +283,4 @@ fun CxPage(
             foot.forEach { it.place(0, height - it.height) }
         }
     }
-}
-
-/** Beside the keyboard there is no room for the largest letters. They come back with the rest of the page. */
-@Composable
-private fun LessTextWhile(isTight: Boolean, content: @Composable () -> Unit) {
-    val now = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides if (isTight) Density(now.density, now.fontScale.coerceAtMost(1.3f)) else now, content = content)
 }

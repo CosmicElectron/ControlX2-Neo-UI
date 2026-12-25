@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.LocalDataStore
 import com.jwoglom.controlx2.Prefs
-import com.jwoglom.controlx2.presentation.design.CxBanner
 import com.jwoglom.controlx2.presentation.design.CxButton
 import com.jwoglom.controlx2.presentation.design.CxButtonStyle
 import com.jwoglom.controlx2.presentation.design.CxChangeDialog
@@ -344,6 +343,7 @@ fun PumpClockDialog(
             change.send(PumpClock.request(now(), zone), thenRead = listOf(TimeSinceResetRequest()))
         },
         onClose = onClose,
+        warning = if (gap != null && PumpClock.isLargeChange(gap)) "A big change" to SettingsText.CLOCK_LARGE_WARNING else null,
     ) {
         OvertakenAbove(overtaken, "The pump's clock")
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -356,9 +356,6 @@ fun PumpClockDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = Cx.colors.textMuted,
                 )
-            }
-            if (gap != null && PumpClock.isLargeChange(gap)) {
-                CxBanner("A big change", text = SettingsText.CLOCK_LARGE_WARNING, tone = CxTone.WARNING)
             }
         }
     }

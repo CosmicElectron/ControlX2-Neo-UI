@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.design.CxSpace
+import com.jwoglom.controlx2.presentation.design.wholeInView
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
@@ -122,6 +123,7 @@ internal fun PairingCodeBoxes(
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = modifier
             .fillMaxWidth()
+            .wholeInView()
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused }
             .semantics { contentDescription = "Pairing code, ${kind.words}" },

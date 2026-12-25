@@ -51,7 +51,9 @@ import com.jwoglom.controlx2.presentation.design.CxRefreshBox
 import com.jwoglom.controlx2.presentation.design.CxSegmented
 import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.LessTextWhile
 import com.jwoglom.controlx2.presentation.design.isLowAndWide
+import com.jwoglom.controlx2.presentation.design.isVeryLow
 import com.jwoglom.controlx2.presentation.pump.PumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpLink
 import com.jwoglom.controlx2.presentation.pump.rememberPumpRefresh
@@ -155,9 +157,11 @@ fun Dashboard(
             }
             // On its side the numbers and the line that leads to them are seen together.
             if (isLow) item {
-                Row {
-                    hero(Modifier.weight(0.4f).padding(top = 6.dp))
-                    Box(Modifier.weight(0.6f)) { HomeChart(historyLogViewModel, connected, chartPreview, lowChartHeight) }
+                LessTextWhile(isVeryLow()) {
+                    Row {
+                        hero(Modifier.weight(0.4f).padding(top = 6.dp))
+                        Box(Modifier.weight(0.6f)) { HomeChart(historyLogViewModel, connected, chartPreview, lowChartHeight) }
+                    }
                 }
             } else {
                 item { hero(Modifier) }

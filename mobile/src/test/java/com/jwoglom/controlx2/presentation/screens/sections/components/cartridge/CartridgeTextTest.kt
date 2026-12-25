@@ -55,6 +55,16 @@ class CartridgeTextTest {
         assertTrue(leave, leave.contains("does not know") && !leave.contains("keeps filling"))
     }
 
+    /** The button is under the words on an upright phone and beside them on one on its side. */
+    @Test
+    fun noStepSaysWhereItsButtonIs() {
+        val steps = listOf(true, false).flatMap { late ->
+            ChangeStep.entries.map { changeCopy(it, overdue = late) } + CannulaStep.entries.map { cannulaCopy(it, 3, resumed = false, overdue = late) } +
+                TubingStep.entries.flatMap { step -> FillLook.entries.map { tubingCopy(step, it, late) } }
+        }
+        for (step in steps) assertFalse(all(step), Regex("\\b(below|above)\\b").containsMatchIn(all(step)))
+    }
+
     @Test
     fun theGuideHasNoInternalNames() {
         val words = tslimGuide.joinToString(" ") { it.title + it.text }

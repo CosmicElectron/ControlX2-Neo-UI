@@ -185,7 +185,7 @@ internal fun helpFor(waiting: WaitingFor, mobi: Boolean): Help = when (waiting) 
             "If Android asks whether to pair with the pump, tap Pair. The question can hide in the notifications.",
             "If the Tandem app is on this phone, force stop it. The pump talks to one app at a time.",
             "Turn Bluetooth on the phone off and on again.",
-            if (mobi) null else "If the code on the pump is older than five minutes, tap Pair Device there again, then Enter a new code below.",
+            if (mobi) null else "If the code on the pump is older than five minutes, tap Pair Device there again, then Enter a new code.",
         ),
     )
 }

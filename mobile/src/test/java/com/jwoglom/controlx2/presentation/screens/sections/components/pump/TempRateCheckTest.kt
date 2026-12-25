@@ -108,7 +108,7 @@ class TempRateCheckTest {
         assertEquals(TempRateMeaning("0.85 becomes 1.02 u/h", "Now choose for how long."), meaning(percent("120", null, null)))
         assertEquals(TempRateMeaning(null, "Now choose how much."), meaning(percent("")))
         assertEquals(TempRateMeaning(null, "Choose how much and for how long."), meaning(percent(null, null, null)))
-        assertEquals("Something above needs a look first.", meaning(percent("120", "80")).words)
+        assertEquals("A number needs a look first.", meaning(percent("120", "80")).words)
     }
 
     @Test
@@ -142,5 +142,10 @@ class TempRateCheckTest {
         assertEquals("120 % for 1 h", askedForWords(TempRateInput(percent = "120", hours = "1")))
         assertEquals("120 %", askedForWords(TempRateInput(percent = "120")))
         assertNull(askedForWords(TempRateInput()))
+    }
+
+    @Test
+    fun aRateStaysOnOneLine() {
+        assertEquals("0.85\u00A0becomes 1.02\u00A0u/\u2060h", "0.85 becomes 1.02 u/h".glued())
     }
 }

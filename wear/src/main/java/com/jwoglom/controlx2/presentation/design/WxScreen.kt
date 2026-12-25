@@ -104,12 +104,13 @@ fun CapFontScale(max: Float, content: @Composable () -> Unit) {
 fun FitWidth(text: AnnotatedString, style: TextStyle, room: Dp, content: @Composable () -> Unit) {
     val now = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val scale = remember(text, style, room, now) {
-        val wide = measurer.measure(text, style, softWrap = false, maxLines = 1, density = now).size.width
+    val fitting = remember(text, style, room, now) {
+        fun wide(density: Density) = measurer.measure(text, style, softWrap = false, maxLines = 1, density = density).size.width / now.density
+        // Android lets large letters grow less than small ones, so what fits is counted from letters that have not grown.
         // A little less than fits, because letters do not shrink evenly.
-        with(now) { if (wide <= room.toPx()) now.fontScale else now.fontScale * room.toPx() / wide * 0.985f }
+        if (wide(now) <= room.value) now else Density(now.density, room.value / wide(Density(now.density, 1f)) * 0.985f)
     }
-    CompositionLocalProvider(LocalDensity provides Density(now.density, scale), content = content)
+    CompositionLocalProvider(LocalDensity provides fitting, content = content)
 }
 
 private object PictureTime : TimeSource {
@@ -223,6 +224,9 @@ fun WxGroupTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** What is free over a page that fills the screen. */
+internal val StillTop = 26.dp
+
 /**
  * A page with one thing on it, in the middle of the screen: a question, an answer, a wait. It scrolls, by finger and
  * by crown, only when the text is too long for the screen.
@@ -249,7 +253,7 @@ fun WxStill(
                 .verticalScroll(scroll)
                 .heightIn(min = height)
                 .padding(horizontal = Wx.Side)
-                .padding(top = 26.dp, bottom = bottomSpace),
+                .padding(top = StillTop, bottom = bottomSpace),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,

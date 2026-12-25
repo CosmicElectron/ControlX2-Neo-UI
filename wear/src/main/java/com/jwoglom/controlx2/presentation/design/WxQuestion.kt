@@ -2,6 +2,7 @@ package com.jwoglom.controlx2.presentation.design
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
@@ -25,6 +26,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Text
@@ -33,6 +36,7 @@ import com.jwoglom.controlx2.presentation.pump.PumpChange
 import com.jwoglom.controlx2.presentation.pump.lifecycleOfTheApp
 import com.jwoglom.controlx2.shared.presentation.LifecycleStateObserver
 import kotlinx.coroutines.delay
+import kotlin.math.sqrt
 
 /**
  * One question on the whole screen. The answer that does something is a wide button, the way out is smaller and below.
@@ -70,11 +74,22 @@ fun WxQuestion(
 /** Icon, title and text of a full-screen page. The icon gives way first when room is short, on a 40 mm watch to the button and the way out. */
 @Composable
 private fun PageHead(icon: ImageVector?, tone: WxTone, title: String, text: String?) {
-    if (icon != null && !isSmallScreen() && LocalDensity.current.fontScale < 1.3f) {
+    val hasIcon = icon != null && !isSmallScreen() && LocalDensity.current.fontScale < 1.3f
+    if (icon != null && hasIcon) {
         WxBadge(icon, tone, size = 34.dp)
         Spacer(Modifier.height(6.dp))
     }
-    Text(title, style = WxType.Title, color = Wx.colors.text, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+    val words: @Composable (Modifier) -> Unit = {
+        Text(title, style = WxType.Title, color = Wx.colors.text, textAlign = TextAlign.Center, modifier = it.semantics { heading() })
+    }
+    if (hasIcon) words(Modifier) else {
+        // Nothing stands over it, so on a full page it is where the round screen is narrow.
+        val radius = screenSize().value / 2
+        val room = (2 * sqrt(radius * radius - (radius - StillTop.value - 5).let { it * it })).dp
+        val line = rememberTextMeasurer().measure(title, WxType.Title, softWrap = false, maxLines = 1).size.width
+        val isOneLine = line <= with(LocalDensity.current) { (screenSize() - Wx.Side * 2).toPx() }
+        if (isOneLine) FitWidth(AnnotatedString(title), WxType.Title, room) { words(Modifier) } else words(Modifier.widthIn(max = room))
+    }
     if (text != null) {
         Spacer(Modifier.height(3.dp))
         Text(text, style = WxType.Body, color = Wx.colors.textSecondary, textAlign = TextAlign.Center)
