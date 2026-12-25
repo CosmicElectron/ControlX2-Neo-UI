@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -94,6 +95,20 @@ class NightAlertsPageTest {
         tap2("Set to 11:00 pm")
         assertEquals(23 * 60, prefs.bedtimeCheckTime())
         assertEquals(1, sent.size)
+    }
+
+    /** What was set has to be seen at once, or it is set again and again. */
+    @Test
+    fun aNewTimeStandsInItsRow() {
+        for ((name, before, after) in listOf(Triple("Night begins", "10:00 pm", "11:00 pm"), Triple("Night ends", "7:00 am", "8:00 am"), Triple(NightText.BEDTIME_AT, "9:30 pm", "8:30 pm"))) {
+            if (name == "Night begins") show()
+            tap(name)
+            rule.onNodeWithContentDescription("${after.substringBefore(':')} o'clock").performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            tap2("Set to $after")
+            rule.onNodeWithText(before).assertDoesNotExist()
+            rule.onNodeWithText(after).assertExists()
+        }
     }
 
     private fun tap2(text: String) {
