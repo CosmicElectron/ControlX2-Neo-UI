@@ -46,7 +46,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -166,21 +172,29 @@ fun Modifier.softEdges(state: ScrollableState, top: Boolean = true, bottom: Bool
     }
 }
 
+/** How often the list around it has gone back to its top by itself. The field that is typed in may be out of sight then, and comes back (`wholeInView`). */
+internal val LocalReturns = compositionLocalOf { 0 }
+
 /**
  * A list holds on to its first row by the name of that row, so what comes in above it, a warning for example, lies out of sight. With this,
  * a list that stands at its top stays there. [CxPage] does it by itself; any other list with names (`item("name")`) needs it.
  */
 @Composable
-fun StayAtTop(list: LazyListState) = LaunchedEffect(list) {
+fun StayAtTop(list: LazyListState, onReturn: () -> Unit = {}) = LaunchedEffect(list) {
     // The name of the first row, for as long as the list stands at its top.
     var top: Any? = null
-    snapshotFlow {
-        val first = list.firstVisibleItemIndex
-        Triple(first, list.firstVisibleItemScrollOffset, list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first }?.key)
-    }.collect { (first, scrolled, name) ->
-        // The same row in the same place, but no longer the first: something came in above it. Nobody has scrolled.
-        if (first > 0 && scrolled == 0 && name != null && name == top) list.requestScrollToItem(0)
-        else top = name.takeIf { first == 0 && scrolled == 0 }
+    snapshotFlow { (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) to list.layoutInfo.visibleItemsInfo }.collect { (isAtTop, rows) ->
+        val before = rows.firstOrNull { it.key == top }
+        when {
+            isAtTop -> rows.firstOrNull { it.index == 0 }?.let { top = it.key }
+            // No longer the first, and not moved up: something came in above it, and nobody has scrolled. It stands lower than it did
+            // where there is not enough below it to fill the page. The list is at its end then.
+            before != null && before.index > 0 && before.offset >= 0 -> {
+                list.requestScrollToItem(0)
+                onReturn()
+            }
+            else -> top = null
+        }
     }
 }
 
@@ -222,7 +236,8 @@ fun CxPage(
     // The page ends at the keyboard, which covers the bottom bar: what is typed in would otherwise be scrolled to a place under the keyboard.
     val under = WindowInsets(bottom = innerPadding.calculateBottomPadding()).exclude(WindowInsets.ime)
     val edges = WindowInsets.safeDrawing.only(if (isLow) WindowInsetsSides.Top + WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal)
-    StayAtTop(listState)
+    var returns by remember { mutableIntStateOf(0) }
+    StayAtTop(listState) { returns++ }
 
     val head: @Composable () -> Unit = {
         if (hasTitle) LessTextWhile(isTight) {
@@ -245,7 +260,9 @@ fun CxPage(
                 content = content,
             )
         }
-        Box { if (onRefresh != null) CxRefreshBox(refreshing, onRefresh) { rows() } else rows() }
+        CompositionLocalProvider(LocalReturns provides returns) {
+            Box { if (onRefresh != null) CxRefreshBox(refreshing, onRefresh) { rows() } else rows() }
+        }
     }
     val bar: @Composable () -> Unit = {
         if (bottomBar != null) {

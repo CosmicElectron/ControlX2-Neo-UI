@@ -2,7 +2,11 @@ package com.jwoglom.controlx2.presentation.screens.sections.components.alerts
 
 import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -128,6 +132,25 @@ class AlertsPageTest {
         assertFalse(shows("out of reach"))
         link(false)
         rule.onNodeWithText("The pump is out of reach").assertIsDisplayed()
+    }
+
+    /** With some number of alerts the list fits, and with the words above them it does not. */
+    @Test @Config(qualifiers = "w412dp-h640dp-420dpi")
+    fun whatIsWrongIsWhollyInSight() {
+        open()
+        fun longer() = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0
+        var grewTooLong = 0
+        for (n in 1..8) {
+            link(true)
+            hear(answers().with(AlertStatusResponse(AlertStatusResponse.AlertResponseType.entries.take(n).fold(BigInteger.ZERO) { bits, one -> bits.or(one.withBit()) })))
+            val before = longer()
+            link(false)
+            if (!before && longer()) grewTooLong++
+            val title = rule.onNodeWithText("The pump is out of reach")
+            title.assertIsDisplayed()
+            assertEquals("$n alerts", title.getUnclippedBoundsInRoot(), title.getBoundsInRoot())
+        }
+        assertTrue(grewTooLong > 0)
     }
 
     /** What the page waits for is what it asks for. */

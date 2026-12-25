@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -277,6 +278,12 @@ internal fun Modifier.wholeInView(): Modifier {
     LaunchedEffect(focused, isUp, isLow) {
         if (!focused || !isUp || !isLow) return@LaunchedEffect
         delay(320) // the keyboard is on its way, and the list gets lower with it
+        view.bringIntoView(size.toSize().toRect().inflate(air))
+    }
+    val returns = LocalReturns.current
+    LaunchedEffect(returns) {
+        if (returns == 0 || !focused) return@LaunchedEffect
+        withFrameNanos {} // the list is at its top only when it has been laid out once more
         view.bringIntoView(size.toSize().toRect().inflate(air))
     }
     return bringIntoViewRequester(view).onSizeChanged { size = it }.onFocusChanged { focused = it.hasFocus }

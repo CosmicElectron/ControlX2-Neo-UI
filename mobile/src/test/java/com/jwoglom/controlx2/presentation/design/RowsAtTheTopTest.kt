@@ -32,6 +32,7 @@ class RowsAtTheTopTest {
     val rule = createComposeRule()
 
     private var warnings by mutableStateOf(0)
+    private var rows by mutableStateOf(20)
     private val list get() = rule.onNode(hasScrollToIndexAction())
 
     private fun page() {
@@ -40,7 +41,7 @@ class RowsAtTheTopTest {
                 CxPage("A page", showsLink = false) {
                     // Only the list reads it, so the page is not drawn anew for it.
                     repeat(warnings) { i -> item("warning-$i") { Text("Warning $i") } }
-                    repeat(20) { i -> item("row-$i") { Text("Row $i", Modifier.height(80.dp)) } }
+                    repeat(rows) { i -> item("row-$i") { Text("Row $i", Modifier.height(80.dp)) } }
                 }
             }
         }
@@ -62,6 +63,20 @@ class RowsAtTheTopTest {
         rule.runOnIdle { warnings = 0 }
         rule.waitForIdle()
         assertEquals("and without it all is as before", first, top("Row 0"))
+    }
+
+    /** Then the list has not enough below its old first row to hold on to it, and went to its end: the warning was cut off at the top. */
+    @Test
+    fun aPageThatIsTooLongOnlyWithTheWarningStaysAtItsTopToo() {
+        page()
+        val first = top("Row 0")
+        for (n in 1..12) {
+            rule.runOnIdle { warnings = 0; rows = n }
+            rule.waitForIdle()
+            rule.runOnIdle { warnings = 3 }
+            rule.waitForIdle()
+            assertEquals("$n rows", first, top("Warning 0"))
+        }
     }
 
     @Test
