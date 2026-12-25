@@ -67,7 +67,7 @@ internal fun dataGapNotification(context: Context, gap: Gap, asCard: Boolean = c
         .setOnlyAlertOnce(!isNews)
         .setContentIntent(open(context, 2030))
         .setAutoCancel(true)
-        .buildCard(context, asCard = asCard)
+        .buildCard(context, About.DATA_STOPPED, asCard = asCard)
 }
 
 /** Importance LOW: it does not make a sound. */
@@ -93,7 +93,7 @@ internal fun controlIqNotification(context: Context, bolus: AutoBolus, clock: (I
         .setContentIntent(open(context, 2031))
         .setAutoCancel(true)
         .setTimeoutAfter(AUTO_BOLUS_NOTE_LASTS.toMillis())
-        .buildCard(context, asCard = asCard)
+        .buildCard(context, About.CONTROL_IQ, asCard = asCard)
 }
 
 /**

@@ -112,5 +112,5 @@ internal fun pumpNotification(context: Context, content: PumpNotificationContent
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         // The card says itself how old its numbers are. Another age in its header would only raise the question which one is meant.
         .setShowWhen(false)
-        .buildCard(context, "Temp rate" to actions.tempRate, "Bolus" to actions.bolus, asCard = asCard)
+        .buildCard(context, About.PUMP, "Temp rate" to actions.tempRate, "Bolus" to actions.bolus, asCard = asCard)
 }

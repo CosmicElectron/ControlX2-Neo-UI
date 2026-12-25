@@ -133,7 +133,7 @@ internal fun nightAlarmNotification(context: Context, words: NightWords, isSilen
         .setContentIntent(open(context, 2040, isAlarm = true))
         .setAutoCancel(true)
         .besideTheBell(context, isSilent)
-        .buildCard(context, asCard = asCard)
+        .buildCard(context, About.NIGHT_ALARM, asCard = asCard)
         .repeatsUnless(isSilent)
 
 /** It comes up once with every round of the bell, and not again when the round is over. */
@@ -153,7 +153,7 @@ internal fun tryNotification(context: Context, isSilent: Boolean): Notification 
         .setTimeoutAfter(TRY_LASTS.toMillis())
         .setLocalOnly(true)
         .besideTheBell(context, isSilent)
-        .buildCard(context)
+        .buildCard(context, About.TRYING_THE_ALARM)
         .repeatsUnless(isSilent)
 
 private val trying = Any()
@@ -208,7 +208,7 @@ internal fun stoppedNotification(context: Context, words: NightWords, asCard: Bo
         .setSmallIcon(R.drawable.nt_alert)
         .setColor(ContextCompat.getColor(context, R.color.nt_danger))
         .setAutoCancel(true)
-        .buildCard(context, asCard = asCard)
+        .buildCard(context, About.INSULIN_STOPPED, asCard = asCard)
 
 /** @param lasts until the end of the night. After that it is no advice any more. */
 internal fun bedtimeNotification(context: Context, words: NightWords, lasts: Duration, isNews: Boolean = true, asCard: Boolean = cardsAreDrawn(context)): Notification =
@@ -218,7 +218,7 @@ internal fun bedtimeNotification(context: Context, words: NightWords, lasts: Dur
         .addAction(0, "Leave it", NightAlertReceiver.intent(context, NightAlertReceiver.LEAVE_IT))
         .setOnlyAlertOnce(!isNews)
         .setTimeoutAfter(lasts.toMillis().coerceAtLeast(1000))
-        .buildCard(context, asCard = asCard)
+        .buildCard(context, About.BEFORE_THE_NIGHT, asCard = asCard)
 
 // --- Whether the alarm can be heard ---------------------------------------------------------------------------------------------------
 

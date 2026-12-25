@@ -35,10 +35,20 @@ internal fun rememberThatCardsAreDrawn(context: Context) {
 }
 
 /**
+ * What a notification of this app is about. Each kind is a group of its own for Android, which is to say that it belongs to none.
+ *
+ * Android 16 puts what has no group together by itself as soon as there are two, before the second one is shown, and that one then has no sound, does not
+ * vibrate and does not come up: a question about a bolus was mute because "Data has stopped" stood there. Later versions mute only what the app itself has put
+ * together. docs/redesign/changes/notifications.md
+ */
+internal enum class About { PUMP, BOLUS, DATA_STOPPED, CONTROL_IQ, NIGHT_ALARM, TRYING_THE_ALARM, INSULIN_STOPPED, BEFORE_THE_NIGHT, UPDATE }
+
+/**
  * With the app's own drawing where Android can draw it, and else with what Android makes of the title and the text.
  * @param buttons those of the card, for when there is none. One without an intent is left out.
  */
-internal fun NotificationCompat.Builder.buildCard(context: Context, vararg buttons: Pair<String, PendingIntent?>, asCard: Boolean = cardsAreDrawn(context)): Notification {
+internal fun NotificationCompat.Builder.buildCard(context: Context, about: About, vararg buttons: Pair<String, PendingIntent?>, asCard: Boolean = cardsAreDrawn(context)): Notification {
+    setGroup("ControlX2 ${about.name}")
     if (asCard) return build()
     setCustomContentView(null).setCustomHeadsUpContentView(null).setCustomBigContentView(null).setStyle(NotificationCompat.BigTextStyle())
     for ((words, action) in buttons) if (action != null) addAction(0, words, action)

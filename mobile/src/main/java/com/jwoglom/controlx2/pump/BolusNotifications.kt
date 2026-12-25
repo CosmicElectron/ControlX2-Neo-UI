@@ -159,7 +159,7 @@ private fun showBolusQuestion(context: Context, asked: BolusApproval, now: Insta
             .setCustomBigContentView(questionOpen(context, card, yes, no))
             .setTimeoutAfter(left.coerceAtLeast(1) * 1000L)
             .setOnlyAlertOnce(isAgain)
-            .buildCard(context, "Reject" to no, "Approve ${unitsWords(units)}" to yes),
+            .buildCard(context, About.BOLUS, "Reject" to no, "Approve ${unitsWords(units)}" to yes),
     )
 }
 
@@ -169,7 +169,7 @@ private fun showBolusQuestion(context: Context, asked: BolusApproval, now: Insta
  */
 internal fun showBolusProblem(context: Context, title: String, text: String, short: String = text) {
     clearBolusNotification(context)
-    show(context, builder(context, title, text, isUrgent = true, isAlarm = true).setMessage(context, MessageLook.LOOK_AT_PUMP, title, text, ShortWords(title, short, text)).setAutoCancel(true).buildCard(context))
+    show(context, builder(context, title, text, isUrgent = true, isAlarm = true).setMessage(context, MessageLook.LOOK_AT_PUMP, title, text, ShortWords(title, short, text)).setAutoCancel(true).buildCard(context, About.BOLUS))
 }
 
 /** What the notification says at one moment of a bolus. */
@@ -361,7 +361,7 @@ internal class BolusNotifier(private val context: Context, private val now: () -
                 .setCustomHeadsUpContentView(if (card.isSerious) alarmHeadsUp(context, card, stop) else closed)
         } else if (stage is BolusStage.Finished) builder.setOutcome(stage, notice)
         if (stage is BolusStage.Finished && stage.outcome is BolusOutcome.Delivered) builder.setTimeoutAfter(DELIVERED_STAYS_MS)
-        return builder.buildCard(context, notice.stop.orEmpty() to stop)
+        return builder.buildCard(context, About.BOLUS, notice.stop.orEmpty() to stop)
     }
 
     private fun NotificationCompat.Builder.setOutcome(stage: BolusStage.Finished, notice: BolusNotice) {
