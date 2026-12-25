@@ -102,7 +102,8 @@ Each has a switch in the settings, under those for the app's notification, and a
   that one had no sound and did not come up.
 - So each kind has a group of its own (`About`, a parameter that `buildCard` asks for), and each notification but the card of the service brings a summary of its own (`Shade.show`, `Shade.takeAway`). Groups with a summary are
   left alone up to five at a time. Nobody sees the summary: a group of one is shown as that one. It makes no sound, stays on the phone and says the same words. The card of the service has none, so it is the only one without.
-- `Shade` remembers itself which summaries stand. A cancel waits in Android's queue, and until then the old one is still in its list: an alarm that rang anew was taken away and shown in one go, and was left without.
+- `Shade` remembers itself which summaries stand, and puts up a new one only when there is none, or once a day. Android's list does not say it: a cancel waits in a queue, and until then the old one is still there; and from Android 15 on
+  everything in the list has a time, three days if no other. With a summary for every update the end of a bolus could be lost: Android drops updates of an app that sends more than five in a second.
 - Android takes the summary away with the last of its group (tried on Android 16: a swipe, a tap, "Clear all"). `Shade.tidy` does it every minute for whatever does not.
 - **`goesAfter`, not `setTimeoutAfter`.** Android ends the summary, and the one below it goes with it. With the same time for both it comes for the second one when that is gone already, and ends the next notification that has a
   time in its place, of whatever app.
