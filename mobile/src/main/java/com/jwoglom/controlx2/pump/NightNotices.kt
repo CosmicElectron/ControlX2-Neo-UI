@@ -150,7 +150,7 @@ internal fun tryNotification(context: Context, isSilent: Boolean): Notification 
     alarm(context, NightWords("This is the alarm", "It stops by itself."))
         .addAction(0, "OK, I'm up", NightAlertReceiver.intent(context, NightAlertReceiver.TRY_OVER))
         .setDeleteIntent(NightAlertReceiver.intent(context, NightAlertReceiver.TRY_OVER))
-        .setTimeoutAfter(TRY_LASTS.toMillis())
+        .goesAfter(TRY_LASTS.toMillis())
         .setLocalOnly(true)
         .besideTheBell(context, isSilent)
         .buildCard(context, About.TRYING_THE_ALARM)
@@ -217,7 +217,7 @@ internal fun bedtimeNotification(context: Context, words: NightWords, lasts: Dur
         .setColor(ContextCompat.getColor(context, R.color.nt_high))
         .addAction(0, "Leave it", NightAlertReceiver.intent(context, NightAlertReceiver.LEAVE_IT))
         .setOnlyAlertOnce(!isNews)
-        .setTimeoutAfter(lasts.toMillis().coerceAtLeast(1000))
+        .goesAfter(lasts.toMillis().coerceAtLeast(1000))
         .buildCard(context, About.BEFORE_THE_NIGHT, asCard = asCard)
 
 // --- Whether the alarm can be heard ---------------------------------------------------------------------------------------------------

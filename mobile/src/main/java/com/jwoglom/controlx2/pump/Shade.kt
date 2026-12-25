@@ -6,6 +6,16 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 
+/** By so much Android ends the summary before the one below it. */
+private const val ENDS_FIRST_BY_MS = 2000L
+
+/**
+ * Android takes the notification away after this long, by way of its summary. To be used in place of `setTimeoutAfter`: with the same time for both, Android comes for the second one when it
+ * has just gone with the first, and ends the next notification that has a time in its place, whatever that is (TimeToLiveHelper in the sources of Android 16). For the same reason the app
+ * itself must not take one away in the moment in which its time is over.
+ */
+internal fun NotificationCompat.Builder.goesAfter(ms: Long): NotificationCompat.Builder = setTimeoutAfter(ms + ENDS_FIRST_BY_MS)
+
 /**
  * Shows the notifications of this app and takes them away, all but the card of the service.
  *
@@ -24,7 +34,9 @@ internal object Shade {
 
     fun show(context: Context, id: Int, notification: Notification) {
         val manager = manager(context)
-        val stands = manager.activeNotifications.any { it.id == SUMMARY + id && it.notification.channelId == notification.channelId && it.notification.group == notification.group }
+        // One with a time gets it anew, or it would end what was shown after it.
+        val stands = notification.timeoutAfter == 0L &&
+            manager.activeNotifications.any { it.id == SUMMARY + id && it.notification.channelId == notification.channelId && it.notification.timeoutAfter == 0L }
         if (!stands) manager.notify(SUMMARY + id, summaryOf(context, notification))
         manager.notify(id, notification)
     }
@@ -56,7 +68,8 @@ internal object Shade {
         .setOngoing(of.flags and Notification.FLAG_ONGOING_EVENT != 0)
         .setCategory(of.category)
         .setVisibility(of.visibility)
-        .setTimeoutAfter(of.timeoutAfter)
+        // With it goes the one below it. Were it the same time for both, Android would stumble in the way that is told at goesAfter.
+        .setTimeoutAfter(if (of.timeoutAfter > 0) (of.timeoutAfter - ENDS_FIRST_BY_MS).coerceAtLeast(1) else 0)
         // The watch shows the one below it, where that is meant for it at all.
         .setLocalOnly(true)
         .setShowWhen(false)

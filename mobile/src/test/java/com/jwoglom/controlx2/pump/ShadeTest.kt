@@ -41,7 +41,7 @@ class ShadeTest {
             assertEquals("the one below it speaks", Notification.GROUP_ALERT_CHILDREN, summary.groupAlertBehavior)
             assertEquals(Notification.GROUP_ALERT_ALL, one.groupAlertBehavior)
             assertEquals("in the same part of the shade", one.channelId, summary.channelId)
-            assertEquals("goes with it", one.timeoutAfter, summary.timeoutAfter)
+            assertEquals("ends a little before, and the one below it with it", if (one.timeoutAfter > 0) one.timeoutAfter - 2000 else 0, summary.timeoutAfter)
             assertTrue("a watch does not get it", summary.flags and Notification.FLAG_LOCAL_ONLY != 0)
             assertEquals("the same words, should it ever be seen", one.extras.getCharSequence(Notification.EXTRA_TITLE).toString(), summary.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
             assertNull("its end is not the end of the one below it", summary.deleteIntent)
@@ -50,15 +50,27 @@ class ShadeTest {
 
     @Test
     fun otherWordsNeedNoOtherSummary() {
-        Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime())
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
         val first = there.single { it.isSummary }
-        Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime("12 % left"))
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, NotificationStates().notices[1].second())
         assertEquals(2, there.size)
         assertTrue(first === there.single { it.isSummary })
         // The user has swiped both away, and it comes again.
         manager.cancelAll()
-        Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime())
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
         assertEquals(2, there.size)
+    }
+
+    /** The summary of the first note would else end the second one, which was shown an hour later. */
+    @Test
+    fun whatHasATimeGetsItAnew() {
+        fun note() = NotificationStates().notices.first { "gave" in it.first }.second()
+        Shade.show(app, CONTROL_IQ_NOTIFICATION_ID, note())
+        val first = there.single { it.isSummary }
+        assertEquals(AUTO_BOLUS_NOTE_LASTS.toMillis(), first.timeoutAfter)
+        Shade.show(app, CONTROL_IQ_NOTIFICATION_ID, note())
+        assertEquals(2, there.size)
+        assertTrue(first !== there.single { it.isSummary })
     }
 
     @Test

@@ -23,6 +23,7 @@ import com.jwoglom.controlx2.shared.bolus.NotGivenReason
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.testutil.NotificationButtons
 import com.jwoglom.controlx2.testutil.RecordingMessageBus
+import com.jwoglom.controlx2.testutil.endsAfter
 import com.jwoglom.controlx2.testutil.seen
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
@@ -163,7 +164,7 @@ class BolusManagerTest {
         fromPhone(4100, 11)
         assertEquals("Approve 4.10 units?", title)
         assertEquals(listOf("Reject", "Approve 4.10 u"), buttons)
-        assertEquals("a yes after a minute would come too late, so the question is gone by then", 60_000, shown!!.timeoutAfter)
+        assertEquals("a yes after a minute would come too late, so the question is gone by then", 60_000, (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).endsAfter(shown!!))
         assertEquals(BOLUS_QUESTIONS_CHANNEL, shown!!.channelId)
         fromWatch(1000, 12)
         assertEquals("Approve 1.00 unit from your watch?", title)

@@ -92,7 +92,7 @@ internal fun controlIqNotification(context: Context, bolus: AutoBolus, clock: (I
         .setShowWhen(false)
         .setContentIntent(open(context, 2031))
         .setAutoCancel(true)
-        .setTimeoutAfter(AUTO_BOLUS_NOTE_LASTS.toMillis())
+        .goesAfter(AUTO_BOLUS_NOTE_LASTS.toMillis())
         .buildCard(context, About.CONTROL_IQ, asCard = asCard)
 }
 

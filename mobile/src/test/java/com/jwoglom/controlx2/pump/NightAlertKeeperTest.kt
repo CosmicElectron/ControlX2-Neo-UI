@@ -28,6 +28,7 @@ import com.jwoglom.controlx2.shared.forecast.InsulinForecast
 import com.jwoglom.controlx2.shared.forecast.InsulinNow
 import com.jwoglom.controlx2.shared.forecast.LevelPath
 import com.jwoglom.controlx2.shared.forecast.NoEstimate
+import com.jwoglom.controlx2.testutil.endsAfter
 import com.jwoglom.controlx2.testutil.seen
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
@@ -647,7 +648,7 @@ class NightAlertKeeperTest {
         val n = shown(NIGHT_TRY_NOTIFICATION_ID)!!
         assertEquals(NIGHT_POP_UP_CHANNEL, n.channelId)
         assertFalse(ringsByItself(n))
-        assertEquals("Android ends it, whatever the app does", TRY_LASTS.toMillis(), n.timeoutAfter)
+        assertEquals("Android ends it, whatever the app does", TRY_LASTS.toMillis(), manager.endsAfter(n))
         shadowOf(Looper.getMainLooper()).idleFor(TRY_LASTS)
         assertFalse(rings)
         for (end in listOf<(Notification) -> PendingIntent>({ it.button("OK, I'm up") }, { it.deleteIntent })) {
@@ -700,7 +701,7 @@ class NightAlertKeeperTest {
         insulin()
         val bedtime = shown(BEDTIME_NOTIFICATION_ID)!!
         assertEquals("Charge the pump before you sleep", title(bedtime))
-        assertEquals("it stands until the morning", Duration.between(now, wall("07:00").plus(Duration.ofDays(1))).toMillis(), bedtime.timeoutAfter)
+        assertEquals("it stands until the morning", Duration.between(now, wall("07:00").plus(Duration.ofDays(1))).toMillis(), manager.endsAfter(bedtime))
         press(bedtime.button("Leave it"))
         assertNull(shown(BEDTIME_NOTIFICATION_ID))
         assertNothingWaits("and no second look")

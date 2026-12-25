@@ -157,7 +157,7 @@ private fun showBolusQuestion(context: Context, asked: BolusApproval, now: Insta
             .setCustomContentView(questionClosed(context, card, yes, no))
             .setCustomHeadsUpContentView(questionHeadsUp(context, card, yes, no))
             .setCustomBigContentView(questionOpen(context, card, yes, no))
-            .setTimeoutAfter(left.coerceAtLeast(1) * 1000L)
+            .goesAfter(left.coerceAtLeast(1) * 1000L)
             .setOnlyAlertOnce(isAgain)
             .buildCard(context, About.BOLUS, "Reject" to no, "Approve ${unitsWords(units)}" to yes),
     )
@@ -360,7 +360,7 @@ internal class BolusNotifier(private val context: Context, private val now: () -
                 // It comes up over another app only when the user has to do something, and then that is what it says.
                 .setCustomHeadsUpContentView(if (card.isSerious) alarmHeadsUp(context, card, stop) else closed)
         } else if (stage is BolusStage.Finished) builder.setOutcome(stage, notice)
-        if (stage is BolusStage.Finished && stage.outcome is BolusOutcome.Delivered) builder.setTimeoutAfter(DELIVERED_STAYS_MS)
+        if (stage is BolusStage.Finished && stage.outcome is BolusOutcome.Delivered) builder.goesAfter(DELIVERED_STAYS_MS)
         return builder.buildCard(context, About.BOLUS, notice.stop.orEmpty() to stop)
     }
 

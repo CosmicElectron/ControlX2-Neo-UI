@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.shows
+import com.jwoglom.controlx2.testutil.endsAfter
 import com.jwoglom.controlx2.testutil.seen
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
@@ -101,7 +102,8 @@ class PhoneNoticesTest {
         assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
         assertEquals("Control-IQ gave 0.62 u", title(n))
         assertEquals("3:05 pm", text(n))
-        assertEquals(Duration.ofHours(2).toMillis(), n.timeoutAfter)
+        Shade.show(app, CONTROL_IQ_NOTIFICATION_ID, n)
+        assertEquals(Duration.ofHours(2).toMillis(), manager.endsAfter(n))
         assertTrue("a tap takes it away", n.flags and Notification.FLAG_AUTO_CANCEL != 0)
     }
 
