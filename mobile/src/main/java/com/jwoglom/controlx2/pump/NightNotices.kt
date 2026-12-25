@@ -36,6 +36,7 @@ internal const val STOPPED_NOTIFICATION_ID = 1042
 internal const val BEDTIME_NOTIFICATION_ID = 1043
 
 internal const val NIGHT_ALARM_CHANNEL = "Alarms for the pump"
+internal const val NIGHT_POP_UP_CHANNEL = "Alarms for the pump, on the screen"
 internal const val NIGHT_NOTICE_CHANNEL = "Battery, cartridge and stopped insulin"
 
 /** "Try the alarm" rings for this long. */
@@ -69,6 +70,25 @@ internal fun alarmChannel(context: Context): NotificationChannel? {
         },
     )
     return manager(context).getNotificationChannel(NIGHT_ALARM_CHANNEL)
+}
+
+/**
+ * For the alarm while the bell rings: without a sound, so that the two are never heard together. With `setSilent` in the other channel it would not come up
+ * over another app, and a watch would show it without buzzing. Then somebody holds a phone that rings and does not see why.
+ *
+ * @return false when the user has switched it off
+ */
+private fun popUpChannel(context: Context): Boolean {
+    if (manager(context).getNotificationChannel(NIGHT_POP_UP_CHANNEL) == null) manager(context).createNotificationChannel(
+        NotificationChannel(NIGHT_POP_UP_CHANNEL, "Alarms for the pump, on the screen", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Shows the alarm while it rings. Its sound is set under \"Alarms for the pump\"."
+            setSound(null, null)
+            enableVibration(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(false)
+        },
+    )
+    return manager(context).getNotificationChannel(NIGHT_POP_UP_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
 }
 
 /** What the user has switched off in Android, or has taken the sound from, stays quiet. The page of the night alerts says so. */
@@ -112,9 +132,16 @@ internal fun nightAlarmNotification(context: Context, words: NightWords, isSilen
         .setDeleteIntent(NightAlertReceiver.intent(context, NightAlertReceiver.OK))
         .setContentIntent(open(context, 2040, isAlarm = true))
         .setAutoCancel(true)
-        .setSilent(isSilent)
+        .besideTheBell(context, isSilent)
         .buildCard(context, asCard = asCard)
         .repeatsUnless(isSilent)
+
+/** It comes up once with every round of the bell, and not again when the round is over. */
+private fun NotificationCompat.Builder.besideTheBell(context: Context, isSilent: Boolean) = when {
+    !isSilent -> this
+    popUpChannel(context) -> setChannelId(NIGHT_POP_UP_CHANNEL).setOnlyAlertOnce(true)
+    else -> setSilent(true)
+}
 
 /** Until somebody does something, or another app's message comes. Only for when the bell cannot ring. */
 private fun Notification.repeatsUnless(isSilent: Boolean) = apply { if (!isSilent) flags = flags or Notification.FLAG_INSISTENT }
@@ -125,7 +152,7 @@ internal fun tryNotification(context: Context, isSilent: Boolean): Notification 
         .setDeleteIntent(NightAlertReceiver.intent(context, NightAlertReceiver.TRY_OVER))
         .setTimeoutAfter(TRY_LASTS.toMillis())
         .setLocalOnly(true)
-        .setSilent(isSilent)
+        .besideTheBell(context, isSilent)
         .buildCard(context)
         .repeatsUnless(isSilent)
 

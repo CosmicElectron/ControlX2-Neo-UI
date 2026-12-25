@@ -22,7 +22,7 @@ import com.jwoglom.controlx2.presentation.screens.CxPreview
 import com.jwoglom.controlx2.presentation.screens.sections.NightAlertsNotice
 import com.jwoglom.controlx2.presentation.screens.sections.NightAlertsSettings
 import com.jwoglom.controlx2.pump.AlarmObstacle
-import com.jwoglom.controlx2.pump.NIGHT_ALARM_CHANNEL
+import com.jwoglom.controlx2.pump.NIGHT_POP_UP_CHANNEL
 import com.jwoglom.controlx2.pump.NIGHT_TRY_NOTIFICATION_ID
 import com.jwoglom.controlx2.pump.NightSettings
 import com.jwoglom.controlx2.pump.nightSettings
@@ -122,7 +122,7 @@ class NightAlertsPageTest {
         tap(NightText.TRY)
         val n = shadowOf(manager).getNotification(NIGHT_TRY_NOTIFICATION_ID)
         assertNotNull(n)
-        assertEquals(NIGHT_ALARM_CHANNEL, n.channelId)
+        assertEquals(NIGHT_POP_UP_CHANNEL, n.channelId)
         assertEquals("the bell rings, see NightBellTest", "This is the alarm", n.extras.getString(Notification.EXTRA_TITLE))
     }
 

@@ -54,8 +54,8 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
 
 ## The alarm
 
-- **The app rings by itself**, as an alarm clock does (`NightBell`): a player that loops, usage ALARM, by the phone's alarm volume, with vibration. It changes no volume. The notification beside it is silent (`setSilent`), so it does
-  not pop up over another app. The sound of a notification would end with the next message of any other app, with the shade that is pulled down, and with a watch that mutes the phone.
+- **The app rings by itself**, as an alarm clock does (`NightBell`): a player that loops, usage ALARM, by the phone's alarm volume, with vibration. It changes no volume. The notification beside it has a channel
+  of its own without a sound ("Alarms for the pump, on the screen"), so it comes up over another app at the beginning of every round, and a watch may buzz. The sound of a notification would end with the next message of any other app, with the shade that is pulled down, and with a watch that mutes the phone.
 - It rings for 10 minutes, is quiet for 5, and rings again until the night is over. Then an alarm that nobody has put away becomes an ordinary notification, and rings again the next night if it is still so (at most a day after contact was lost).
 - `NightAlerts.ringsUntil` says whether it rings, and `NightAlertKeeper` makes the bell do that after every look, whatever has changed. So no way out leaves it ringing.
 - The sound is the one of the channel "Alarms for the pump", which the user can change in Android. If that is the phone's alarm sound and it is set to none, or if a sound cannot be opened or breaks off: the ringtone, then the app's own
@@ -94,7 +94,7 @@ w.writeframes(b''.join(struct.pack('<h', round(30000 * x / top)) for x in out));
 - "May be off" is a guess from lost contact. A phone that was carried away from a pump with a low battery rings too.
 - A battery that dies far above 10 %, with no alarm of the pump and no estimate, is only "Data has stopped".
 - Before Android 12, Doze lets alarms through about every nine minutes, so what is due can be that late.
-- The watch shows the alarm, and need not buzz: the notification is silent beside the bell. The phone is what rings.
+- The watch shows the alarm. Whether it buzzes is up to the watch: in its own sleep mode it does not. The phone is what rings.
 - The bell goes by the alarm volume. With headphones or a speaker linked Android plays an alarm there and on the phone's own speaker, but a maker can change that.
 - Somebody who falls asleep during a call is rung at softly, where the call is heard, until the call ends.
 - Who has allowed snoozing in Android's notification settings and snoozes the alarm there only takes away its words and buttons. The bell rings on to the end of its ten

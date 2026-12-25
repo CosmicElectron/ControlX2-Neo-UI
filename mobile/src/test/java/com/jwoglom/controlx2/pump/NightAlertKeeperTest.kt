@@ -315,12 +315,16 @@ class NightAlertKeeperTest {
         assertEquals("The pump may be off", title(n))
         assertTrue("the app rings by itself", rings)
         assertFalse("and never both", ringsByItself(n))
-        assertEquals("setSilent", NotificationCompat.GROUP_ALERT_SUMMARY, n.groupAlertBehavior)
         assertEquals(Notification.CATEGORY_ALARM, n.category)
         assertEquals("readable on the lock screen", Notification.VISIBILITY_PUBLIC, n.visibility)
         assertEquals(listOf("OK, I'm up", "10 minutes"), n.actions.map { it.title.toString() })
         assertNull("no page over everything", n.fullScreenIntent)
-        val channel = manager.getNotificationChannel(n.channelId)
+        val popUp = manager.getNotificationChannel(n.channelId)
+        assertEquals("it comes up over another app", NotificationManager.IMPORTANCE_HIGH, popUp.importance)
+        assertNull("without a sound of its own", popUp.sound)
+        assertEquals("not once more when the bell pauses", Notification.FLAG_ONLY_ALERT_ONCE, n.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        // The one that has the sound: the bell plays it, or the notification where the bell cannot.
+        val channel = manager.getNotificationChannel(NIGHT_ALARM_CHANNEL)
         assertEquals("Alarms for the pump", channel.name.toString())
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
         assertEquals("by the alarm volume, and let through as an alarm", AudioAttributes.USAGE_ALARM, channel.audioAttributes.usage)
@@ -619,6 +623,19 @@ class NightAlertKeeperTest {
         assertEquals(CommService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
     }
 
+    /** Whoever has switched the pop-up off still finds the alarm in the shade, with the buttons that end it. */
+    @Test
+    fun withoutItsPopUpTheAlarmStandsInTheShade() {
+        ringsForALostPump()
+        manager.getNotificationChannel(NIGHT_POP_UP_CHANNEL).importance = NotificationManager.IMPORTANCE_NONE
+        val n = nightAlarmNotification(app, NightWords("The pump may be off", ""), isSilent = true)
+        assertEquals(NIGHT_ALARM_CHANNEL, n.channelId)
+        assertEquals("setSilent", NotificationCompat.GROUP_ALERT_SUMMARY, n.groupAlertBehavior)
+        val loud = nightAlarmNotification(app, NightWords("The pump may be off", ""), isSilent = false)
+        assertEquals("where the bell cannot ring", NIGHT_ALARM_CHANNEL, loud.channelId)
+        assertEquals(0, loud.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+    }
+
     private fun tryIt() = tryAlarm(app) { show -> NightBell(app, Looper::getMainLooper, show) }
 
     @Test
@@ -626,7 +643,7 @@ class NightAlertKeeperTest {
         tryIt()
         assertTrue(rings)
         val n = shown(NIGHT_TRY_NOTIFICATION_ID)!!
-        assertEquals(NIGHT_ALARM_CHANNEL, n.channelId)
+        assertEquals(NIGHT_POP_UP_CHANNEL, n.channelId)
         assertFalse(ringsByItself(n))
         assertEquals("Android ends it, whatever the app does", TRY_LASTS.toMillis(), n.timeoutAfter)
         shadowOf(Looper.getMainLooper()).idleFor(TRY_LASTS)
