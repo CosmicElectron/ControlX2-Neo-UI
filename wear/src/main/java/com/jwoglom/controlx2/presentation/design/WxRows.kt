@@ -58,9 +58,12 @@ private fun RowFrame(modifier: Modifier, back: Color, content: @Composable RowSc
     ) { content() }
 }
 
-/** With large text a long word has no room next to an icon: on the smallest watch most of them, on a 40 mm one those like Occlusion. */
+/** With large text a long word has no room next to an icon: on the smallest watch most of them, on a 40 mm one those like Weekday, on a larger one those like Nightscout. */
 @Composable
-private fun isTightForWords(name: String) = LocalDensity.current.fontScale > 1.3f && (isSmallScreen() || !isLargeScreen() && name.split(' ').any { it.length > 8 })
+private fun isTightForWords(name: String): Boolean {
+    val longest = if (isLargeScreen()) 8 else 6
+    return LocalDensity.current.fontScale > 1.3f && (isSmallScreen() || name.split(' ').any { it.length > longest })
+}
 
 @Composable
 private fun RowName(name: String, color: Color, tight: Boolean, modifier: Modifier = Modifier) {
@@ -72,8 +75,8 @@ private fun RowName(name: String, color: Color, tight: Boolean, modifier: Modifi
  * One fact, or one way on: an icon, a name, what it is now, and a line that explains it. The whole row is the target
  * and TalkBack reads it as one thing.
  *
- * Name and value stand on one line. With large text the value moves under the name by itself. On the small watch the icon
- * gives way then and the name grows a little less, so that a word like Malfunction stays in one piece.
+ * Name and value stand on one line. With large text the value moves under the name by itself. The icon gives way to a
+ * long word then and the name grows a little less, so that Malfunction stays in one piece. On the smallest watch the arrow goes too.
  *
  * @param quiet for rows that only lead somewhere, below the ones that say something: no surface, grey icon
  * @param dimmed an old value: grey, but still there
@@ -130,7 +133,7 @@ fun WxRow(
             }
             if (note != null) Text(note, style = WxType.Note, color = if (loud) tone.onSoft else c.textMuted)
         }
-        if (quiet && onClick != null) Icon(
+        if (quiet && onClick != null && !(tight && isSmallScreen())) Icon(
             Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.textMuted, modifier = Modifier.padding(start = 4.dp).size(18.dp),
         )
     }
