@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import com.jwoglom.controlx2.presentation.WearAppTheme
+import com.jwoglom.controlx2.test.StateChangesArrive
 import com.jwoglom.controlx2.test.snapshots.LARGE_WATCH
 import com.jwoglom.controlx2.test.snapshots.MID_WATCH
 import com.jwoglom.controlx2.test.snapshots.SMALL_WATCH
@@ -34,7 +35,10 @@ import kotlin.math.hypot
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = LARGE_WATCH)
 class RoundScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val changes = StateChangesArrive()
+
+    @get:Rule(order = 1)
     val rule = createComposeRule()
 
     private var words by mutableStateOf("")
