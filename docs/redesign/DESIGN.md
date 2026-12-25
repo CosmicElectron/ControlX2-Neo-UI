@@ -46,6 +46,8 @@ All in `presentation/design` unless noted. Use them as they are; do not restyle 
   line, the scrolling list, pull to refresh, room for the keyboard and the "Reconnecting" pill. A button that stays in view
   stands on a bar with an edge while the list goes on under it. Tab pages (Alerts,
   Pump, Settings) get their title from the frame and use `CxRefreshBox` with a `LazyColumn`.
+  A row with a name (`item("dose")`) keeps what is in it, and the list holds on to it: what comes in above the first one lies
+  out of sight. `CxPage` takes care of that; a list of its own with names needs `StayAtTop(list)`.
 - **Cards**: `CxCard`, or `CxRowCard` for rows with `CxDivider(inset = CxRowTextInset)` between them. Never a card
   inside a card. `CxSectionTitle` names a group, 24 dp under the one before and 10 dp above its own. Its `place` says what
   the list around it already adds.
