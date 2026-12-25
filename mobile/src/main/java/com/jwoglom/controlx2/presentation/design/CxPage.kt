@@ -184,16 +184,14 @@ fun StayAtTop(list: LazyListState, onReturn: () -> Unit = {}) = LaunchedEffect(l
     // The name of the first row, for as long as the list stands at its top.
     var top: Any? = null
     snapshotFlow { (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) to list.layoutInfo.visibleItemsInfo }.collect { (isAtTop, rows) ->
-        val before = rows.firstOrNull { it.key == top }
-        when {
-            isAtTop -> rows.firstOrNull { it.index == 0 }?.let { top = it.key }
-            // No longer the first, and not moved up: something came in above it, and nobody has scrolled. It stands lower than it did
-            // where there is not enough below it to fill the page. The list is at its end then.
-            before != null && before.index > 0 && before.offset >= 0 -> {
-                list.requestScrollToItem(0)
-                onReturn()
-            }
-            else -> top = null
+        // No longer the first, and not moved up: something came in above it, and nobody has scrolled. It stands lower than it did
+        // where there is not enough below it to fill the page. The list is at its end then.
+        val isPushed = !isAtTop && rows.any { it.key == top && it.index > 0 && it.offset >= 0 }
+        // Forgotten before the list is moved, so that it is moved once and never again and again.
+        top = if (isAtTop) rows.firstOrNull { it.index == 0 }?.key else null
+        if (isPushed) {
+            list.requestScrollToItem(0)
+            onReturn()
         }
     }
 }

@@ -167,6 +167,8 @@ same helpers as the phone in `presentation/pump`.
 
 ## Previews, galleries & tests
 - `./gradlew testDebugUnitTest` runs all tests of all modules. They need no phone and no pump. Test data is made up; the repository is public.
+- A test that opens `MainActivity` closes it at its end and lets the main looper `idle()`, see `PermissionQuestionsTest`. What is left in its queue is lost with the test, and Compose may wait for it for ever after: in another
+  order (Gradle runs what failed last time first) every page test that came later timed out with `AppNotIdleException`.
 - Galleries draw whole pages in every state, dark and light, without a phone: `<Area>Gallery : GalleryTest()` in `mobile/src/test/java/.../test/snapshots`, `Watch…Gallery` in `wear`. Record with
   `./gradlew :mobile:recordRoborazziDebug --tests "*HomeGallery*"`; the pictures land in `src/test/snapshots/gallery` and are not committed. After a change of a page, record its gallery and look at the pictures,
   also those at large text. `BolusFlowFilm`, `BolusMotionGallery` and `WatchBolusFilm` draw movements picture by picture.

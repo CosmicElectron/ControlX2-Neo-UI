@@ -1,6 +1,8 @@
 package com.jwoglom.controlx2.presentation.design
 
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +79,23 @@ class RowsAtTheTopTest {
             rule.waitForIdle()
             assertEquals("$n rows", first, top("Warning 0"))
         }
+    }
+
+    /** Without room at its top a list goes past a row that has no height. It is asked for its top once, and not with every frame from then on. */
+    @Test
+    fun aRowWithoutHeightDoesNotSendTheListRound() {
+        rule.setContent {
+            val state = rememberLazyListState()
+            StayAtTop(state)
+            LazyColumn(state = state) {
+                if (warnings > 0) item("nothing") {}
+                repeat(rows) { i -> item("row-$i") { Text("Row $i", Modifier.height(80.dp)) } }
+            }
+        }
+        val first = top("Row 0")
+        rule.runOnIdle { warnings = 1 }
+        rule.waitForIdle()
+        assertEquals(first, top("Row 0"))
     }
 
     @Test

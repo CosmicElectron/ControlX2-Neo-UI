@@ -3,9 +3,11 @@ package com.jwoglom.controlx2
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.messaging.MessageBusFactory
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
@@ -47,11 +49,17 @@ class PermissionQuestionsTest {
         dataStore.pumpSetupStage.value = PumpSetupStage.WAITING_PUMP_FINDER_INIT
         MessageBusFactory.setInstanceForTesting(bus)
         app.grantPermissions(Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE)
+        app.declareComponentUnbindable(ComponentName(context, CommService::class.java)) // it is only counted here, and there is none to talk to
         bluetooth(true)
     }
 
+    /** What the page still had to do would be lost with this test, and in some orders no page of the tests that came after it ever came to rest. */
     @After
-    fun tearDown() = MessageBusFactory.setInstanceForTesting(null)
+    fun tearDown() {
+        if (::controller.isInitialized) controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        MessageBusFactory.setInstanceForTesting(null)
+    }
 
     private fun bluetooth(on: Boolean) =
         shadowOf((context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter).setEnabled(on)
