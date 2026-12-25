@@ -73,6 +73,14 @@ class ShadeTest {
         assertTrue(first !== there.single { it.isSummary })
     }
 
+    /** An alarm is shown, whatever becomes of its summary. Here it has no icon to be drawn with. */
+    @Test
+    fun withoutASummaryItIsShownAllTheSame() {
+        val bare = Notification.Builder(app, bedtime().channelId).setContentTitle("An alarm").setGroup("x").build()
+        Shade.show(app, NIGHT_ALARM_NOTIFICATION_ID, bare)
+        assertEquals(listOf("An alarm"), there.map { it.extras.getCharSequence(Notification.EXTRA_TITLE).toString() })
+    }
+
     @Test
     fun whatIsTakenAwayLeavesNothing() {
         Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime())

@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
+import timber.log.Timber
 
 /** By so much Android ends the summary before the one below it. */
 private const val ENDS_FIRST_BY_MS = 2000L
@@ -37,7 +38,12 @@ internal object Shade {
         // One with a time gets it anew, or it would end what was shown after it.
         val stands = notification.timeoutAfter == 0L &&
             manager.activeNotifications.any { it.id == SUMMARY + id && it.notification.channelId == notification.channelId && it.notification.timeoutAfter == 0L }
-        if (!stands) manager.notify(SUMMARY + id, summaryOf(context, notification))
+        if (!stands) try {
+            manager.notify(SUMMARY + id, summaryOf(context, notification))
+        } catch (e: RuntimeException) {
+            // Better folded than not there at all.
+            Timber.w(e, "no summary for the notification %d", id)
+        }
         manager.notify(id, notification)
     }
 
