@@ -99,6 +99,25 @@ class ShadeTest {
         assertTrue("a new one is on its way", old.notification !== there.single { it.isSummary })
     }
 
+    /** Android has taken the old one away, and its summary not yet. What is shown in that moment must not go with it. */
+    @Test
+    fun tidyingUpLeavesAloneWhatWasShownJustNow() {
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
+        val old = manager.activeNotifications.single { it.notification.isSummary }
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        Shade.takeAway(app, DATA_GAP_NOTIFICATION_ID)
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
+        // So Android's list still looks:
+        manager.cancelAll()
+        manager.notify(old.id, old.notification)
+        Shade.tidy(app, now = System.currentTimeMillis() + 60_000)
+        assertEquals("the cancel would come after the new one", 1, there.size)
+        // Nobody has shown anything since, so it is a leftover.
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        Shade.tidy(app, now = System.currentTimeMillis() + 120_000)
+        assertEquals(0, there.size)
+    }
+
     /** The summary of the first note would else end the second one, which was shown an hour later. */
     @Test
     fun whatHasATimeGetsItAnew() {
@@ -138,6 +157,7 @@ class ShadeTest {
         val now = manager.activeNotifications.maxOf { it.postTime }
         Shade.tidy(app, now = now + 1000)
         assertEquals("the one below it may still be on its way", 3, there.size)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
         Shade.tidy(app, now = now + 11_000)
         assertEquals(listOf(gap().group, gap().group), there.map { it.group })
     }

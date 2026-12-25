@@ -32,14 +32,14 @@ internal object Shade {
     private const val SUMMARY = 100_000
     private const val JUST_NOW_MS = 10_000L
 
-    /** A summary that stands as long as the one below it, and since when. */
-    private class Standing(val channel: String?, val since: Long)
+    /** A summary, since when it is there, and whether it stands as long as the one below it. */
+    private class Summary(val channel: String?, val since: Long, val lasts: Boolean)
 
     /**
-     * Android's own list does not say which stand. A cancel waits in a queue, and what was taken away just now is still in the list: an alarm that rings anew would be left without a summary.
-     * And from Android 15 on everything in it has a time, three days if no other.
+     * What was put up and not taken away since. Android's own list does not say it. A cancel waits in a queue, and what was taken away just now is still in the list: an alarm that rings anew
+     * would be left without a summary, or lose the new one to [tidy]. And from Android 15 on everything in it has a time, three days if no other.
      */
-    private val standing = mutableMapOf<Int, Standing>()
+    private val summaries = mutableMapOf<Int, Summary>()
 
     /** Android ends the summary three days after it was shown, and the one below it with it, however new that is. So it gets a new one long before. */
     private const val STANDS_FOR_MS = 24 * 60 * 60_000L
@@ -52,13 +52,13 @@ internal object Shade {
         // One with a time gets it anew, or it would end what was shown after it.
         val lasts = notification.timeoutAfter == 0L
         // Not with every update: Android drops updates of an app that sends more than five in a second, and the end of a bolus must not be among them.
-        val stands = lasts && standing[id]?.let { it.channel == notification.channelId && SystemClock.elapsedRealtime() - it.since < STANDS_FOR_MS } == true &&
+        val stands = lasts && summaries[id]?.let { it.lasts && it.channel == notification.channelId && SystemClock.elapsedRealtime() - it.since < STANDS_FOR_MS } == true &&
             // The user may have swiped it off.
             manager.activeNotifications.any { it.id == SUMMARY + id }
         if (!stands) try {
-            standing.remove(id)
+            summaries.remove(id)
             manager.notify(SUMMARY + id, summaryOf(context, notification))
-            if (lasts) standing[id] = Standing(notification.channelId, SystemClock.elapsedRealtime())
+            summaries[id] = Summary(notification.channelId, SystemClock.elapsedRealtime(), lasts)
         } catch (e: RuntimeException) {
             // Better folded than not there at all.
             Timber.w(e, "no summary for the notification %d", id)
@@ -68,7 +68,7 @@ internal object Shade {
 
     @Synchronized
     fun takeAway(context: Context, id: Int) {
-        standing.remove(id)
+        summaries.remove(id)
         manager(context).cancel(id)
         manager(context).cancel(SUMMARY + id)
     }
@@ -78,8 +78,9 @@ internal object Shade {
     fun tidy(context: Context, now: Long = System.currentTimeMillis()) {
         val there = manager(context).activeNotifications
         val ids = there.map { it.id }
-        there.filter { it.id >= SUMMARY && it.id - SUMMARY !in ids && now - it.postTime !in 0..JUST_NOW_MS }.forEach {
-            standing.remove(it.id - SUMMARY)
+        fun isNew(id: Int) = summaries[id]?.let { SystemClock.elapsedRealtime() - it.since < JUST_NOW_MS } == true
+        there.filter { it.id >= SUMMARY && it.id - SUMMARY !in ids && now - it.postTime !in 0..JUST_NOW_MS && !isNew(it.id - SUMMARY) }.forEach {
+            summaries.remove(it.id - SUMMARY)
             manager(context).cancel(it.id)
         }
     }
