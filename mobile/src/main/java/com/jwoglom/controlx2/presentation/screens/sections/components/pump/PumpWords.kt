@@ -21,8 +21,8 @@ import com.jwoglom.controlx2.shared.pump.leftWords
 
 // What the Pump tab says. Plain functions, so the wording and the arithmetic can be tested without drawing anything.
 
-/** Keeps a number and its unit on one line: "120 %", "0.85 u/h", "4:30 pm". */
-internal fun String.glued(): String = replace(Regex("(?<=\\d) (?=\\S)"), "\u00A0")
+/** Keeps a number and its unit on one line: "120 %", "0.85 u/h", "4:30 pm". A line may end after a slash too. */
+internal fun String.glued(): String = replace(Regex("(?<=\\d) (?=\\S)"), "\u00A0").replace("u/h", "u/\u2060h")
 
 // --- Times and durations ----------------------------------------------------------------------------------------------
 

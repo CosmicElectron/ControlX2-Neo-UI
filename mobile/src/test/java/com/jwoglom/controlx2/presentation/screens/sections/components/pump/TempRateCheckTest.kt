@@ -143,4 +143,9 @@ class TempRateCheckTest {
         assertEquals("120 %", askedForWords(TempRateInput(percent = "120")))
         assertNull(askedForWords(TempRateInput()))
     }
+
+    @Test
+    fun aRateStaysOnOneLine() {
+        assertEquals("0.85\u00A0becomes 1.02\u00A0u/\u2060h", "0.85 becomes 1.02 u/h".glued())
+    }
 }
