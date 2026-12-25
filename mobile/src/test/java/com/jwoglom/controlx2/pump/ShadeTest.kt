@@ -13,6 +13,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
 /** Android 16 folds two notifications of one app together, unless each has a summary of its own. */
@@ -58,6 +60,27 @@ class ShadeTest {
         // The user has swiped both away, and it comes again.
         manager.cancelAll()
         Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
+        assertEquals(2, there.size)
+    }
+
+    /** From Android 15 on whatever has no time gets three days. That is no reason for a new summary with every step of a bolus: Android drops updates that come too fast. */
+    @Test
+    fun theThreeDaysOfAndroidNeedNoOtherSummary() {
+        fun show() {
+            Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
+            there.forEach { ReflectionHelpers.setField(it, "mTimeout", Duration.ofDays(3).toMillis()) }
+        }
+        show()
+        val first = there.single { it.isSummary }
+        show()
+        assertTrue(first === there.single { it.isSummary })
+        ShadowSystemClock.advanceBy(Duration.ofHours(23))
+        show()
+        assertTrue(first === there.single { it.isSummary })
+        // Else it would end three days after it was shown, and what was shown just now with it.
+        ShadowSystemClock.advanceBy(Duration.ofHours(2))
+        show()
+        assertTrue(first !== there.single { it.isSummary })
         assertEquals(2, there.size)
     }
 

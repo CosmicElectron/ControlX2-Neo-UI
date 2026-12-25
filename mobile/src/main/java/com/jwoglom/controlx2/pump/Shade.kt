@@ -3,6 +3,7 @@ package com.jwoglom.controlx2.pump
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 import timber.log.Timber
@@ -31,11 +32,17 @@ internal object Shade {
     private const val SUMMARY = 100_000
     private const val JUST_NOW_MS = 10_000L
 
+    /** A summary that stands as long as the one below it, and since when. */
+    private class Standing(val channel: String?, val since: Long)
+
     /**
-     * The channel of each summary that stands as long as the one below it. Android's own list does not say it: a cancel waits in a queue, and what was taken away just now is still in the
-     * list. An alarm that rings anew would be left without a summary that way.
+     * Android's own list does not say which stand. A cancel waits in a queue, and what was taken away just now is still in the list: an alarm that rings anew would be left without a summary.
+     * And from Android 15 on everything in it has a time, three days if no other.
      */
-    private val standing = mutableMapOf<Int, String>()
+    private val standing = mutableMapOf<Int, Standing>()
+
+    /** Android ends the summary three days after it was shown, and the one below it with it, however new that is. So it gets a new one long before. */
+    private const val STANDS_FOR_MS = 24 * 60 * 60_000L
 
     private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -44,12 +51,14 @@ internal object Shade {
         val manager = manager(context)
         // One with a time gets it anew, or it would end what was shown after it.
         val lasts = notification.timeoutAfter == 0L
-        // The user may have swiped it off.
-        val stands = lasts && standing[id] == notification.channelId && manager.activeNotifications.any { it.id == SUMMARY + id }
+        // Not with every update: Android drops updates of an app that sends more than five in a second, and the end of a bolus must not be among them.
+        val stands = lasts && standing[id]?.let { it.channel == notification.channelId && SystemClock.elapsedRealtime() - it.since < STANDS_FOR_MS } == true &&
+            // The user may have swiped it off.
+            manager.activeNotifications.any { it.id == SUMMARY + id }
         if (!stands) try {
             standing.remove(id)
             manager.notify(SUMMARY + id, summaryOf(context, notification))
-            if (lasts) standing[id] = notification.channelId
+            if (lasts) standing[id] = Standing(notification.channelId, SystemClock.elapsedRealtime())
         } catch (e: RuntimeException) {
             // Better folded than not there at all.
             Timber.w(e, "no summary for the notification %d", id)
