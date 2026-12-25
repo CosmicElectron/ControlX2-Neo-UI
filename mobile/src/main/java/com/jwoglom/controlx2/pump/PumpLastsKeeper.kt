@@ -158,6 +158,16 @@ internal class PumpLastsKeeper(
         }
     }
 
+    /**
+     * The same estimates for the alerts of the night, which decide by them with the screen off and the pump perhaps out of reach. They are worked out anew
+     * from what the pump said last. Reads the history, so never on the main thread.
+     */
+    suspend fun forecast(): PumpForecast? {
+        val sid = pumpSid()
+        work()
+        return synchronized(this) { answer?.takeIf { it.sid == sid }?.forecast }
+    }
+
     /** In words of this moment, as on the home page. */
     private fun answerAt(connected: Boolean, sid: Int, t: Instant): PumpLasts {
         val a = answer?.takeIf { connected && it.sid == sid } ?: return PumpLasts()

@@ -57,6 +57,9 @@ class ForecastWords(
         else -> "${t.hour - 12} pm"
     }
 
+    /** "about 3 am". The minutes are cut off, as everywhere. */
+    fun aboutHour(at: Instant): String = "about ${hour(at.atZone(zone))}"
+
     /** "Friday, about 2 pm" or, when only that is known, "Friday afternoon". */
     fun moment(at: Instant, precise: Boolean, about: String = "about "): String {
         val t = at.atZone(zone)

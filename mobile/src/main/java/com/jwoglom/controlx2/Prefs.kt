@@ -185,6 +185,34 @@ class Prefs(val context: Context) {
         prefs().edit().putBoolean("warn-when-data-stops", b).commit()
     }
 
+    // --- Night alerts, see pump/NightAlerts.kt. All of them are on until somebody switches them off. ---
+
+    /** Minutes after midnight. */
+    fun nightStart(): Int = prefs().getInt("night-start", 22 * 60)
+    fun setNightStart(minutes: Int) { prefs().edit().putInt("night-start", minutes).commit() }
+
+    fun nightEnd(): Int = prefs().getInt("night-end", 7 * 60)
+    fun setNightEnd(minutes: Int) { prefs().edit().putInt("night-end", minutes).commit() }
+
+    fun bedtimeCheckTime(): Int = prefs().getInt("bedtime-check-time", 21 * 60 + 30)
+    fun setBedtimeCheckTime(minutes: Int) { prefs().edit().putInt("bedtime-check-time", minutes).commit() }
+
+    /** A look at battery and insulin before the night. */
+    fun bedtimeCheck(): Boolean = prefs().getBoolean("bedtime-check", true)
+    fun setBedtimeCheck(b: Boolean) { prefs().edit().putBoolean("bedtime-check", b).commit() }
+
+    /** An alarm at night when the pump has probably switched itself off. */
+    fun alarmWhenPumpIsOff(): Boolean = prefs().getBoolean("alarm-when-pump-is-off", true)
+    fun setAlarmWhenPumpIsOff(b: Boolean) { prefs().edit().putBoolean("alarm-when-pump-is-off", b).commit() }
+
+    /** When insulin has been stopped for 20 minutes. */
+    fun alarmWhenInsulinIsStopped(): Boolean = prefs().getBoolean("alarm-when-insulin-is-stopped", true)
+    fun setAlarmWhenInsulinIsStopped(b: Boolean) { prefs().edit().putBoolean("alarm-when-insulin-is-stopped", b).commit() }
+
+    /** The home page has said that they are on. */
+    fun nightAlertsNoticeSeen(): Boolean = prefs().getBoolean("night-alerts-notice-seen", false)
+    fun setNightAlertsNoticeSeen() { prefs().edit().putBoolean("night-alerts-notice-seen", true).commit() }
+
     /** Whether the phone leaves a quiet note for each bolus that Control-IQ gives. */
     fun tellAboutControlIqBoluses(): Boolean {
         return prefs().getBoolean("tell-about-control-iq-boluses", false)

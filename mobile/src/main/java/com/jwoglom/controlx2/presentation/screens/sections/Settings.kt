@@ -1,7 +1,9 @@
 package com.jwoglom.controlx2.presentation.screens.sections
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -34,6 +36,7 @@ fun Settings(
     navigateToDebugOptions: () -> Unit = {},
     navigateToNightscoutSettings: () -> Unit = {},
     navigateToXdripSettings: () -> Unit = {},
+    navigateToNightAlerts: () -> Unit = {},
 ) {
     LazyColumn(
         contentPadding = PaddingValues(
@@ -62,6 +65,8 @@ fun Settings(
         }
         item {
             CxSectionTitle("Notifications and updates")
+            NightAlertsRow(navigateToNightAlerts)
+            Spacer(Modifier.height(CxSpace.Cards))
             AppOptions(sendMessage)
         }
         item {

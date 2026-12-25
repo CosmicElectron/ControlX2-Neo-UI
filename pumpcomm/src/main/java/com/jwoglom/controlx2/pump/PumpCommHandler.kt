@@ -81,10 +81,13 @@ const val CacheSeconds = 30
  *
  * The library suggests the same questions for every pump. One that this [model] does not know is left out: a t:slim X2 answers the question for
  * its loading state with an error and ends the link.
+ *
+ * When insulin stops or runs again the library asks for levels only. Whether it runs is in the sign on the home screen, and the alarm for stopped insulin goes by that.
  */
 internal fun questionsAfter(events: Set<QualifyingEvent>, model: KnownDeviceModel?): List<com.jwoglom.pumpx2.pump.messages.Message> =
     events.flatMap { it.suggestedHandlers }.mapNotNull { it.get() }
         .filter { val devices = it.props().supportedDevices; devices == SupportedDevices.ALL || model != null && devices.supports(model) }
+        .let { if ((QualifyingEvent.PUMP_SUSPEND in events || QualifyingEvent.PUMP_RESUME in events) && it.none { q -> q is HomeScreenMirrorRequest }) it + HomeScreenMirrorRequest() else it }
         .sortedBy { it is HomeScreenMirrorRequest }
 
 /**

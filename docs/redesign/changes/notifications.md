@@ -74,6 +74,8 @@ words, which TalkBack, a watch and a car read.
 - While a new estimate is worked out, the last one stands only beside about the same level: not beside a new cartridge, and not once insulin is stopped. Until the pump has said
   whether it is stopped, nothing is said of the insulin. A new estimate does not bring back a notification that was swiped away.
 
+The alarm for the night, the bedtime check and stopped insulin by day are in [night-alerts.md](night-alerts.md).
+
 ## Two notices of the phone
 
 Each has a switch in the settings, under those for the app's notification, and a card of the same kind as the others (`messageViews`), closed as low as they are.
@@ -86,7 +88,7 @@ Each has a switch in the settings, under those for the app's notification, and a
   readings gap needs the link to be up.
 - Both cards have no large sign: Android's own icon beside them is the same one.
 - The channel "Data has stopped" has importance DEFAULT: the phone's normal sound, no pop-up over another app, and Android passes it on to a watch. A tap opens the app.
-- The phone sleeps and the timer of the process with it, so one alarm of Android's own (`setAndAllowWhileIdle`, elapsed real time with wake-up, no permission for exact alarms) is set for the moment a gap
+- The phone sleeps and the timer of the process with it, so one alarm of Android's own (on the minute, `WakeUps.kt`, as for the night alerts) is set for the moment a gap
   would be 30 minutes old, set again when something new came in and at most once a minute, and taken back when the service ends or the switch goes off. No wake lock. When the link is up and the pump is
   silent, it is asked once and has a minute before it is called silent: the regular round of five minutes runs on the timer that sleeps.
 - "Tell me when Control-IQ gives a bolus" (off): "Control-IQ gave 0.62 u" with the time under it, for a bolus that the pump's last-bolus answer says was Control-IQ's and complete. Each once, also after a restart

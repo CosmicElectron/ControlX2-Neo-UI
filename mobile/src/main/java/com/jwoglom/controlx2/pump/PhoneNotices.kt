@@ -99,21 +99,24 @@ internal fun controlIqNotification(context: Context, bolus: AutoBolus, clock: (I
 /**
  * Belongs to the service: sees every answer of the pump, shows and takes back the notices, and sees to it that the phone looks again when nothing is coming.
  *
- * The phone sleeps, and a timer of the process sleeps with it. So there is one alarm of Android's own ([AlarmManager.setAndAllowWhileIdle], inexact, so
- * without the permission for exact alarms), for the moment when a gap would be 30 minutes old. It is set again when something new came in, and at most once a minute.
+ * The phone sleeps, and a timer of the process sleeps with it. So there is one alarm of Android's own ([wakeUpAt], on the minute) for the moment when a gap would be 30 minutes old. It is set again when something new came in, and at most once a minute.
  * It is taken back when the service ends or the switch goes off. The phone is not held awake.
  *
  * @param isConnected the link to the pump is up
  * @param ask asks the pump a few questions, for when it has been silent while the link is up
+ * @param contact shared with the alerts for the night
+ * @param pumpIsTold the alarm of the night has spoken about this gap (NightAlertKeeper.kt)
  */
 internal class PhoneNoticeKeeper(
     private val context: Context,
     private val isConnected: () -> Boolean,
     private val ask: () -> Unit,
+    contact: PumpContact? = null,
+    private val pumpIsTold: () -> Boolean = { false },
     private val now: () -> Instant = Instant::now,
 ) {
     private val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    private val gaps = DataGaps({ phoneClock(context)(it) }, now)
+    private val gaps = DataGaps({ phoneClock(context)(it) }, contact, now)
     private val told = object : ToldBoluses {
         override fun last() = Prefs(context).lastToldControlIqBolus()
         override fun remember(key: String) = Prefs(context).setLastToldControlIqBolus(key)
@@ -127,7 +130,7 @@ internal class PhoneNoticeKeeper(
         now,
         set = { at ->
             val wait = Duration.between(now(), at).coerceAtLeast(Duration.ZERO).toMillis()
-            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + wait, wakeUp)
+            wakeUpAt(context, AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + wait, wakeUp)
         },
         cancel = { alarms.cancel(wakeUp) },
     )
@@ -185,7 +188,7 @@ internal class PhoneNoticeKeeper(
         try {
             // A notice that is taken back can be followed by what asks for the next one at once.
             for (round in 1..3) {
-                val move = gaps.check(GapWorld(watching, isConnected(), bluetooth))
+                val move = gaps.check(GapWorld(watching, isConnected(), bluetooth, pumpIsTold()))
                 when (move) {
                     is GapMove.Show -> manager(context).notify(DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap))
                     // What was swiped away does not come back for other words.

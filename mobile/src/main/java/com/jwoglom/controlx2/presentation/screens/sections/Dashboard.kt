@@ -118,6 +118,7 @@ fun Dashboard(
     openPump: () -> Unit = {},
     openSettings: () -> Unit = {},
     openControlIq: () -> Unit = {},
+    openNightAlerts: () -> Unit = {},
     chartPreview: ChartPreviewData? = null,
 ) {
     val ds = LocalDataStore.current
@@ -164,10 +165,10 @@ fun Dashboard(
                 item { HomeChart(historyLogViewModel, connected, chartPreview) }
             }
 
-            // Neither is urgent, so the numbers come first, and one of them is enough.
+            // None is urgent, so the numbers come first, and one of them is enough.
             item {
                 Box(Modifier.padding(start = CxSpace.Screen, end = CxSpace.Screen, top = 14.dp)) {
-                    PumpClockNotice(openSettings) { SettingCheckNotice(historyLogViewModel, openControlIq) }
+                    NightAlertsNotice(openNightAlerts) { PumpClockNotice(openSettings) { SettingCheckNotice(historyLogViewModel, openControlIq) } }
                 }
             }
 

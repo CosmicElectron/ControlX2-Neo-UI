@@ -19,10 +19,11 @@ internal fun messageViews(context: Context, look: MessageLook, title: String, te
         MessageLook.UPDATE -> CardTone.ACCENT to R.drawable.nt_update
         MessageLook.DATA_STOPPED -> CardTone.WARNING to R.drawable.nt_no_link
         MessageLook.CONTROL_IQ_GAVE -> CardTone.ACCENT to R.drawable.nt_drop
+        MessageLook.BEFORE_THE_NIGHT -> CardTone.WARNING to R.drawable.nt_battery
     }
     val isSerious = tone == CardTone.DANGER
     // Android's own icon is the same sign.
-    val isAlone = look == MessageLook.DATA_STOPPED || look == MessageLook.CONTROL_IQ_GAVE
+    val isAlone = look == MessageLook.DATA_STOPPED || look == MessageLook.CONTROL_IQ_GAVE || look == MessageLook.BEFORE_THE_NIGHT
     // A bolus that was not given: the drop of the bolus page, empty.
     if (look == MessageLook.NOTHING_GIVEN) {
         v.setViewPadding(R.id.emblem, 0, 0, 0, 0)

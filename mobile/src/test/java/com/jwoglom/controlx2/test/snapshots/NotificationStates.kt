@@ -15,7 +15,11 @@ import com.jwoglom.controlx2.pump.BolusNotifier
 import com.jwoglom.controlx2.pump.GapKind
 import com.jwoglom.controlx2.pump.GapWorld
 import com.jwoglom.controlx2.pump.PumpNumbers
+import com.jwoglom.controlx2.pump.NightWords
 import com.jwoglom.controlx2.pump.Trouble
+import com.jwoglom.controlx2.pump.bedtimeNotification
+import com.jwoglom.controlx2.pump.nightAlarmNotification
+import com.jwoglom.controlx2.pump.stoppedNotification
 import com.jwoglom.controlx2.pump.controlIqNotification
 import com.jwoglom.controlx2.pump.dataGapNotification
 import com.jwoglom.controlx2.pump.gapWords
@@ -48,6 +52,7 @@ import com.jwoglom.pumpx2.pump.messages.response.currentStatus.BolusCalcDataSnap
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.TimeSinceResetResponse
 import org.robolectric.Shadows.shadowOf
+import java.time.Duration
 import java.time.Instant
 import kotlin.math.exp
 
@@ -195,6 +200,23 @@ class NotificationStates {
 
     private fun gap(kind: GapKind, bluetoothOn: Boolean = true, controlIqOn: Boolean? = null) =
         gapWords(kind, "12:51 am", GapWorld(isWatching = true, isConnected = kind == GapKind.READINGS, bluetoothOn = bluetoothOn), controlIqOn)
+
+    /** The alerts for the night: the alarm, the notice by day, and the check at bedtime. */
+    val nights: List<Pair<String, () -> Notification>> get() {
+        fun alarm(title: String, text: String) = { nightAlarmNotification(app, NightWords(title, text), isSilent = true, asCard = true) }
+        fun bedtime(title: String, text: String) = { bedtimeNotification(app, NightWords(title, text), Duration.ofHours(9), asCard = true) }
+        return listOf(
+            "alarm, the pump may be off" to alarm("The pump may be off", "Battery was 4 % at 1:40 am. Charge it now."),
+            "alarm, insulin is stopped" to alarm("No insulin for 20 minutes", "Cartridge empty, since 2:58 am. Look at the pump."),
+            "alarm, was stopped" to alarm("Insulin was stopped", "As last heard at 2:58 am. Look at the pump."),
+            "by day" to { stoppedNotification(app, NightWords("No insulin for 20 minutes", "Since 2:41 pm. Start it again on the pump."), asCard = true) },
+            "in the morning" to { stoppedNotification(app, NightWords("The pump may be off", "Battery was 4 % at 1:40 am. Charge it now."), asCard = true) },
+            "bedtime, battery" to bedtime("Charge the pump before you sleep", "22 %, lasts until about 3 am"),
+            "bedtime, cartridge" to bedtime("Change the cartridge before you sleep", "31 u, lasts until about 4 am"),
+            "bedtime, both" to bedtime("Charge the pump, change the cartridge", "22 %, lasts until about 3 am. 31 u, lasts until about 4 am."),
+            "plain, alarm" to { nightAlarmNotification(app, NightWords("The pump may be off", "Battery was 4 % at 1:40 am. Charge it now."), isSilent = true, asCard = false) },
+        )
+    }
 
     /** The two notices of the phone: that data has stopped, and that Control-IQ gave a bolus. */
     val notices: List<Pair<String, () -> Notification>> get() = listOf(

@@ -88,6 +88,6 @@ private val SETTINGS = listOf(
 /** Every page, by what is pressed to get there. */
 internal val PLACES = listOf(
     listOf("Pump", "Profiles", "Weekday"), listOf("Pump", "CGM sensor"), listOf(), listOf("Pump", "Cartridge"), listOf("Settings", "Nightscout"),
-    listOf("Pump", "Control-IQ"), listOf("Alerts"), listOf("Pump", "Safety limits"), listOf("Settings", "xDrip+"), listOf("Pump", "Profiles"),
+    listOf("Pump", "Control-IQ"), listOf("Alerts"), listOf("Pump", "Safety limits"), listOf("Settings", "xDrip+"), listOf("Settings", "Night alerts"), listOf("Pump", "Profiles"),
     listOf("Bolus"), listOf("Pump", "Sounds"), listOf("Settings", "Debug tools"), listOf("Pump", "Quick bolus"), listOf("Settings"), listOf("Pump"),
 )
