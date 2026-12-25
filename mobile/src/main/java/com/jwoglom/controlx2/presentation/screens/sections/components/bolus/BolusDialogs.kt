@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -153,8 +154,10 @@ internal fun BolusQuestionCard(
     reviewButton: Rect? = null,
     /** How often other insulin was given since the card came up. */
     otherInsulin: Int = 0,
-    /** The sheet for the finger lies over the card. Something new on the card takes the sheet away. */
+    /** The sheet for the finger lies over the card, or is on its way out. Something new on the card takes the sheet away. */
     isUnderSheet: Boolean = false,
+    /** [OwnerQuestion.takenAway]. "Deliver" is new again when a sheet has gone, also where nothing on the card is new: the phone was turned. */
+    sheetsTaken: Int = 0,
 ) {
     val title = "Deliver this bolus?"
     val focus = LocalFocusManager.current
@@ -194,7 +197,7 @@ internal fun BolusQuestionCard(
             when (permission) {
                 BolusPermission.Asking -> DeliverAndBack(places, { CxButton("Asking the pump", onClick = {}, enabled = false, busy = true, modifier = wide) }, back)
                 // Something new stands on the card, or a question about a bolus of the watch lay over it until now. So a finger that was on its way does not count.
-                is BolusPermission.Granted -> DeliverAndBack(places, { key(otherInsulin, PhoneBolus.approval) {
+                is BolusPermission.Granted -> DeliverAndBack(places, { key(otherInsulin, PhoneBolus.approval, sheetsTaken) {
                     SlowButton("Deliver ${unitsWords(order.units)}", onConfirm, wide, newFor = if (isUnderSheet) NEW_AFTER_SHEET_MS else NEW_FOR_MS)
                 } }, back)
                 else -> back()
@@ -208,6 +211,18 @@ internal const val NEW_FOR_MS = 500L
 
 /** The same for what lay under Android's sheet for the finger, when the sheet has gone by itself. It needs some tenths of a second to be out of sight. */
 internal const val NEW_AFTER_SHEET_MS = 1000L
+
+/** A sheet for the finger was taken away just now and may still be in sight, on this page or another one. */
+@Composable
+internal fun rememberIsSheetGoing(): Boolean {
+    val times = OwnerQuestion.takenAway
+    var gone by remember { mutableIntStateOf(times) }
+    LaunchedEffect(times) {
+        delay(NEW_AFTER_SHEET_MS)
+        gone = times
+    }
+    return gone != times
+}
 
 /** False when it is first drawn, true from [ms] on. */
 @Composable
@@ -348,6 +363,7 @@ private fun rememberQuestionTime(asked: BolusApproval): Instant {
  */
 @Composable
 fun BolusApprovalHost() {
+    val isSheetGoing = rememberIsSheetGoing()
     val asked = PhoneBolus.approval ?: return
     val now = rememberQuestionTime(asked)
     // Not from the watch, so the finger is asked for here as well.
@@ -357,14 +373,14 @@ fun BolusApprovalHost() {
     LifecycleStateObserver(onStop = { owner.close() }) {}
     LaunchedEffect(asked, LocalConfiguration.current.orientation) { owner.close() }
     BolusApprovalDialog(
-        asked, now, lacksLock = owner.lacksLock,
+        asked, now, lacksLock = owner.lacksLock, isUnderSheet = isSheetGoing,
         onYes = { owner.ask(check, ownerTitle(asked.units)) { if (PhoneBolus.approval === asked) PhoneBolus.answerApproval(true) } },
         onNo = { owner.close(); PhoneBolus.answerApproval(false) },
     )
 }
 
 @Composable
-internal fun BolusApprovalDialog(asked: BolusApproval, now: Instant, onYes: () -> Unit, onNo: () -> Unit, lacksLock: Boolean = false) {
+internal fun BolusApprovalDialog(asked: BolusApproval, now: Instant, onYes: () -> Unit, onNo: () -> Unit, lacksLock: Boolean = false, isUnderSheet: Boolean = false) {
     CxDialog(
         onDismissRequest = {},
         dismissible = false,
@@ -377,8 +393,11 @@ internal fun BolusApprovalDialog(asked: BolusApproval, now: Instant, onYes: () -
         },
     ) {
         if (lacksLock) CxBanner(OwnerText.NO_LOCK, text = OwnerText.NO_LOCK_ON_PAGE, tone = CxTone.WARNING)
-        // It comes up over whatever the user is doing, "Deliver" for another bolus too. A second one that takes its place is new again.
-        key(asked) { SlowButton("Approve ${unitsWords(asked.units)}", onYes, Modifier.fillMaxWidth()) }
+        // It comes up over whatever the user is doing, "Deliver" for another bolus too. A second one that takes its place is new again, and so is one
+        // that lay under the sheet for the finger, its own or that of the bolus page.
+        key(asked, OwnerQuestion.takenAway) {
+            SlowButton("Approve ${unitsWords(asked.units)}", onYes, Modifier.fillMaxWidth(), newFor = if (isUnderSheet) NEW_AFTER_SHEET_MS else NEW_FOR_MS)
+        }
         CxButton("Reject", onClick = onNo, style = CxButtonStyle.DANGER_SOFT, modifier = Modifier.fillMaxWidth())
     }
 }

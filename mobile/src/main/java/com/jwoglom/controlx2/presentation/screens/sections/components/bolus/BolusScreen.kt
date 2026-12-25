@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -135,6 +136,8 @@ fun BolusScreen(
 
     // The finger is for exactly the question in front of it. A new state, or a turned phone, takes the sheet away.
     LaunchedEffect(stage, orientation) { owner.close() }
+    // Also a moment after that, when the next thing comes in.
+    val isUnderSheet = rememberIsSheetGoing() || owner.isOpen
     /** "Deliver" was tapped in [question]. It goes out when it is the owner, and everything about it is still as it was. */
     fun deliver(question: BolusStage.Confirming, view: View) {
         if (session.flow.stage !== question) return
@@ -172,14 +175,18 @@ fun BolusScreen(
             when (shown) {
                 Front.FORM -> {
                     // Is the sheet for the finger still open? What has just taken the question away takes the sheet away too.
-                    val newFor = remember { if (owner.isOpen) NEW_AFTER_SHEET_MS else NEW_FOR_MS }
+                    val newFor = remember { if (isUnderSheet) NEW_AFTER_SHEET_MS else NEW_FOR_MS }
                     Box(Modifier.fillMaxSize().then(if (!rememberAfterAMoment(newFor) && !isLeftByHand) Modifier.takingEveryTouch() else Modifier))
                 }
                 Front.QUESTION -> {
                     val view = LocalView.current
                     // On its way out the card keeps its look.
                     var last by remember { mutableStateOf(stage as? BolusStage.Confirming) }
-                    if (stage is BolusStage.Confirming) last = stage
+                    var sheetsTaken by remember { mutableIntStateOf(OwnerQuestion.takenAway) }
+                    if (stage is BolusStage.Confirming) {
+                        last = stage
+                        sheetsTaken = OwnerQuestion.takenAway
+                    }
                     last?.let {
                         // Another question is another card, which is new again and takes no touch at first.
                         key(it.since) { BolusQuestionCard(
@@ -197,7 +204,8 @@ fun BolusScreen(
                             doseModifier = dose,
                             reviewButton = reviewButton,
                             otherInsulin = it.otherInsulin,
-                            isUnderSheet = owner.isOpen,
+                            isUnderSheet = isUnderSheet,
+                            sheetsTaken = sheetsTaken,
                         ) }
                     }
                 }

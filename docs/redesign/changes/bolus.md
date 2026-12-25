@@ -54,6 +54,7 @@ below. One of the watch is approved on the phone.
 - For half a second after the question has closed by itself the page takes no touch. A finger on its way to "Deliver" could switch the correction off
   there. In the same way "Deliver" is new again when a question about a bolus of the watch, which lay over it, goes away. Where the sheet for
   the finger was open it is a whole second, for the page and for "Deliver": the sheet needs some tenths of one to go.
+  "Approve" for a bolus of the watch, which can lie under the sheet too, is new again in the same way, and so is "Deliver" when the phone was turned.
 - The line about an extended bolus and the banners stand above the dose also when they come while the page is open and is longer than its room.
 - When the link was gone while the question stood, the pump is asked as soon as it is back. It is also asked in the moment in which a dose goes to the
   phone for approval: it was up to ten seconds old then.

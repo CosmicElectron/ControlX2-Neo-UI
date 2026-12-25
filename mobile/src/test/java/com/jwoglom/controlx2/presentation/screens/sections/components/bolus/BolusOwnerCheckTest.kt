@@ -121,7 +121,7 @@ class BolusOwnerCheckTest {
     private fun snapshot(iob: Long, glucose: Int = 130) = BolusCalcDataSnapshotResponse(false, glucose, iob, 142, 110, 36, true, 10_000, 10_000, 0, false, false, true)
 
     /** Up to the question "Deliver this bolus?", with the pump's permission. */
-    private fun question(check: OwnerCheck?, input: BolusInput = BolusInput(carbs = "45")) {
+    private fun question(check: OwnerCheck?, input: BolusInput = BolusInput(carbs = "45"), withHost: Boolean = false) {
         setUpPreviewState(dataStore)
         dataStore.pumpConnected.value = true
         session.open(input)
@@ -134,6 +134,7 @@ class BolusOwnerCheckTest {
                     LocalConfiguration provides Configuration(LocalConfiguration.current).also { it.orientation = orientation },
                 ) {
                     BolusScreen(session, onClose = {}, openSettings = {}, gate = gate, ownerCheck = check)
+                    if (withHost) BolusApprovalHost()
                 }
             }
         }
@@ -273,6 +274,77 @@ class BolusOwnerCheckTest {
         rule.mainClock.advanceTimeBy(100)
         assertEquals("a moment later it counts", 2, check.titles.size)
         assertTrue(sent.isEmpty())
+    }
+
+    /** The pump tells of the same bolus twice: by its number, and a moment later by what is on board. The sheet is still on its way out then. */
+    @Test
+    fun insulinThatIsHeardOfTwiceDoesNotShortenTheTimeOfTheSheet() {
+        val check = FakeOwnerCheck()
+        question(check, BolusInput(units = "1.5"))
+        val deliver = rule.onNodeWithText("Deliver 1.50 units")
+        rule.mainClock.advanceTimeBy(1000)
+        deliver.performClick()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        fun hears(iob: Long) = rule.runOnUiThread { session.onPumpMessage(snapshot(iob)); Snapshot.sendApplyNotifications() }
+        hears(2000)
+        rule.mainClock.advanceTimeBy(200)
+        assertFalse(check.isOpen)
+        hears(4000)
+        rule.mainClock.advanceTimeBy(600)
+        deliver.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("on its way to the sheet", 1, check.titles.size)
+        rule.mainClock.advanceTimeBy(500)
+        deliver.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("a moment later it counts", 2, check.titles.size)
+    }
+
+    /** The question stands, and "Deliver" has moved to another place. */
+    @Test
+    fun aFingerMeantForTheSheetDoesNotAskForTheNextOneOnATurnedPhone() {
+        val check = FakeOwnerCheck()
+        question(check)
+        rule.mainClock.advanceTimeBy(1000)
+        yes()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { orientation = Configuration.ORIENTATION_LANDSCAPE; Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeBy(800)
+        assertFalse(check.isOpen)
+        val deliver = rule.onNodeWithText("Deliver 5.06 units")
+        deliver.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("on its way to the sheet", 1, check.titles.size)
+        rule.mainClock.advanceTimeBy(300)
+        deliver.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("a moment later it counts", 2, check.titles.size)
+    }
+
+    /** While the sheet is open the watch asks for a bolus of its own. That question lies below the sheet, and "Approve" gives insulin without a finger. */
+    @Test
+    fun aFingerMeantForTheSheetDoesNotApproveABolusOfTheWatch() {
+        val check = FakeOwnerCheck()
+        PhoneBolus.connect(context, line)
+        question(check, withHost = true)
+        yes()
+        rule.runOnIdle { PhoneBolus.approval = BolusApproval(InitiateBolusRequest(6000, 78, 0, 0, 0, 0, 0, 0), true, 0, 60) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(2000)
+        assertTrue(check.isOpen)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { session.onPumpMessage(snapshot(0, glucose = 180)); Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeBy(200)
+        assertFalse(check.isOpen)
+        val approve = rule.onNodeWithText("Approve 6.00 units")
+        approve.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("on its way to the sheet", 0, answered.size)
+        rule.mainClock.advanceTimeBy(1000)
+        approve.performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("a moment later it counts", 1, answered.size)
     }
 
     /** Both in the same moment: the page has not been drawn anew, and the sheet says yes. */

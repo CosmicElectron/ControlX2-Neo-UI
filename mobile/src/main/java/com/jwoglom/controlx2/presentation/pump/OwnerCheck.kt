@@ -10,6 +10,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -139,6 +140,13 @@ internal class OwnerQuestion(private val scope: CoroutineScope) {
     /** What it was asked for no longer stands, or nobody looks at it any more. */
     fun close() {
         lacksLock = false
+        if (isOpen) takenAway++
         job?.cancel()
+    }
+
+    companion object {
+        /** How often a sheet was taken away before anybody answered. A button that gives insulin and lay under it is new again then, on whatever page it is. */
+        var takenAway by mutableIntStateOf(0)
+            private set
     }
 }
