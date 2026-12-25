@@ -12,6 +12,9 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -113,6 +116,8 @@ class BolusOnItsSideTest {
         for ((w, h, keyboards) in listOf(Triple(915, 412, 190..240), Triple(640, 320, 150..180))) for (text in listOf(1f, 1.3f, 2f)) for (keyboard in keyboards step 10) for (name in listOf("Carbs", "Glucose", "Dose")) {
             rule.runOnIdle { width = w; height = h; scale = text; edges = Edges(keyboard = keyboard.dp) }
             rule.waitForIdle()
+            // A finger can only tap what it sees.
+            if (name != "Dose") rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription(name, substring = true))
             field(name).performClick()
             rule.mainClock.advanceTimeBy(1000)
             rule.waitForIdle()

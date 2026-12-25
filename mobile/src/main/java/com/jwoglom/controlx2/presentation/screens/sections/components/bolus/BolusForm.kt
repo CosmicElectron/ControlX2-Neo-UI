@@ -1,6 +1,5 @@
 package com.jwoglom.controlx2.presentation.screens.sections.components.bolus
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -19,8 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -50,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInRoot
@@ -81,7 +77,6 @@ import com.jwoglom.controlx2.presentation.design.CxSpace
 import com.jwoglom.controlx2.presentation.design.CxSwitchRow
 import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.filterNumber
-import com.jwoglom.controlx2.presentation.design.isKeyboardUp
 import com.jwoglom.controlx2.presentation.design.isLowAndWide
 import com.jwoglom.controlx2.presentation.design.strong
 import com.jwoglom.controlx2.presentation.screens.sections.components.home.GlucoseNow
@@ -217,11 +212,11 @@ internal fun BolusForm(
                     valueColor = Cx.colors.carbs,
                     imeAction = ImeAction.Next,
                     keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }),
-                    modifier = m.focusRequester(carbsFocus).wholeInView(),
+                    modifier = m.focusRequester(carbsFocus),
                 )
             }
             val sugar: @Composable (Modifier) -> Unit = { m ->
-                GlucoseField(plan, glucose, input.glucose, problem == BolusProblem.GLUCOSE_UNREADABLE, m.wholeInView()) { text ->
+                GlucoseField(plan, glucose, input.glucose, problem == BolusProblem.GLUCOSE_UNREADABLE, m) { text ->
                     session.type { it.copy(glucose = text) }
                 }
             }
@@ -243,22 +238,6 @@ internal fun BolusForm(
             SumCard(plan, snapshot, unit) { kind, use -> session.useCorrection(kind, use) }
         }
     }
-}
-
-/** With its label and the line under it, and not only the number, when it is typed in and little of the list can be seen. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Modifier.wholeInView(): Modifier {
-    val view = remember { BringIntoViewRequester() }
-    var focused by remember { mutableStateOf(false) }
-    val isUp = isKeyboardUp()
-    val isLow = isLowAndWide()
-    LaunchedEffect(focused, isUp, isLow) {
-        if (!focused || !isUp || !isLow) return@LaunchedEffect
-        delay(320) // the keyboard is on its way, and the list gets lower with it
-        view.bringIntoView()
-    }
-    return bringIntoViewRequester(view).onFocusChanged { focused = it.hasFocus }
 }
 
 /** While the pump has not answered yet, only the outer reasons can be told. */

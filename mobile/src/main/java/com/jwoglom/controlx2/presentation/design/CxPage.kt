@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -196,6 +199,8 @@ fun CxPage(
     val hasTitle = !(isLow && isKeyboardUp)
     // Dose and button are seen together there, beside the keyboard and on a small phone too.
     val isTight = isSplit && (!hasTitle || isVeryLow)
+    // The page ends at the keyboard, which covers the bottom bar: what is typed in would otherwise be scrolled to a place under the keyboard.
+    val under = WindowInsets(bottom = innerPadding.calculateBottomPadding()).exclude(WindowInsets.ime)
     val edges = WindowInsets.safeDrawing.only(if (isLow) WindowInsetsSides.Top + WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal)
 
     val head: @Composable () -> Unit = {
@@ -212,12 +217,9 @@ fun CxPage(
                 state = listState,
                 // Without a button at the end, the page goes on under the bar of the tabs.
                 modifier = Modifier.fillMaxSize().softEdges(listState, bottom = false),
-                contentPadding = PaddingValues(
-                    start = CxSpace.Screen,
-                    end = CxSpace.Screen,
-                    top = if (isSplit) 8.dp else 4.dp,
-                    bottom = (if (isSplit) 14.dp else 24.dp) + if (bottomBar == null || isSplit) innerPadding.calculateBottomPadding() else 0.dp,
-                ),
+                contentPadding = (if (bottomBar == null || isSplit) under else WindowInsets(0))
+                    .add(WindowInsets(CxSpace.Screen, if (isSplit) 8.dp else 4.dp, CxSpace.Screen, if (isSplit) 14.dp else 24.dp))
+                    .asPaddingValues(),
                 verticalArrangement = Arrangement.spacedBy(CxSpace.Cards),
                 content = content,
             )
@@ -241,9 +243,10 @@ fun CxPage(
                             drawRect(edge, size = Size(size.width, 1.dp.toPx()))
                         }
                         .then(if (isSplit) Modifier.verticalScroll(scroll) else Modifier)
+                        .padding(under.asPaddingValues())
                         .padding(
                             start = CxSpace.Screen, end = if (isSplit) 0.dp else CxSpace.Screen,
-                            top = if (isSplit) 4.dp else 10.dp, bottom = (if (isSplit) 10.dp else 14.dp) + innerPadding.calculateBottomPadding(),
+                            top = if (isSplit) 4.dp else 10.dp, bottom = if (isSplit) 10.dp else 14.dp,
                         ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) { bottomBar() }
@@ -262,8 +265,6 @@ fun CxPage(
             .fillMaxSize()
             .background(Cx.colors.background)
             .windowInsetsPadding(edges)
-            // The keyboard covers the bottom bar, so only what sticks out above that bar has to be made room for.
-            .consumeWindowInsets(PaddingValues(bottom = innerPadding.calculateBottomPadding()))
             .imePadding(),
     ) { (tops, lists, extras, bars), constraints ->
         val width = constraints.maxWidth

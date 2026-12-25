@@ -1,6 +1,7 @@
 package com.jwoglom.controlx2.presentation.design
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -44,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
+import kotlinx.coroutines.delay
 
 /**
  * Keeps what can be part of a number and drops the rest: digits, and one decimal separator (a point or a comma,
@@ -132,7 +137,7 @@ fun CxNumberField(
     val c = Cx.colors
     val unitInLabel = unit != null && LocalDensity.current.fontScale > 1.25f
     val border = fieldBorder(isError, focused)
-    Column(modifier) {
+    Column(modifier.wholeInView()) {
         BasicTextField(
             value = shown,
             onValueChange = { new ->
@@ -212,7 +217,7 @@ fun CxTextField(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val border = fieldBorder(isError, focused)
-    Column(modifier) {
+    Column(modifier.wholeInView()) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -253,6 +258,22 @@ fun CxTextField(
             )
         }
     }
+}
+
+/** With its label and the line under it, and not only the number, when it is typed in and little of the list can be seen. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.wholeInView(): Modifier {
+    val view = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val isUp = isKeyboardUp()
+    val isLow = isLowAndWide()
+    LaunchedEffect(focused, isUp, isLow) {
+        if (!focused || !isUp || !isLow) return@LaunchedEffect
+        delay(320) // the keyboard is on its way, and the list gets lower with it
+        view.bringIntoView()
+    }
+    return bringIntoViewRequester(view).onFocusChanged { focused = it.hasFocus }
 }
 
 /** In the light theme a field has an edge of its own. On dark its colour is enough. */

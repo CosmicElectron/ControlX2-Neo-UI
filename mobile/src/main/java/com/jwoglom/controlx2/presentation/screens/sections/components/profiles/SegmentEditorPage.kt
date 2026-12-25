@@ -43,6 +43,7 @@ import com.jwoglom.controlx2.presentation.design.CxPage
 import com.jwoglom.controlx2.presentation.design.CxRow
 import com.jwoglom.controlx2.presentation.design.CxRowCard
 import com.jwoglom.controlx2.presentation.design.CxTone
+import com.jwoglom.controlx2.presentation.design.LessTextWhile
 import com.jwoglom.controlx2.presentation.pump.OvertakenNotice
 import com.jwoglom.controlx2.presentation.pump.rememberOvertaken
 import com.jwoglom.controlx2.presentation.pump.PumpChange
@@ -300,7 +301,7 @@ internal fun TimeDialog(
             )
             // With the phone on its side there is no room for the face of the clock: half of it and both buttons would be
             // below the edge, and a finger that wants to scroll there turns the hand. So the time is typed.
-            if (LocalConfiguration.current.screenHeightDp < ROOM_FOR_A_CLOCK_DP) TimeInput(state, colors = colors)
+            if (LocalConfiguration.current.screenHeightDp < ROOM_FOR_A_CLOCK_DP) LessTextWhile(true) { TimeInput(state, colors = colors) } // "a.m." has no more room in it
             // The side-by-side layout needs more than the dialog is wide, and puts the face over the minutes.
             else TimePicker(state, colors = colors, layoutType = TimePickerLayoutType.Vertical)
             if (wrong != null) Text(wrong, style = MaterialTheme.typography.bodySmall, color = c.danger)

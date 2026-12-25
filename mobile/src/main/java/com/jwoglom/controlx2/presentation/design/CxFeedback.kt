@@ -248,9 +248,10 @@ fun CxDialogCard(
     buttons: @Composable ColumnScope.() -> Unit,
 ) = LessTextWhile(isVeryLow()) {
     val isLow = isLowAndWide()
+    val inside = if (isVeryLow()) 14.dp else if (isLow) 18.dp else 22.dp
     val scroll = rememberScrollState()
     Surface(
-        modifier.padding(horizontal = 24.dp, vertical = if (isLow) 12.dp else 32.dp).widthIn(max = if (isLow) 660.dp else 420.dp).fillMaxWidth(),
+        modifier.padding(horizontal = 24.dp, vertical = if (isVeryLow()) 8.dp else if (isLow) 12.dp else 32.dp).widthIn(max = if (isLow) 660.dp else 420.dp).fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         color = Cx.colors.surfaceRaised,
         contentColor = Cx.colors.text,
@@ -276,7 +277,7 @@ fun CxDialogCard(
         }
         val answers: @Composable () -> Unit = { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = buttons) }
         // One layout for both, so that nothing typed is lost when the phone is turned.
-        Layout(contents = listOf(words, answers), modifier = (if (isLow) Modifier.softEdges(scroll, page = Cx.colors.surfaceRaised) else Modifier).verticalScroll(scroll).padding(if (isLow) 18.dp else 22.dp)) { (above, below), constraints ->
+        Layout(contents = listOf(words, answers), modifier = (if (isLow) Modifier.softEdges(scroll, page = Cx.colors.surfaceRaised) else Modifier).verticalScroll(scroll).padding(inside)) { (above, below), constraints ->
             val width = constraints.maxWidth
             val between = 22.dp.roundToPx()
             val side = if (isLow) (width * 0.44f).toInt() else width
@@ -288,7 +289,7 @@ fun CxDialogCard(
             layout(width, height) {
                 if (isLow) {
                     // In the middle of what can be seen of the card, however far the words are scrolled
-                    val seen = minOf(height, scroll.viewportSize - 2 * 18.dp.roundToPx())
+                    val seen = minOf(height, scroll.viewportSize - 2 * inside.roundToPx())
                     said.forEach { it.place(0, (height - saidHeight) / 2) }
                     asked.forEach { it.place(width - side, (scroll.value + (seen - askedHeight).coerceAtLeast(0) / 2).coerceAtMost(height - askedHeight)) }
                 } else {

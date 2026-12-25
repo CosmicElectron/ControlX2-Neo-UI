@@ -1,5 +1,6 @@
 package com.jwoglom.controlx2.presentation.design
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
@@ -37,6 +38,8 @@ import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettin
 import com.jwoglom.controlx2.presentation.screens.sections.components.pumpsettings.maxBolusRequest
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.presentation.screens.setup.PhoneState
+import com.jwoglom.controlx2.test.snapshots.Edges
+import com.jwoglom.controlx2.test.snapshots.PhoneEdges
 import com.jwoglom.controlx2.test.snapshots.TurnableWindow
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 import androidx.test.core.app.ApplicationProvider
@@ -120,11 +123,51 @@ class TurnedPhoneTest {
         }
         rule.onNodeWithContentDescription("Maximum bolus", substring = true).performTextReplacement("12.5")
         rule.waitForIdle()
-        for (words in listOf("You are raising this limit", "Set to 12.50 units")) {
-            val node = rule.onNodeWithText(words, useUnmergedTree = true)
+        for (words in listOf("The pump will let more through", "Set to 12.50 units")) {
+            val node = rule.onNodeWithText(words, substring = true, useUnmergedTree = true)
             node.assertIsDisplayed()
             assertEquals(words, node.getUnclippedBoundsInRoot(), node.getBoundsInRoot())
         }
+    }
+
+    /** The boxes of the code and not only the line of its digits, which is all that Android looks after. */
+    @Test
+    fun theCodeIsWhollyInSightOverTheKeyboard() {
+        width = 915; height = 412
+        dataStore.setupPairingCodeType.value = PairingCodeType.SHORT_6CHAR
+        dataStore.pumpSetupStage.value = PumpSetupStage.PUMP_FINDER_TSLIM_ENTER_PAIRING_CODE
+        rule.setContent {
+            CxPreview { TurnableWindow(width, height) { PhoneEdges(Edges(keyboard = 220.dp)) { PumpSetup(null, { _, _ -> }, phonePreview = PhoneState()) } } }
+        }
+        rule.mainClock.advanceTimeBy(1500)
+        rule.waitForIdle()
+        val field = rule.onNodeWithContentDescription("Pairing code", substring = true)
+        field.assertIsFocused()
+        val at = field.getUnclippedBoundsInRoot()
+        assertTrue("$at", at.top >= 24.dp && at.bottom <= (412 - 220).dp)
+    }
+
+    /** Upright too: the keyboard covers the tabs, and what is typed was scrolled to a place as far under the keyboard as the tabs are high. */
+    @Test
+    fun aFieldOverTheTabsIsNotTypedInUnderTheKeyboard() {
+        var keyboard by mutableStateOf(0.dp)
+        rule.setContent {
+            CxPreview {
+                TurnableWindow(width, height) {
+                    PhoneEdges(Edges(keyboard = keyboard)) {
+                        CxPage("Page", innerPadding = PaddingValues(bottom = 100.dp), showsLink = false) {
+                            items(12) { i -> CxNumberField("Field $i", "", {}, modifier = Modifier.height(90.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+        rule.onNodeWithContentDescription("Field 7", substring = true).performClick()
+        rule.runOnIdle { keyboard = 320.dp }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        val at = rule.onNodeWithContentDescription("Field 7", substring = true).getUnclippedBoundsInRoot()
+        assertTrue("$at", at.bottom <= (923 - 320).dp)
     }
 
     @Test
