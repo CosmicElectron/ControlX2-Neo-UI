@@ -62,6 +62,9 @@ android {
             all {
                 def isRoborazziTask = project.gradle.startParameter.taskNames.any { it.toLowerCase().contains('roborazzi') }
                 jvmArgs '-noverify'
+                // The second compiler of Java 21.0.10 ended the whole run twice, with an access violation while it compiled methods of SQLite.
+                // With the first one alone all of them take 11 minutes in place of 8. By itself it has room for 48 MB of code, which they fill half way.
+                jvmArgs '-XX:TieredStopAtLevel=1', '-XX:ReservedCodeCacheSize=512m'
                 maxHeapSize = '4g'
                 systemProperty 'robolectric.pixelCopyRenderMode', 'hardware'
                 // Snapshot tests are only run for Roborazzi tasks.
