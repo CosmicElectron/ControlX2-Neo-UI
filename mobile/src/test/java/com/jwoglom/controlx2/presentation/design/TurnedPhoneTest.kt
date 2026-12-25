@@ -144,7 +144,7 @@ class TurnedPhoneTest {
         val field = rule.onNodeWithContentDescription("Pairing code", substring = true)
         field.assertIsFocused()
         val at = field.getUnclippedBoundsInRoot()
-        assertTrue("$at", at.top >= 24.dp && at.bottom <= (412 - 220).dp)
+        assertTrue("$at", at.top >= 24.dp && at.bottom <= (412 - 220 - 6).dp)
     }
 
     /** Upright too: the keyboard covers the tabs, and what is typed was scrolled to a place as far under the keyboard as the tabs are high. */

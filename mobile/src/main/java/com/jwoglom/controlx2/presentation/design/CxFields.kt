@@ -32,8 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -45,7 +47,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.jwoglom.controlx2.presentation.theme.Cx
 import com.jwoglom.controlx2.presentation.theme.CxNumbers
 import kotlinx.coroutines.delay
@@ -266,14 +270,16 @@ fun CxTextField(
 internal fun Modifier.wholeInView(): Modifier {
     val view = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val air = with(LocalDensity.current) { 8.dp.toPx() }
     val isUp = isKeyboardUp()
     val isLow = isLowAndWide()
     LaunchedEffect(focused, isUp, isLow) {
         if (!focused || !isUp || !isLow) return@LaunchedEffect
         delay(320) // the keyboard is on its way, and the list gets lower with it
-        view.bringIntoView()
+        view.bringIntoView(size.toSize().toRect().inflate(air))
     }
-    return bringIntoViewRequester(view).onFocusChanged { focused = it.hasFocus }
+    return bringIntoViewRequester(view).onSizeChanged { size = it }.onFocusChanged { focused = it.hasFocus }
 }
 
 /** In the light theme a field has an edge of its own. On dark its colour is enough. */
