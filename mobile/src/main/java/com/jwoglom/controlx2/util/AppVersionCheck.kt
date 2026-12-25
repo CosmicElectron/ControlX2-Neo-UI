@@ -13,6 +13,7 @@ import com.android.volley.Request
 import com.android.volley.toolbox.JsonObjectRequest
 import com.jwoglom.controlx2.R
 import com.jwoglom.controlx2.pump.About
+import com.jwoglom.controlx2.pump.Shade
 import com.jwoglom.controlx2.pump.buildCard
 import com.jwoglom.controlx2.pump.cards.MessageLook
 import com.jwoglom.controlx2.pump.cards.ShortWords
@@ -78,7 +79,7 @@ private fun notifyForUpdate(context: Context, update: UpdateAnswer.Newer) {
     val open = PendingIntent.getActivity(
         context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(update.page)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-    manager.notify(100, updateNotification(context, channel.id, update, open))
+    Shade.show(context, 100, updateNotification(context, channel.id, update, open))
 }
 
 internal fun updateNotification(context: Context, channel: String, update: UpdateAnswer.Newer, open: PendingIntent): Notification {

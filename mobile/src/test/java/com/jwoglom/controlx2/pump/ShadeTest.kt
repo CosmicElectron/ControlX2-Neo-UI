@@ -1,0 +1,86 @@
+package com.jwoglom.controlx2.pump
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.jwoglom.controlx2.test.snapshots.NotificationStates
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** Android 16 folds two notifications of one app together, unless each has a summary of its own. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class ShadeTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private val there get() = manager.activeNotifications.map { it.notification }
+    private val Notification.isSummary get() = flags and Notification.FLAG_GROUP_SUMMARY != 0
+
+    @Before
+    fun setUp() = rememberThatCardsAreDrawn(app)
+
+    private fun bedtime(text: String = "15 % left") = bedtimeNotification(app, NightWords("Charge the pump before you sleep", text), Duration.ofHours(8))
+    private val gap = NotificationStates().notices.first().second
+
+    @Test
+    fun eachBringsASummaryThatIsNeverHeard() {
+        Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime())
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
+        assertEquals(4, there.size)
+        for ((_, its) in there.groupBy { it.group }) {
+            val summary = its.single { it.isSummary }
+            val one = its.single { !it.isSummary }
+            assertEquals("the one below it speaks", Notification.GROUP_ALERT_CHILDREN, summary.groupAlertBehavior)
+            assertEquals(Notification.GROUP_ALERT_ALL, one.groupAlertBehavior)
+            assertEquals("in the same part of the shade", one.channelId, summary.channelId)
+            assertEquals("goes with it", one.timeoutAfter, summary.timeoutAfter)
+            assertTrue("a watch does not get it", summary.flags and Notification.FLAG_LOCAL_ONLY != 0)
+            assertEquals("the same words, should it ever be seen", one.extras.getCharSequence(Notification.EXTRA_TITLE).toString(), summary.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            assertNull("its end is not the end of the one below it", summary.deleteIntent)
+        }
+    }
+
+    @Test
+    fun otherWordsNeedNoOtherSummary() {
+        Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime())
+        val first = there.single { it.isSummary }
+        Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime("12 % left"))
+        assertEquals(2, there.size)
+        assertTrue(first === there.single { it.isSummary })
+        // The user has swiped both away, and it comes again.
+        manager.cancelAll()
+        Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime())
+        assertEquals(2, there.size)
+    }
+
+    @Test
+    fun whatIsTakenAwayLeavesNothing() {
+        Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime())
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
+        Shade.takeAway(app, BEDTIME_NOTIFICATION_ID)
+        assertEquals("the other one stays", listOf(gap().group, gap().group), there.map { it.group })
+        Shade.takeAway(app, DATA_GAP_NOTIFICATION_ID)
+        assertEquals(0, there.size)
+    }
+
+    /** Android takes the summary with the last of its group. Where a phone does not, nobody finds an empty notification for long. */
+    @Test
+    fun aSummaryThatWasLeftBehindIsTakenAway() {
+        Shade.show(app, BEDTIME_NOTIFICATION_ID, bedtime())
+        Shade.show(app, DATA_GAP_NOTIFICATION_ID, gap())
+        manager.cancel(BEDTIME_NOTIFICATION_ID)
+        val now = manager.activeNotifications.maxOf { it.postTime }
+        Shade.tidy(app, now = now + 1000)
+        assertEquals("the one below it may still be on its way", 3, there.size)
+        Shade.tidy(app, now = now + 11_000)
+        assertEquals(listOf(gap().group, gap().group), there.map { it.group })
+    }
+}

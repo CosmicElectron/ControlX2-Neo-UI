@@ -147,7 +147,7 @@ internal class PhoneNoticeKeeper(
         isRunning = true
         ContextCompat.registerReceiver(context, receiver, IntentFilter(ALARM_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
         // What an earlier service said is not known here.
-        manager(context).cancel(DATA_GAP_NOTIFICATION_ID)
+        Shade.takeAway(context, DATA_GAP_NOTIFICATION_ID)
         evaluate()
     }
 
@@ -156,7 +156,7 @@ internal class PhoneNoticeKeeper(
         isRunning = false
         plan.off()
         context.unregisterReceiver(receiver)
-        manager(context).cancel(DATA_GAP_NOTIFICATION_ID)
+        Shade.takeAway(context, DATA_GAP_NOTIFICATION_ID)
     }
 
     /** The pump has said something. */
@@ -164,7 +164,7 @@ internal class PhoneNoticeKeeper(
         if (!isRunning) return
         gaps.onMessage(message)
         try {
-            boluses.onMessage(message)?.let { manager(context).notify(CONTROL_IQ_NOTIFICATION_ID, controlIqNotification(context, it)) }
+            boluses.onMessage(message)?.let { Shade.show(context, CONTROL_IQ_NOTIFICATION_ID, controlIqNotification(context, it)) }
         } catch (e: RuntimeException) {
             Timber.w(e, "the note about the Control-IQ bolus cannot be shown")
         }
@@ -175,7 +175,7 @@ internal class PhoneNoticeKeeper(
     /** A switch was turned, or the link changed. */
     fun lookAgain() {
         if (!isRunning) return
-        if (!Prefs(context).tellAboutControlIqBoluses()) manager(context).cancel(CONTROL_IQ_NOTIFICATION_ID)
+        if (!Prefs(context).tellAboutControlIqBoluses()) Shade.takeAway(context, CONTROL_IQ_NOTIFICATION_ID)
         evaluate()
     }
 
@@ -190,12 +190,12 @@ internal class PhoneNoticeKeeper(
             for (round in 1..3) {
                 val move = gaps.check(GapWorld(watching, isConnected(), bluetooth, pumpIsTold()))
                 when (move) {
-                    is GapMove.Show -> manager(context).notify(DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap))
+                    is GapMove.Show -> Shade.show(context, DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap))
                     // What was swiped away does not come back for other words.
                     is GapMove.Reword -> if (manager(context).activeNotifications.any { it.id == DATA_GAP_NOTIFICATION_ID }) {
-                        manager(context).notify(DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap, isNews = false))
+                        Shade.show(context, DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap, isNews = false))
                     }
-                    GapMove.Clear -> manager(context).cancel(DATA_GAP_NOTIFICATION_ID)
+                    GapMove.Clear -> Shade.takeAway(context, DATA_GAP_NOTIFICATION_ID)
                     GapMove.Ask -> ask()
                     GapMove.Keep -> {}
                 }

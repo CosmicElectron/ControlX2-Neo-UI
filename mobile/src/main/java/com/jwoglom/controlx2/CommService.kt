@@ -45,6 +45,7 @@ import com.jwoglom.controlx2.pump.nightEnds
 import com.jwoglom.controlx2.pump.PumpNumbers
 import com.jwoglom.controlx2.pump.PumpTrouble
 import com.jwoglom.controlx2.pump.PumpSession
+import com.jwoglom.controlx2.pump.Shade
 import com.jwoglom.controlx2.pump.pumpNotification
 import com.jwoglom.controlx2.pump.pumpNotificationContent
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
@@ -844,6 +845,7 @@ class CommService : Service(), CommServiceCallbacks {
     private fun showPumpNotification(why: Because) {
         val content = notificationContent()
         glucoseWidget.onContent(content, onlyTime = why == Because.TIME_WENT_BY)
+        if (why != Because.NEWS) Shade.tidy(applicationContext)
         if (why != Because.ASKED && (!started || content == shownContent)) return
         // Android lets the user swipe it away. Then it must not be back within the minute.
         if (why == Because.TIME_WENT_BY && getSystemService(NotificationManager::class.java)?.activeNotifications?.none { it.id == PUMP_NOTIFICATION_ID } == true) return

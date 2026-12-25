@@ -115,9 +115,9 @@ internal fun NotificationCompat.Builder.setMessage(context: Context, look: Messa
     .setCustomHeadsUpContentView(messageViews(context, look, title, text, if (hasButtons) MessageForm.CLOSED else MessageForm.HEADS_UP, short))
     .setCustomBigContentView(messageViews(context, look, title, text, MessageForm.OPEN, short))
 
-private fun show(context: Context, notification: Notification) = manager(context).notify(BOLUS_NOTIFICATION_ID, notification)
+private fun show(context: Context, notification: Notification) = Shade.show(context, BOLUS_NOTIFICATION_ID, notification)
 
-internal fun clearBolusNotification(context: Context) = manager(context).cancel(BOLUS_NOTIFICATION_ID)
+internal fun clearBolusNotification(context: Context) = Shade.takeAway(context, BOLUS_NOTIFICATION_ID)
 
 /** How long until it goes ahead without an answer. Only for one that does. */
 private fun BolusApproval.millisToStart(now: Instant): Long = autoApproveSeconds * 1000L - Duration.between(since, now).toMillis()

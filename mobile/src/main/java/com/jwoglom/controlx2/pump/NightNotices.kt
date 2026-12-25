@@ -165,15 +165,15 @@ internal fun tryAlarm(context: Context, newBell: ((Boolean) -> Unit) -> NightBel
     // It can be heard already.
     if (NightAlertKeeper.running?.isBellOn == true) return
     tried = newBell { isSilent ->
-        manager(context).cancel(NIGHT_TRY_NOTIFICATION_ID)
-        manager(context).notify(NIGHT_TRY_NOTIFICATION_ID, tryNotification(context, isSilent))
+        Shade.takeAway(context, NIGHT_TRY_NOTIFICATION_ID)
+        Shade.show(context, NIGHT_TRY_NOTIFICATION_ID, tryNotification(context, isSilent))
     }.also { it.ring(TRY_LASTS) }
 }
 
 internal fun tryIsOver(context: Context): Unit = synchronized(trying) {
     tried?.stop()
     tried = null
-    manager(context).cancel(NIGHT_TRY_NOTIFICATION_ID)
+    Shade.takeAway(context, NIGHT_TRY_NOTIFICATION_ID)
 }
 
 /** The real alarm. It comes from another thread than the finger, and the two never ring together. */

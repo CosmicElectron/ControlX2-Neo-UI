@@ -135,8 +135,8 @@ internal class NightAlertKeeper(
         )
         // What an earlier service has left standing, and what is not true any more.
         // The alarm is shown anew. If it rang by itself, showing it without a sound would not end the sound that is playing.
-        manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
-        if (!rules.hasSaidStopped) manager.cancel(STOPPED_NOTIFICATION_ID)
+        Shade.takeAway(context, NIGHT_ALARM_NOTIFICATION_ID)
+        if (!rules.hasSaidStopped) Shade.takeAway(context, STOPPED_NOTIFICATION_ID)
         evaluate()
     }
 
@@ -152,7 +152,7 @@ internal class NightAlertKeeper(
             bell.stop()
         }
         context.unregisterReceiver(clockChanged)
-        listOf(NIGHT_ALARM_NOTIFICATION_ID, STOPPED_NOTIFICATION_ID, BEDTIME_NOTIFICATION_ID).forEach(manager::cancel)
+        listOf(NIGHT_ALARM_NOTIFICATION_ID, STOPPED_NOTIFICATION_ID, BEDTIME_NOTIFICATION_ID).forEach { Shade.takeAway(context, it) }
         asking.release()
         working.release()
     }
@@ -273,13 +273,13 @@ internal class NightAlertKeeper(
     private fun showAlarm(isSilent: Boolean) {
         val words = alarm ?: return
         // Taken away first, so that a sound is heard from the beginning, and is not heard any more.
-        if (!isSilent || loudSince != null) manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+        if (!isSilent || loudSince != null) Shade.takeAway(context, NIGHT_ALARM_NOTIFICATION_ID)
         loudSince = if (isSilent) null else elapsed()
         try {
-            manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, words, isSilent))
+            Shade.show(context, NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, words, isSilent))
         } catch (e: RuntimeException) {
             Timber.e(e, "the card of the alarm cannot be drawn")
-            manager.notify(NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, words, isSilent, asCard = false))
+            Shade.show(context, NIGHT_ALARM_NOTIFICATION_ID, nightAlarmNotification(context, words, isSilent, asCard = false))
         }
     }
 
@@ -289,21 +289,21 @@ internal class NightAlertKeeper(
             is NightMove.Ring -> {
                 alarm = move.words
                 // Whoever has put it off with Android's own "snooze" has buttons to end it when it rings again. Only this brings them back.
-                manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+                Shade.takeAway(context, NIGHT_ALARM_NOTIFICATION_ID)
             }
             NightMove.StopRinging -> {
                 stopBell()
-                manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+                Shade.takeAway(context, NIGHT_ALARM_NOTIFICATION_ID)
             }
-            is NightMove.Say -> manager.notify(STOPPED_NOTIFICATION_ID, stoppedNotification(context, move.words))
-            NightMove.Unsay -> manager.cancel(STOPPED_NOTIFICATION_ID)
+            is NightMove.Say -> Shade.show(context, STOPPED_NOTIFICATION_ID, stoppedNotification(context, move.words))
+            NightMove.Unsay -> Shade.takeAway(context, STOPPED_NOTIFICATION_ID)
             is NightMove.Bedtime -> {
                 // What was swiped away does not come back for other words.
                 if (!move.isNews && manager.activeNotifications.none { it.id == BEDTIME_NOTIFICATION_ID }) return
-                if (move.isNews) manager.cancel(BEDTIME_NOTIFICATION_ID)
-                manager.notify(BEDTIME_NOTIFICATION_ID, bedtimeNotification(context, move.words, Duration.between(now(), move.until), move.isNews))
+                if (move.isNews) Shade.takeAway(context, BEDTIME_NOTIFICATION_ID)
+                Shade.show(context, BEDTIME_NOTIFICATION_ID, bedtimeNotification(context, move.words, Duration.between(now(), move.until), move.isNews))
             }
-            NightMove.BedtimeOver -> manager.cancel(BEDTIME_NOTIFICATION_ID)
+            NightMove.BedtimeOver -> Shade.takeAway(context, BEDTIME_NOTIFICATION_ID)
             is NightMove.Ask -> {
                 if (move.isDecision) asking.hold(ANSWERS_WITHIN)
                 ask()
@@ -341,15 +341,15 @@ internal class NightAlertKeeper(
             when (action) {
                 NightAlertReceiver.OK -> {
                     rules.putAway()
-                    manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+                    Shade.takeAway(context, NIGHT_ALARM_NOTIFICATION_ID)
                 }
                 NightAlertReceiver.LATER -> {
                     rules.later()
-                    manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
+                    Shade.takeAway(context, NIGHT_ALARM_NOTIFICATION_ID)
                 }
                 NightAlertReceiver.LEAVE_IT -> {
                     rules.leaveIt()
-                    manager.cancel(BEDTIME_NOTIFICATION_ID)
+                    Shade.takeAway(context, BEDTIME_NOTIFICATION_ID)
                 }
             }
         }
@@ -368,9 +368,8 @@ internal class NightAlertKeeper(
             if (!nightSettings(Prefs(context)).isNight(Instant.now(), ZoneId.systemDefault())) return
             val extras = manager.activeNotifications.firstOrNull { it.id == NIGHT_ALARM_NOTIFICATION_ID }?.notification?.extras ?: return
             fun words(key: String) = extras.getCharSequence(key)?.toString().orEmpty()
-            manager.cancel(NIGHT_ALARM_NOTIFICATION_ID)
-            manager.notify(
-                NIGHT_ALARM_NOTIFICATION_ID,
+            Shade.takeAway(context, NIGHT_ALARM_NOTIFICATION_ID)
+            Shade.show(context, NIGHT_ALARM_NOTIFICATION_ID,
                 nightAlarmNotification(context, NightWords(words(Notification.EXTRA_TITLE), words(Notification.EXTRA_TEXT)), isSilent = false),
             )
             wakeUpAt(

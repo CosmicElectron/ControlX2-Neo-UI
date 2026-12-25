@@ -28,6 +28,7 @@ import com.jwoglom.controlx2.shared.forecast.InsulinForecast
 import com.jwoglom.controlx2.shared.forecast.InsulinNow
 import com.jwoglom.controlx2.shared.forecast.LevelPath
 import com.jwoglom.controlx2.shared.forecast.NoEstimate
+import com.jwoglom.controlx2.testutil.seen
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.HomeScreenMirrorResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.InsulinStatusResponse
@@ -98,6 +99,7 @@ class NightAlertKeeperTest {
     fun cleanUp() {
         keeper.stop()
         tryIsOver(app)
+        manager.seen() // no summary without its own
         clear()
         ShadowMediaPlayer.resetStaticState()
     }

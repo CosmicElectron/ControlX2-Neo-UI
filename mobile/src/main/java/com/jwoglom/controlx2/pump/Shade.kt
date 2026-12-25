@@ -1,0 +1,64 @@
+package com.jwoglom.controlx2.pump
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.IconCompat
+
+/**
+ * Shows the notifications of this app and takes them away, all but the card of the service.
+ *
+ * From Android 16 on, two notifications of one app without a summary are folded together three seconds after they were shown. The pump's card, and glucose with it, lay under a note about
+ * Control-IQ that way for two hours, and "Stop" a tap further away while "Charge the pump before you sleep" stood there. What brings a summary of its own is left alone, as long as there are
+ * fewer than six (GroupHelper in the sources of Android 16). Nobody sees the summary: a group of one is shown as that one. The service's card has none, so it is the only one without.
+ *
+ * Android takes the summary away with the last of its group when the user swipes it off or taps it. [tidy] is for whatever does not.
+ */
+internal object Shade {
+    /** The summary of the notification 1000 is 101000. */
+    private const val SUMMARY = 100_000
+    private const val JUST_NOW_MS = 10_000L
+
+    private fun manager(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    fun show(context: Context, id: Int, notification: Notification) {
+        val manager = manager(context)
+        val stands = manager.activeNotifications.any { it.id == SUMMARY + id && it.notification.channelId == notification.channelId && it.notification.group == notification.group }
+        if (!stands) manager.notify(SUMMARY + id, summaryOf(context, notification))
+        manager.notify(id, notification)
+    }
+
+    fun takeAway(context: Context, id: Int) {
+        manager(context).cancel(id)
+        manager(context).cancel(SUMMARY + id)
+    }
+
+    /** Takes away the summaries that have nothing left to sum up. What was shown just now may have come only half way. */
+    fun tidy(context: Context, now: Long = System.currentTimeMillis()) {
+        val there = manager(context).activeNotifications
+        val ids = there.map { it.id }
+        there.filter { it.id >= SUMMARY && it.id - SUMMARY !in ids && now - it.postTime !in 0..JUST_NOW_MS }.forEach { manager(context).cancel(it.id) }
+    }
+
+    /** Says the same in Android's own way, should it ever be seen. It never makes a sound: the one below it does. */
+    private fun summaryOf(context: Context, of: Notification): Notification = NotificationCompat.Builder(context, of.channelId)
+        .setGroup(of.group)
+        .setGroupSummary(true)
+        .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+        .setOnlyAlertOnce(true)
+        .setSmallIcon(IconCompat.createFromIcon(context, of.smallIcon)!!)
+        .setColor(of.color)
+        .setContentTitle(of.extras.getCharSequence(Notification.EXTRA_TITLE))
+        .setContentText(of.extras.getCharSequence(Notification.EXTRA_TEXT))
+        .setContentIntent(of.contentIntent)
+        .setAutoCancel(true)
+        .setOngoing(of.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        .setCategory(of.category)
+        .setVisibility(of.visibility)
+        .setTimeoutAfter(of.timeoutAfter)
+        // The watch shows the one below it, where that is meant for it at all.
+        .setLocalOnly(true)
+        .setShowWhen(false)
+        .build()
+}

@@ -17,6 +17,7 @@ import com.jwoglom.controlx2.shared.bolus.BolusOutcome
 import com.jwoglom.controlx2.shared.bolus.BolusPhase
 import com.jwoglom.controlx2.shared.bolus.BolusStage
 import com.jwoglom.controlx2.testutil.NotificationButtons
+import com.jwoglom.controlx2.testutil.seen
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusParameters
 import com.jwoglom.pumpx2.pump.messages.request.control.InitiateBolusRequest
@@ -74,6 +75,7 @@ class BolusNotifierTest {
     fun cleanUp() {
         notifier.stop()
         PhoneBolus.approval = null
+        (app.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).seen() // no summary without its own
     }
 
     /** It rang every four seconds until the bolus was over, because the picture went on under it. */

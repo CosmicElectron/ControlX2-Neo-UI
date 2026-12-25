@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.shows
+import com.jwoglom.controlx2.testutil.seen
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentBatteryV2Response
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.LastBolusStatusAbstractResponse.BolusStatus
@@ -129,7 +130,7 @@ class PhoneNoticesTest {
         assertEquals("Pump out of reach", title(n))
         later(30)
         alarmWentOff()
-        assertEquals("not again", 1, shadowOf(manager).allNotifications.count { title(it) == "Pump out of reach" })
+        assertEquals("not again", 1, manager.seen().count { title(it) == "Pump out of reach" })
         keeper.onMessage(battery())
         assertNull("gone by itself", shown(DATA_GAP_NOTIFICATION_ID))
         assertEquals("and the next one waits", 1, shadowOf(alarms).scheduledAlarms.size)
@@ -260,7 +261,7 @@ class PhoneNoticesTest {
         later(5)
         keeper.onMessage(autoBolus(now.minus(Duration.ofMinutes(1)), id = 302, units = 450))
         assertEquals("Control-IQ gave 0.45 u", title(shown(CONTROL_IQ_NOTIFICATION_ID)!!))
-        assertEquals("one note, the next in the place of the last", 1, shadowOf(manager).allNotifications.count { title(it).orEmpty().startsWith("Control-IQ gave") })
+        assertEquals("one note, the next in the place of the last", 1, manager.seen().count { title(it).orEmpty().startsWith("Control-IQ gave") })
     }
 
     @Test

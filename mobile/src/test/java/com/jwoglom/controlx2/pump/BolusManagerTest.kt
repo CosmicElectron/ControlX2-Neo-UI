@@ -23,6 +23,7 @@ import com.jwoglom.controlx2.shared.bolus.NotGivenReason
 import com.jwoglom.controlx2.shared.util.SendType
 import com.jwoglom.controlx2.testutil.NotificationButtons
 import com.jwoglom.controlx2.testutil.RecordingMessageBus
+import com.jwoglom.controlx2.testutil.seen
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.messages.Message
 import com.jwoglom.pumpx2.pump.messages.calculator.BolusCalcUnits
@@ -123,7 +124,7 @@ class BolusManagerTest {
     private fun fromPhone(milliunits: Long, id: Int) = manager.confirmBolusRequest(request(milliunits, id), BolusManager.BolusRequestSource.PHONE)
     private fun fromWatch(milliunits: Long, id: Int) = manager.confirmBolusRequest(request(milliunits, id), BolusManager.BolusRequestSource.WEAR)
 
-    private fun all(): List<Notification> = shadowOf(app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).allNotifications
+    private fun all(): List<Notification> = (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).seen()
     private val shown: Notification? get() = all().singleOrNull()
     private val title get() = shown?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
     private val text get() = shown?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
