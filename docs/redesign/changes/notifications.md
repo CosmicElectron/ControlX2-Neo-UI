@@ -92,8 +92,19 @@ Each has a switch in the settings, under those for the app's notification, and a
   would be 30 minutes old, set again when something new came in and at most once a minute, and taken back when the service ends or the switch goes off. No wake lock. When the link is up and the pump is
   silent, it is asked once and has a minute before it is called silent: the regular round of five minutes runs on the timer that sleeps.
 - "Tell me when Control-IQ gives a bolus" (off): "Control-IQ gave 0.62 u" with the time under it, for a bolus that the pump's last-bolus answer says was Control-IQ's and complete. Each once, also after a restart
-  of the app (the last one told is kept), nothing older than 15 minutes, the next takes the place of the last. Channel "Control-IQ boluses", importance LOW, gone after two hours or with a tap.
+  of the app (the last one told is kept), nothing older than 15 minutes, the next takes the place of the last. Channel "Control-IQ boluses", importance LOW, gone after two hours or with a tap. It stands beside the pump's card and not in one with it, see "Several at once".
 - The five-minute round now also asks for the state of the sensor session and for Control-IQ's switch, which the two notices need.
+
+## Several at once (Android 16)
+
+- From Android 16 on, two notifications of one app that have no summary are folded into one three seconds after they were shown. The pump's card, and glucose with it, was gone from the shade for the two hours in which a note about
+  Control-IQ stood there, and a running bolus had its "Stop" a tap further away while "Charge the pump before you sleep" stood there. The first Android 16 folds two without a group already before the second is shown, and
+  that one had no sound and did not come up.
+- So each kind has a group of its own (`About`, a parameter that `buildCard` asks for), and each notification but the card of the service brings a summary of its own (`Shade.show`, `Shade.takeAway`). Groups with a summary are
+  left alone up to five at a time. Nobody sees the summary: a group of one is shown as that one. It makes no sound, stays on the phone and says the same words. The card of the service has none, so it is the only one without.
+- Android takes the summary away with the last of its group (tried on Android 16: a swipe, a tap, "Clear all"). `Shade.tidy` does it every minute for whatever does not.
+- **`goesAfter`, not `setTimeoutAfter`.** Android ends the summary, and the one below it goes with it. With the same time for both it comes for the second one when that is gone already, and ends the next notification that has a
+  time in its place, of whatever app.
 
 ## Not done
 
