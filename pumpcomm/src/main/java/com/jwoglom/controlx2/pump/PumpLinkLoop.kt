@@ -36,6 +36,10 @@ interface LinkClock {
 
     /** Once, and nothing takes it back. */
     fun later(ms: Long, then: () -> Unit)
+
+    /** The phone does not fall asleep before [maySleep], and for [ms] at most. Said again, it counts from then. */
+    fun stayAwake(ms: Long)
+    fun maySleep()
 }
 
 /**
@@ -50,6 +54,10 @@ interface LinkClock {
  *   phone. It can take minutes to notice a pump that is back. So the first [LOOK_MS] of a fresh try listen closely as well, and a pump that is heard is
  *   connected to directly. That costs about as much as the screen for these seconds, and happens once: when that does not work, waiting has to do.
  * - For any other pump: a search of [SEARCH_MS], with pauses that grow to [Setback.NOT_FOUND]'s limit, where it runs an eighth of the time.
+ *
+ * While it waits the phone may sleep. It is held awake for the moment in which a try begins, and from the first touch of the pump until the pump can be used.
+ * The library and this app wait on timers there, which stand still while the phone sleeps: Android would not be told to wait for the pump, and a pump that
+ * hears nothing hangs up after some seconds.
  *
  * All calls may come from any thread.
  */
@@ -170,6 +178,7 @@ class PumpLinkLoop(
      */
     @Synchronized
     fun mayConnect(isHeard: Boolean): Boolean {
+        if (isHeard && phase in atATry) clock.stayAwake(AWAKE_MS)
         when (phase) {
             Phase.TRYING -> {
                 if (!isHeard) {
@@ -205,12 +214,19 @@ class PumpLinkLoop(
     /** After a no the library searches for every pump. Unless the loop is just listening for one, that ends at once. */
     fun searchBegins() = clock.later(0) { quiet() }
 
+    /** Android has a link to the pump, whoever asked for it. The library says so only when it has looked the pump over. */
+    @Synchronized
+    fun reached() {
+        if (phase in atATry) clock.stayAwake(AWAKE_MS)
+    }
+
     /** Connected. What follows can still go wrong. False when nobody wants this link any more. */
     @Synchronized
     fun linked(): Boolean {
         if (phase == Phase.HALTED) return false
         if (phase == Phase.LINKED || phase == Phase.READY) return true
         phase = Phase.LINKED
+        clock.stayAwake(AWAKE_MS)
         isListening = false
         isAwaited = false
         clock.set(STUCK_MS) {
@@ -227,7 +243,9 @@ class PumpLinkLoop(
     /** The user is asked for something, which takes as long as it takes. */
     @Synchronized
     fun waitsForAnswer() {
-        if (phase == Phase.LINKED) clock.cancel()
+        if (phase != Phase.LINKED) return
+        clock.cancel()
+        clock.maySleep()
     }
 
     /** The pump has taken the keys, and can be used. */
@@ -238,6 +256,7 @@ class PumpLinkLoop(
         isAwaited = false
         readyAt = clock.now()
         clock.cancel()
+        clock.stayAwake(FIRST_QUESTIONS_MS)
         say(LinkState.CONNECTED)
     }
 
@@ -303,6 +322,7 @@ class PumpLinkLoop(
         isAwaited = false
         isListening = true
         triedAt = clock.now()
+        clock.stayAwake(START_MS)
         say(LinkState.TRYING)
     }
 
@@ -366,6 +386,7 @@ class PumpLinkLoop(
     }
 
     private fun rest() {
+        clock.maySleep()
         isAwaited = false
         if (isListening) radio.stopScan()
         isListening = false
@@ -393,6 +414,17 @@ class PumpLinkLoop(
     private fun sweep() = clock.later(LIBRARY_RETRY_MS) { quiet() }
 
     companion object {
+        private val atATry = setOf(Phase.TRYING, Phase.SWITCHING, Phase.LOOKING, Phase.CONNECTING)
+
+        /** The library starts a quarter of a second after a loss, and a whole one after it was told to. */
+        internal const val START_MS = 3_000L
+
+        /** From the first touch until the pump can be used takes three to six seconds. */
+        internal const val AWAKE_MS = 20_000L
+
+        /** ... and then the service asks it for its version and its time, with pauses of its own. */
+        internal const val FIRST_QUESTIONS_MS = 5_000L
+
         /** A little longer than the library's own five seconds, so that its uninvited start never falls into a try of ours. */
         const val FIRST_PAUSE_MS = 6_000L
         const val LOOK_MS = 30_000L

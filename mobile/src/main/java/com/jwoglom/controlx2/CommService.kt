@@ -184,10 +184,13 @@ class CommService : Service(), CommServiceCallbacks {
     }
 
     // BleChangeReceiver and BondState extracted to pump/BleChangeReceiver.kt
-    private val bleChangeReceiver = BleChangeReceiver { isOn ->
-        pumpCommHandler?.onBluetooth(isOn)
-        mainHandler.post { if (!isOver && started) lookAgain() }
-    }
+    private val bleChangeReceiver = BleChangeReceiver(
+        onBluetooth = { isOn ->
+            pumpCommHandler?.onBluetooth(isOn)
+            mainHandler.post { if (!isOver && started) lookAgain() }
+        },
+        onReached = { pumpCommHandler?.onReached(it) },
+    )
 
     private val periodicUpdateIntervalMs: Long = 1000 * 60 * 5 // 5 minutes
     private var periodicUpdateTask: Runnable = Runnable {}

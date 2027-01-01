@@ -11,11 +11,12 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import timber.log.Timber
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The one timer of [PumpLinkLoop], on the thread of the service. A handler stands still while the phone sleeps, so a pause is also set as an alarm. It is an inexact one
- * that needs no permission, and in deep sleep Android lets it through about every nine minutes. Nothing keeps the phone awake in between.
+ * that needs no permission, and in deep sleep Android lets it through about every nine minutes. Nothing keeps the phone awake in between, only while the link is being made ([stayAwake]).
  */
 internal class AndroidLinkClock(private val context: Context, private val service: Handler) : LinkClock {
     private class Entry(val then: () -> Unit) : Runnable {
@@ -31,6 +32,7 @@ internal class AndroidLinkClock(private val context: Context, private val servic
     )
     private var entry: Entry? = null
     private var isListening = false
+    private val awake = Awake(context, "link")
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -73,6 +75,9 @@ internal class AndroidLinkClock(private val context: Context, private val servic
     override fun later(ms: Long, then: () -> Unit) {
         main.postDelayed(then, ms)
     }
+
+    override fun stayAwake(ms: Long) = awake.hold(Duration.ofMillis(ms))
+    override fun maySleep() = awake.release()
 
     /** Never exported, by the same rule as `BroadcastMessageBus`: ContextCompat brings it to Android 12 and older, where such a receiver is open to every app. */
     private fun listen() {

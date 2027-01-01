@@ -23,6 +23,11 @@ class PumpLinkLoopTest {
             due += Due(time + ms, count++, true, wakes, then)
         }
         override fun cancel() { due.removeAll { it.isTheOne } }
+
+        private var awakeUntil = 0L
+        val isAwake get() = time < awakeUntil
+        override fun stayAwake(ms: Long) { awakeUntil = time + ms }
+        override fun maySleep() { awakeUntil = 0L }
         override fun later(ms: Long, then: () -> Unit) { due += Due(time + ms, count++, false, false, then) }
 
         fun pass(ms: Long) {
@@ -331,6 +336,109 @@ class PumpLinkLoopTest {
         assertFalse(library.isWaiting)
         clock.pass(10_000)
         assertTrue("and tried again", library.isWaiting)
+    }
+
+    // --- The phone falls asleep ---
+
+    /** The library and this app wait half a second here and there before they say a word to the pump. That time stands still while the phone sleeps, and the pump hangs up. */
+    @Test
+    fun `the phone stays awake from the first touch of the pump until it can be used`() {
+        loop.start()
+        clock.pass(3600_000)
+        assertFalse("Android waits, and the phone sleeps", clock.isAwake)
+        loop.reached()
+        assertTrue("before the library says anything", clock.isAwake)
+        clock.pass(2_000)
+        library.connected()
+        clock.pass(4_000)
+        assertTrue("the keys are checked", clock.isAwake)
+        loop.ready()
+        clock.pass(PumpLinkLoop.FIRST_QUESTIONS_MS - 1)
+        assertTrue("the first questions go out", clock.isAwake)
+        clock.pass(1)
+        assertFalse(clock.isAwake)
+    }
+
+    @Test
+    fun `a pump that was heard is not slept through`() {
+        loop.start()
+        clock.pass(10_000)
+        assertFalse("only listening", clock.isAwake)
+        library.isNear = true
+        library.heard()
+        assertTrue(clock.isAwake)
+        clock.pass(5_000)
+        assertTrue("connected to directly", clock.isAwake && !library.isWaiting)
+        library.fails()
+        assertFalse("it came to nothing", clock.isAwake)
+    }
+
+    /** After a loss in the night the library waits a quarter of a second, and only then tells Android to wait for the pump. */
+    @Test
+    fun `the phone does not fall asleep before Android waits for the pump`() {
+        loop.start()
+        fun begins(what: String) {
+            while (!library.isWaiting) {
+                assertTrue(what, clock.isAwake)
+                clock.pass(50)
+            }
+            clock.pass(PumpLinkLoop.START_MS)
+            assertFalse("$what, and then it sleeps", clock.isAwake)
+        }
+        begins("at the start")
+        ready()
+        clock.pass(60_000)
+        assertFalse("while the link stands", clock.isAwake)
+        library.drops()
+        begins("after a loss")
+        ready()
+        library.drops()
+        clock.pass(PumpLinkLoop.FIRST_PAUSE_MS)
+        begins("after a pause")
+    }
+
+    @Test
+    fun `a link that falls lets the phone sleep, and one on which nothing happens does too`() {
+        loop.start()
+        clock.pass(1_000)
+        loop.reached()
+        library.connected()
+        library.drops()
+        assertFalse("nothing holds it during a pause", clock.isAwake)
+        while (!library.isWaiting) clock.pass(1_000)
+        library.connected()
+        clock.pass(PumpLinkLoop.AWAKE_MS)
+        assertFalse("never longer than that", clock.isAwake)
+        loop.stop()
+        assertFalse(clock.isAwake)
+    }
+
+    /** Another app on this phone connects to the pump every few seconds, for hours. */
+    @Test
+    fun `links that others make do not keep the phone awake`() {
+        loop.start()
+        clock.pass(1_000)
+        repeat(6) {
+            library.connected()
+            library.drops()
+            while (!library.isWaiting && clock.now() - library.connects.last() < 100_000) clock.pass(1_000)
+        }
+        library.connected()
+        library.drops()
+        loop.reached()
+        assertFalse("during a pause", clock.isAwake)
+        loop.stop()
+        loop.reached()
+        assertFalse("nothing is wanted", clock.isAwake)
+    }
+
+    @Test
+    fun `whoever is asked something has the phone in the hand`() {
+        loop.start()
+        clock.pass(1_000)
+        library.connected()
+        loop.waitsForAnswer()
+        assertFalse(clock.isAwake)
     }
 
     // --- The user, and Bluetooth ---

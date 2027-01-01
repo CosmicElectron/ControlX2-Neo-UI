@@ -4,11 +4,9 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
-import android.os.PowerManager
 import timber.log.Timber
-import java.time.Duration
 
-// How this app wakes a sleeping phone, and how it keeps it awake: here and nowhere else.
+// How this app wakes a sleeping phone: here and nowhere else. What keeps it awake for a moment is Awake (pumpcomm).
 
 private fun alarms(context: Context) = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
@@ -22,23 +20,4 @@ internal fun wakeUpAt(context: Context, type: Int, at: Long, intent: PendingInte
         Timber.w(e, "no exact alarm")
     }
     alarms(context).setAndAllowWhileIdle(type, at, intent)
-}
-
-/** Keeps the phone awake for the few seconds in which something is decided, and never while it only waits. */
-internal class Awake(context: Context, name: String) {
-    private var isMade = false
-    private val lock by lazy {
-        isMade = true
-        context.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ControlX2:$name")?.apply { setReferenceCounted(false) }
-    }
-
-    @Synchronized
-    fun hold(atMost: Duration) {
-        lock?.acquire(atMost.toMillis())
-    }
-
-    @Synchronized
-    fun release() {
-        if (isMade) lock?.let { if (it.isHeld) it.release() }
-    }
 }

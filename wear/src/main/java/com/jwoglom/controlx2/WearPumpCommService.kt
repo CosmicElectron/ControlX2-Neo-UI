@@ -120,7 +120,7 @@ class WearPumpCommService : Service(), CommServiceCallbacks {
     val historyLogDb by lazy { HistoryLogDatabase.getDatabase(this) }
     val historyLogRepo by lazy { HistoryLogRepo(historyLogDb.historyLogDao()) }
 
-    private val bleChangeReceiver = BleChangeReceiver { isOn -> pumpCommHandler?.onBluetooth(isOn) }
+    private val bleChangeReceiver = BleChangeReceiver(onBluetooth = { pumpCommHandler?.onBluetooth(it) }, onReached = { pumpCommHandler?.onReached(it) })
 
     private var serviceStatusAcknowledged = false
     private val serviceStatusTask = object : Runnable {

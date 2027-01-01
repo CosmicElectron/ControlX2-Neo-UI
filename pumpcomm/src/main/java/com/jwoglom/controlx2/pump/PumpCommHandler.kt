@@ -120,6 +120,11 @@ class PumpCommHandler(
     /** From the receiver of the service, which hears of it on every phone. */
     fun onBluetooth(isOn: Boolean) = link.bluetooth(isOn)
 
+    /** From the same receiver, for every device. */
+    fun onReached(address: String) {
+        if (this::pump.isInitialized && address.equals(pump.connectingTo?.address, ignoreCase = true)) link.reached()
+    }
+
     /** The service has let go. What it had asked for before that must not start anything any more. */
     private var isOver = false
     private val ending = Any()
