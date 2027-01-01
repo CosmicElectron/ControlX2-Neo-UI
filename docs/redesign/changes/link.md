@@ -39,7 +39,7 @@ Bluetooth came on) that nobody can take back. They end in a question to the app,
 A pump takes one app at a time, and Android starts Tandem's with the phone. When that one links to the pump every few seconds, this app gets through for a moment now and then, and its pauses grow.
 
 - **Named only when it can be in the way** (`TandemApp`): it is for this pump (`com.tandemdiabetes.tconnect` for a t:slim X2, `com.tandemdiabetes.mobi` for a Mobi), on the phone, switched on, and not stopped. Who does not have it, or has
-  stopped it, does not hear of it. The name is the one Android shows, because the page in Android's settings is headed with it.
+  stopped it, does not hear of it. The name is the one Android shows, because the page in Android's settings is headed with it. Where the app is named after the pump ("Tandem Mobi"), "app" is said with it.
 - **Only without the pump.** On the home page after the same 15 seconds as the tips, in place of them; after 4 when the pump has been gone for half an hour, because then the notice has named it and somebody may
   come from there. At once when the pump was there and did not answer, or the connection failed four times (`looksLikeAnotherApp`): those errors look like this from here. In the notice "Pump out of reach" in place of
   "Keep the phone near it", but not after a refused or missing code. In the setup as the first thing to try.

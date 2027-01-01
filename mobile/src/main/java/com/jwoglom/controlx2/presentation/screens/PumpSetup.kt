@@ -544,7 +544,7 @@ private fun Help(waiting: WaitingFor, mobi: Boolean, phone: PhoneState) {
     val context = LocalContext.current
     val app = phone.inTheWay(mobi)
     HelpBanner(
-        helpFor(waiting, mobi, app?.name), waiting, onBluetooth = { openBluetoothSettings(context) }, onAppSettings = { openAppSettings(context) },
+        helpFor(waiting, mobi, app?.called), waiting, onBluetooth = { openBluetoothSettings(context) }, onAppSettings = { openAppSettings(context) },
         tandemApp = app?.name, onTandemApp = { app?.openPage(context) },
     )
 }

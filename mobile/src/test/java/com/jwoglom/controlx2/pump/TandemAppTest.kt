@@ -51,6 +51,16 @@ class TandemAppTest {
         assertEquals(2, TandemApp.allInTheWay(app).size)
     }
 
+    /** "Tandem Mobi may be holding the pump" would be a riddle. */
+    @Test
+    fun itIsPlainThatAnAppIsMeant() {
+        fun called(name: String) = TandemApp(TandemApp.MOBI, name, isForMobi = true).called
+        assertEquals("t:connect", called("t:connect"))
+        assertEquals("The Tandem Mobi app", called("Tandem Mobi"))
+        assertEquals("The t:slim app", called("t:slim"))
+        assertEquals("The Tandem t:slim mobile app", called("Tandem t:slim mobile app"))
+    }
+
     @Test
     fun itsPageInAndroidsSettingsIsOpened() {
         tconnect.isThere()

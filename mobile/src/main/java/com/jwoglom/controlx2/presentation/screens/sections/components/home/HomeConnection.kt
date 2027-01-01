@@ -179,7 +179,7 @@ internal fun HomeConnectionHelp(
         )
         LinkHelp.TANDEM_APP -> tandemApp?.let { app ->
             CxBanner(
-                title = "${app.name} may be holding the pump",
+                title = "${app.called} may be holding the pump",
                 text = tandemAppWords(app.name),
                 tone = CxTone.WARNING,
                 icon = Icons.Rounded.BluetoothSearching,

@@ -254,7 +254,7 @@ class HomeGallery : GalleryTest() {
     }
 
     /** Tandem's own app is on the phone and may be holding the pump. */
-    private fun tandemApp(name: String, scale: Float = 1f, stoppedTrying: Boolean = false) {
+    private fun tandemApp(name: String, scale: Float = 1f, stoppedTrying: Boolean = false, app: String = "t:connect") {
         RuntimeEnvironment.setFontScale(scale)
         shoot("home-$name") {
             setUpPreviewState(dataStore)
@@ -263,12 +263,13 @@ class HomeGallery : GalleryTest() {
             dataStore.cgmReadingTime.value = Instant.now().minusSeconds(16 * 60)
             dataStore.pumpSetupStage.value = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
             dataStore.linkState.value = if (stoppedTrying) LinkState.WAITS_FOR_USER else LinkState.TRYING
-            val phone = PhoneState(tandemApps = listOf(TandemApp(TandemApp.TSLIM, "t:connect", isForMobi = false)))
+            val phone = PhoneState(tandemApps = listOf(TandemApp(TandemApp.TSLIM, app, isForMobi = false)))
             return@shoot { CompositionLocalProvider(LocalPhoneState provides phone) { LandingForPreview(chart = previewDay()) } }
         }
     }
 
     @Test fun tandemApp() = tandemApp("tandem-app")
+    @Test fun tandemAppNamedAfterThePump() = tandemApp("tandem-app-named-after-the-pump", app = "Tandem t:slim")
     @Test fun tandemAppStoppedTrying() = tandemApp("tandem-app-stopped-trying", stoppedTrying = true)
     @Test @Config(qualifiers = "w320dp-h700dp-xhdpi") fun tandemAppLarge() = tandemApp("tandem-app-large", 1.6f)
 

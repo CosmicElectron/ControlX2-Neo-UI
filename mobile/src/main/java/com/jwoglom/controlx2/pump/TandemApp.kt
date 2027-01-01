@@ -23,6 +23,13 @@ import timber.log.Timber
  * @param name what Android calls it. Tandem has changed the name before, and the page in the settings is headed with it.
  */
 internal data class TandemApp(val id: String, val name: String, val isForMobi: Boolean) {
+    /** In a sentence. Where the app is named after the pump, as "Tandem Mobi" is, it has to be plain which of the two is meant. */
+    val called: String get() = when {
+        name.endsWith("app", ignoreCase = true) -> "The $name"
+        "t:slim" in name || "Mobi" in name -> "The $name app"
+        else -> name
+    }
+
     /** Its page in Android's settings, where "Force stop" is. */
     fun openPage(context: Context) {
         try {

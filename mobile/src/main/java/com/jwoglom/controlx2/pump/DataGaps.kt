@@ -35,7 +35,7 @@ internal data class GapWorld(
     val bluetoothOn: Boolean,
     /** The alarm for the night has said that the pump may be off. One gap is not told twice. */
     val pumpIsTold: Boolean = false,
-    /** The name of Tandem's own app, when that may be holding the pump. */
+    /** What Tandem's own app is called, when that may be holding the pump. */
     val inTheWay: String? = null,
 )
 

@@ -161,7 +161,7 @@ internal fun waitingFor(page: SetupPage, stage: PumpSetupStage): WaitingFor? = w
 
 internal class Help(val title: String, val steps: List<String>)
 
-/** @param app the name of Tandem's app, when that may be holding the pump. Otherwise nobody hears of it. */
+/** @param app what Tandem's app is called, when that may be holding the pump. Otherwise nobody hears of it. */
 internal fun helpFor(waiting: WaitingFor, mobi: Boolean, app: String? = null): Help = when (waiting) {
     WaitingFor.SERVICE -> Help(
         "The app's pump service has not started",

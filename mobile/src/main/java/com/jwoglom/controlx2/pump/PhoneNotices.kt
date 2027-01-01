@@ -192,7 +192,7 @@ internal class PhoneNoticeKeeper(
             for (round in 1..3) {
                 val linked = isConnected()
                 val inTheWay = if (linked || isHeldUpHere()) null else TandemApp.inTheWay(context, isMobi = prefs.pumpModelName() == "Tandem Mobi")
-                val move = gaps.check(GapWorld(watching, linked, bluetooth, pumpIsTold(), inTheWay?.name))
+                val move = gaps.check(GapWorld(watching, linked, bluetooth, pumpIsTold(), inTheWay?.called))
                 when (move) {
                     is GapMove.Show -> Shade.show(context, DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap))
                     // What was swiped away does not come back for other words.
