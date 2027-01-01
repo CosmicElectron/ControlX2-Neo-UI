@@ -30,6 +30,7 @@ import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.PairAgainDialog
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.isPairedWithMobi
 import com.jwoglom.controlx2.presentation.screens.setup.PhoneState
+import com.jwoglom.controlx2.pump.DATA_STOPS_AFTER
 import com.jwoglom.controlx2.pump.ErrorAction
 import com.jwoglom.controlx2.pump.ErrorPresentation
 import com.jwoglom.controlx2.pump.Severity
@@ -39,6 +40,8 @@ import com.jwoglom.controlx2.shared.enums.DeviceRole
 import com.jwoglom.controlx2.shared.presentation.intervalOf
 import com.jwoglom.controlx2.shared.util.determinePumpModel
 import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.Instant
 
 /** Dropping out for a few seconds is normal, so help is only offered after this long without the pump. */
 internal const val LINK_HELP_AFTER_SECONDS = MOMENT_WITHOUT_PUMP_SECONDS
@@ -65,6 +68,9 @@ private fun attemptWords(stage: PumpSetupStage?): String = when (stage) {
     else -> "Reconnecting to the pump"
 }
 
+/** ... and after this long about Tandem's own app, when the pump has been gone for so long that the notice has said it. */
+internal const val TANDEM_APP_AFTER_SECONDS = 4
+
 internal enum class LinkHelp { NONE, CODE_REFUSED, CODE_MISSING, TANDEM_APP, ERROR, TIPS }
 
 /** What it looks like from here when another app is at the pump. Any other error says more than a guess, above all that the pairing is gone. */
@@ -79,16 +85,17 @@ internal fun ErrorPresentation.looksLikeAnotherApp(): Boolean = ErrorAction.Repa
  * Which help fits. A known error says more than general tips, and a code that is refused or missing more than either.
  *
  * @param tandemApp Tandem's own app may be holding the pump. Then that comes before everything a pump that is only held would be blamed for, and nobody is told to pair again.
+ * @param hasSign of that, so that nobody has to wait for it
  */
 internal fun linkHelp(
     stage: PumpSetupStage?, errorSeverity: Severity?, waitedSeconds: Int, codeMissing: Boolean = false, link: LinkState? = null,
-    tandemApp: Boolean = false, looksLikeAnotherApp: Boolean = false,
+    tandemApp: Boolean = false, hasSign: Boolean = false,
 ): LinkHelp = when {
     stage == PumpSetupStage.PUMPX2_PUMP_CONNECTED -> LinkHelp.NONE
     stage == PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE || link == LinkState.CODE_REFUSED -> LinkHelp.CODE_REFUSED
     // Between two attempts it is just as missing, so the card does not come and go with the link.
     codeMissing || stage == PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE || link == LinkState.CODE_MISSING -> LinkHelp.CODE_MISSING
-    tandemApp && looksLikeAnotherApp -> LinkHelp.TANDEM_APP
+    tandemApp && hasSign -> LinkHelp.TANDEM_APP
     errorSeverity != null && errorSeverity != Severity.TRANSIENT -> LinkHelp.ERROR
     waitedSeconds > LINK_HELP_AFTER_SECONDS -> if (tandemApp) LinkHelp.TANDEM_APP else LinkHelp.TIPS
     errorSeverity != null -> LinkHelp.ERROR
@@ -142,6 +149,10 @@ internal fun HomeConnectionHelp(
 
     val shown = error?.takeIf { it.isWorthShowing() }
     val tandemApp = phone.inTheWay(mobi)
+    // The notice has named it after half an hour, and whoever comes from there looks for the button. Some seconds all the same: a link that is only taken up again needs them.
+    val lastHeard by ds.pumpLastMessageTimestamp.observeAsState()
+    val isLongGone = lastHeard?.let { Duration.between(it, Instant.now()) >= DATA_STOPS_AFTER } == true
+    val hasSign = shown?.presentation?.looksLikeAnotherApp() == true || isLongGone && waited >= TANDEM_APP_AFTER_SECONDS
     val tryAgain: @Composable () -> Unit = {
         if (!isTrying && pairsHere) CxButton(
             "Try again",
@@ -149,7 +160,7 @@ internal fun HomeConnectionHelp(
             modifier = Modifier.padding(top = 9.dp).fillMaxWidth(),
         )
     }
-    when (linkHelp(stage, shown?.presentation?.severity, waited, codeMissing, link, tandemApp != null, shown?.presentation?.looksLikeAnotherApp() == true)) {
+    when (linkHelp(stage, shown?.presentation?.severity, waited, codeMissing, link, tandemApp != null, hasSign)) {
         LinkHelp.NONE -> {}
         LinkHelp.ERROR -> shown?.let {
             PumpErrorCard(it, deviceName?.let(::determinePumpModel), sendMessage, modifier)

@@ -329,7 +329,7 @@ class HomeTextTest {
     fun tandemsOwnAppIsNamedFirst() {
         val away = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
         fun help(severity: Severity? = null, waited: Int = 60, looksLikeIt: Boolean = false, stage: PumpSetupStage = away, link: LinkState? = null) =
-            linkHelp(stage, severity, waited, link = link, tandemApp = true, looksLikeAnotherApp = looksLikeIt)
+            linkHelp(stage, severity, waited, link = link, tandemApp = true, hasSign = looksLikeIt)
         assertEquals("most drops heal by themselves", LinkHelp.NONE, help(waited = LINK_HELP_AFTER_SECONDS))
         assertEquals(LinkHelp.TANDEM_APP, help())
         assertEquals("in place of the tips", LinkHelp.TANDEM_APP, help(Severity.TRANSIENT))

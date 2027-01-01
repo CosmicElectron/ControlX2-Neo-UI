@@ -308,10 +308,16 @@ class LinkComesBackTest {
         fails()
         pass(20)
         val before = starts
-        PretendedTandemApp(context).tells(of = "com.example.other")
+        val tconnect = PretendedTandemApp(context)
+        tconnect.isThere()
+        tconnect.tells(Intent.ACTION_PACKAGE_CHANGED)
+        pass(0)
+        assertEquals("it has switched a part of itself on or off, and goes on", before, starts)
+        tconnect.isStopped()
+        tconnect.tells(of = "com.example.other")
         pass(0)
         assertEquals("another app", before, starts)
-        PretendedTandemApp(context).tells()
+        tconnect.tells()
         pass(0)
         assertEquals(before + 1, starts)
     }

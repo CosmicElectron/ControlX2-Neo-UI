@@ -117,6 +117,22 @@ class HomeLinkTest {
         assertFalse(isSaid("Tandem app"))
     }
 
+    /** From the notice, which has named it: the button is there after a moment, and not after a quarter of a minute. */
+    @Test
+    fun whoeverComesFromTheNoticeFindsTheButton() {
+        PretendedTandemApp(context).isThere()
+        dataStore.pumpConnected.value = false
+        dataStore.pumpSetupStage.value = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
+        dataStore.pumpLastMessageTimestamp.value = Instant.now().minusSeconds(31 * 60)
+        home()
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitForIdle()
+        assertFalse("a link that is only taken up again needs a moment", isSaid("t:connect"))
+        rule.mainClock.advanceTimeBy(3_500)
+        rule.waitForIdle()
+        rule.onNodeWithText("Open t:connect's page").assertExists()
+    }
+
     @Test
     fun nothingIsSaidOfItWhileThePumpIsLinked() {
         PretendedTandemApp(context).isThere()
