@@ -23,7 +23,6 @@ import com.jwoglom.controlx2.messaging.MessageBusFactory
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.util.ShouldLogToFile
 import com.jwoglom.controlx2.pump.BleChangeReceiver
-import com.jwoglom.controlx2.pump.TandemApp
 import com.jwoglom.controlx2.pump.TandemAppReceiver
 import com.jwoglom.controlx2.pump.BolusManager
 import com.jwoglom.controlx2.pump.BolusNotifier
@@ -194,9 +193,9 @@ class CommService : Service(), CommServiceCallbacks {
         onReached = { pumpCommHandler?.onReached(it) },
     )
 
-    /** Tandem's own app was stopped, and the pump may be free: the next try can be ten minutes away. An app that goes on says now and then that something in it has changed. */
-    private val tandemAppReceiver = TandemAppReceiver {
-        if (TandemApp.allInTheWay(this).isEmpty()) pumpCommHandler?.wake()
+    /** Tandem's own app was stopped, and the pump may be free: the next try can be ten minutes away. */
+    private val tandemAppReceiver = TandemAppReceiver { hasLetGo ->
+        if (hasLetGo) pumpCommHandler?.wake()
         mainHandler.post { lookAtDataAgain() }
     }
 
@@ -802,6 +801,7 @@ class CommService : Service(), CommServiceCallbacks {
             },
             contact = pumpContact,
             pumpIsTold = { night.hasToldOfThePump },
+            isHeldUpHere = { linkState in setOf(LinkState.CODE_REFUSED, LinkState.CODE_MISSING, LinkState.NOT_ALLOWED) },
         )
     }
 

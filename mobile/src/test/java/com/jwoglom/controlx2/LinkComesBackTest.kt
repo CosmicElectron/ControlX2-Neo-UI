@@ -3,6 +3,8 @@ package com.jwoglom.controlx2
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -13,7 +15,9 @@ import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.messaging.MessageBusFactory
 import com.jwoglom.controlx2.pump.BleChangeReceiver
+import com.jwoglom.controlx2.pump.DATA_GAP_NOTIFICATION_ID
 import com.jwoglom.controlx2.pump.PumpCommHandler
+import com.jwoglom.controlx2.pump.PumpContact
 import com.jwoglom.controlx2.shared.CommServiceCodes
 import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.MessagePaths
@@ -46,6 +50,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.time.Instant
 
 /** The service and the one loop in it, with a pretended Bluetooth handler and Robolectric's clock. What the loop decides on its own is in PumpLinkLoopTest. */
 @RunWith(RobolectricTestRunner::class)
@@ -309,10 +314,6 @@ class LinkComesBackTest {
         pass(20)
         val before = starts
         val tconnect = PretendedTandemApp(context)
-        tconnect.isThere()
-        tconnect.tells(Intent.ACTION_PACKAGE_CHANGED)
-        pass(0)
-        assertEquals("it has switched a part of itself on or off, and goes on", before, starts)
         tconnect.isStopped()
         tconnect.tells(of = "com.example.other")
         pass(0)
@@ -320,6 +321,45 @@ class LinkComesBackTest {
         tconnect.tells()
         pass(0)
         assertEquals(before + 1, starts)
+    }
+
+    /** Android says "changed" too when an app switches a part of itself, as it does with every task for later, and "removed" when it is brought up to date. */
+    @Test
+    fun tandemsAppThatIsStillThereDoesNotShortenThePauses() {
+        val tconnect = PretendedTandemApp(context)
+        tconnect.isThere()
+        start()
+        repeat(6) { fails(); pass(125) }
+        fails()
+        val before = starts
+        repeat(4) {
+            pass(20)
+            tconnect.tells(Intent.ACTION_PACKAGE_CHANGED)
+            tconnect.tells(Intent.ACTION_PACKAGE_REMOVED)
+            pass(0)
+        }
+        assertEquals("nothing has become free", before, starts)
+        tconnect.isSwitchedOff()
+        tconnect.tells(Intent.ACTION_PACKAGE_CHANGED)
+        pass(0)
+        assertEquals("switched off", before + 1, starts)
+    }
+
+    /** Then it is not Tandem's app that keeps the pump away, and stopping it would help nobody. */
+    @Test
+    fun theNoticeDoesNotBlameTandemsAppForARefusedCode() {
+        PretendedTandemApp(context).isThere()
+        controller.create()
+        CommService::class.java.getDeclaredField("pumpContact\$delegate").apply { isAccessible = true }.set(service, lazyOf(PumpContact(Instant.now().minusSeconds(40 * 60))))
+        controller.startCommand(0, 1)
+        pass(0)
+        fun notice() = shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(DATA_GAP_NOTIFICATION_ID).extras.getString(Notification.EXTRA_TEXT)!!
+        assertTrue(notice(), "t:connect may be holding it" in notice())
+        assertTrue(isWanted())
+        pump.onInvalidPairingCode(peripheral, null)
+        pass(0)
+        assertEquals(LinkState.CODE_REFUSED, state())
+        assertFalse(notice(), "t:connect" in notice())
     }
 
     /** Others are held for the alerts of the night. */

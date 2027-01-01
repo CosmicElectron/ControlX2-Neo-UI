@@ -81,6 +81,24 @@ class TandemAppTest {
         assertEquals("nobody listens any more", 3, heard)
     }
 
+    @Test
+    fun itHasLetGoOnlyWhenItIsNotInTheWayAnyMore() {
+        val heard = mutableListOf<Boolean>()
+        val receiver = TandemAppReceiver { heard += it }
+        receiver.listen(app)
+        tconnect.isThere()
+        tconnect.tells(Intent.ACTION_PACKAGE_CHANGED)
+        tconnect.tells(Intent.ACTION_PACKAGE_REMOVED)
+        tconnect.isSwitchedOff()
+        tconnect.tells(Intent.ACTION_PACKAGE_CHANGED)
+        tconnect.isRemoved()
+        tconnect.tells(Intent.ACTION_PACKAGE_REMOVED)
+        tconnect.isStopped()
+        tconnect.tells()
+        receiver.stop()
+        assertEquals(listOf(false, false, true, true, true), heard)
+    }
+
     /** Without this Android 11 and later say of every other app that it is not there. */
     @Test
     fun theManifestAsksToSeeThem() {

@@ -106,6 +106,7 @@ internal fun controlIqNotification(context: Context, bolus: AutoBolus, clock: (I
  * @param ask asks the pump a few questions, for when it has been silent while the link is up
  * @param contact shared with the alerts for the night
  * @param pumpIsTold the alarm of the night has spoken about this gap (NightAlertKeeper.kt)
+ * @param isHeldUpHere the code was refused or is missing, or Android does not let this app reach the pump. Then no other app is to blame.
  */
 internal class PhoneNoticeKeeper(
     private val context: Context,
@@ -113,6 +114,7 @@ internal class PhoneNoticeKeeper(
     private val ask: () -> Unit,
     contact: PumpContact? = null,
     private val pumpIsTold: () -> Boolean = { false },
+    private val isHeldUpHere: () -> Boolean = { false },
     private val now: () -> Instant = Instant::now,
 ) {
     private val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -189,7 +191,7 @@ internal class PhoneNoticeKeeper(
             // A notice that is taken back can be followed by what asks for the next one at once.
             for (round in 1..3) {
                 val linked = isConnected()
-                val inTheWay = if (linked) null else TandemApp.inTheWay(context, isMobi = prefs.pumpModelName() == "Tandem Mobi")
+                val inTheWay = if (linked || isHeldUpHere()) null else TandemApp.inTheWay(context, isMobi = prefs.pumpModelName() == "Tandem Mobi")
                 val move = gaps.check(GapWorld(watching, linked, bluetooth, pumpIsTold(), inTheWay?.name))
                 when (move) {
                     is GapMove.Show -> Shade.show(context, DATA_GAP_NOTIFICATION_ID, dataGapNotification(context, move.gap))
