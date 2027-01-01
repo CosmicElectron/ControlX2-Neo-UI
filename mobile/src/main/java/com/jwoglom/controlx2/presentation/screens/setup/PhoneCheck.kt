@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -29,6 +30,8 @@ import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.jwoglom.controlx2.BluetoothPermissions
+import com.jwoglom.controlx2.pump.TandemApp
+import com.jwoglom.controlx2.pump.TandemAppReceiver
 import timber.log.Timber
 
 private fun Context.allows(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
@@ -49,12 +52,17 @@ internal fun readPhoneState(context: Context): PhoneState {
         notificationsAllowed = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) NotificationManagerCompat.from(context).areNotificationsEnabled()
             else context.allows(Manifest.permission.POST_NOTIFICATIONS),
         bluetoothOn = adapter?.isEnabled ?: true,
+        tandemApps = TandemApp.allInTheWay(context),
     )
 }
 
-/** [readPhoneState], read again whenever the user comes back from a system page and when Bluetooth is switched. */
+/** For pictures: another phone than the one they are taken on. */
+internal val LocalPhoneState = staticCompositionLocalOf<PhoneState?> { null }
+
+/** [readPhoneState], read again whenever the user comes back from a system page, when Bluetooth is switched, and when Tandem's app is stopped. */
 @Composable
 internal fun rememberPhoneState(): PhoneState {
+    LocalPhoneState.current?.let { return it }
     if (LocalInspectionMode.current) return PhoneState()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -74,9 +82,12 @@ internal fun rememberPhoneState(): PhoneState {
         ContextCompat.registerReceiver(
             context, onBluetooth, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED,
         )
+        val onTandemApp = TandemAppReceiver { state = readPhoneState(context) }
+        onTandemApp.listen(context)
         onDispose {
             lifecycle.removeObserver(onResume)
             context.unregisterReceiver(onBluetooth)
+            onTandemApp.stop()
         }
     }
     return state

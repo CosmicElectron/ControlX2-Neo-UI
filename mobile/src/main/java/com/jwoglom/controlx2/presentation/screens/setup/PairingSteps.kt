@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage.*
+import com.jwoglom.controlx2.pump.TandemApp
 import com.jwoglom.controlx2.shared.util.prettyPumpName
 import com.jwoglom.pumpx2.pump.messages.models.PairingCodeType
 
@@ -46,7 +47,12 @@ internal data class PhoneState(
     val locationOn: Boolean = true,
     val notificationsAllowed: Boolean = true,
     val bluetoothOn: Boolean = true,
+    /** Tandem's own apps that are neither stopped nor switched off. See [TandemApp]. */
+    val tandemApps: List<TandemApp> = emptyList(),
 ) {
+    /** The one that may be holding this pump. */
+    fun inTheWay(mobi: Boolean): TandemApp? = tandemApps.firstOrNull { it.isForMobi == mobi }
+
     /** Android lets the app reach the pump. Without it no service runs. */
     val pumpAllowed: Boolean get() = nearbyAllowed && locationAllowed
 }
@@ -155,7 +161,8 @@ internal fun waitingFor(page: SetupPage, stage: PumpSetupStage): WaitingFor? = w
 
 internal class Help(val title: String, val steps: List<String>)
 
-internal fun helpFor(waiting: WaitingFor, mobi: Boolean): Help = when (waiting) {
+/** @param app the name of Tandem's app, when that may be holding the pump. Otherwise nobody hears of it. */
+internal fun helpFor(waiting: WaitingFor, mobi: Boolean, app: String? = null): Help = when (waiting) {
     WaitingFor.SERVICE -> Help(
         "The app's pump service has not started",
         listOf(
@@ -167,28 +174,29 @@ internal fun helpFor(waiting: WaitingFor, mobi: Boolean): Help = when (waiting) 
     )
     WaitingFor.ANY_PUMP -> Help(
         "No pump found yet",
-        if (mobi) listOf(
+        listOfNotNull(app?.let(::stopFirst)) + if (mobi) listOf(
             "Take the pump off the charging pad and put it back.",
             "Keep the phone next to it.",
             "Turn Bluetooth on the phone off and on again.",
         ) else listOf(
             "Keep the phone next to the pump.",
             "Check that Mobile Connection is on. If the pump shows Unpair Device, it is still paired with another phone or app: tap that first.",
-            "If the Tandem app is on this phone, force stop it. The pump talks to one app at a time.",
             "Turn Bluetooth on the phone off and on again.",
         ),
     )
     WaitingFor.THIS_PUMP -> Help(
         "This takes longer than usual",
         listOfNotNull(
+            app?.let(::stopFirst),
             "Keep the phone next to the pump.",
             "If Android asks whether to pair with the pump, tap Pair. The question can hide in the notifications.",
-            "If the Tandem app is on this phone, force stop it. The pump talks to one app at a time.",
             "Turn Bluetooth on the phone off and on again.",
             if (mobi) null else "If the code on the pump is older than five minutes, tap Pair Device there again, then Enter a new code.",
         ),
     )
 }
+
+private fun stopFirst(app: String) = "$app is on this phone and may be holding the pump. Open its page and tap Force stop."
 
 /** How to get the pump ready. Words in *stars* are the pump's own, exactly as they stand on its screen. */
 internal fun findSteps(mobi: Boolean): List<String> = if (mobi) listOf(

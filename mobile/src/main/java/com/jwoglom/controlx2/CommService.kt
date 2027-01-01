@@ -23,6 +23,7 @@ import com.jwoglom.controlx2.messaging.MessageBusFactory
 import com.jwoglom.controlx2.presentation.pump.PhoneBolus
 import com.jwoglom.controlx2.presentation.util.ShouldLogToFile
 import com.jwoglom.controlx2.pump.BleChangeReceiver
+import com.jwoglom.controlx2.pump.TandemAppReceiver
 import com.jwoglom.controlx2.pump.BolusManager
 import com.jwoglom.controlx2.pump.BolusNotifier
 import com.jwoglom.controlx2.pump.CardTrial
@@ -192,6 +193,12 @@ class CommService : Service(), CommServiceCallbacks {
         onReached = { pumpCommHandler?.onReached(it) },
     )
 
+    /** Tandem's own app was stopped, and the pump may be free: the next try can be ten minutes away. */
+    private val tandemAppReceiver = TandemAppReceiver {
+        pumpCommHandler?.wake()
+        mainHandler.post { lookAtDataAgain() }
+    }
+
     private val periodicUpdateIntervalMs: Long = 1000 * 60 * 5 // 5 minutes
     private var periodicUpdateTask: Runnable = Runnable {}
     init {
@@ -271,6 +278,7 @@ class CommService : Service(), CommServiceCallbacks {
 
         // Listen to BLE state changes
         bleChangeReceiver.listen(this)
+        tandemAppReceiver.listen(this)
 
         if (!Prefs(applicationContext).tosAccepted()) {
             Timber.w("commService is short-circuiting because first TOS not accepted")
@@ -1082,6 +1090,7 @@ class CommService : Service(), CommServiceCallbacks {
         super.onDestroy()
         isOver = true
         bleChangeReceiver.stop()
+        tandemAppReceiver.stop()
         PhoneBolus.stopServing(bolusLine)
         bolusNotifier.stop()
         pumpCard.stop()

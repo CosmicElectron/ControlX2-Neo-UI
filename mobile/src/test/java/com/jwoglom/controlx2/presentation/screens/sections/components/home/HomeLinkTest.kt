@@ -13,11 +13,15 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.dataStore
+import com.jwoglom.controlx2.presentation.PumpCriticalErrorState
 import com.jwoglom.controlx2.presentation.screens.LandingForPreview
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.SettingsText
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
+import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
+import com.jwoglom.controlx2.testutil.PretendedTandemApp
 import com.jwoglom.pumpx2.pump.PumpState
+import com.jwoglom.pumpx2.pump.TandemError
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Instant
 
 /** What the home page says when the phone or the pairing is in the way, and where its buttons lead. */
 @RunWith(RobolectricTestRunner::class)
@@ -79,6 +84,61 @@ class HomeLinkTest {
         shadowOf(context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).setNotificationsEnabled(false)
         home()
         rule.onNodeWithText("Notifications are off").assertExists()
+    }
+
+    private fun without(pump: PumpCriticalErrorState? = null) {
+        dataStore.pumpConnected.value = false
+        dataStore.pumpSetupStage.value = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
+        dataStore.pumpCriticalError.value = pump
+        home()
+        rule.mainClock.advanceTimeBy((LINK_HELP_AFTER_SECONDS + 2) * 1000L)
+        rule.waitForIdle()
+    }
+
+    private fun isSaid(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** From the card to Android's page, and back with the app stopped. */
+    @Test
+    fun tandemsOwnAppIsNamedAndThenTheTips() {
+        val tconnect = PretendedTandemApp(context)
+        tconnect.isThere()
+        without()
+        rule.onNodeWithText("t:connect may be holding the pump").assertExists()
+        assertFalse("it is not out of reach", isSaid("The pump is out of reach"))
+        assertFalse("nobody has to pair again", isSaid("pair again"))
+        rule.onNodeWithText("Open t:connect's page").performClick()
+        assertEquals("package:com.tandemdiabetes.tconnect", app.nextStartedActivity.dataString)
+
+        tconnect.isStopped()
+        tconnect.tells()
+        rule.waitForIdle()
+        rule.onNodeWithText("The pump is out of reach").assertExists()
+        assertFalse(isSaid("t:connect"))
+        assertFalse(isSaid("Tandem app"))
+    }
+
+    @Test
+    fun nothingIsSaidOfItWhileThePumpIsLinked() {
+        PretendedTandemApp(context).isThere()
+        home()
+        rule.mainClock.advanceTimeBy(60_000)
+        rule.waitForIdle()
+        assertFalse(isSaid("t:connect"))
+    }
+
+    /** The pump was there three times and did not answer. */
+    @Test
+    fun anErrorThatAnotherAppCanBeDoesNotHideIt() {
+        PretendedTandemApp(context).isThere()
+        val error = PumpCriticalErrorClassifier.classify(TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET.withExtra("retryAttempt=3, bondState=BONDED"), linkClosed = true, goesOn = true)
+        TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET.withExtra("")
+        val now = Instant.now()
+        dataStore.pumpConnected.value = false
+        dataStore.pumpSetupStage.value = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
+        dataStore.pumpCriticalError.value = PumpCriticalErrorState(error, now, now, occurrences = 1, errorStage = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED)
+        home()
+        rule.onNodeWithText("t:connect may be holding the pump").assertExists()
+        assertFalse(isSaid("The pump has stopped answering"))
     }
 
     /** The app was just opened and the pump is not near: its name is not known, but the pairing steps of the two models differ. */

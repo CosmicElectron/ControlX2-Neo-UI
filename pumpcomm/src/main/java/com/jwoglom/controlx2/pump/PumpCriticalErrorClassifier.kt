@@ -259,7 +259,7 @@ object PumpCriticalErrorClassifier {
                         severity = Severity.ACTIONABLE,
                         name = error.name,
                         headline = if (bonded) "The pump has stopped answering" else "Android's question was missed",
-                        body = if (goesOn) "The app tries again by itself, with longer and longer pauses. Keep the phone next to the pump. Another phone or the Tandem app may be using it."
+                        body = if (goesOn) "The app tries again by itself, with longer and longer pauses. Keep the phone next to the pump. Another phone may be using it."
                         else if (bonded) "The app has stopped trying. Keep the phone next to the pump and tap \"Try again\"."
                         else "The phone and the pump are not paired yet, and the app has stopped trying. Tap \"Try again\" and Android asks once more. The question can hide in the notifications.",
                         rawMessage = rawMessage,

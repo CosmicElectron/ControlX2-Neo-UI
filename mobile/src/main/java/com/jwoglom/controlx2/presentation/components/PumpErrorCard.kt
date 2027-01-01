@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +38,7 @@ import com.jwoglom.controlx2.presentation.design.CxTone
 import com.jwoglom.controlx2.presentation.design.onSoft
 import com.jwoglom.controlx2.pump.ErrorAction
 import com.jwoglom.controlx2.pump.Severity
+import com.jwoglom.controlx2.pump.TandemApp
 import com.jwoglom.controlx2.shared.MessagePaths
 import com.jwoglom.controlx2.shared.design.ReadingAge
 import com.jwoglom.pumpx2.pump.PumpState
@@ -76,10 +76,11 @@ internal fun PumpErrorCard(
     val cannotBegin = state.presentation.name == "PAIRING_CANNOT_BEGIN"
     // Pair Device on a t:slim X2 makes a new code. Trying again would send the old one again. A Mobi keeps its PIN.
     val newCode = onNewCode?.takeIf { cannotBegin && pumpModel != KnownDeviceModel.MOBI }
+    val tandemApp = TandemApp.inTheWay(context, isMobi = pumpModel == KnownDeviceModel.MOBI)
     val actions = when {
         newCode != null -> emptyList()
         cannotBegin && pumpModel != KnownDeviceModel.MOBI -> listOf(ErrorAction.Retry, ErrorAction.RepairPump)
-        else -> state.presentation.actions
+        else -> state.presentation.actions.filter { it !is ErrorAction.OpenTconnectAppInfo || tandemApp != null }
     }
 
     CxBanner(
@@ -128,8 +129,8 @@ internal fun PumpErrorCard(
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 actions.forEachIndexed { i, action ->
                     CxButton(
-                        actionLabel(action),
-                        onClick = { runErrorAction(context, action, state, sendMessage) },
+                        actionLabel(action, tandemApp),
+                        onClick = { runErrorAction(context, action, state, tandemApp, sendMessage) },
                         style = if (i == 0) CxButtonStyle.PRIMARY else CxButtonStyle.TONAL,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -175,11 +176,11 @@ private fun errorDetails(state: PumpCriticalErrorState): String = with(state.pre
     ).joinToString("\n")
 }
 
-private fun actionLabel(action: ErrorAction): String = when (action) {
+private fun actionLabel(action: ErrorAction, tandemApp: TandemApp?): String = when (action) {
     is ErrorAction.Retry -> "Try again"
     is ErrorAction.RepairPump -> "Pair the pump again"
     is ErrorAction.OpenBluetoothSettings -> "Open Bluetooth settings"
-    is ErrorAction.OpenTconnectAppInfo -> "Open the Tandem app's info"
+    is ErrorAction.OpenTconnectAppInfo -> "Open ${tandemApp?.name}'s page"
     is ErrorAction.EnableConnectionSharing -> "Turn on connection sharing"
     is ErrorAction.CopyDiagnostics -> "Copy details"
 }
@@ -196,6 +197,7 @@ private fun runErrorAction(
     context: Context,
     action: ErrorAction,
     state: PumpCriticalErrorState,
+    tandemApp: TandemApp?,
     sendMessage: ((String, ByteArray) -> Unit)?,
 ) {
     when (action) {
@@ -220,17 +222,7 @@ private fun runErrorAction(
             }
         }
         is ErrorAction.OpenBluetoothSettings -> openBluetoothSettings(context)
-        is ErrorAction.OpenTconnectAppInfo -> {
-            try {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                        .setData(Uri.parse("package:com.tandemdiabetes.tconnect"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } catch (e: ActivityNotFoundException) {
-                Toast.makeText(context, "Tandem app not installed", Toast.LENGTH_SHORT).show()
-            }
-        }
+        is ErrorAction.OpenTconnectAppInfo -> tandemApp?.openPage(context)
         is ErrorAction.EnableConnectionSharing -> {
             // The pref toggles the pumpx2 sharing mode; CommService reads it on next connect.
             try {

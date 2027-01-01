@@ -47,6 +47,10 @@ import com.jwoglom.pumpx2.pump.messages.models.NotificationBundle
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlarmStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.AlertStatusResponse
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
+import com.jwoglom.controlx2.presentation.screens.setup.LocalPhoneState
+import com.jwoglom.controlx2.presentation.screens.setup.PhoneState
+import com.jwoglom.controlx2.pump.TandemApp
+import com.jwoglom.controlx2.shared.LinkState
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import java.math.BigInteger
@@ -248,6 +252,25 @@ class HomeGallery : GalleryTest() {
         dataStore.cgmReadingTime.value = Instant.now().minusSeconds(16 * 60)
         dataStore.pumpSetupStage.value = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
     }
+
+    /** Tandem's own app is on the phone and may be holding the pump. */
+    private fun tandemApp(name: String, scale: Float = 1f, stoppedTrying: Boolean = false) {
+        RuntimeEnvironment.setFontScale(scale)
+        shoot("home-$name") {
+            setUpPreviewState(dataStore)
+            dataStore.pumpConnected.value = false
+            dataStore.pumpLastMessageTimestamp.value = Instant.now().minusSeconds(14 * 60)
+            dataStore.cgmReadingTime.value = Instant.now().minusSeconds(16 * 60)
+            dataStore.pumpSetupStage.value = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
+            dataStore.linkState.value = if (stoppedTrying) LinkState.WAITS_FOR_USER else LinkState.TRYING
+            val phone = PhoneState(tandemApps = listOf(TandemApp(TandemApp.TSLIM, "t:connect", isForMobi = false)))
+            return@shoot { CompositionLocalProvider(LocalPhoneState provides phone) { LandingForPreview(chart = previewDay()) } }
+        }
+    }
+
+    @Test fun tandemApp() = tandemApp("tandem-app")
+    @Test fun tandemAppStoppedTrying() = tandemApp("tandem-app-stopped-trying", stoppedTrying = true)
+    @Test @Config(qualifiers = "w320dp-h700dp-xhdpi") fun tandemAppLarge() = tandemApp("tandem-app-large", 1.6f)
 
     @Test fun codeRefused() = home("code-refused") {
         dataStore.pumpConnected.value = false

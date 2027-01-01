@@ -33,6 +33,7 @@ import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage.*
 import com.jwoglom.controlx2.presentation.screens.setUpPreviewState
 import com.jwoglom.controlx2.presentation.screens.setup.PhoneState
+import com.jwoglom.controlx2.pump.TandemApp
 import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.shared.enums.GlucoseUnit
 import com.jwoglom.pumpx2.pump.PumpState
@@ -138,6 +139,9 @@ class SetupGallery : GalleryTest() {
         RuntimeEnvironment.setFontScale(1.6f)
         notificationsOff("notifications-off-large")
     }
+    private val withTandemApp = PhoneState(tandemApps = listOf(TandemApp(TandemApp.TSLIM, "t:connect", isForMobi = false)))
+    @Test fun helpTandemAppFind() = pairing("help-tandem-app-find", PUMP_FINDER_SEARCHING_FOR_PUMPS, withTandemApp, waited = 90)
+    @Test fun helpTandemAppConnect() = pairing("help-tandem-app-connect", PUMPX2_SEARCHING_FOR_PUMP, withTandemApp, waited = 90)
     @Test fun bluetoothOff() = pairing("bluetooth-off", PUMP_FINDER_SEARCHING_FOR_PUMPS, PhoneState(bluetoothOn = false))
 
     @Test fun find() = pairing("find", PUMP_FINDER_SEARCHING_FOR_PUMPS) { dataStore.pumpFinderPumps.value = null }

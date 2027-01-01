@@ -80,7 +80,7 @@ The alarm for the night, the bedtime check and stopped insulin by day are in [ni
 
 Each has a switch in the settings, under those for the app's notification, and a card of the same kind as the others (`messageViews`), closed as low as they are.
 
-- "Warn when data stops" (on). After 30 minutes without the pump, or without a sensor reading while a sensor session runs: "Pump out of reach" ("Since 12:51 am. Keep the phone near it." or
+- "Warn when data stops" (on). After 30 minutes without the pump, or without a sensor reading while a sensor session runs: "Pump out of reach" ("Since 12:51 am. Keep the phone near it.", "t:connect may be holding it." where Tandem's own app can be in the way, see `link.md`, or
   "... Bluetooth is off."), "The pump does not answer" where the link is up, and "No sensor readings" ("Since 12:51 am. Control-IQ cannot adjust." when Control-IQ is known to be on). It names the time of the last word and
   not how long ago that was, because it stands for hours. Once for one gap, never both (the pump's first), gone by itself with the next data. When Bluetooth or the link changes, its words change without a sound,
   and not at all once it was swiped away. None while the link of the app is off, while the watch holds the pump, before the first pairing, or in the first 30 minutes of a service. The pump's clock may be off, its times are

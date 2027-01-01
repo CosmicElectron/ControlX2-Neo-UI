@@ -198,8 +198,8 @@ class NotificationStates {
         },
     )
 
-    private fun gap(kind: GapKind, bluetoothOn: Boolean = true, controlIqOn: Boolean? = null) =
-        gapWords(kind, "12:51 am", GapWorld(isWatching = true, isConnected = kind == GapKind.READINGS, bluetoothOn = bluetoothOn), controlIqOn)
+    private fun gap(kind: GapKind, bluetoothOn: Boolean = true, controlIqOn: Boolean? = null, inTheWay: String? = null) =
+        gapWords(kind, "12:51 am", GapWorld(isWatching = true, isConnected = kind == GapKind.READINGS, bluetoothOn = bluetoothOn, inTheWay = inTheWay), controlIqOn)
 
     /** The alerts for the night: the alarm, the notice by day, and the check at bedtime. */
     val nights: List<Pair<String, () -> Notification>> get() {
@@ -222,6 +222,7 @@ class NotificationStates {
     val notices: List<Pair<String, () -> Notification>> get() = listOf(
         "no contact" to { dataGapNotification(app, gap(GapKind.PUMP), asCard = true) },
         "no contact, Bluetooth off" to { dataGapNotification(app, gap(GapKind.PUMP, bluetoothOn = false), asCard = true) },
+        "no contact, Tandem's app is there" to { dataGapNotification(app, gap(GapKind.PUMP, inTheWay = "t:connect"), asCard = true) },
         "no readings" to { dataGapNotification(app, gap(GapKind.READINGS), asCard = true) },
         "no readings, Control-IQ on" to { dataGapNotification(app, gap(GapKind.READINGS, controlIqOn = true), asCard = true) },
         "Control-IQ gave" to { controlIqNotification(app, AutoBolus(0.62, now, "Control-IQ gave 0.62 u"), clock = { "3:05 pm" }, asCard = true) },

@@ -17,7 +17,7 @@ The night is from 10 pm to 7 am and can be set. Each has a switch, and all are o
   the alarms they ask for, so an alarm that is missing shows up as a night in which nobody was woken.
 - `NightAlertKeeper`: belongs to the service. Android's alarms, showing, buttons. `NightAlertReceiver` is in the manifest.
 - `NightBell`: the sound and the vibration, and who rings when it cannot.
-- `WakeUps.kt`: the one place that sets alarms of Android and holds wake locks. "Data has stopped" sets its alarm there too.
+- `WakeUps.kt`: the one place that sets alarms of Android. `Awake` (`pumpcomm`) is what holds the phone awake, here and for the link to the pump. "Data has stopped" sets its alarm there too.
 - `NightNotices.kt`: channels, notifications, and what keeps the alarm quiet (`AlarmObstacle`). `NightAlertsSettings.kt`: the page.
 - `PumpContact`: when the pump was last heard and asked. The one knowledge of gaps, shared with "Warn when data stops" (`DataGaps`).
 

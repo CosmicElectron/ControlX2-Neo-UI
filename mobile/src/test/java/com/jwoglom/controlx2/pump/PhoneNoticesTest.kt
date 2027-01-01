@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jwoglom.controlx2.Prefs
 import com.jwoglom.controlx2.shared.util.PumpTime
 import com.jwoglom.controlx2.shared.util.shows
+import com.jwoglom.controlx2.testutil.PretendedTandemApp
 import com.jwoglom.controlx2.testutil.endsAfter
 import com.jwoglom.controlx2.testutil.seen
 import com.jwoglom.pumpx2.pump.messages.helpers.Dates
@@ -92,6 +93,25 @@ class PhoneNoticesTest {
         assertTrue(n.flags and Notification.FLAG_AUTO_CANCEL != 0)
         val card = dataGapNotification(app, gapWords(GapKind.READINGS, "12:51 am", GapWorld(true, true, true), true), asCard = true)
         assertNotNull("a card of the app's own kind, as the others", card.contentView ?: card.bigContentView)
+    }
+
+    /** It is the likeliest reason then, and the phone may lie right beside the pump. */
+    @Test
+    fun tandemsOwnAppIsNamedWhileItIsThereAndTheWordsFollowWithoutASound() {
+        shadowOf(app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter).setEnabled(true)
+        val tconnect = PretendedTandemApp(app)
+        tconnect.isThere()
+        keeper.start()
+        later(30)
+        alarmWentOff()
+        val n = shown(DATA_GAP_NOTIFICATION_ID)!!
+        assertEquals("Pump out of reach", title(n))
+        assertTrue(text(n)!!, text(n)!!.startsWith("Since ") && text(n)!!.endsWith(". t:connect may be holding it."))
+        tconnect.isStopped()
+        keeper.lookAgain()
+        val after = shown(DATA_GAP_NOTIFICATION_ID)!!
+        assertTrue(text(after)!!, text(after)!!.endsWith(". Keep the phone near it."))
+        assertTrue("without a sound", after.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
     }
 
     @Test

@@ -120,7 +120,12 @@ class PumpCommHandler(
     /** From the receiver of the service, which hears of it on every phone. */
     fun onBluetooth(isOn: Boolean) = link.bluetooth(isOn)
 
-    /** From the same receiver, for every device. */
+    /** What stood between the app and the pump may be gone. A try that waits for its time need not wait any longer. */
+    fun wake() {
+        if (this::pump.isInitialized) link.wake()
+    }
+
+    /** From the receiver for Bluetooth, for every device. */
     fun onReached(address: String) {
         if (this::pump.isInitialized && address.equals(pump.connectingTo?.address, ignoreCase = true)) link.reached()
     }

@@ -29,6 +29,9 @@ import com.jwoglom.controlx2.presentation.pump.MOMENT_WITHOUT_PUMP_SECONDS
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.PairAgainDialog
 import com.jwoglom.controlx2.presentation.screens.sections.components.settings.isPairedWithMobi
+import com.jwoglom.controlx2.presentation.screens.setup.PhoneState
+import com.jwoglom.controlx2.pump.ErrorAction
+import com.jwoglom.controlx2.pump.ErrorPresentation
 import com.jwoglom.controlx2.pump.Severity
 import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.MessagePaths
@@ -62,25 +65,42 @@ private fun attemptWords(stage: PumpSetupStage?): String = when (stage) {
     else -> "Reconnecting to the pump"
 }
 
-internal enum class LinkHelp { NONE, CODE_REFUSED, CODE_MISSING, ERROR, TIPS }
+internal enum class LinkHelp { NONE, CODE_REFUSED, CODE_MISSING, TANDEM_APP, ERROR, TIPS }
 
-/** Which help fits. A known error says more than general tips, and a code that is refused or missing more than either. */
-internal fun linkHelp(stage: PumpSetupStage?, errorSeverity: Severity?, waitedSeconds: Int, codeMissing: Boolean = false, link: LinkState? = null): LinkHelp = when {
+/** What it looks like from here when another app is at the pump. Any other error says more than a guess, above all that the pairing is gone. */
+internal fun ErrorPresentation.looksLikeAnotherApp(): Boolean = ErrorAction.RepairPump !in actions && when (name) {
+    "BT_CONNECTION_FAILED", "PAIRING_CANNOT_BEGIN", "UNEXPECTED_TRANSACTION_ID", "UNEXPECTED_OPCODE_REPLY", "SHARING_CONNECTION_WITH_TCONNECT_APP" -> true
+    // Said as well when Android's question about the pairing was missed.
+    "PAIRING_PROMPT_NOT_ACCEPTED_YET" -> "bondState=BONDED" in extra
+    else -> false
+}
+
+/**
+ * Which help fits. A known error says more than general tips, and a code that is refused or missing more than either.
+ *
+ * @param tandemApp Tandem's own app may be holding the pump. Then that comes before everything a pump that is only held would be blamed for, and nobody is told to pair again.
+ */
+internal fun linkHelp(
+    stage: PumpSetupStage?, errorSeverity: Severity?, waitedSeconds: Int, codeMissing: Boolean = false, link: LinkState? = null,
+    tandemApp: Boolean = false, looksLikeAnotherApp: Boolean = false,
+): LinkHelp = when {
     stage == PumpSetupStage.PUMPX2_PUMP_CONNECTED -> LinkHelp.NONE
     stage == PumpSetupStage.PUMPX2_INVALID_PAIRING_CODE || link == LinkState.CODE_REFUSED -> LinkHelp.CODE_REFUSED
     // Between two attempts it is just as missing, so the card does not come and go with the link.
     codeMissing || stage == PumpSetupStage.PUMPX2_WAITING_FOR_PAIRING_CODE || link == LinkState.CODE_MISSING -> LinkHelp.CODE_MISSING
+    tandemApp && looksLikeAnotherApp -> LinkHelp.TANDEM_APP
     errorSeverity != null && errorSeverity != Severity.TRANSIENT -> LinkHelp.ERROR
-    waitedSeconds > LINK_HELP_AFTER_SECONDS -> LinkHelp.TIPS
+    waitedSeconds > LINK_HELP_AFTER_SECONDS -> if (tandemApp) LinkHelp.TANDEM_APP else LinkHelp.TIPS
     errorSeverity != null -> LinkHelp.ERROR
     else -> LinkHelp.NONE
 }
+
+internal fun tandemAppWords(name: String) = "The pump takes one app at a time. Open $name's page and tap Force stop. It stays off until you open it again."
 
 /** What to try before anything is forgotten. The last one is how a pump shows that it was unpaired. */
 internal fun linkTips(mobi: Boolean): List<String> = listOfNotNull(
     "Bring the phone close to the pump.",
     "Turn Bluetooth off and on again.",
-    "If the Tandem app is on this phone, force stop it.",
     if (mobi) null else "Look at Bluetooth Settings on the pump. If there is no Unpair Device, it has forgotten this phone: pair again under Settings.",
 )
 
@@ -91,6 +111,7 @@ internal fun linkTips(mobi: Boolean): List<String> = listOfNotNull(
 @Composable
 internal fun HomeConnectionHelp(
     sendMessage: (String, ByteArray) -> Unit,
+    phone: PhoneState,
     modifier: Modifier = Modifier,
     /** For pictures: how long the pump has been away already. */
     alreadyWaited: Int = 0,
@@ -120,7 +141,15 @@ internal fun HomeConnectionHelp(
     intervalOf(5) // an error can become worth showing with time alone
 
     val shown = error?.takeIf { it.isWorthShowing() }
-    when (linkHelp(stage, shown?.presentation?.severity, waited, codeMissing, link)) {
+    val tandemApp = phone.inTheWay(mobi)
+    val tryAgain: @Composable () -> Unit = {
+        if (!isTrying && pairsHere) CxButton(
+            "Try again",
+            onClick = { sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, ByteArray(0)) },
+            modifier = Modifier.padding(top = 9.dp).fillMaxWidth(),
+        )
+    }
+    when (linkHelp(stage, shown?.presentation?.severity, waited, codeMissing, link, tandemApp != null, shown?.presentation?.looksLikeAnotherApp() == true)) {
         LinkHelp.NONE -> {}
         LinkHelp.ERROR -> shown?.let {
             PumpErrorCard(it, deviceName?.let(::determinePumpModel), sendMessage, modifier)
@@ -137,6 +166,18 @@ internal fun HomeConnectionHelp(
             onPairAgain = if (pairsHere) ({ pairAgain = true }) else null,
             modifier = modifier,
         )
+        LinkHelp.TANDEM_APP -> tandemApp?.let { app ->
+            CxBanner(
+                title = "${app.name} may be holding the pump",
+                text = tandemAppWords(app.name),
+                tone = CxTone.WARNING,
+                icon = Icons.Rounded.BluetoothSearching,
+                modifier = modifier,
+            ) {
+                CxButton("Open ${app.name}'s page", onClick = { app.openPage(context) }, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
+                tryAgain()
+            }
+        }
         LinkHelp.TIPS -> CxBanner(
             title = "The pump is out of reach",
             text = if (isTrying) "The figures below are the last ones heard. The app keeps trying. If it stays like this:"
@@ -146,11 +187,7 @@ internal fun HomeConnectionHelp(
             modifier = modifier,
         ) {
             NumberedSteps(linkTips(mobi), CxTone.WARNING)
-            if (!isTrying && pairsHere) CxButton(
-                "Try again",
-                onClick = { sendMessage(MessagePaths.TO_SERVER_FORCE_RELOAD, ByteArray(0)) },
-                modifier = Modifier.padding(top = 9.dp).fillMaxWidth(),
-            )
+            tryAgain()
             CxButton(
                 "Open Bluetooth settings",
                 onClick = { openBluetoothSettings(context) },

@@ -43,6 +43,9 @@
     -->
     <queries>
         <package android:name="com.eveningoutpost.dexdrip" />
+        <!-- Tandem's own apps. The app says so when one of them may be holding the pump. -->
+        <package android:name="com.tandemdiabetes.tconnect" />
+        <package android:name="com.tandemdiabetes.mobi" />
     </queries>
 
     <application

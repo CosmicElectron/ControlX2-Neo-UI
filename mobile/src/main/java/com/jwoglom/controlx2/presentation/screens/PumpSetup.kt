@@ -449,7 +449,7 @@ internal fun PumpSetup(
                 SetupPage.PERMISSIONS -> permissionsPage(phone)
                 SetupPage.BLUETOOTH_OFF -> bluetoothOffPage()
                 SetupPage.FIND -> {
-                    if (shownHelp != null) item("help") { Help(shownHelp, showMobiSteps) }
+                    if (shownHelp != null) item("help") { Help(shownHelp, showMobiSteps, phone) }
                     findPage(showMobiSteps, { showMobiSteps = it }, starting = stage == PumpSetupStage.WAITING_PUMP_FINDER_INIT, known = pumps.size, picture = !crowded)
                 }
                 SetupPage.PICK -> pickPage(pumps, Prefs(context).pumpFinderPumpMac()) { pump ->
@@ -499,7 +499,7 @@ internal fun PumpSetup(
                 SetupPage.MOBI_CHARGER -> mobiChargerPage()
                 SetupPage.MOBI_TAP -> mobiTapPage()
                 SetupPage.CONNECT -> {
-                    if (shownHelp != null && !stopped) item("help") { Help(shownHelp, mobi) }
+                    if (shownHelp != null && !stopped) item("help") { Help(shownHelp, mobi, phone) }
                     if (!stopped) connectPage(
                         pumpName,
                         connectProgress(stage),
@@ -540,9 +540,13 @@ internal fun PumpSetup(
 }
 
 @Composable
-private fun Help(waiting: WaitingFor, mobi: Boolean) {
+private fun Help(waiting: WaitingFor, mobi: Boolean, phone: PhoneState) {
     val context = LocalContext.current
-    HelpBanner(helpFor(waiting, mobi), waiting, onBluetooth = { openBluetoothSettings(context) }, onAppSettings = { openAppSettings(context) })
+    val app = phone.inTheWay(mobi)
+    HelpBanner(
+        helpFor(waiting, mobi, app?.name), waiting, onBluetooth = { openBluetoothSettings(context) }, onAppSettings = { openAppSettings(context) },
+        tandemApp = app?.name, onTandemApp = { app?.openPage(context) },
+    )
 }
 
 /** A Mobi says itself whether it lies on the pad, was picked up, or was tapped. The pages follow it. */

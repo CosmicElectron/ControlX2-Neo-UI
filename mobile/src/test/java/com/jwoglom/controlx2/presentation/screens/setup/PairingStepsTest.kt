@@ -204,6 +204,10 @@ class PairingStepsTest {
             listOf(true, false).forEach { assertNotNull(helpFor(waiting, it).steps.first()) }
         }
         assertTrue(helpFor(WaitingFor.ANY_PUMP, mobi = false).steps.none { it.contains("charging pad") })
+        for (mobi in listOf(true, false)) for (waiting in listOf(WaitingFor.ANY_PUMP, WaitingFor.THIS_PUMP)) {
+            assertTrue("Tandem's own app is named first where it can be in the way", helpFor(waiting, mobi, "t:connect").steps.first().startsWith("t:connect is on this phone"))
+            assertTrue("and not at all where it cannot", helpFor(waiting, mobi).steps.none { "Tandem" in it || "t:connect" in it })
+        }
         assertTrue(findSteps(mobi = false).none { it.contains("Mobi ") || it.contains("charging") })
         // A pump that is still paired with the official app has to let go of that first.
         assertTrue(findSteps(mobi = false)[2].contains("Unpair Device"))

@@ -390,7 +390,7 @@ internal fun LazyListScope.connectedPage(pumpName: String?, mobi: Boolean) {
 
 /** Help that only comes after a wait, and only while the app is the one waiting. */
 @Composable
-internal fun HelpBanner(help: Help, waiting: WaitingFor, onBluetooth: () -> Unit, onAppSettings: () -> Unit) {
+internal fun HelpBanner(help: Help, waiting: WaitingFor, onBluetooth: () -> Unit, onAppSettings: () -> Unit, tandemApp: String? = null, onTandemApp: () -> Unit = {}) {
     CxBanner(
         title = help.title,
         tone = CxTone.WARNING,
@@ -401,6 +401,7 @@ internal fun HelpBanner(help: Help, waiting: WaitingFor, onBluetooth: () -> Unit
         if (waiting == WaitingFor.SERVICE) {
             CxButton("Open the app's settings", onClick = onAppSettings, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
         } else {
+            if (tandemApp != null) CxButton("Open $tandemApp's page", onClick = onTandemApp, style = CxButtonStyle.TONAL, modifier = Modifier.padding(bottom = 9.dp).fillMaxWidth())
             CxButton("Open Bluetooth settings", onClick = onBluetooth, style = CxButtonStyle.TONAL, modifier = Modifier.fillMaxWidth())
         }
     }

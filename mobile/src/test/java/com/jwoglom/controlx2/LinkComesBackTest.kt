@@ -4,10 +4,12 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import com.jwoglom.controlx2.messaging.MessageBusFactory
 import com.jwoglom.controlx2.pump.BleChangeReceiver
@@ -15,6 +17,7 @@ import com.jwoglom.controlx2.pump.PumpCommHandler
 import com.jwoglom.controlx2.shared.CommServiceCodes
 import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.MessagePaths
+import com.jwoglom.controlx2.testutil.PretendedTandemApp
 import com.jwoglom.controlx2.testutil.RecordingMessageBus
 import com.jwoglom.pumpx2.pump.PumpState
 import com.jwoglom.pumpx2.pump.TandemError
@@ -295,6 +298,54 @@ class LinkComesBackTest {
         assertEquals(1, listeners())
         controller.destroy()
         assertEquals(0, listeners())
+    }
+
+    /** The next try could be ten minutes away, and nobody may look at this app meanwhile. */
+    @Test
+    fun whenTandemsAppIsStoppedItTriesAtOnce() {
+        start()
+        repeat(6) { fails(); pass(125) }
+        fails()
+        pass(20)
+        val before = starts
+        PretendedTandemApp(context).tells(of = "com.example.other")
+        pass(0)
+        assertEquals("another app", before, starts)
+        PretendedTandemApp(context).tells()
+        pass(0)
+        assertEquals(before + 1, starts)
+    }
+
+    /** Others are held for the alerts of the night. */
+    private fun linkLock(): PowerManager.WakeLock {
+        fun Any.part(name: String): Any =
+            generateSequence<Class<*>>(javaClass) { it.superclass }.firstNotNullOf { c -> c.declaredFields.find { it.name == name } }.apply { isAccessible = true }.get(this)!!
+        return (service.part("pumpCommHandler").part("link").part("clock").part("awake").part("lock\$delegate") as Lazy<*>).value as PowerManager.WakeLock
+    }
+
+    private fun reaches(address: String) {
+        context.sendBroadcast(Intent(BluetoothDevice.ACTION_ACL_CONNECTED).putExtra(BluetoothDevice.EXTRA_DEVICE, adapter.getRemoteDevice(address)))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** Before the library says anything of it. A phone that falls asleep then leaves the pump without a word, and the pump hangs up. */
+    @Test
+    fun thePhoneStaysAwakeFromTheFirstTouchOfThePump() {
+        every { peripheral.address } returns "AA:BB:CC:DD:EE:01"
+        start()
+        assertTrue(isWanted())
+        pass(10)
+        val lock = linkLock()
+        fun isAwake() = lock.isHeld
+        lock.release() // the pretended phone does not look at its time
+        reaches("AA:BB:CC:DD:EE:02")
+        assertFalse("headphones", isAwake())
+        reaches("AA:BB:CC:DD:EE:01")
+        assertTrue(isAwake())
+        fails()
+        assertFalse("nothing holds it during a pause", isAwake())
+        reaches("AA:BB:CC:DD:EE:01")
+        assertFalse("somebody else's link", isAwake())
     }
 
     @Test

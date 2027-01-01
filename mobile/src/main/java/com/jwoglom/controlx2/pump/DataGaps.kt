@@ -35,6 +35,8 @@ internal data class GapWorld(
     val bluetoothOn: Boolean,
     /** The alarm for the night has said that the pump may be off. One gap is not told twice. */
     val pumpIsTold: Boolean = false,
+    /** The name of Tandem's own app, when that may be holding the pump. */
+    val inTheWay: String? = null,
 )
 
 internal sealed interface GapMove {
@@ -42,7 +44,7 @@ internal sealed interface GapMove {
     data object Keep : GapMove
     /** Something is said that was not said before. */
     data class Show(val gap: Gap) : GapMove
-    /** The same gap, and its words are not true any more: Bluetooth was switched on, the pump is linked again. Nothing new, so without a sound. */
+    /** The same gap, and its words are not true any more: Bluetooth was switched on, the pump is linked again, Tandem's app was stopped. Nothing new, so without a sound. */
     data class Reword(val gap: Gap) : GapMove
     /** What was said is not true any more. */
     data object Clear : GapMove
@@ -55,6 +57,7 @@ internal fun gapWords(kind: GapKind, since: String, world: GapWorld, controlIqOn
     GapKind.PUMP -> when {
         !world.bluetoothOn -> Gap(kind, "Pump out of reach", "Since $since. Bluetooth is off.")
         world.isConnected -> Gap(kind, "The pump does not answer", "Since $since.")
+        world.inTheWay != null -> Gap(kind, "Pump out of reach", "Since $since. ${world.inTheWay} may be holding it.")
         else -> Gap(kind, "Pump out of reach", "Since $since. Keep the phone near it.")
     }
     GapKind.READINGS -> Gap(kind, "No sensor readings", if (controlIqOn == true) "Since $since. Control-IQ cannot adjust." else "Since $since.")

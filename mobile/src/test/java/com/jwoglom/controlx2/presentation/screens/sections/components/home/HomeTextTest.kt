@@ -18,10 +18,13 @@ import com.jwoglom.controlx2.shared.forecast.LevelPoint
 import com.jwoglom.controlx2.shared.forecast.Urgency
 import com.jwoglom.controlx2.shared.forecast.forecastBattery
 import com.jwoglom.controlx2.shared.forecast.forecastInsulin
+import com.jwoglom.pumpx2.pump.TandemError
 import com.jwoglom.pumpx2.pump.messages.models.KnownDeviceModel
 import com.jwoglom.pumpx2.pump.messages.response.currentStatus.CurrentEGVGuiDataResponse.EGVStatus
 import com.jwoglom.controlx2.presentation.screens.PumpSetupStage
 import com.jwoglom.controlx2.presentation.screens.heardWords
+import com.jwoglom.controlx2.pump.ErrorAction
+import com.jwoglom.controlx2.pump.PumpCriticalErrorClassifier
 import com.jwoglom.controlx2.pump.Severity
 import com.jwoglom.controlx2.shared.LinkState
 import com.jwoglom.controlx2.shared.alerts.alertEntries
@@ -319,6 +322,49 @@ class HomeTextTest {
     fun theTipsAlsoKnowAPumpThatHasForgottenThePhone() {
         assertTrue(linkTips(mobi = false).last().contains("Unpair Device"))
         assertTrue("a Mobi has no screen", linkTips(mobi = true).none { "Unpair" in it })
+    }
+
+    /** It comes before a new pairing and before every general tip: while another app holds the pump, none of them helps. */
+    @Test
+    fun tandemsOwnAppIsNamedFirst() {
+        val away = PumpSetupStage.PUMPX2_PUMP_DISCONNECTED
+        fun help(severity: Severity? = null, waited: Int = 60, looksLikeIt: Boolean = false, stage: PumpSetupStage = away, link: LinkState? = null) =
+            linkHelp(stage, severity, waited, link = link, tandemApp = true, looksLikeAnotherApp = looksLikeIt)
+        assertEquals("most drops heal by themselves", LinkHelp.NONE, help(waited = LINK_HELP_AFTER_SECONDS))
+        assertEquals(LinkHelp.TANDEM_APP, help())
+        assertEquals("in place of the tips", LinkHelp.TANDEM_APP, help(Severity.TRANSIENT))
+        assertEquals("the pump was there and did not answer", LinkHelp.TANDEM_APP, help(Severity.ACTIONABLE, waited = 0, looksLikeIt = true))
+        assertEquals("an error that says something else", LinkHelp.ERROR, help(Severity.ACTIONABLE))
+        assertEquals(LinkHelp.NONE, help(Severity.ACTIONABLE, looksLikeIt = true, stage = PumpSetupStage.PUMPX2_PUMP_CONNECTED))
+        assertEquals("the pump has said no", LinkHelp.CODE_REFUSED, help(Severity.ACTIONABLE, looksLikeIt = true, link = LinkState.CODE_REFUSED))
+        assertEquals(LinkHelp.CODE_MISSING, help(link = LinkState.CODE_MISSING))
+    }
+
+    @Test
+    fun whichErrorsAnotherAppCouldBe() {
+        fun looksLikeIt(error: TandemError, extra: String = "") = try {
+            PumpCriticalErrorClassifier.classify(error.withExtra(extra), linkClosed = true, goesOn = true).looksLikeAnotherApp()
+        } finally {
+            error.withExtra("")
+        }
+        assertTrue(looksLikeIt(TandemError.BT_CONNECTION_FAILED, "status: CONNECTION_FAILED_ESTABLISHMENT"))
+        assertFalse("the pairing in Android is gone", looksLikeIt(TandemError.BT_CONNECTION_FAILED, "status: AUTH_FAILURE"))
+        assertTrue(looksLikeIt(TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET, "retryAttempt=3, bondState=BONDED"))
+        assertFalse("Android asked, and nobody answered", looksLikeIt(TandemError.PAIRING_PROMPT_NOT_ACCEPTED_YET, "retryAttempt=3, bondState=NONE"))
+        assertTrue(looksLikeIt(TandemError.PAIRING_CANNOT_BEGIN))
+        assertFalse(looksLikeIt(TandemError.INVALID_SIGNED_HMAC_SIGNATURE))
+        assertFalse(looksLikeIt(TandemError.UNPROCESSABLE_MESSAGE))
+    }
+
+    /** Whoever does not have it, or has stopped it, does not hear of it. */
+    @Test
+    fun theTipsDoNotSpeakOfAnAppThatIsNotThere() {
+        for (mobi in listOf(true, false)) {
+            assertTrue(linkTips(mobi).none { "Tandem" in it || "t:connect" in it })
+            for (error in TandemError.values()) PumpCriticalErrorClassifier.classify(error, linkClosed = true, goesOn = true).takeIf { ErrorAction.OpenTconnectAppInfo !in it.actions }?.let {
+                assertFalse("$error: ${it.body}", "Tandem" in it.body || "t:connect" in it.body)
+            }
+        }
     }
 
     /** "Looking for the pump" is only said while somebody does. */

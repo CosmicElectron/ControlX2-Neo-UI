@@ -15,7 +15,8 @@ Bluetooth came on) that nobody can take back. They end in a question to the app,
 | Bluetooth is switched off and on | Taken up again | The same, once. Meanwhile the app says that Bluetooth is off |
 | The phone restarts | The service starts | The same |
 | "Nearby devices" is taken away and given again | Android ends the app. The link is back once the app is opened | The same. A service that still runs says that it cannot go on, and tries as soon as the app is opened |
-| Another phone or the Tandem app holds the pump | Often a failed connection, and nothing after it | As with a pump that is away or fails. It is back once the other lets go |
+| Another phone holds the pump | Often a failed connection, and nothing after it | As with a pump that is away or fails. It is back once the other lets go |
+| Tandem's own app on this phone holds the pump | The same. "If the Tandem app is on this phone, force stop it" stood among four tips, for everybody | It is named, see below. Once it is stopped the pump is tried at once |
 | The code or the keys are refused | With the page closed the same code was sent again at every connection | The service forgets the code, hangs up and stops. The page and the notification say so. Only a new code goes on |
 | The service is told to stop, or ends | The library could still search or connect afterwards | Nothing is tried any more, and what the library starts late is ended |
 
@@ -33,9 +34,32 @@ Bluetooth came on) that nobody can take back. They end in a question to the app,
 
 - A stop also holds when the keys were just being checked, or when the start was still in the queue of the service.
 
+## Tandem's own app
+
+A pump takes one app at a time, and Android starts Tandem's with the phone. When that one links to the pump every few seconds, this app gets through for a moment now and then, and its pauses grow.
+
+- **Named only when it can be in the way** (`TandemApp`): it is for this pump (`com.tandemdiabetes.tconnect` for a t:slim X2, `com.tandemdiabetes.mobi` for a Mobi), on the phone, switched on, and not stopped. Who does not have it, or has
+  stopped it, does not hear of it. The name is the one Android shows, because the page in Android's settings is headed with it.
+- **Only without the pump.** On the home page after the same 15 seconds as the tips, in place of them. At once when the pump was there and did not answer, or the connection failed four times (`looksLikeAnotherApp`): those errors look like
+  this from here. In the notice "Pump out of reach" in place of "Keep the phone near it". In the setup as the first thing to try.
+- **"May be", not "is".** Android could tell of links that are not ours, but not whose they are.
+- **Nobody is told to pair again meanwhile.** It would not help, and the pairing is fine. A refused or missing code is still said first.
+- No app can stop another one. So the button opens the page in Android's settings with "Force stop". An app that was stopped stays so until it is opened, also when the phone is started again.
+- When it is stopped, switched off or removed, Android tells this app (`TandemAppReceiver`), and the next try does not wait for its pause. Coming back to this app does the same.
+
+## The first seconds of a link
+
+Between the first touch of the pump and its first answer the library and this app wait on timers, half a second here and there: after asking Android for a quicker link (500 ms, blessed), and before the keys are sent (500 to 1000 ms,
+`onInitialPumpConnection`). A timer stands still while the phone sleeps. The pump then heard nothing and hung up after some seconds, and the next try came after a pause of up to ten minutes. In the same way a phone that fell asleep right after a loss
+had not yet told Android to wait for the pump.
+
+So the phone is held awake for 3 seconds when a try begins, and from the first touch until the pump can be used, 20 seconds at most (`LinkClock.stayAwake`). Android says of every link that it is there (`ACTION_ACL_CONNECTED`), before the library does.
+Only a link that is wanted counts: one that another app makes during a pause keeps nothing awake.
+
 ## What it costs
 
-- Waiting is Android's own (`autoConnect`). The Bluetooth chip does it while the phone sleeps, and the app holds no wake lock. It can take minutes to notice a pump that is back.
+- Waiting is Android's own (`autoConnect`). The Bluetooth chip does it while the phone sleeps, and the app holds no wake lock for it. It can take minutes to notice a pump that is back.
+- A few seconds awake for each try and each link, see above.
 - Listening closely costs about as much as the screen, for 30 s after a loss, after Bluetooth came on and after opening the app. A pump that is heard is connected to directly.
 - The library's own scan beside the waiting would have run for hours. It is ended after these 30 s. An alarm wakes the phone for that, because the chip goes on listening
   while the phone sleeps and a timer of the phone stands still.

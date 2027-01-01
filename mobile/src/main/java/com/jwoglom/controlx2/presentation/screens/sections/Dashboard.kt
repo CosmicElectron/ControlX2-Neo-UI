@@ -229,7 +229,7 @@ private fun HomeNotices(
         val holdsLink = prefs.deviceRole() == DeviceRole.PUMP_HOST
         val blocked = if (linkOn) linkBlock(phone, holdsLink) else null
         if (blocked != null) LinkBlockedBanner(blocked, phone, sendMessage)
-        else if (linkOn) HomeConnectionHelp(sendMessage, alreadyWaited = if (isPicture) LINK_HELP_AFTER_SECONDS + 1 else 0)
+        else if (linkOn) HomeConnectionHelp(sendMessage, phone, alreadyWaited = if (isPicture) LINK_HELP_AFTER_SECONDS + 1 else 0)
 
         if (basalStatus == BasalStatus.PUMP_SUSPENDED) {
             val stopped = stoppedNotice(live = link == PumpLink.CONNECTED, isMobi)

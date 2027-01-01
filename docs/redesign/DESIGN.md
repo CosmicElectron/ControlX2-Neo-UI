@@ -143,7 +143,7 @@ A plain refusal by a Mobi keeps its words ("The pump did not accept this. Look a
 - Units after the number with a space: `4.10 u`, `0.85 u/h`, `45 g`, `7.2 mmol/L`, `1 u for 12 g`. In a confirmation write "units" out.
 - Times as people say them: "2 min ago", "at 3:05 pm", "Mon to Fri".
 - One state has one name. "The pump is out of reach" and "Insulin delivery actions are off" (grey, with a lock) are the titles on
-  every page, and the sentence under them says what it means there. The other app is "the Tandem app". "Try again", not "Retry".
+  every page, and the sentence under them says what it means there. Tandem's own app is called what Android calls it, and only named where it can be in the way (`TandemApp`). "Try again", not "Retry".
 - What was heard before the link was lost is in the past tense and grey: "Control-IQ was on". Only an alarm, and that insulin was
   stopped, keep their red on Home: nobody may have seen to it yet.
 - An alert has its name wherever it is shown, and the same colour as on the Alerts page.
