@@ -60,8 +60,12 @@ internal data class TandemApp(val id: String, val name: String, val isForMobi: B
     }
 }
 
-/** Hears when one of Tandem's apps is stopped, switched off or on, or removed. From [listen] to [stop], and never longer than whoever listens lives. */
-internal class TandemAppReceiver(private val onChange: () -> Unit) : BroadcastReceiver() {
+/**
+ * Hears when one of Tandem's apps is stopped, switched off or on, or removed. From [listen] to [stop], and never longer than whoever listens lives.
+ *
+ * @param onChange whether that app has let go of the pump. Android says "changed" as well when an app switches a part of itself, and "removed" when it is brought up to date.
+ */
+internal class TandemAppReceiver(private val onChange: (hasLetGo: Boolean) -> Unit) : BroadcastReceiver() {
     private var listensIn: Context? = null
 
     fun listen(context: Context) {
@@ -84,7 +88,8 @@ internal class TandemAppReceiver(private val onChange: () -> Unit) : BroadcastRe
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        Timber.i("Tandem's app: %s %s", intent.action, intent.data?.schemeSpecificPart)
-        onChange()
+        val id = intent.data?.schemeSpecificPart
+        Timber.i("Tandem's app: %s %s", intent.action, id)
+        onChange(intent.action == Intent.ACTION_PACKAGE_RESTARTED || TandemApp.allInTheWay(context).none { it.id == id })
     }
 }

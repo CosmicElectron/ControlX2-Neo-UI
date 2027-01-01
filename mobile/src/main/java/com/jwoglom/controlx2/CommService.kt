@@ -194,8 +194,8 @@ class CommService : Service(), CommServiceCallbacks {
     )
 
     /** Tandem's own app was stopped, and the pump may be free: the next try can be ten minutes away. */
-    private val tandemAppReceiver = TandemAppReceiver {
-        pumpCommHandler?.wake()
+    private val tandemAppReceiver = TandemAppReceiver { hasLetGo ->
+        if (hasLetGo) pumpCommHandler?.wake()
         mainHandler.post { lookAtDataAgain() }
     }
 
@@ -801,6 +801,7 @@ class CommService : Service(), CommServiceCallbacks {
             },
             contact = pumpContact,
             pumpIsTold = { night.hasToldOfThePump },
+            isHeldUpHere = { linkState in setOf(LinkState.CODE_REFUSED, LinkState.CODE_MISSING, LinkState.NOT_ALLOWED) },
         )
     }
 
